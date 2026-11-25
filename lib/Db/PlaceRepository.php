@@ -9,8 +9,6 @@ namespace OCA\Viajes\Db;
 
 /**
  * @template-extends SyncRepository<Place>
- *
- * @psalm-suppress UnusedClass used by later tasks
  */
 final class PlaceRepository extends SyncRepository {
 	public const string entityClass = Place::class;

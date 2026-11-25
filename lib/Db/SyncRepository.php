@@ -21,7 +21,6 @@ abstract class SyncRepository extends AssignedIdRepository {
 	 * Finds a row owned by the user, tombstones included.
 	 *
 	 * @return T|null
-	 * @psalm-suppress PossiblyUnusedMethod used by later tasks
 	 */
 	public function findOwned(string $userId, string $id): ?object {
 		try {

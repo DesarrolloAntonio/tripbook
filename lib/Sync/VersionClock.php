@@ -12,10 +12,9 @@ use OCP\IDBConnection;
 
 /**
  * Per-user monotonically increasing version counter used for sync.
- *
- * @psalm-suppress UnusedClass used by later tasks
  */
 final class VersionClock {
+	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		private readonly IDBConnection $connection,
 	) {

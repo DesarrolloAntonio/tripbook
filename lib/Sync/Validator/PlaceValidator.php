@@ -1,0 +1,180 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Viajes\Sync\Validator;
+
+use OCA\Viajes\Db\Collection;
+use OCA\Viajes\Db\Membership;
+use OCA\Viajes\Db\Photo;
+use OCA\Viajes\Db\Place;
+use OCA\Viajes\Exception\ValidationFailed;
+
+/**
+ * Pure (no DB) validation of place fields.
+ */
+final class PlaceValidator implements EntityValidator {
+	public const array CATEGORIES = ['general', 'place', 'hotel', 'tour', 'route'];
+	public const array STATUSES = ['planned', 'visited'];
+	public const int MAX_TAGS = 50;
+	public const int MAX_TAG_LENGTH = 64;
+	public const int MAX_URL_LENGTH = 2048;
+
+	#[\Override]
+	public function validate(array $fields, Place|Collection|Membership|Photo|null $current): array {
+		if ($current !== null && !$current instanceof Place) {
+			throw new \InvalidArgumentException('PlaceValidator only validates places');
+		}
+
+		$errors = [];
+		$normalized = [];
+		/** @psalm-suppress MixedAssignment */
+		foreach ($fields as $field => $value) {
+			try {
+				$normalized[$field] = match ($field) {
+					'name' => $this->name($value),
+					'description' => $this->optionalString($value, null),
+					'locationText' => $this->optionalString($value, 255),
+					'latitude' => $this->coordinate($value, 90.0),
+					'longitude' => $this->coordinate($value, 180.0),
+					'category' => $this->oneOf($value, self::CATEGORIES),
+					'status' => $this->oneOf($value, self::STATUSES),
+					'rating' => $this->rating($value),
+					'link', 'sourceUrl' => $this->url($value),
+					'tags' => $this->tags($value),
+					'coverPhotoId' => $value === null ? null : throw new \DomainException('must be null (photos are not supported yet)'),
+					default => throw new \DomainException('unknown field'),
+				};
+			} catch (\DomainException $e) {
+				$errors[$field] = $e->getMessage();
+			}
+		}
+
+		if ($current === null && !array_key_exists('name', $fields)) {
+			$errors['name'] = 'required';
+		}
+
+		if (!isset($errors['latitude']) && !isset($errors['longitude'])) {
+			$latitude = array_key_exists('latitude', $normalized) ? $normalized['latitude'] : $current?->latitude;
+			$longitude = array_key_exists('longitude', $normalized) ? $normalized['longitude'] : $current?->longitude;
+			if (($latitude === null) !== ($longitude === null)) {
+				$errors['latitude'] = $errors['longitude'] = 'latitude and longitude must be both set or both null';
+			}
+		}
+
+		if ($errors !== []) {
+			throw new ValidationFailed($errors);
+		}
+		return $normalized;
+	}
+
+	#[\Override]
+	public function defaults(): array {
+		return ['category' => 'general', 'status' => 'planned', 'tags' => []];
+	}
+
+	#[\Override]
+	public function coupledFields(): array {
+		return [['latitude', 'longitude']];
+	}
+
+	private function string(mixed $value): string {
+		if (!is_string($value) || !mb_check_encoding($value, 'UTF-8')) {
+			throw new \DomainException('must be a UTF-8 string');
+		}
+		return $value;
+	}
+
+	private function name(mixed $value): string {
+		$name = trim($this->string($value));
+		$length = mb_strlen($name);
+		if ($length < 1 || $length > 255) {
+			throw new \DomainException('must be 1-255 characters');
+		}
+		return $name;
+	}
+
+	private function optionalString(mixed $value, ?int $maxLength): ?string {
+		if ($value === null) {
+			return null;
+		}
+		$string = $this->string($value);
+		if ($maxLength !== null && mb_strlen($string) > $maxLength) {
+			throw new \DomainException('must be at most ' . $maxLength . ' characters');
+		}
+		return $string;
+	}
+
+	private function coordinate(mixed $value, float $limit): ?float {
+		if ($value === null) {
+			return null;
+		}
+		if ((!is_int($value) && !is_float($value)) || !is_finite((float)$value) || abs((float)$value) > $limit) {
+			throw new \DomainException('must be a number between -' . $limit . ' and ' . $limit);
+		}
+		return (float)$value;
+	}
+
+	/** @param list<string> $allowed */
+	private function oneOf(mixed $value, array $allowed): string {
+		if (!is_string($value) || !in_array($value, $allowed, true)) {
+			throw new \DomainException('must be one of: ' . implode(', ', $allowed));
+		}
+		return $value;
+	}
+
+	private function rating(mixed $value): ?int {
+		if ($value === null) {
+			return null;
+		}
+		if (!is_int($value) || $value < 1 || $value > 5) {
+			throw new \DomainException('must be null or an integer 1-5');
+		}
+		return $value;
+	}
+
+	private function url(mixed $value): ?string {
+		if ($value === null) {
+			return null;
+		}
+		if (!is_string($value) || strlen($value) > self::MAX_URL_LENGTH
+			|| filter_var($value, FILTER_VALIDATE_URL) === false
+			|| !in_array(strtolower((string)parse_url($value, PHP_URL_SCHEME)), ['http', 'https'], true)) {
+			throw new \DomainException('must be null or an http(s) URL of at most ' . self::MAX_URL_LENGTH . ' characters');
+		}
+		return $value;
+	}
+
+	/** @return list<string> */
+	private function tags(mixed $value): array {
+		if (!is_array($value) || !array_is_list($value)) {
+			throw new \DomainException('must be a list of strings');
+		}
+		if (count($value) > self::MAX_TAGS) {
+			throw new \DomainException('at most ' . self::MAX_TAGS . ' tags');
+		}
+		$tags = [];
+		$seen = [];
+		/** @psalm-suppress MixedAssignment */
+		foreach ($value as $tag) {
+			if (!is_string($tag) || !mb_check_encoding($tag, 'UTF-8')) {
+				throw new \DomainException('must be a list of strings');
+			}
+			$tag = trim($tag);
+			$length = mb_strlen($tag);
+			if ($length < 1 || $length > self::MAX_TAG_LENGTH) {
+				throw new \DomainException('each tag must be 1-' . self::MAX_TAG_LENGTH . ' characters');
+			}
+			$key = mb_strtolower($tag);
+			if (isset($seen[$key])) {
+				throw new \DomainException('duplicate tag: ' . $tag);
+			}
+			$seen[$key] = true;
+			$tags[] = $tag;
+		}
+		return $tags;
+	}
+}

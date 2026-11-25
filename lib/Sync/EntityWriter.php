@@ -1,0 +1,227 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Viajes\Sync;
+
+use OCA\Viajes\Db\Collection;
+use OCA\Viajes\Db\Membership;
+use OCA\Viajes\Db\Photo;
+use OCA\Viajes\Db\Place;
+use OCA\Viajes\Db\PlaceRepository;
+use OCA\Viajes\Exception\ValidationFailed;
+use OCA\Viajes\Sync\Validator\PlaceValidator;
+use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\DB\Exception as DbException;
+use OCP\IDBConnection;
+
+/**
+ * The single write path for syncable entities (sync push, REST, jobs).
+ *
+ * Each apply() runs in its own transaction and allocates at most one version, which is
+ * stamped on every row the mutation touches. The version is allocated first: its row
+ * lock serializes writers of the same user, so the row is read after any concurrent
+ * write committed. When nothing is written (rejections, no-ops, aborted conflicts) the
+ * transaction is rolled back, which also gives the version back.
+ *
+ * Entity-specific behaviour lives in the EntityBinding of each type (repository,
+ * validator, factory, delete cascades); this class only knows the generic sync columns.
+ *
+ * @psalm-suppress UnusedClass used by the push, REST and job layers (later tasks)
+ */
+final class EntityWriter {
+	/** @var array<string, EntityBinding> EntityType value => binding */
+	private readonly array $bindings;
+
+	public function __construct(
+		private readonly IDBConnection $connection,
+		private readonly VersionClock $clock,
+		private readonly RowStamper $stamper,
+		PlaceRepository $places,
+		PlaceValidator $placeValidator,
+	) {
+		$this->bindings = [
+			EntityType::Place->value => new EntityBinding($places, $placeValidator, static fn (): Place => new Place()),
+		];
+	}
+
+	/**
+	 * @param bool $abortOnConflict apply nothing if any field conflicts (REST If-Match semantics)
+	 * @throws \Throwable only for unexpected (DB) errors; every expected outcome is an ApplyResult
+	 */
+	public function apply(string $userId, Mutation $mutation, bool $abortOnConflict = false): ApplyResult {
+		$binding = $this->bindings[$mutation->type] ?? null;
+		if ($binding === null) {
+			return ApplyResult::invalid(['type' => 'unknown entity type']);
+		}
+		if ($mutation->op !== Mutation::UPSERT && $mutation->op !== Mutation::DELETE) {
+			return ApplyResult::invalid(['op' => 'must be upsert or delete']);
+		}
+		if (!Uuid::isV7($mutation->id)) {
+			return ApplyResult::rejected(ApplyResult::REASON_INVALID_ID);
+		}
+
+		// Nested calls (e.g. inside a caller's transaction) use a savepoint.
+		$this->connection->beginTransaction();
+		try {
+			$version = $this->clock->next($userId);
+			[$result, $wrote] = $mutation->op === Mutation::DELETE
+				? $this->delete($binding, $userId, $mutation, $version)
+				: $this->upsert($binding, $userId, $mutation, $version, $abortOnConflict);
+		} catch (\Throwable $e) {
+			$this->connection->rollBack();
+			throw $e;
+		}
+		if ($wrote) {
+			$this->connection->commit();
+		} else {
+			$this->connection->rollBack();
+		}
+		return $result;
+	}
+
+	/** @return array{ApplyResult, bool} result and whether something was written */
+	private function upsert(EntityBinding $binding, string $userId, Mutation $mutation, int $version, bool $abortOnConflict): array {
+		$current = $binding->repository->findOwned($userId, $mutation->id);
+		if ($current === null) {
+			return $this->create($binding, $userId, $mutation, $version);
+		}
+		if ($current->deleted) {
+			return [ApplyResult::rejected(ApplyResult::REASON_DELETED, Serializer::toArray($current)), false];
+		}
+
+		try {
+			$fields = $binding->validator->validate($mutation->fields, $current);
+		} catch (ValidationFailed $e) {
+			return [ApplyResult::invalid($e->errors), false];
+		}
+
+		$conflicts = $this->conflictFields($binding, $current, $fields, $mutation->baseVersion);
+		if ($conflicts !== [] && $abortOnConflict) {
+			return [ApplyResult::conflict($current->version, $conflicts, Serializer::toArray($current)), false];
+		}
+
+		$changed = [];
+		/** @psalm-suppress MixedAssignment */
+		foreach ($fields as $field => $value) {
+			if (!in_array($field, $conflicts, true) && $this->read($current, $field) !== $value) {
+				$this->write($current, $field, $value);
+				$changed[] = $field;
+			}
+		}
+
+		if ($changed === []) {
+			$server = Serializer::toArray($current);
+			return [$conflicts === []
+				? ApplyResult::applied($current->version, $server)
+				: ApplyResult::conflict($current->version, $conflicts, $server), false];
+		}
+
+		$this->stamper->stamp($current, $version, $changed);
+		$binding->update($current);
+		$server = Serializer::toArray($current);
+		return [$conflicts === []
+			? ApplyResult::applied($version, $server)
+			: ApplyResult::conflict($version, $conflicts, $server), true];
+	}
+
+	/** @return array{ApplyResult, bool} */
+	private function create(EntityBinding $binding, string $userId, Mutation $mutation, int $version): array {
+		if ($this->existsForAnyUser($binding, $mutation->id)) {
+			return [ApplyResult::rejected(ApplyResult::REASON_NOT_FOUND), false];
+		}
+		try {
+			$fields = $binding->validator->validate($mutation->fields, null);
+		} catch (ValidationFailed $e) {
+			return [ApplyResult::invalid($e->errors), false];
+		}
+
+		$entity = ($binding->factory)();
+		$entity->id = $mutation->id;
+		$entity->userId = $userId;
+		$entity->deleted = false;
+		/** @psalm-suppress MixedAssignment */
+		foreach ([...$binding->validator->defaults(), ...$fields] as $field => $value) {
+			$this->write($entity, $field, $value);
+		}
+		$this->stamper->stamp($entity, $version, array_keys($fields));
+
+		try {
+			$binding->insert($entity);
+		} catch (DbException $e) {
+			// Same id inserted concurrently by another user (same-user writes are serialized).
+			if ($e->getReason() === DbException::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
+				return [ApplyResult::rejected(ApplyResult::REASON_NOT_FOUND), false];
+			}
+			throw $e;
+		}
+		return [ApplyResult::applied($version, Serializer::toArray($entity)), true];
+	}
+
+	/** @return array{ApplyResult, bool} */
+	private function delete(EntityBinding $binding, string $userId, Mutation $mutation, int $version): array {
+		$current = $binding->repository->findOwned($userId, $mutation->id);
+		if ($current === null) {
+			return [ApplyResult::rejected(ApplyResult::REASON_NOT_FOUND), false];
+		}
+		if ($current->deleted) {
+			return [ApplyResult::applied($current->version, Serializer::toArray($current)), false];
+		}
+
+		$current->deleted = true;
+		$this->stamper->stamp($current, $version);
+		$binding->update($current);
+		foreach ($binding->deleteCascades as $cascade) {
+			$cascade->afterDelete($userId, $current, $version);
+		}
+		return [ApplyResult::applied($version, Serializer::toArray($current)), true];
+	}
+
+	/**
+	 * Submitted fields the server changed after $baseVersion (or, with no base version,
+	 * that differ from the server value), widened to whole coupled groups. Submitted order.
+	 *
+	 * @param array<string, mixed> $fields normalized
+	 * @return list<string>
+	 */
+	private function conflictFields(EntityBinding $binding, Place|Collection|Membership|Photo $current, array $fields, ?int $baseVersion): array {
+		$conflicting = [];
+		/** @psalm-suppress MixedAssignment */
+		foreach ($fields as $field => $value) {
+			$isConflict = $baseVersion === null
+				? $this->read($current, $field) !== $value
+				: ($current->fieldVersions[$field] ?? 0) > $baseVersion;
+			if ($isConflict) {
+				$conflicting[$field] = true;
+			}
+		}
+		foreach ($binding->validator->coupledFields() as $group) {
+			if (array_intersect_key($conflicting, array_flip($group)) !== []) {
+				foreach ($group as $field) {
+					$conflicting[$field] = true;
+				}
+			}
+		}
+		return array_values(array_filter(array_keys($fields), static fn (string $f): bool => isset($conflicting[$f])));
+	}
+
+	private function existsForAnyUser(EntityBinding $binding, string $id): bool {
+		try {
+			$binding->repository->findOneBy(['id' => $id]);
+			return true;
+		} catch (DoesNotExistException) {
+			return false;
+		}
+	}
+
+	private function read(object $entity, string $field): mixed {
+		return (new \ReflectionProperty($entity, $field))->getValue($entity);
+	}
+
+	private function write(object $entity, string $field, mixed $value): void {
+		(new \ReflectionProperty($entity, $field))->setValue($entity, $value);
+	}
+}
