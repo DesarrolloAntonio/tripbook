@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<!--
+  - SPDX-FileCopyrightText: 2026 Viajes contributors
+  - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	  xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+	<id>viajes</id>
+	<name>Viajes</name>
+	<summary>Travel places library with an offline-first sync API</summary>
+	<description>Keep a personal library of places you want to visit or have visited, organised in collections, with photos and travel times. Provides an offline-first sync API for mobile clients.</description>
+	<version>0.1.0</version>
+	<licence>AGPL-3.0-or-later</licence>
+	<author>Viajes contributors</author>
+	<namespace>Viajes</namespace>
+	<category>organization</category>
+	<bugs>https://github.com/viajes-app/viajes/issues</bugs>
+	<dependencies>
+		<nextcloud min-version="35" max-version="35"/>
+	</dependencies>
+</info>

@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Viajes contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Throwaway Nextcloud 35 to look at the app in a browser.
+# Tests do NOT run here; they run against the source install from scripts/dev-setup.sh.
+#
+#   cp .env.example .env   # then edit
+#   docker compose -f compose.dev.yaml up -d
+#   docker compose -f compose.dev.yaml exec -u www-data nextcloud php occ app:enable viajes
+services:
+  nextcloud:
+    image: nextcloud:35-apache
+    ports:
+      - "8100:80"
+    environment:
+      SQLITE_DATABASE: nextcloud
+      NEXTCLOUD_ADMIN_USER: ${NEXTCLOUD_ADMIN_USER:?set in .env}
+      NEXTCLOUD_ADMIN_PASSWORD: ${NEXTCLOUD_ADMIN_PASSWORD:?set in .env}
+      NEXTCLOUD_TRUSTED_DOMAINS: ${NEXTCLOUD_TRUSTED_DOMAINS:?set in .env}
+    volumes:
+      - nextcloud:/var/www/html
+      - ./:/var/www/html/custom_apps/viajes:ro
+
+volumes:
+  nextcloud:
