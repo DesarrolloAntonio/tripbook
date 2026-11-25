@@ -10,13 +10,13 @@ namespace OCA\Viajes\Db;
 /**
  * @template-extends SyncRepository<Photo>
  *
- * @psalm-suppress UnusedClass used by later tasks
  */
 final class PhotoRepository extends SyncRepository {
 	public const string entityClass = Photo::class;
 
 	/**
 	 * @return list<Photo> ordered by position ASC (then id), tombstones included
+	 * @psalm-suppress PossiblyUnusedMethod used by later tasks
 	 */
 	public function findByPlace(string $userId, string $placeId): array {
 		return iterator_to_array($this->findBy(

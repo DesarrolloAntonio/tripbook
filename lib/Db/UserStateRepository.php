@@ -13,11 +13,20 @@ use OCP\DB\Exception;
 /**
  * @template-extends AssignedIdRepository<UserState>
  *
- * @psalm-suppress UnusedClass used by later tasks
  */
 final class UserStateRepository extends AssignedIdRepository {
 	public const string entityClass = UserState::class;
 
+	/** The user's state row, or null when the user never wrote anything (nothing is created). */
+	public function find(string $userId): ?UserState {
+		try {
+			return $this->findOneBy(['userId' => $userId]);
+		} catch (DoesNotExistException) {
+			return null;
+		}
+	}
+
+	/** @psalm-suppress PossiblyUnusedMethod used by later tasks (settings) */
 	public function getOrCreate(string $userId): UserState {
 		try {
 			return $this->findOneBy(['userId' => $userId]);

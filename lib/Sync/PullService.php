@@ -1,0 +1,256 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Viajes\Sync;
+
+use OCA\Viajes\Db\CollectionRepository;
+use OCA\Viajes\Db\MembershipRepository;
+use OCA\Viajes\Db\PhotoRepository;
+use OCA\Viajes\Db\PlaceRepository;
+use OCA\Viajes\Db\Travel;
+use OCA\Viajes\Db\TravelRepository;
+use OCA\Viajes\Db\UserState;
+use OCA\Viajes\Db\UserStateRepository;
+use OCP\IDBConnection;
+
+/**
+ * Download half of the sync protocol: every change of the user with version > cursor, in
+ * pages that never split a version.
+ *
+ * Consistency: the user's current version H is read first and every query is bounded by
+ * version <= H. Writers allocate versions under the user-row lock (VersionClock) and commit
+ * before the next version is handed out, so every row with version <= H is committed and
+ * visible once H is, even under READ COMMITTED. Pages are planned on (version, id) keys and
+ * only the page is hydrated; a row whose version changed between the two reads (updated
+ * concurrently, now > H) is left out of the page and comes in a later pull.
+ *
+ * @psalm-type Row = array<string, mixed>
+ * @psalm-type TravelRow = array{placeId: string, durationS: ?int, distanceM: ?int, status: string, version: int}
+ * @psalm-type Settings = array{home: array{lat: float, lon: float, label: ?string}|null, photoFolder: string, version: int}
+ * @psalm-type PullPage = array{
+ *     cursor: int,
+ *     hasMore: bool,
+ *     reset: bool,
+ *     changes: array{places: list<Row>, collections: list<Row>, memberships: list<Row>, photos: list<Row>, travel: list<TravelRow>, settings: Settings|null},
+ *     deleted: array{places: list<string>, collections: list<string>, memberships: list<string>, photos: list<string>}
+ * }
+ *
+ * @psalm-suppress UnusedClass used by SyncController (later task)
+ */
+final class PullService {
+	public const int DEFAULT_LIMIT = 500;
+	public const int MAX_LIMIT = 1000;
+
+	private const string TRAVEL = 'travel';
+
+	/** Same-version extension and IN lists never exceed this (Oracle IN-list limit). */
+	private const int BATCH = 1000;
+
+	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
+	public function __construct(
+		private readonly IDBConnection $connection,
+		private readonly UserStateRepository $states,
+		private readonly PlaceRepository $places,
+		private readonly CollectionRepository $collections,
+		private readonly MembershipRepository $memberships,
+		private readonly PhotoRepository $photos,
+		private readonly TravelRepository $travel,
+	) {
+	}
+
+	/**
+	 * @param int $limit rows per page before the last version is completed, clamped to 1..MAX_LIMIT
+	 * @return PullPage
+	 */
+	public function pull(string $userId, int $cursor, int $limit = self::DEFAULT_LIMIT): array {
+		$limit = max(1, min(self::MAX_LIMIT, $limit));
+
+		// Read-only transaction: one snapshot on REPEATABLE READ databases; on READ COMMITTED
+		// the version bound (see class doc) gives the same guarantee. Nothing is written, so commit and
+		// rollback are equivalent; commit on success, rollback on failure.
+		$this->connection->beginTransaction();
+		try {
+			$page = $this->read($userId, $cursor, $limit);
+			$this->connection->commit();
+		} catch (\Throwable $e) {
+			$this->connection->rollBack();
+			throw $e;
+		}
+		return $page;
+	}
+
+	/** @return PullPage */
+	private function read(string $userId, int $cursor, int $limit): array {
+		$state = $this->states->find($userId);
+		$current = $state?->version ?? 0;
+		if ($this->mustReset($cursor, $current, $state?->purgedVersion ?? 0)) {
+			return self::page(0, false, true);
+		}
+
+		// 1. Plan the page on keys: `limit` keys per source are enough to know the first
+		//    `limit` keys of the union.
+		/** @var array<string, list<array{version: int, id: string}>> $keys */
+		$keys = [];
+		$versions = [];
+		foreach ($this->sources() as $name => $repository) {
+			$keys[$name] = $repository->findChangedKeys($userId, $cursor, null, $current, $limit);
+			foreach ($keys[$name] as $key) {
+				$versions[] = $key['version'];
+			}
+		}
+		$settingsVersion = $state?->settingsVersion ?? 0;
+		$withSettings = $settingsVersion > $cursor && $settingsVersion <= $current;
+		if ($withSettings) {
+			$versions[] = $settingsVersion;
+		}
+		if ($versions === []) {
+			return self::page($cursor, false, false);
+		}
+		sort($versions);
+		$top = $versions[min($limit, count($versions)) - 1];
+
+		// 2. Never split a version: a source cut by the limit exactly at $top may have more
+		//    rows with that version; fetch all of them in batches.
+		$hasMore = $withSettings && $settingsVersion > $top;
+		/** @var array<string, list<array{version: int, id: string}>> $pageKeys */
+		$pageKeys = [];
+		foreach ($this->sources() as $name => $repository) {
+			$fetched = $keys[$name] ?? [];
+			$truncated = count($fetched) >= $limit;
+			$last = $fetched === [] ? null : $fetched[array_key_last($fetched)];
+			if ($truncated && $last !== null && $last['version'] === $top) {
+				$afterId = $last['id'];
+				do {
+					$more = $repository->findChangedKeys($userId, $top, $afterId, $top, self::BATCH);
+					foreach ($more as $key) {
+						$fetched[] = $key;
+						$afterId = $key['id'];
+					}
+				} while (count($more) >= self::BATCH);
+			}
+
+			$pageKeys[$name] = [];
+			foreach ($fetched as $key) {
+				if ($key['version'] <= $top) {
+					$pageKeys[$name][] = $key;
+				} else {
+					$hasMore = true;
+				}
+			}
+			// A source cut by the limit may hold rows above $top that were not fetched.
+			if (!$hasMore && $truncated) {
+				$hasMore = $repository->findChangedKeys($userId, $top, null, $current, 1) !== [];
+			}
+		}
+
+		// 3. Hydrate only the page.
+		$page = self::page($top, $hasMore, false);
+		foreach ([
+			'places' => $this->places,
+			'collections' => $this->collections,
+			'memberships' => $this->memberships,
+			'photos' => $this->photos,
+		] as $name => $repository) {
+			$sourceKeys = $pageKeys[$name] ?? [];
+			$byId = $sourceKeys === [] ? [] : $repository->findOwnedByIds($userId, array_column($sourceKeys, 'id'));
+			foreach ($sourceKeys as $key) {
+				$row = $byId[$key['id']] ?? null;
+				if ($row === null) {
+					// Purged between the two reads: caught by the purge re-check below.
+					continue;
+				}
+				if ($row->version !== $key['version']) {
+					// Updated concurrently (new version > $current): next pull brings it.
+					$page['hasMore'] = true;
+					continue;
+				}
+				if ($row->deleted) {
+					$page['deleted'][$name][] = $key['id'];
+				} else {
+					$page['changes'][$name][] = Serializer::toArray($row);
+				}
+			}
+		}
+
+		$travelKeys = $pageKeys[self::TRAVEL] ?? [];
+		$travelByPlace = $travelKeys === [] ? [] : $this->travel->findByPlaceIds($userId, array_column($travelKeys, 'id'));
+		foreach ($travelKeys as $key) {
+			$travel = $travelByPlace[$key['id']] ?? null;
+			if ($travel === null) {
+				continue;
+			}
+			if ($travel->version !== $key['version']) {
+				$page['hasMore'] = true;
+				continue;
+			}
+			$page['changes']['travel'][] = self::travelToArray($travel);
+		}
+
+		if ($withSettings && $state !== null && $settingsVersion <= $top) {
+			$page['changes']['settings'] = self::settingsToArray($state);
+		}
+
+		// 4. A purge that committed while we read may have removed tombstones this client
+		//    still needed: re-check with the latest purged version.
+		if ($this->mustReset($cursor, $current, $this->states->find($userId)?->purgedVersion ?? 0)) {
+			return self::page(0, false, true);
+		}
+
+		return $page;
+	}
+
+	private function mustReset(int $cursor, int $current, int $purgedVersion): bool {
+		return $cursor < 0
+			|| $cursor > $current
+			|| ($cursor > 0 && $cursor < $purgedVersion);
+	}
+
+	/**
+	 * Every source of keys: the four sync tables and travel.
+	 *
+	 * @return array{places: PlaceRepository, collections: CollectionRepository, memberships: MembershipRepository, photos: PhotoRepository, travel: TravelRepository}
+	 */
+	private function sources(): array {
+		return [
+			'places' => $this->places,
+			'collections' => $this->collections,
+			'memberships' => $this->memberships,
+			'photos' => $this->photos,
+			self::TRAVEL => $this->travel,
+		];
+	}
+
+	/** @return TravelRow */
+	private static function travelToArray(Travel $travel): array {
+		return [
+			'placeId' => $travel->placeId,
+			'durationS' => $travel->durationS,
+			'distanceM' => $travel->distanceM,
+			'status' => $travel->status,
+			'version' => $travel->version,
+		];
+	}
+
+	/** @return Settings */
+	private static function settingsToArray(UserState $state): array {
+		$home = $state->homeLat !== null && $state->homeLon !== null
+			? ['lat' => $state->homeLat, 'lon' => $state->homeLon, 'label' => $state->homeLabel]
+			: null;
+		return ['home' => $home, 'photoFolder' => $state->photoFolder, 'version' => $state->settingsVersion];
+	}
+
+	/** @return PullPage */
+	private static function page(int $cursor, bool $hasMore, bool $reset): array {
+		return [
+			'cursor' => $cursor,
+			'hasMore' => $hasMore,
+			'reset' => $reset,
+			'changes' => ['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'travel' => [], 'settings' => null],
+			'deleted' => ['places' => [], 'collections' => [], 'memberships' => [], 'photos' => []],
+		];
+	}
+}

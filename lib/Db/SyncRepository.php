@@ -17,6 +17,8 @@ use OCP\DB\QueryBuilder\IQueryBuilder;
  * @template-extends AssignedIdRepository<T>
  */
 abstract class SyncRepository extends AssignedIdRepository {
+	use ChangedKeys;
+
 	/**
 	 * Finds a row owned by the user, tombstones included.
 	 *
@@ -73,5 +75,33 @@ abstract class SyncRepository extends AssignedIdRepository {
 		}
 
 		return $ordered;
+	}
+
+	/**
+	 * Keys (version, id) of the user's rows after ($afterVersion, $afterId) with version <= $upTo,
+	 * tombstones included. See ChangedKeys::changedKeys().
+	 *
+	 * @return list<array{version: int, id: string}>
+	 */
+	public function findChangedKeys(string $userId, int $afterVersion, ?string $afterId, int $upTo, int $limit): array {
+		return $this->changedKeys('id', $userId, $afterVersion, $afterId, $upTo, $limit);
+	}
+
+	/**
+	 * Rows of the user with the given ids, tombstones included, keyed by id. Ids that do not
+	 * exist (or belong to another user) are absent. Queried in IN lists of at most MAX_BATCH.
+	 *
+	 * @param list<string> $ids
+	 * @return array<string, T>
+	 */
+	public function findOwnedByIds(string $userId, array $ids): array {
+		$byId = [];
+		foreach (array_chunk(array_values(array_unique($ids)), self::MAX_BATCH) as $chunk) {
+			foreach ($this->findBy(['userId' => $userId, 'id' => $chunk]) as $entity) {
+				/** @psalm-suppress MixedPropertyFetch every syncable entity has an id */
+				$byId[(string)$entity->id] = $entity;
+			}
+		}
+		return $byId;
 	}
 }
