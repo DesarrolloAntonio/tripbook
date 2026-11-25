@@ -38,8 +38,6 @@ use OCP\IDBConnection;
  *     changes: array{places: list<Row>, collections: list<Row>, memberships: list<Row>, photos: list<Row>, travel: list<TravelRow>, settings: Settings|null},
  *     deleted: array{places: list<string>, collections: list<string>, memberships: list<string>, photos: list<string>}
  * }
- *
- * @psalm-suppress UnusedClass used by SyncController (later task)
  */
 final class PullService {
 	public const int DEFAULT_LIMIT = 500;

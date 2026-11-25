@@ -1,0 +1,886 @@
+{
+    "openapi": "3.0.3",
+    "info": {
+        "title": "viajes",
+        "version": "0.0.1",
+        "description": "Travel places library with an offline-first sync API",
+        "license": {
+            "name": "AGPL-3.0-or-later"
+        }
+    },
+    "components": {
+        "securitySchemes": {
+            "basic_auth": {
+                "type": "http",
+                "scheme": "basic"
+            },
+            "bearer_auth": {
+                "type": "http",
+                "scheme": "bearer"
+            }
+        },
+        "schemas": {
+            "Error": {
+                "type": "object",
+                "required": [
+                    "message",
+                    "errors"
+                ],
+                "properties": {
+                    "message": {
+                        "type": "string"
+                    },
+                    "errors": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "OCSMeta": {
+                "type": "object",
+                "required": [
+                    "status",
+                    "statuscode"
+                ],
+                "properties": {
+                    "status": {
+                        "type": "string"
+                    },
+                    "statuscode": {
+                        "type": "integer"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "totalitems": {
+                        "type": "string"
+                    },
+                    "itemsperpage": {
+                        "type": "string"
+                    }
+                }
+            },
+            "SyncCollection": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "version",
+                    "deleted",
+                    "createdAt",
+                    "updatedAt",
+                    "name",
+                    "description"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "deleted": {
+                        "type": "boolean"
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    },
+                    "updatedAt": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                }
+            },
+            "SyncMembership": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "version",
+                    "deleted",
+                    "createdAt",
+                    "updatedAt",
+                    "placeId",
+                    "collectionId"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "deleted": {
+                        "type": "boolean"
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    },
+                    "updatedAt": {
+                        "type": "string"
+                    },
+                    "placeId": {
+                        "type": "string"
+                    },
+                    "collectionId": {
+                        "type": "string"
+                    }
+                }
+            },
+            "SyncMutation": {
+                "type": "object",
+                "required": [
+                    "mutationId",
+                    "type",
+                    "id",
+                    "op",
+                    "baseVersion"
+                ],
+                "properties": {
+                    "mutationId": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "type": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "op": {
+                        "type": "string"
+                    },
+                    "baseVersion": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "fields": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "object"
+                        }
+                    }
+                }
+            },
+            "SyncMutationResult": {
+                "type": "object",
+                "required": [
+                    "mutationId",
+                    "status",
+                    "version",
+                    "reason",
+                    "conflictFields",
+                    "server"
+                ],
+                "properties": {
+                    "mutationId": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "reason": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "conflictFields": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "server": {
+                        "type": "object",
+                        "nullable": true,
+                        "additionalProperties": {
+                            "type": "object"
+                        }
+                    }
+                }
+            },
+            "SyncPhoto": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "version",
+                    "deleted",
+                    "createdAt",
+                    "updatedAt",
+                    "placeId",
+                    "position",
+                    "caption",
+                    "fileId",
+                    "mime"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "deleted": {
+                        "type": "boolean"
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    },
+                    "updatedAt": {
+                        "type": "string"
+                    },
+                    "placeId": {
+                        "type": "string"
+                    },
+                    "position": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "caption": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "fileId": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "mime": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                }
+            },
+            "SyncPlace": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "version",
+                    "deleted",
+                    "createdAt",
+                    "updatedAt",
+                    "name",
+                    "description",
+                    "latitude",
+                    "longitude",
+                    "locationText",
+                    "category",
+                    "status",
+                    "rating",
+                    "link",
+                    "sourceUrl",
+                    "tags",
+                    "coverPhotoId"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "deleted": {
+                        "type": "boolean"
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    },
+                    "updatedAt": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "latitude": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "longitude": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "locationText": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "category": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "rating": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "link": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "sourceUrl": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "tags": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "coverPhotoId": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                }
+            },
+            "SyncPullPage": {
+                "type": "object",
+                "required": [
+                    "cursor",
+                    "hasMore",
+                    "reset",
+                    "changes",
+                    "deleted"
+                ],
+                "properties": {
+                    "cursor": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "hasMore": {
+                        "type": "boolean"
+                    },
+                    "reset": {
+                        "type": "boolean"
+                    },
+                    "changes": {
+                        "type": "object",
+                        "required": [
+                            "places",
+                            "collections",
+                            "memberships",
+                            "photos",
+                            "travel",
+                            "settings"
+                        ],
+                        "properties": {
+                            "places": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/SyncPlace"
+                                }
+                            },
+                            "collections": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/SyncCollection"
+                                }
+                            },
+                            "memberships": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/SyncMembership"
+                                }
+                            },
+                            "photos": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/SyncPhoto"
+                                }
+                            },
+                            "travel": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/SyncTravel"
+                                }
+                            },
+                            "settings": {
+                                "nullable": true,
+                                "allOf": [
+                                    {
+                                        "$ref": "#/components/schemas/SyncSettings"
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    "deleted": {
+                        "type": "object",
+                        "required": [
+                            "places",
+                            "collections",
+                            "memberships",
+                            "photos"
+                        ],
+                        "properties": {
+                            "places": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            },
+                            "collections": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            },
+                            "memberships": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            },
+                            "photos": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "SyncPushResponse": {
+                "type": "object",
+                "required": [
+                    "results",
+                    "lastMutationId"
+                ],
+                "properties": {
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SyncMutationResult"
+                        }
+                    },
+                    "lastMutationId": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                }
+            },
+            "SyncSettings": {
+                "type": "object",
+                "required": [
+                    "home",
+                    "photoFolder",
+                    "version"
+                ],
+                "properties": {
+                    "home": {
+                        "type": "object",
+                        "nullable": true,
+                        "required": [
+                            "lat",
+                            "lon",
+                            "label"
+                        ],
+                        "properties": {
+                            "lat": {
+                                "type": "number",
+                                "format": "double"
+                            },
+                            "lon": {
+                                "type": "number",
+                                "format": "double"
+                            },
+                            "label": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        }
+                    },
+                    "photoFolder": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                }
+            },
+            "SyncTravel": {
+                "type": "object",
+                "required": [
+                    "placeId",
+                    "durationS",
+                    "distanceM",
+                    "status",
+                    "version"
+                ],
+                "properties": {
+                    "placeId": {
+                        "type": "string"
+                    },
+                    "durationS": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "distanceM": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                }
+            }
+        }
+    },
+    "paths": {
+        "/ocs/v2.php/apps/viajes/api/v1/sync/pull": {
+            "get": {
+                "operationId": "sync-pull",
+                "summary": "Download the changes made after a cursor",
+                "description": "A page never splits a version, so it can hold more than `limit` rows when one version touched many rows. Keep pulling with the returned cursor while `hasMore` is true. With `reset` true the client must wipe its synced state and pull again from cursor 0.",
+                "tags": [
+                    "sync"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "description": "Last cursor the client fully applied; 0 downloads everything",
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64",
+                            "default": 0,
+                            "minimum": 0
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "description": "Rows per page before the last version is completed",
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64",
+                            "default": 500,
+                            "minimum": 1,
+                            "maximum": 1000
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A page of changes, or a reset request",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/SyncPullPage"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "cursor or limit is not an integer in range",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Error"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/viajes/api/v1/sync/push": {
+            "post": {
+                "operationId": "sync-push",
+                "summary": "Upload local changes",
+                "description": "Mutations are applied in order, each one atomically with the record of its mutationId, so a batch can be resent safely: mutations already handled are answered with status \"applied\" and reason \"already_applied\". Resend from the first mutation after `lastMutationId` if the response holds fewer results than mutations sent.",
+                "tags": [
+                    "sync"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "clientId": {
+                                        "type": "string",
+                                        "default": "",
+                                        "description": "UUID v7 of this installation, generated once and kept on the device"
+                                    },
+                                    "mutations": {
+                                        "type": "array",
+                                        "default": [],
+                                        "description": "At most 200, with strictly increasing mutationId",
+                                        "items": {
+                                            "$ref": "#/components/schemas/SyncMutation"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "One result per handled mutation, in order",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/SyncPushResponse"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Malformed request; nothing was applied",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Error"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The clientId belongs to another user",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Error"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "tags": [
+        {
+            "name": "sync",
+            "description": "Offline-first sync endpoints. Protocol: docs/sync-protocol.md."
+        }
+    ]
+}

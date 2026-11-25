@@ -15,8 +15,6 @@ namespace OCA\Viajes\Sync;
  *   the non-conflicting fields were applied (or untouched with abortOnConflict).
  * - rejected: $reason is validation|not_found|deleted|invalid_id; $version is null; $server is
  *   ['errors' => [field => message]] for validation, the tombstone for deleted, null otherwise.
- *
- * @psalm-suppress PossiblyUnusedProperty read by the push and REST layers (later tasks)
  */
 final readonly class ApplyResult {
 	public const string APPLIED = 'applied';

@@ -4,7 +4,7 @@
 version = 1
 
 [[annotations]]
-path = ["composer.json", "composer.lock", "vendor-bin/*/composer.json", "vendor-bin/*/composer.lock", ".gitignore", "LICENSE", "docs/**"]
+path = ["composer.json", "composer.lock", "vendor-bin/*/composer.json", "vendor-bin/*/composer.lock", ".gitignore", "LICENSE", "docs/**", "openapi.json"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Viajes contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"

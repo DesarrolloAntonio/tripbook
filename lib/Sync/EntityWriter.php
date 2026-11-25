@@ -33,13 +33,12 @@ use OCP\IDBConnection;
  *
  * Entity-specific behaviour lives in the EntityBinding of each type (repository,
  * validator, factory, delete cascades); this class only knows the generic sync columns.
- *
- * @psalm-suppress UnusedClass used by the push, REST and job layers (later tasks)
  */
 final class EntityWriter {
 	/** @var array<string, EntityBinding> EntityType value => binding */
 	private readonly array $bindings;
 
+	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		private readonly IDBConnection $connection,
 		private readonly VersionClock $clock,

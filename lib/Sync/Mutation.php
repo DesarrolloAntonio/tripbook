@@ -20,7 +20,6 @@ final readonly class Mutation {
 
 	/**
 	 * @param array<string, mixed> $fields
-	 * @psalm-suppress PossiblyUnusedMethod built by the push and REST layers (later tasks)
 	 */
 	public function __construct(
 		public string $type,
