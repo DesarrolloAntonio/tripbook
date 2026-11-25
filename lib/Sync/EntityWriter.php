@@ -181,8 +181,9 @@ final class EntityWriter {
 	}
 
 	/**
-	 * Submitted fields the server changed after $baseVersion (or, with no base version,
-	 * that differ from the server value), widened to whole coupled groups. Submitted order.
+	 * Submitted fields whose value differs from the server value and that the server changed
+	 * after $baseVersion (any differing field when there is no base version), widened to whole
+	 * coupled groups. Submitted order.
 	 *
 	 * @param array<string, mixed> $fields normalized
 	 * @return list<string>
@@ -191,9 +192,9 @@ final class EntityWriter {
 		$conflicting = [];
 		/** @psalm-suppress MixedAssignment */
 		foreach ($fields as $field => $value) {
-			$isConflict = $baseVersion === null
-				? $this->read($current, $field) !== $value
-				: ($current->fieldVersions[$field] ?? 0) > $baseVersion;
+			// Equal values never conflict: both sides already converged.
+			$isConflict = $this->read($current, $field) !== $value
+				&& ($baseVersion === null || ($current->fieldVersions[$field] ?? 0) > $baseVersion);
 			if ($isConflict) {
 				$conflicting[$field] = true;
 			}

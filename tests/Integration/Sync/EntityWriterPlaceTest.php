@@ -157,6 +157,18 @@ final class EntityWriterPlaceTest extends TestCase {
 		$this->assertSame(6, $place->fieldVersions['rating']);
 	}
 
+	public function testEqualValueIsNotAConflict(): void {
+		$id = $this->placeAtVersionFour();
+		$this->assertSame(5, $this->upsert($id, ['name' => 'X'], 4)->version);
+
+		$phone = $this->upsert($id, ['name' => 'X'], 4);
+		$this->assertSame('applied', $phone->status);
+		$this->assertSame([], $phone->conflictFields);
+		$this->assertSame(5, $phone->version);
+		$this->assertSame(5, $this->clock->current($this->userId));
+		$this->assertSame('X', $this->load($id)->name);
+	}
+
 	public function testConflictWithNothingElseToApplyDoesNotConsumeVersion(): void {
 		$id = $this->placeAtVersionFour();
 		$this->upsert($id, ['name' => 'Web name'], 4);
