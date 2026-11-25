@@ -42,6 +42,7 @@ final class PushService {
 		private readonly SyncClientRepository $clients,
 		private readonly ITimeFactory $timeFactory,
 		private readonly LoggerInterface $logger,
+		private readonly AfterCommit $afterCommit,
 	) {
 	}
 
@@ -68,6 +69,7 @@ final class PushService {
 		$results = [];
 		foreach ($batch as $mutation) {
 			$mutationId = $mutation['mutationId'];
+			$mark = $this->afterCommit->mark();
 			$this->connection->beginTransaction();
 			try {
 				$recorded = $this->clients->lockLastMutationId($clientId);
@@ -93,6 +95,7 @@ final class PushService {
 				if ($this->connection->inTransaction()) {
 					$this->connection->rollBack();
 				}
+				$this->afterCommit->discardSince($mark);
 				$this->logger->error('Sync push of client {clientId} stopped at mutation {mutationId}: {message}', [
 					'app' => 'viajes',
 					'clientId' => $clientId,
@@ -103,6 +106,8 @@ final class PushService {
 				break;
 			}
 
+			// Outside the transaction: file work deferred by cascades (e.g. trashing photo files).
+			$this->afterCommit->run();
 			$last = $mutationId;
 			$results[] = [
 				'mutationId' => $mutationId,

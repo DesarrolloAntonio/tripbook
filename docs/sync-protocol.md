@@ -24,7 +24,7 @@ explains the semantics.
   write of that user (all entity types share it). Timestamps (`createdAt`, `updatedAt`) are
   informative only and never used for sync.
 - Entity types: `place`, `collection`, `membership` (a place in a collection), `photo`
-  (writable from a later version), plus read-only `travel` and `settings` in pulls.
+  (see [Photos](#photos)), plus read-only `travel` and `settings` in pulls.
 
 ## Pull: `GET /pull?cursor=<int>&limit=<int>`
 
@@ -82,7 +82,7 @@ Response:
 
 A page **never splits a version**: all rows written with one version arrive on the same
 page. One mutation can write many rows with the same version (deleting a place also
-deletes its memberships, and its photos once photos sync), so **a page can contain more than `limit` rows** when
+deletes its memberships and its photos), so **a page can contain more than `limit` rows** when
 the last version on it touched many rows. Clients must not assume `rows <= limit`.
 
 ### Reset
@@ -132,7 +132,7 @@ Request body (JSON):
 - `mutations`: a list of at most **200** entries, applied in order.
   - `mutationId`: positive integer, strictly increasing within the batch and over the
     lifetime of the `clientId` (see the client guide).
-  - `type`: `place`, `collection` or `membership` (`photo` in a later version).
+  - `type`: `place`, `collection`, `membership` or `photo`.
   - `id`: the entity id (lowercase UUID v7).
   - `op`: `upsert` (create or update) or `delete`.
   - `baseVersion`: the row version the client's edit was based on (from the last pull or
@@ -176,7 +176,7 @@ Each result has:
 | `conflict` / `null` | Some submitted fields conflicted (see below); the others were applied. | the row after applying the rest |
 | `rejected` / `validation` | Invalid fields, unknown `type`. Nothing written. | `{"errors": {"field": "message"}}` |
 | `rejected` / `invalid_id` | `id` is not a lowercase UUID v7. | `null` |
-| `rejected` / `not_found` | Delete of an unknown id; an id that belongs to another user (indistinguishable from unknown); a membership whose place or collection is unknown or deleted. | `null` |
+| `rejected` / `not_found` | Delete of an unknown id; an id that belongs to another user (indistinguishable from unknown); a membership whose place or collection is unknown or deleted; a new photo whose place is unknown or deleted. | `null` |
 | `rejected` / `deleted` | Upsert of a deleted row. Deleted rows are never resurrected. | the tombstone |
 | `rejected` / `duplicate` | A membership for a (place, collection) pair that already has a live membership under another id. | the existing membership |
 
@@ -209,6 +209,77 @@ Conflicts are detected per field:
 | `401` | Not authenticated. |
 | `403` | The `clientId` belongs to another user. |
 | `200` with fewer results than mutations | An unexpected server error stopped the batch. The results cover the mutations handled so far, `lastMutationId` is accurate; resend the rest. |
+
+## Photos
+
+A photo is a sync row (`type: "photo"`) plus, optionally, an image file stored in the
+user's Nextcloud Files. Rows go through push/pull like any entity; the image goes through
+two extra endpoints (same base `/ocs/v2.php/apps/viajes/api/v1`, same headers and auth).
+
+### Photo rows
+
+| Field | Rules |
+|---|---|
+| `placeId` | Required on create, a live place of the user (else `rejected`/`not_found`). Immutable (`validation`). |
+| `position` | Integer >= 0, default 0. Ordering among the place's photos (ties: by id). |
+| `caption` | `null` or a string of at most 512 characters, default `null`. |
+| `fileId`, `mime` | **Server-managed**: set by the content upload, never sent by clients (`validation`). `fileId` is `null` until content is uploaded, and also when the file was deleted (or moved out of reach) in Files: re-upload the content to repair it. |
+
+- **Place version follows its photos** (like an ETag): every applied photo create, update
+  or delete, and every content upload, stamps the photo's place with the same version
+  (no place field changes, so no place field can conflict because of it). The place
+  therefore reappears in the next pull.
+- **Cover:** a place's `coverPhotoId` is `null` or a live photo of that same place
+  (anything else, including another place's or another user's photo, is
+  `rejected`/`validation` with `errors.coverPhotoId`). Deleting the cover photo clears
+  `coverPhotoId` in the same version (a normal field change of the place).
+- **Deletes:** deleting a photo or its place tombstones the photo (deleting a place
+  deletes all its photos with the same version). The image file is moved to the user's
+  Nextcloud trash bin after the change is committed (best effort).
+
+### Upload: `PUT /photos/{id}/content`
+
+The raw request body is the image; `Content-Type` is its type. The photo row must already
+exist (push it first). Responses (OCS envelope, `ocs.data`):
+
+| HTTP | When | `ocs.data` |
+|---|---|---|
+| `200` | Stored. | The photo row (same shape as in pulls), with its new `version`, `fileId` and `mime`. |
+| `400` | Empty body, or no `Content-Length` (chunked transfer encoding is not supported: Nextcloud only exposes a raw PUT body with a length). | `{"message", "errors"}` |
+| `404` | Unknown, deleted or another user's photo. | `{"message", "errors"}` |
+| `413` | Body larger than 25 MB (26214400 bytes). | `{"message", "errors"}` |
+| `415` | `Content-Type` not `image/jpeg`, `image/png`, `image/webp` or `image/heic`. | `{"message", "errors"}` |
+
+The file is `<photoFolder>/<placeId>/<photoId>.<ext>` in the user's Files (`photoFolder`
+from settings, default `Viajes`; `ext` is `jpg`, `png`, `webp` or `heic`). Uploading again
+is safe and replaces the content of the same file (same `fileId`); uploading with another
+type replaces the file (new `fileId`, the old file goes to the trash). Every upload gives
+the photo and its place a new version, so other devices refresh the image.
+
+The server creates an empty `.nomedia` file in `<photoFolder>` so the photos do not show up
+in the Photos and Memories timelines. Notes from checking the sources (Nextcloud 35):
+the server itself has no `.nomedia` handling; the **Photos** app hides folders containing
+an **empty** (size 0) `.nomedia` or `.noimage` file from its timeline and folder views
+(path list cached per user-folder ETag); **Memories** excludes folders containing
+`.nomedia` or `.nomemories` from its timeline and index. `.nomedia` is the one name both
+honour.
+
+### Preview: `GET /photos/{id}/preview?x=<int>&y=<int>`
+
+Returns the image bytes (not an OCS envelope; `Content-Type` is the preview's type), a
+Nextcloud preview scaled to fit in `x` by `y` (each 1-2048, default 512), aspect ratio
+kept. Nextcloud rounds the size up to a power of four (at least 64), so the image can be
+larger than asked. `404` (OCS error body) for an unknown/deleted/other user's photo, a
+photo without content, a file deleted in Files, or a type Nextcloud cannot preview (e.g.
+HEIC without a HEIC preview provider). Out-of-range `x`/`y`: `400` (empty body).
+
+### Client rules for photos
+
+- Create the row with push, then upload the content; keep the local image until the
+  upload returned `200`.
+- After a pull, a photo row with a new `version` may have new content: refetch the preview.
+- `fileId: null` on a live photo means "no image on the server": upload it if the device
+  still has it, otherwise show a placeholder.
 
 ## Client guide
 

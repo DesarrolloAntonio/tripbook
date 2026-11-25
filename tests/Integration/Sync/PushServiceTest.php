@@ -10,6 +10,7 @@ namespace OCA\Viajes\Tests\Integration\Sync;
 use OCA\Viajes\Db\SyncClientRepository;
 use OCA\Viajes\Exception\ClientForbidden;
 use OCA\Viajes\Exception\ValidationFailed;
+use OCA\Viajes\Sync\AfterCommit;
 use OCA\Viajes\Sync\EntityWriter;
 use OCA\Viajes\Sync\PushService;
 use OCA\Viajes\Sync\VersionClock;
@@ -354,6 +355,7 @@ final class PushServiceTest extends TestCase {
 			$this->clients,
 			$time ?? Server::get(ITimeFactory::class),
 			$logger ?? Server::get(LoggerInterface::class),
+			Server::get(AfterCommit::class),
 		);
 	}
 }

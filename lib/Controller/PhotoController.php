@@ -1,0 +1,173 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Viajes\Controller;
+
+use OCA\Viajes\AppInfo\Application;
+use OCA\Viajes\Exception\NotFound;
+use OCA\Viajes\ResponseDefinitions;
+use OCA\Viajes\Service\PhotoFiles;
+use OCA\Viajes\Service\PhotoService;
+use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\Attribute\ApiRoute;
+use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\RequestHeader;
+use OCP\AppFramework\Http\DataResponse;
+use OCP\AppFramework\Http\FileDisplayResponse;
+use OCP\AppFramework\OCSController;
+use OCP\IRequest;
+use OCP\IUserSession;
+
+/**
+ * Photo content. Photo rows themselves are created, edited and deleted through sync push
+ * (type "photo"); see docs/sync-protocol.md.
+ *
+ * An OCSController works for the raw-body upload: for a PUT whose Content-Type is neither
+ * JSON nor form data, IRequest::$put is a stream of the body, and the OCS-APIRequest header
+ * satisfies CSRF as for the other endpoints.
+ *
+ * @psalm-import-type ViajesSyncPhoto from ResponseDefinitions
+ * @psalm-import-type ViajesError from ResponseDefinitions
+ *
+ * @psalm-suppress UnusedClass routed by the framework (#[ApiRoute])
+ */
+final class PhotoController extends OCSController {
+	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
+	public function __construct(
+		IRequest $request,
+		private readonly IUserSession $userSession,
+		private readonly PhotoService $photoService,
+	) {
+		parent::__construct(Application::APP_ID, $request);
+	}
+
+	/**
+	 * Upload the content of a photo
+	 *
+	 * The raw request body is the image (at most 25 MB) and Content-Type its type (the body is
+	 * not described in this spec: the extractor has no raw-body request type). Uploading
+	 * again replaces the content. The photo and its place get a new version.
+	 *
+	 * @param string $id Photo id
+	 * @return DataResponse<Http::STATUS_OK, ViajesSyncPhoto, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_REQUEST_ENTITY_TOO_LARGE|Http::STATUS_UNSUPPORTED_MEDIA_TYPE, ViajesError, array{}>
+	 *
+	 * 200: Content stored; the photo row
+	 * 400: Empty body or no Content-Length (chunked uploads are not supported)
+	 * 404: Unknown, deleted or other user's photo
+	 * 413: Body larger than 25 MB
+	 * 415: Content-Type is not image/jpeg, image/png, image/webp or image/heic
+	 */
+	#[NoAdminRequired]
+	#[RequestHeader(name: 'content-type', description: 'Type of the image: image/jpeg, image/png, image/webp or image/heic')]
+	#[RequestHeader(name: 'content-length', description: 'Size of the body in bytes, at most 26214400')]
+	#[ApiRoute(verb: 'PUT', url: '/api/v1/photos/{id}/content')]
+	public function uploadContent(string $id): DataResponse {
+		$mime = strtolower(trim(explode(';', $this->request->getHeader('content-type'))[0]));
+		if (!isset(PhotoFiles::EXTENSIONS[$mime])) {
+			return self::error(Http::STATUS_UNSUPPORTED_MEDIA_TYPE, 'Content-Type', 'must be one of ' . implode(', ', array_keys(PhotoFiles::EXTENSIONS)));
+		}
+		$length = $this->request->getHeader('content-length');
+		if ($length !== '' && (int)$length > PhotoService::MAX_BYTES) {
+			return self::tooLarge();
+		}
+		$userId = $this->userId();
+		try {
+			$this->photoService->find($userId, $id);
+		} catch (NotFound) {
+			return self::notFound();
+		}
+
+		/** @psalm-suppress NoInterfaceProperties IRequest documents it: @property-read array|resource $put */
+		$body = $this->request->put;
+		if (!is_resource($body)) {
+			return self::error(Http::STATUS_BAD_REQUEST, 'body', 'must be the image content');
+		}
+		// Copy at most one byte over the limit: the declared length is not trusted.
+		$content = fopen('php://temp', 'w+b');
+		if ($content === false) {
+			throw new \RuntimeException('Could not open a temporary stream');
+		}
+		try {
+			$size = stream_copy_to_stream($body, $content, PhotoService::MAX_BYTES + 1);
+			if ($size === false || $size === 0) {
+				return self::error(Http::STATUS_BAD_REQUEST, 'body', 'must be the image content');
+			}
+			if ($size > PhotoService::MAX_BYTES) {
+				return self::tooLarge();
+			}
+			rewind($content);
+			$photo = $this->photoService->storeContent($userId, $id, $mime, $content);
+		} catch (NotFound) {
+			return self::notFound();
+		} finally {
+			// Files closes the stream it writes from; close it here on the other paths.
+			/** @psalm-suppress RedundantCondition psalm cannot know that storeContent() closed it */
+			if (is_resource($content)) {
+				fclose($content);
+			}
+		}
+
+		/** @var ViajesSyncPhoto $data Serializer rows have the documented shape */
+		$data = $this->photoService->toArray($photo);
+		return new DataResponse($data);
+	}
+
+	/**
+	 * Get a preview of a photo
+	 *
+	 * The image is scaled to fit in x by y pixels, keeping its aspect ratio. Nextcloud rounds
+	 * the requested size up to a power of four (at least 64), so the image can be larger.
+	 *
+	 * @param string $id Photo id
+	 * @param int<1, 2048> $x Maximum width
+	 * @param int<1, 2048> $y Maximum height
+	 * @return FileDisplayResponse<Http::STATUS_OK, array{Content-Type: string}>|DataResponse<Http::STATUS_NOT_FOUND, ViajesError, array{}>
+	 *
+	 * 200: The preview image
+	 * 404: Unknown, deleted or other user's photo, no content uploaded, file deleted in Files, or no preview available
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/photos/{id}/preview')]
+	public function preview(string $id, int $x = 512, int $y = 512): FileDisplayResponse|DataResponse {
+		// Defaults are literals (= PhotoService::DEFAULT_PREVIEW_SIZE): the OpenAPI extractor does
+		// not resolve class constants. The framework enforces the documented ranges (400).
+		try {
+			$preview = $this->photoService->preview($this->userId(), $id, $x, $y);
+		} catch (NotFound) {
+			return self::notFound();
+		}
+		return new FileDisplayResponse($preview, Http::STATUS_OK, ['Content-Type' => $preview->getMimeType()]);
+	}
+
+	/** @return DataResponse<Http::STATUS_NOT_FOUND, ViajesError, array{}> */
+	private static function notFound(): DataResponse {
+		return self::error(Http::STATUS_NOT_FOUND, 'id', 'photo not found');
+	}
+
+	/** @return DataResponse<Http::STATUS_REQUEST_ENTITY_TOO_LARGE, ViajesError, array{}> */
+	private static function tooLarge(): DataResponse {
+		return self::error(Http::STATUS_REQUEST_ENTITY_TOO_LARGE, 'body', 'must be at most ' . PhotoService::MAX_BYTES . ' bytes');
+	}
+
+	/**
+	 * @template S of Http::STATUS_*
+	 * @param S $status
+	 * @return DataResponse<S, ViajesError, array{}>
+	 */
+	private static function error(int $status, string $field, string $error): DataResponse {
+		return new DataResponse(['message' => $field . ' ' . $error, 'errors' => [$field => $error]], $status);
+	}
+
+	/** #[NoAdminRequired] without #[PublicPage]: the framework only calls us for a logged-in user. */
+	private function userId(): string {
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			throw new \LogicException('No user in session');
+		}
+		return $user->getUID();
+	}
+}

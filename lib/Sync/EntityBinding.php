@@ -22,6 +22,7 @@ final readonly class EntityBinding {
 	 * @param SyncRepository<Place>|SyncRepository<Collection>|SyncRepository<Membership>|SyncRepository<Photo> $repository
 	 * @param \Closure():(Place|Collection|Membership|Photo) $factory new, empty entity
 	 * @param list<DeleteCascade> $deleteCascades
+	 * @param list<WriteHook> $writeHooks run after a create or a change of a live row
 	 */
 	public function __construct(
 		public SyncRepository $repository,
@@ -29,6 +30,7 @@ final readonly class EntityBinding {
 		public \Closure $factory,
 		public array $deleteCascades = [],
 		public ?MutationGuard $guard = null,
+		public array $writeHooks = [],
 	) {
 	}
 

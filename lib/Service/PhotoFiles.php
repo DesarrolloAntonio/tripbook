@@ -1,0 +1,179 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Viajes\Service;
+
+use OCA\Viajes\Db\Photo;
+use OCA\Viajes\Db\UserStateRepository;
+use OCA\Viajes\Sync\AfterCommit;
+use OCA\Viajes\Sync\Serializer;
+use OCP\Files\File;
+use OCP\Files\Folder;
+use OCP\Files\IRootFolder;
+use OCP\Files\NotFoundException;
+use OCP\Files\NotPermittedException;
+use Psr\Log\LoggerInterface;
+
+/**
+ * Photo files in the user's Files: `<photo_folder>/<placeId>/<photoId>.<ext>`.
+ *
+ * Never call these methods inside a database transaction (filesystem work must not hold
+ * DB locks); cascades use trashAfterCommit().
+ */
+final class PhotoFiles {
+	/** Accepted upload types => file extension. */
+	public const array EXTENSIONS = [
+		'image/jpeg' => 'jpg',
+		'image/png' => 'png',
+		'image/webp' => 'webp',
+		'image/heic' => 'heic',
+	];
+
+	/**
+	 * Marker that keeps the photo folder out of the Photos and Memories timelines. Both look
+	 * for it by name; Photos also requires it to be empty (size 0).
+	 */
+	public const string NOMEDIA = '.nomedia';
+
+	/** @var array<string, Folder> user id => user folder, cached for the request */
+	private array $userFolders = [];
+
+	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
+	public function __construct(
+		private readonly IRootFolder $rootFolder,
+		private readonly UserStateRepository $states,
+		private readonly AfterCommit $afterCommit,
+		private readonly LoggerInterface $logger,
+	) {
+	}
+
+	/**
+	 * Writes the content of a photo, replacing the file if it exists (same file id).
+	 *
+	 * @param resource $stream
+	 * @return array{File, bool} the file and whether it was created by this call
+	 * @throws \InvalidArgumentException unsupported mime type
+	 * @throws NotPermittedException|\OCP\Files\GenericFileException|\OCP\Lock\LockedException
+	 */
+	public function store(string $userId, string $placeId, string $photoId, string $mime, $stream): array {
+		$extension = self::EXTENSIONS[$mime] ?? throw new \InvalidArgumentException('Unsupported photo type ' . $mime);
+		$folder = self::ensureFolder($this->photoFolder($userId), $placeId);
+		$name = $photoId . '.' . $extension;
+		if ($folder->nodeExists($name)) {
+			$file = $folder->get($name);
+			if (!$file instanceof File) {
+				throw new NotPermittedException('A folder is in the way of photo file ' . $name);
+			}
+			$file->putContent($stream);
+			return [$file, false];
+		}
+		return [$folder->newFile($name, $stream), true];
+	}
+
+	/** The photo's file, or null when it was deleted (or moved out of reach) in Files. */
+	public function find(string $userId, ?int $fileId): ?File {
+		if ($fileId === null) {
+			return null;
+		}
+		try {
+			$node = $this->userFolder($userId)->getFirstNodeById($fileId);
+		} catch (NotFoundException|NotPermittedException) {
+			return null;
+		}
+		return $node instanceof File ? $node : null;
+	}
+
+	/**
+	 * Moves the file to the trash bin (files_trashbin wraps the user's storage; without it the
+	 * file is deleted). Best effort: failures are logged.
+	 */
+	public function trash(string $userId, int $fileId): void {
+		try {
+			$this->find($userId, $fileId)?->delete();
+		} catch (\Throwable $e) {
+			$this->logger->warning('Could not remove photo file {fileId} of {userId}: {message}', [
+				'app' => 'viajes',
+				'fileId' => $fileId,
+				'userId' => $userId,
+				'message' => $e->getMessage(),
+				'exception' => $e,
+			]);
+		}
+	}
+
+	/**
+	 * trash() once the current transaction commits (dropped if it rolls back).
+	 *
+	 * @param list<int> $fileIds
+	 */
+	public function trashAfterCommit(string $userId, array $fileIds): void {
+		if ($fileIds === []) {
+			return;
+		}
+		$this->afterCommit->defer(function () use ($userId, $fileIds): void {
+			foreach ($fileIds as $fileId) {
+				$this->trash($userId, $fileId);
+			}
+		});
+	}
+
+	/**
+	 * API array of a photo; `fileId` is null when the file no longer exists in Files.
+	 * Costs one file-cache lookup per photo with a file.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public function toArray(Photo $photo): array {
+		$data = Serializer::toArray($photo);
+		if (!$photo->deleted && $photo->fileId !== null && $this->find($photo->userId, $photo->fileId) === null) {
+			$data['fileId'] = null;
+		}
+		return $data;
+	}
+
+	/** `<photo_folder>` in the user's Files, created with its .nomedia marker if missing. */
+	private function photoFolder(string $userId): Folder {
+		$path = $this->states->find($userId)?->photoFolder ?? 'Viajes';
+		$folder = self::ensureFolder($this->userFolder($userId), $path);
+		if (!$folder->nodeExists(self::NOMEDIA)) {
+			$folder->newFile(self::NOMEDIA);
+		}
+		return $folder;
+	}
+
+	/**
+	 * Gets or creates a (nested) folder. Not Folder::getOrCreateFolder(): in NC 35 it fails on
+	 * the lazy user folder of a user whose `files` folder does not exist yet (never logged in),
+	 * creates only the last path segment, and falls back to "name (1)" when a file is in the way.
+	 *
+	 * @throws NotPermittedException
+	 */
+	private static function ensureFolder(Folder $folder, string $path): Folder {
+		foreach (explode('/', $path) as $segment) {
+			if ($segment === '' || $segment === '.') {
+				continue;
+			}
+			if ($segment === '..') {
+				throw new NotPermittedException('Invalid photo folder ' . $path);
+			}
+			if (!$folder->nodeExists($segment)) {
+				$folder = $folder->newFolder($segment);
+				continue;
+			}
+			$node = $folder->get($segment);
+			if (!$node instanceof Folder) {
+				throw new NotPermittedException('A file is in the way of photo folder ' . $path);
+			}
+			$folder = $node;
+		}
+		return $folder;
+	}
+
+	private function userFolder(string $userId): Folder {
+		return $this->userFolders[$userId] ??= $this->rootFolder->getUserFolder($userId);
+	}
+}

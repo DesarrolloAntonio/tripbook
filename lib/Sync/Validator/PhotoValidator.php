@@ -1,0 +1,91 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Viajes\Sync\Validator;
+
+use OCA\Viajes\Db\Collection;
+use OCA\Viajes\Db\Membership;
+use OCA\Viajes\Db\Photo;
+use OCA\Viajes\Db\Place;
+use OCA\Viajes\Exception\ValidationFailed;
+use OCA\Viajes\Sync\Uuid;
+
+/**
+ * Pure (no DB) validation of photo fields. placeId is required on create and immutable;
+ * fileId and mime are set by the server when the content is uploaded, never by clients.
+ */
+final class PhotoValidator implements EntityValidator {
+	public const int MAX_CAPTION_LENGTH = 512;
+
+	private const array SERVER_MANAGED = ['fileId', 'mime'];
+
+	#[\Override]
+	public function validate(array $fields, Place|Collection|Membership|Photo|null $current): array {
+		if ($current !== null && !$current instanceof Photo) {
+			throw new \InvalidArgumentException('PhotoValidator only validates photos');
+		}
+
+		$errors = [];
+		$normalized = [];
+		/** @psalm-suppress MixedAssignment */
+		foreach ($fields as $field => $value) {
+			try {
+				$normalized[$field] = match ($field) {
+					'placeId' => $this->placeId($value, $current),
+					'position' => is_int($value) && $value >= 0 ? $value : throw new \DomainException('must be an integer >= 0'),
+					'caption' => $this->caption($value),
+					default => throw new \DomainException(in_array($field, self::SERVER_MANAGED, true)
+						? 'is set by the server (upload the content instead)'
+						: 'unknown field'),
+				};
+			} catch (\DomainException $e) {
+				$errors[$field] = $e->getMessage();
+			}
+		}
+		if ($current === null && !array_key_exists('placeId', $fields)) {
+			$errors['placeId'] = 'required';
+		}
+
+		if ($errors !== []) {
+			throw new ValidationFailed($errors);
+		}
+		return $normalized;
+	}
+
+	#[\Override]
+	public function defaults(): array {
+		return ['position' => 0, 'caption' => null];
+	}
+
+	#[\Override]
+	public function coupledFields(): array {
+		return [];
+	}
+
+	private function placeId(mixed $value, ?Photo $current): string {
+		if (!is_string($value) || !Uuid::isV7($value)) {
+			throw new \DomainException('must be a lowercase UUID v7');
+		}
+		if ($current !== null && $value !== $current->placeId) {
+			throw new \DomainException('is immutable');
+		}
+		return $value;
+	}
+
+	private function caption(mixed $value): ?string {
+		if ($value === null) {
+			return null;
+		}
+		if (!is_string($value) || !mb_check_encoding($value, 'UTF-8')) {
+			throw new \DomainException('must be null or a UTF-8 string');
+		}
+		if (mb_strlen($value) > self::MAX_CAPTION_LENGTH) {
+			throw new \DomainException('must be at most ' . self::MAX_CAPTION_LENGTH . ' characters');
+		}
+		return $value;
+	}
+}

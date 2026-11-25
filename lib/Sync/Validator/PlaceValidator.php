@@ -12,6 +12,7 @@ use OCA\Viajes\Db\Membership;
 use OCA\Viajes\Db\Photo;
 use OCA\Viajes\Db\Place;
 use OCA\Viajes\Exception\ValidationFailed;
+use OCA\Viajes\Sync\Uuid;
 
 /**
  * Pure (no DB) validation of place fields.
@@ -45,7 +46,8 @@ final class PlaceValidator implements EntityValidator {
 					'rating' => $this->rating($value),
 					'link', 'sourceUrl' => $this->url($value),
 					'tags' => $this->tags($value),
-					'coverPhotoId' => $value === null ? null : throw new \DomainException('must be null (photos are not supported yet)'),
+					// Pure check only; PlaceGuard checks that the photo is a live photo of this place.
+					'coverPhotoId' => $value === null || (is_string($value) && Uuid::isV7($value)) ? $value : throw new \DomainException('must be null or a photo id'),
 					default => throw new \DomainException('unknown field'),
 				};
 			} catch (\DomainException $e) {

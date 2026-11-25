@@ -192,9 +192,13 @@ final class PlaceValidatorTest extends TestCase {
 		$this->assertArrayHasKey('tags', $this->errors(['name' => 'x', 'tags' => [...$fifty, 'tag51']]));
 	}
 
-	public function testCoverPhotoIdOnlyNull(): void {
+	/** Shape only; that the photo is a live photo of the place is checked by PlaceGuard. */
+	public function testCoverPhotoIdIsNullOrPhotoId(): void {
 		$this->assertNull($this->validator->validate(['name' => 'x', 'coverPhotoId' => null], null)['coverPhotoId']);
-		$this->assertArrayHasKey('coverPhotoId', $this->errors(['name' => 'x', 'coverPhotoId' => '01890a5d-ac96-774b-bcce-b302099a8057']));
+		$id = '01890a5d-ac96-774b-bcce-b302099a8057';
+		$this->assertSame($id, $this->validator->validate(['name' => 'x', 'coverPhotoId' => $id], null)['coverPhotoId']);
+		$this->assertArrayHasKey('coverPhotoId', $this->errors(['name' => 'x', 'coverPhotoId' => strtoupper($id)]));
+		$this->assertArrayHasKey('coverPhotoId', $this->errors(['name' => 'x', 'coverPhotoId' => 5]));
 	}
 
 	public function testDescriptionAndLocationText(): void {

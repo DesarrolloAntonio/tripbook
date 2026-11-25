@@ -15,6 +15,7 @@ use OCA\Viajes\Db\Travel;
 use OCA\Viajes\Db\TravelRepository;
 use OCA\Viajes\Db\UserState;
 use OCA\Viajes\Db\UserStateRepository;
+use OCA\Viajes\Service\PhotoFiles;
 use OCP\IDBConnection;
 
 /**
@@ -57,6 +58,7 @@ final class PullService {
 		private readonly MembershipRepository $memberships,
 		private readonly PhotoRepository $photos,
 		private readonly TravelRepository $travel,
+		private readonly PhotoFiles $photoFiles,
 	) {
 	}
 
@@ -78,6 +80,17 @@ final class PullService {
 			$this->connection->rollBack();
 			throw $e;
 		}
+
+		// After the transaction (file lookups may set up the user's mounts, which writes):
+		// a photo whose file was deleted in Files is reported without fileId.
+		$page['changes']['photos'] = array_map(function (array $photo) use ($userId): array {
+			/** @var mixed $fileId */
+			$fileId = $photo['fileId'] ?? null;
+			if (is_int($fileId) && $this->photoFiles->find($userId, $fileId) === null) {
+				$photo['fileId'] = null;
+			}
+			return $photo;
+		}, $page['changes']['photos']);
 		return $page;
 	}
 

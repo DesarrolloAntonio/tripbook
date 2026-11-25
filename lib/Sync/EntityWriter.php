@@ -12,11 +12,13 @@ use OCA\Viajes\Db\CollectionRepository;
 use OCA\Viajes\Db\Membership;
 use OCA\Viajes\Db\MembershipRepository;
 use OCA\Viajes\Db\Photo;
+use OCA\Viajes\Db\PhotoRepository;
 use OCA\Viajes\Db\Place;
 use OCA\Viajes\Db\PlaceRepository;
 use OCA\Viajes\Exception\ValidationFailed;
 use OCA\Viajes\Sync\Validator\CollectionValidator;
 use OCA\Viajes\Sync\Validator\MembershipValidator;
+use OCA\Viajes\Sync\Validator\PhotoValidator;
 use OCA\Viajes\Sync\Validator\PlaceValidator;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\DB\Exception as DbException;
@@ -32,7 +34,13 @@ use OCP\IDBConnection;
  * transaction is rolled back, which also gives the version back.
  *
  * Entity-specific behaviour lives in the EntityBinding of each type (repository,
- * validator, factory, delete cascades); this class only knows the generic sync columns.
+ * validator, factory, delete cascades, guard, write hooks); this class only knows the
+ * generic sync columns.
+ *
+ * Side effects outside the database (files) are never done inside the transaction:
+ * cascades defer them to AfterCommit, which this class runs after committing when its
+ * transaction is the outermost one, and discards when it rolls back. A caller that wraps
+ * apply() in its own transaction must do the same after its commit/rollback.
  */
 final class EntityWriter {
 	/** @var array<string, EntityBinding> EntityType value => binding */
@@ -43,19 +51,26 @@ final class EntityWriter {
 		private readonly IDBConnection $connection,
 		private readonly VersionClock $clock,
 		private readonly RowStamper $stamper,
+		private readonly AfterCommit $afterCommit,
 		PlaceRepository $places,
 		PlaceValidator $placeValidator,
+		PlaceGuard $placeGuard,
 		CollectionRepository $collections,
 		CollectionValidator $collectionValidator,
 		MembershipRepository $memberships,
 		MembershipValidator $membershipValidator,
 		MembershipGuard $membershipGuard,
 		MembershipDeleteCascade $membershipCascade,
+		PhotoRepository $photos,
+		PhotoValidator $photoValidator,
+		PhotoGuard $photoGuard,
+		PhotoCascade $photoCascade,
 	) {
 		$this->bindings = [
-			EntityType::Place->value => new EntityBinding($places, $placeValidator, static fn (): Place => new Place(), [$membershipCascade]),
+			EntityType::Place->value => new EntityBinding($places, $placeValidator, static fn (): Place => new Place(), [$membershipCascade, $photoCascade], $placeGuard),
 			EntityType::Collection->value => new EntityBinding($collections, $collectionValidator, static fn (): Collection => new Collection(), [$membershipCascade]),
 			EntityType::Membership->value => new EntityBinding($memberships, $membershipValidator, static fn (): Membership => new Membership(), [], $membershipGuard),
+			EntityType::Photo->value => new EntityBinding($photos, $photoValidator, static fn (): Photo => new Photo(), [$photoCascade], $photoGuard, [$photoCascade]),
 		];
 	}
 
@@ -76,6 +91,7 @@ final class EntityWriter {
 		}
 
 		// Nested calls (e.g. inside a caller's transaction) use a savepoint.
+		$mark = $this->afterCommit->mark();
 		$this->connection->beginTransaction();
 		try {
 			$version = $this->clock->next($userId);
@@ -84,12 +100,17 @@ final class EntityWriter {
 				: $this->upsert($binding, $userId, $mutation, $version, $abortOnConflict);
 		} catch (\Throwable $e) {
 			$this->connection->rollBack();
+			$this->afterCommit->discardSince($mark);
 			throw $e;
 		}
-		if ($wrote) {
-			$this->connection->commit();
-		} else {
+		if (!$wrote) {
 			$this->connection->rollBack();
+			$this->afterCommit->discardSince($mark);
+			return $result;
+		}
+		$this->connection->commit();
+		if (!$this->connection->inTransaction()) {
+			$this->afterCommit->run();
 		}
 		return $result;
 	}
@@ -137,6 +158,9 @@ final class EntityWriter {
 
 		$this->stamper->stamp($current, $version, $changed);
 		$binding->update($current);
+		foreach ($binding->writeHooks as $hook) {
+			$hook->afterWrite($userId, $current, $version);
+		}
 		$server = Serializer::toArray($current);
 		return [$conflicts === []
 			? ApplyResult::applied($version, $server)
@@ -176,6 +200,9 @@ final class EntityWriter {
 				return [ApplyResult::rejected(ApplyResult::REASON_NOT_FOUND), false];
 			}
 			throw $e;
+		}
+		foreach ($binding->writeHooks as $hook) {
+			$hook->afterWrite($userId, $entity, $version);
 		}
 		return [ApplyResult::applied($version, Serializer::toArray($entity)), true];
 	}
