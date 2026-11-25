@@ -20,7 +20,6 @@ use OCA\Viajes\Db\SyncClientRepository;
 use OCA\Viajes\Db\Travel;
 use OCA\Viajes\Db\TravelRepository;
 use OCA\Viajes\Db\UserStateRepository;
-use OCP\DB\Exception;
 use OCP\IDBConnection;
 use OCP\Server;
 use PHPUnit\Framework\TestCase;
@@ -223,28 +222,26 @@ final class SchemaTest extends TestCase {
 		$this->assertCount(1, $repo->findByPlace($this->userId, $p1));
 		$this->assertCount(0, $repo->findByPlace($this->otherUserId, $p1));
 		$this->assertCount(2, $repo->findByCollection($this->userId, $c1));
-		$pair = $repo->findPair($this->userId, $p2, $c1);
+		$pair = $repo->findLivePair($this->userId, $p2, $c1);
 		$this->assertNotNull($pair);
 		$this->assertSame($m2->id, $pair->id);
-		$this->assertNull($repo->findPair($this->userId, $p2, $this->uuid()));
-		$this->assertNull($repo->findPair($this->otherUserId, $p2, $c1));
+		$this->assertNull($repo->findLivePair($this->userId, $p2, $this->uuid()));
+		$this->assertNull($repo->findLivePair($this->otherUserId, $p2, $c1));
 
 		$changed = $repo->findChangedSince($this->userId, 3, 10);
 		$this->assertSame([$m2->id], array_map(static fn (Membership $m): string => $m->id, $changed));
 	}
 
-	public function testDuplicateMembershipPairViolatesUniqueConstraint(): void {
+	public function testMembershipPairIndexIsNotUnique(): void {
+		// Uniqueness of live pairs is enforced by the entity writer, so that a pair can be
+		// re-added after its membership was tombstoned.
 		$repo = Server::get(MembershipRepository::class);
 		$placeId = $this->uuid();
 		$collectionId = $this->uuid();
 		$repo->insert($this->membership($placeId, $collectionId));
+		$repo->insert($this->membership($placeId, $collectionId));
 
-		try {
-			$repo->insert($this->membership($placeId, $collectionId));
-			$this->fail('Expected unique constraint violation');
-		} catch (Exception $e) {
-			$this->assertSame(Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION, $e->getReason());
-		}
+		$this->assertNotNull($repo->findLivePair($this->userId, $placeId, $collectionId));
 	}
 
 	public function testPhotoRoundTripAndFinders(): void {

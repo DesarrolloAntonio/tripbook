@@ -7,8 +7,6 @@ declare(strict_types=1);
 
 namespace OCA\Viajes\Db;
 
-use OCP\AppFramework\Db\DoesNotExistException;
-
 /**
  * @template-extends SyncRepository<Membership>
  *
@@ -32,13 +30,15 @@ final class MembershipRepository extends SyncRepository {
 	}
 
 	/**
-	 * Tombstones included (the unique index covers them too).
+	 * The live membership of the pair. Tombstones are ignored: the pair index is not unique
+	 * (see Version1000Date20261202000000), so a pair may have any number of tombstones.
 	 */
-	public function findPair(string $userId, string $placeId, string $collectionId): ?Membership {
-		try {
-			return $this->findOneBy(['userId' => $userId, 'placeId' => $placeId, 'collectionId' => $collectionId]);
-		} catch (DoesNotExistException) {
-			return null;
+	public function findLivePair(string $userId, string $placeId, string $collectionId): ?Membership {
+		foreach ($this->findBy(['userId' => $userId, 'placeId' => $placeId, 'collectionId' => $collectionId]) as $membership) {
+			if (!$membership->deleted) {
+				return $membership;
+			}
 		}
+		return null;
 	}
 }

@@ -28,6 +28,7 @@ final readonly class EntityBinding {
 		public EntityValidator $validator,
 		public \Closure $factory,
 		public array $deleteCascades = [],
+		public ?MutationGuard $guard = null,
 	) {
 	}
 

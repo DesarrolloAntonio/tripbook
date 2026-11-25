@@ -27,6 +27,7 @@ final readonly class ApplyResult {
 	public const string REASON_NOT_FOUND = 'not_found';
 	public const string REASON_DELETED = 'deleted';
 	public const string REASON_INVALID_ID = 'invalid_id';
+	public const string REASON_DUPLICATE = 'duplicate';
 
 	/**
 	 * @param list<string> $conflictFields

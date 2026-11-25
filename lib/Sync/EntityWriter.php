@@ -8,11 +8,15 @@ declare(strict_types=1);
 namespace OCA\Viajes\Sync;
 
 use OCA\Viajes\Db\Collection;
+use OCA\Viajes\Db\CollectionRepository;
 use OCA\Viajes\Db\Membership;
+use OCA\Viajes\Db\MembershipRepository;
 use OCA\Viajes\Db\Photo;
 use OCA\Viajes\Db\Place;
 use OCA\Viajes\Db\PlaceRepository;
 use OCA\Viajes\Exception\ValidationFailed;
+use OCA\Viajes\Sync\Validator\CollectionValidator;
+use OCA\Viajes\Sync\Validator\MembershipValidator;
 use OCA\Viajes\Sync\Validator\PlaceValidator;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\DB\Exception as DbException;
@@ -42,9 +46,17 @@ final class EntityWriter {
 		private readonly RowStamper $stamper,
 		PlaceRepository $places,
 		PlaceValidator $placeValidator,
+		CollectionRepository $collections,
+		CollectionValidator $collectionValidator,
+		MembershipRepository $memberships,
+		MembershipValidator $membershipValidator,
+		MembershipGuard $membershipGuard,
+		MembershipDeleteCascade $membershipCascade,
 	) {
 		$this->bindings = [
-			EntityType::Place->value => new EntityBinding($places, $placeValidator, static fn (): Place => new Place()),
+			EntityType::Place->value => new EntityBinding($places, $placeValidator, static fn (): Place => new Place(), [$membershipCascade]),
+			EntityType::Collection->value => new EntityBinding($collections, $collectionValidator, static fn (): Collection => new Collection(), [$membershipCascade]),
+			EntityType::Membership->value => new EntityBinding($memberships, $membershipValidator, static fn (): Membership => new Membership(), [], $membershipGuard),
 		];
 	}
 
@@ -98,6 +110,10 @@ final class EntityWriter {
 		} catch (ValidationFailed $e) {
 			return [ApplyResult::invalid($e->errors), false];
 		}
+		$rejection = $binding->guard?->check($userId, $current->id, $fields, $current);
+		if ($rejection !== null) {
+			return [$rejection, false];
+		}
 
 		$conflicts = $this->conflictFields($binding, $current, $fields, $mutation->baseVersion);
 		if ($conflicts !== [] && $abortOnConflict) {
@@ -137,6 +153,10 @@ final class EntityWriter {
 			$fields = $binding->validator->validate($mutation->fields, null);
 		} catch (ValidationFailed $e) {
 			return [ApplyResult::invalid($e->errors), false];
+		}
+		$rejection = $binding->guard?->check($userId, $mutation->id, $fields, null);
+		if ($rejection !== null) {
+			return [$rejection, false];
 		}
 
 		$entity = ($binding->factory)();
