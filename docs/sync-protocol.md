@@ -218,21 +218,36 @@ Conflicts are detected per field:
   installation's `clientId`.
 - **Outbox.** Every local write updates the entity in Room and appends a mutation
   (`type`, `id`, `op`, `baseVersion`, `fields`) to an outbox table in the same transaction.
-  Successive edits of one entity may be coalesced while they are unsent.
-- **Ordered by entity.** Mutations of one entity are sent in the order they were made. A
-  mutation that failed (no response) or is waiting for conflict resolution holds back the
-  later mutations **for the same entity**; other entities keep syncing. A membership also
-  waits for the creation of its place and collection.
+  Successive edits of one entity may be coalesced only while the entry has no
+  `mutationId` yet (was never sent); an entry that has been sent is never changed.
 - **mutationId.** Keep one persisted, monotonically increasing counter per `clientId`.
   Assign a `mutationId` to an outbox entry when it is first put in a batch, and store it
-  with the entry before sending. Resending an unanswered batch reuses the same ids (the
-  server answers `already_applied` for what it already handled). Held-back entries get
-  their id only when they are actually sent, so they always get a higher id than anything
-  already recorded. After a response, drop every entry with `mutationId <= lastMutationId`;
-  if fewer results came back than sent, resend the remaining ones (same ids).
+  with the entry before sending. The server only remembers the highest `mutationId` it
+  recorded and answers every id at or below it with `already_applied` **without applying
+  it**, so the order in which ids reach the server is what keeps mutations from being lost.
+- **Ordering rule (never break it).**
+  - Never send a `mutationId` higher than an already-sent-but-unacknowledged one, unless
+    that one comes before it in the same batch.
+  - Build every batch as: all previously sent, unacknowledged entries, in `mutationId`
+    order, with their stored ids; then new entries with fresh ids from the counter.
+  - Never have two pushes in flight for the same `clientId` (one sync worker at a time).
+  - After a response, an entry is acknowledged when its `mutationId <= lastMutationId`;
+    handle its result and remove it from the outbox. Entries above `lastMutationId` (no
+    response at all, or fewer results than sent) stay unacknowledged and must be sent first
+    in the next push, with the same ids. The server answers `already_applied` for any of
+    them it did handle.
+- **Ordered by entity.** Mutations of one entity are sent in the order they were made, and
+  a membership is sent after (or in the same batch as) the creation of its place and
+  collection. Only an entity **waiting for conflict resolution** holds back its later
+  mutations: those stay in the outbox without a `mutationId` until the user resolves the
+  conflict, while other entities keep syncing; when finally sent they get fresh, higher ids.
+  An unanswered entry is never held back: it is resent first (rule above).
 - **WorkManager.** Run sync as unique work: an expedited one-time request after local
-  changes and a periodic request, both with a network constraint and exponential backoff.
-  One run = push the outbox (in batches of <= 200), then pull until `hasMore` is false.
+  changes (`ExistingWorkPolicy.KEEP`) and a periodic request, both with a network
+  constraint and exponential backoff. The two can overlap, so guard the sync run itself
+  with a process-wide mutex: only one push may be in flight per `clientId`. One run =
+  push the outbox (in batches of <= 200, following the ordering rule), then pull until
+  `hasMore` is false.
 - **Applying pulls.** Apply each page in one Room transaction together with the new
   cursor: upsert `changes`, delete the ids in `deleted`, ignore travel rows for unknown or
   deleted places. Rows you just pushed come back in the pull; applying them again is
