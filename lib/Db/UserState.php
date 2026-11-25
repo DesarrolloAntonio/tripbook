@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Viajes\Db;
+
+use OCP\AppFramework\ORM\Attribute\Column;
+use OCP\AppFramework\ORM\Attribute\Entity;
+use OCP\AppFramework\ORM\Attribute\Id;
+use OCP\DB\Schema\ColumnType;
+
+/**
+ * @psalm-suppress MissingConstructor, PossiblyUnusedProperty hydrated by the ORM
+ */
+#[Entity(name: 'viajes_users')]
+final class UserState {
+	#[Id]
+	#[Column(name: 'user_id', type: ColumnType::String, length: 64)]
+	public string $userId;
+
+	/** Last version handed out to this user (see VersionClock). */
+	#[Column(name: 'version', type: ColumnType::Bigint)]
+	public int $version = 0;
+
+	/** Highest version whose tombstones have been purged. */
+	#[Column(name: 'purged_version', type: ColumnType::Bigint)]
+	public int $purgedVersion = 0;
+
+	#[Column(name: 'home_lat', type: ColumnType::Float, nullable: true)]
+	public ?float $homeLat = null;
+
+	#[Column(name: 'home_lon', type: ColumnType::Float, nullable: true)]
+	public ?float $homeLon = null;
+
+	#[Column(name: 'home_label', type: ColumnType::String, length: 255, nullable: true)]
+	public ?string $homeLabel = null;
+
+	#[Column(name: 'photo_folder', type: ColumnType::String, length: 255, default: 'Viajes')]
+	public string $photoFolder = 'Viajes';
+
+	#[Column(name: 'settings_version', type: ColumnType::Bigint)]
+	public int $settingsVersion = 0;
+}

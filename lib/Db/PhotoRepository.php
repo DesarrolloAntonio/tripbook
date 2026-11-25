@@ -1,0 +1,27 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Viajes\Db;
+
+/**
+ * @template-extends SyncRepository<Photo>
+ *
+ * @psalm-suppress UnusedClass used by later tasks
+ */
+final class PhotoRepository extends SyncRepository {
+	public const string entityClass = Photo::class;
+
+	/**
+	 * @return list<Photo> ordered by position ASC (then id), tombstones included
+	 */
+	public function findByPlace(string $userId, string $placeId): array {
+		return iterator_to_array($this->findBy(
+			['userId' => $userId, 'placeId' => $placeId],
+			['position' => \SortDirection::Ascending, 'id' => \SortDirection::Ascending],
+		), false);
+	}
+}

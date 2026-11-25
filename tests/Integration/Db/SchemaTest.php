@@ -1,0 +1,365 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Viajes\Tests\Integration\Db;
+
+use OCA\Viajes\Db\Collection;
+use OCA\Viajes\Db\CollectionRepository;
+use OCA\Viajes\Db\Membership;
+use OCA\Viajes\Db\MembershipRepository;
+use OCA\Viajes\Db\Photo;
+use OCA\Viajes\Db\PhotoRepository;
+use OCA\Viajes\Db\Place;
+use OCA\Viajes\Db\PlaceRepository;
+use OCA\Viajes\Db\SyncClient;
+use OCA\Viajes\Db\SyncClientRepository;
+use OCA\Viajes\Db\Travel;
+use OCA\Viajes\Db\TravelRepository;
+use OCA\Viajes\Db\UserStateRepository;
+use OCP\DB\Exception;
+use OCP\IDBConnection;
+use OCP\Server;
+use PHPUnit\Framework\TestCase;
+
+final class SchemaTest extends TestCase {
+	private string $userId;
+	private string $otherUserId;
+	private string $clientId;
+
+	protected function setUp(): void {
+		$suffix = bin2hex(random_bytes(6));
+		$this->userId = 'schematest-' . $suffix;
+		$this->otherUserId = 'schematest-other-' . $suffix;
+		$this->clientId = 'client-' . $suffix;
+	}
+
+	protected function tearDown(): void {
+		$db = Server::get(IDBConnection::class);
+		foreach (['viajes_places', 'viajes_collections', 'viajes_memberships', 'viajes_photos', 'viajes_travel', 'viajes_users', 'viajes_clients'] as $table) {
+			$qb = $db->getQueryBuilder();
+			$qb->delete($table)
+				->where($qb->expr()->in('user_id', $qb->createNamedParameter([$this->userId, $this->otherUserId], \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)))
+				->executeStatement();
+		}
+	}
+
+	private function uuid(): string {
+		$hex = bin2hex(random_bytes(16));
+		return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
+	}
+
+	private function place(string $userId, int $version, ?string $id = null): Place {
+		$place = new Place();
+		$place->id = $id ?? $this->uuid();
+		$place->userId = $userId;
+		$place->version = $version;
+		$place->fieldVersions = ['name' => 3];
+		$place->deleted = false;
+		$place->createdAt = new \DateTimeImmutable('2026-01-02 03:04:05');
+		$place->updatedAt = new \DateTimeImmutable('2026-01-03 03:04:05');
+		$place->name = 'Pedraza';
+		$place->description = 'Pueblo medieval';
+		$place->latitude = 41.1287;
+		$place->longitude = -3.7978;
+		$place->locationText = 'Pedraza, Segovia';
+		$place->category = 'lugares';
+		$place->status = 'planificado';
+		$place->rating = 4;
+		$place->link = 'https://example.org';
+		$place->sourceUrl = 'https://example.org/video';
+		$place->tags = ['a', 'b'];
+		$place->coverPhotoId = null;
+		return $place;
+	}
+
+	public function testPlaceRoundTrip(): void {
+		$repo = Server::get(PlaceRepository::class);
+		$place = $this->place($this->userId, 5);
+		$place->deleted = true;
+		$repo->insert($place);
+
+		$found = $repo->findOwned($this->userId, $place->id);
+		$this->assertNotNull($found);
+		$this->assertSame($place->id, $found->id);
+		$this->assertSame($this->userId, $found->userId);
+		$this->assertSame(5, $found->version);
+		$this->assertSame(['name' => 3], $found->fieldVersions);
+		$this->assertTrue($found->deleted);
+		$this->assertEquals($place->createdAt, $found->createdAt);
+		$this->assertEquals($place->updatedAt, $found->updatedAt);
+		$this->assertSame('Pedraza', $found->name);
+		$this->assertSame('Pueblo medieval', $found->description);
+		$this->assertSame(41.1287, $found->latitude);
+		$this->assertSame(-3.7978, $found->longitude);
+		$this->assertSame('Pedraza, Segovia', $found->locationText);
+		$this->assertSame('lugares', $found->category);
+		$this->assertSame('planificado', $found->status);
+		$this->assertSame(4, $found->rating);
+		$this->assertSame('https://example.org', $found->link);
+		$this->assertSame('https://example.org/video', $found->sourceUrl);
+		$this->assertSame(['a', 'b'], $found->tags);
+		$this->assertNull($found->coverPhotoId);
+	}
+
+	public function testPlaceNullableColumnsAndUpdate(): void {
+		$repo = Server::get(PlaceRepository::class);
+		$place = $this->place($this->userId, 1);
+		$place->description = null;
+		$place->latitude = null;
+		$place->longitude = null;
+		$place->locationText = null;
+		$place->rating = null;
+		$place->link = null;
+		$place->sourceUrl = null;
+		$place->tags = [];
+		$repo->insert($place);
+
+		$found = $repo->findOwned($this->userId, $place->id);
+		$this->assertNotNull($found);
+		$this->assertNull($found->description);
+		$this->assertNull($found->latitude);
+		$this->assertNull($found->rating);
+		$this->assertSame([], $found->tags);
+
+		$found->name = 'Changed';
+		$found->deleted = true;
+		$found->version = 9;
+		$repo->update($found);
+		$again = $repo->findOwned($this->userId, $place->id);
+		$this->assertSame('Changed', $again->name);
+		$this->assertTrue($again->deleted);
+		$this->assertSame(9, $again->version);
+	}
+
+	public function testFindOwnedIsScopedToUser(): void {
+		$repo = Server::get(PlaceRepository::class);
+		$place = $this->place($this->userId, 1);
+		$repo->insert($place);
+
+		$this->assertNull($repo->findOwned($this->otherUserId, $place->id));
+		$this->assertNull($repo->findOwned($this->userId, $this->uuid()));
+	}
+
+	public function testFindChangedSince(): void {
+		$repo = Server::get(PlaceRepository::class);
+		$v1 = $this->place($this->userId, 1);
+		$v3 = $this->place($this->userId, 3);
+		$v5 = $this->place($this->userId, 5);
+		$v4 = $this->place($this->userId, 4);
+		$v4->deleted = true;
+		$other = $this->place($this->otherUserId, 10);
+		foreach ([$v5, $v1, $v4, $v3, $other] as $p) {
+			$repo->insert($p);
+		}
+
+		$rows = $repo->findChangedSince($this->userId, 2, 10);
+		$this->assertSame([$v3->id, $v4->id, $v5->id], array_map(static fn (Place $p): string => $p->id, $rows));
+		$this->assertTrue($rows[1]->deleted);
+
+		$limited = $repo->findChangedSince($this->userId, 2, 2);
+		$this->assertSame([$v3->id, $v4->id], array_map(static fn (Place $p): string => $p->id, $limited));
+
+		$this->assertSame([], $repo->findChangedSince($this->userId, 5, 10));
+		$this->assertSame([], $repo->findChangedSince($this->userId, 0, 0));
+	}
+
+	public function testCollectionRoundTripAndChangedSince(): void {
+		$repo = Server::get(CollectionRepository::class);
+		$c = new Collection();
+		$c->id = $this->uuid();
+		$c->userId = $this->userId;
+		$c->version = 4;
+		$c->fieldVersions = ['name' => 3];
+		$c->deleted = false;
+		$c->createdAt = new \DateTimeImmutable('2026-01-02 03:04:05');
+		$c->updatedAt = new \DateTimeImmutable('2026-01-02 03:04:05');
+		$c->name = 'Segovia';
+		$c->description = null;
+		$repo->insert($c);
+
+		$found = $repo->findOwned($this->userId, $c->id);
+		$this->assertNotNull($found);
+		$this->assertSame('Segovia', $found->name);
+		$this->assertNull($found->description);
+		$this->assertSame(['name' => 3], $found->fieldVersions);
+		$this->assertNull($repo->findOwned($this->otherUserId, $c->id));
+		$this->assertCount(1, $repo->findChangedSince($this->userId, 3, 10));
+		$this->assertCount(0, $repo->findChangedSince($this->userId, 4, 10));
+	}
+
+	private function membership(string $placeId, string $collectionId, int $version = 1): Membership {
+		$m = new Membership();
+		$m->id = $this->uuid();
+		$m->userId = $this->userId;
+		$m->version = $version;
+		$m->fieldVersions = [];
+		$m->deleted = false;
+		$m->createdAt = new \DateTimeImmutable('2026-01-02 03:04:05');
+		$m->updatedAt = new \DateTimeImmutable('2026-01-02 03:04:05');
+		$m->placeId = $placeId;
+		$m->collectionId = $collectionId;
+		return $m;
+	}
+
+	public function testMembershipRoundTripAndFinders(): void {
+		$repo = Server::get(MembershipRepository::class);
+		$p1 = $this->uuid();
+		$p2 = $this->uuid();
+		$c1 = $this->uuid();
+		$m1 = $this->membership($p1, $c1, 3);
+		$m2 = $this->membership($p2, $c1, 4);
+		$repo->insert($m1);
+		$repo->insert($m2);
+
+		$found = $repo->findOwned($this->userId, $m1->id);
+		$this->assertNotNull($found);
+		$this->assertSame($p1, $found->placeId);
+		$this->assertSame($c1, $found->collectionId);
+
+		$this->assertCount(1, $repo->findByPlace($this->userId, $p1));
+		$this->assertCount(0, $repo->findByPlace($this->otherUserId, $p1));
+		$this->assertCount(2, $repo->findByCollection($this->userId, $c1));
+		$pair = $repo->findPair($this->userId, $p2, $c1);
+		$this->assertNotNull($pair);
+		$this->assertSame($m2->id, $pair->id);
+		$this->assertNull($repo->findPair($this->userId, $p2, $this->uuid()));
+		$this->assertNull($repo->findPair($this->otherUserId, $p2, $c1));
+
+		$changed = $repo->findChangedSince($this->userId, 3, 10);
+		$this->assertSame([$m2->id], array_map(static fn (Membership $m): string => $m->id, $changed));
+	}
+
+	public function testDuplicateMembershipPairViolatesUniqueConstraint(): void {
+		$repo = Server::get(MembershipRepository::class);
+		$placeId = $this->uuid();
+		$collectionId = $this->uuid();
+		$repo->insert($this->membership($placeId, $collectionId));
+
+		try {
+			$repo->insert($this->membership($placeId, $collectionId));
+			$this->fail('Expected unique constraint violation');
+		} catch (Exception $e) {
+			$this->assertSame(Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION, $e->getReason());
+		}
+	}
+
+	public function testPhotoRoundTripAndFinders(): void {
+		$repo = Server::get(PhotoRepository::class);
+		$placeId = $this->uuid();
+		$make = function (int $position, int $version, ?int $fileId) use ($placeId): Photo {
+			$p = new Photo();
+			$p->id = $this->uuid();
+			$p->userId = $this->userId;
+			$p->version = $version;
+			$p->fieldVersions = ['position' => 2];
+			$p->deleted = false;
+			$p->createdAt = new \DateTimeImmutable('2026-01-02 03:04:05');
+			$p->updatedAt = new \DateTimeImmutable('2026-01-02 03:04:05');
+			$p->placeId = $placeId;
+			$p->position = $position;
+			$p->caption = $fileId === null ? null : 'Plaza';
+			$p->fileId = $fileId;
+			$p->mime = $fileId === null ? null : 'image/jpeg';
+			return $p;
+		};
+		$second = $make(2, 2, 12345678901);
+		$first = $make(1, 7, null);
+		$repo->insert($second);
+		$repo->insert($first);
+
+		$found = $repo->findOwned($this->userId, $second->id);
+		$this->assertNotNull($found);
+		$this->assertSame(2, $found->position);
+		$this->assertSame('Plaza', $found->caption);
+		$this->assertSame(12345678901, $found->fileId);
+		$this->assertSame('image/jpeg', $found->mime);
+		$this->assertSame(['position' => 2], $found->fieldVersions);
+
+		$pending = $repo->findOwned($this->userId, $first->id);
+		$this->assertNull($pending->fileId);
+		$this->assertNull($pending->mime);
+		$this->assertNull($pending->caption);
+
+		$byPlace = $repo->findByPlace($this->userId, $placeId);
+		$this->assertSame([$first->id, $second->id], array_map(static fn (Photo $p): string => $p->id, $byPlace));
+		$this->assertSame([], $repo->findByPlace($this->otherUserId, $placeId));
+		$this->assertSame([$first->id], array_map(static fn (Photo $p): string => $p->id, $repo->findChangedSince($this->userId, 2, 10)));
+	}
+
+	public function testTravelCompositeKey(): void {
+		$repo = Server::get(TravelRepository::class);
+		$placeId = $this->uuid();
+		$t = new Travel();
+		$t->placeId = $placeId;
+		$t->userId = $this->userId;
+		$t->durationS = 3600;
+		$t->distanceM = 120000;
+		$t->status = 'ok';
+		$t->version = 6;
+		$repo->insert($t);
+
+		$found = $repo->findOneBy(['placeId' => $placeId, 'userId' => $this->userId]);
+		$this->assertSame(3600, $found->durationS);
+		$this->assertSame(120000, $found->distanceM);
+		$this->assertSame('ok', $found->status);
+		$this->assertSame(6, $found->version);
+
+		$found->status = 'pending';
+		$found->durationS = null;
+		$found->distanceM = null;
+		$found->version = 7;
+		$repo->update($found);
+		$again = $repo->findOneBy(['placeId' => $placeId, 'userId' => $this->userId]);
+		$this->assertSame('pending', $again->status);
+		$this->assertNull($again->durationS);
+		$this->assertSame(7, $again->version);
+	}
+
+	public function testUserStateGetOrCreate(): void {
+		$repo = Server::get(UserStateRepository::class);
+		$state = $repo->getOrCreate($this->userId);
+		$this->assertSame($this->userId, $state->userId);
+		$this->assertSame(0, $state->version);
+		$this->assertSame(0, $state->purgedVersion);
+		$this->assertNull($state->homeLat);
+		$this->assertNull($state->homeLon);
+		$this->assertNull($state->homeLabel);
+		$this->assertSame('Viajes', $state->photoFolder);
+		$this->assertSame(0, $state->settingsVersion);
+
+		$state->version = 12;
+		$state->homeLat = 40.5;
+		$state->homeLon = -3.5;
+		$state->homeLabel = 'Casa';
+		$repo->update($state);
+
+		$again = $repo->getOrCreate($this->userId);
+		$this->assertSame(12, $again->version);
+		$this->assertSame(40.5, $again->homeLat);
+		$this->assertSame('Casa', $again->homeLabel);
+
+		$this->assertSame(0, $repo->getOrCreate($this->otherUserId)->version);
+	}
+
+	public function testSyncClient(): void {
+		$repo = Server::get(SyncClientRepository::class);
+		$this->assertNull($repo->find($this->clientId));
+
+		$c = new SyncClient();
+		$c->clientId = $this->clientId;
+		$c->userId = $this->userId;
+		$c->lastMutationId = 42;
+		$c->lastSeen = new \DateTimeImmutable('2026-02-03 04:05:06');
+		$repo->insert($c);
+
+		$found = $repo->find($this->clientId);
+		$this->assertNotNull($found);
+		$this->assertSame($this->userId, $found->userId);
+		$this->assertSame(42, $found->lastMutationId);
+		$this->assertEquals($c->lastSeen, $found->lastSeen);
+	}
+}
