@@ -7,11 +7,9 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Service;
 
-use OCA\Tripbook\Db\Place;
 use OCA\Tripbook\Db\PlaceFilter;
+use OCA\Tripbook\Db\PlaceListRow;
 use OCA\Tripbook\Db\PlaceRepository;
-use OCA\Tripbook\Db\Travel;
-use OCA\Tripbook\Db\TravelRepository;
 use OCA\Tripbook\ResponseDefinitions;
 use OCA\Tripbook\Sync\Serializer;
 
@@ -24,18 +22,14 @@ final class PlaceListing {
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		private readonly PlaceRepository $places,
-		private readonly TravelRepository $travel,
 	) {
 	}
 
 	public function list(string $userId, PlaceFilter $filter): PlaceListPage {
-		$places = $this->places->search($userId, $filter);
-		$travelByPlace = $this->travel->findByPlaceIds($userId, array_map(static fn (Place $place): string => $place->id, $places));
-
 		$items = [];
-		foreach ($places as $place) {
+		foreach ($this->places->search($userId, $filter) as $row) {
 			/** @var TripbookPlaceListItem $item Serializer rows have the documented shape */
-			$item = [...Serializer::toArray($place), 'travel' => self::travelSummary($travelByPlace[$place->id] ?? null)];
+			$item = [...Serializer::toArray($row->place), 'travel' => self::travelSummary($row)];
 			$items[] = $item;
 		}
 		$hidden = $filter->maxDriveSeconds === null ? 0 : $this->places->countWithoutDriveTime($userId, $filter);
@@ -43,7 +37,7 @@ final class PlaceListing {
 	}
 
 	/** @return array{durationS: ?int, distanceM: ?int, status: string}|null */
-	private static function travelSummary(?Travel $travel): ?array {
-		return $travel === null ? null : ['durationS' => $travel->durationS, 'distanceM' => $travel->distanceM, 'status' => $travel->status];
+	private static function travelSummary(PlaceListRow $row): ?array {
+		return $row->travelStatus === null ? null : ['durationS' => $row->durationS, 'distanceM' => $row->distanceM, 'status' => $row->travelStatus];
 	}
 }

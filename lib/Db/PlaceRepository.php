@@ -24,7 +24,7 @@ final class PlaceRepository extends SyncRepository {
 	 * read as id + tags, matched in PHP, and only then cut into the page, which keeps pages
 	 * full and offsets exact.
 	 *
-	 * @return list<Place>
+	 * @return list<PlaceListRow>
 	 */
 	public function search(string $userId, PlaceFilter $filter): array {
 		$qb = $this->filteredQuery($userId, $filter);
@@ -35,13 +35,20 @@ final class PlaceRepository extends SyncRepository {
 
 		if ($filter->tag === null) {
 			$qb->setFirstResult($filter->offset)->setMaxResults($filter->limit);
-			$result = $qb->executeQuery();
-			$ids = array_map(strval(...), $result->fetchFirstColumn());
-			$result->closeCursor();
+			$rows = $this->fetchRows($qb);
 		} else {
-			$ids = array_slice($this->idsWithTag($qb, $filter->tag), $filter->offset, $filter->limit);
+			$rows = array_slice($this->fetchRowsWithTag($qb, $filter->tag), $filter->offset, $filter->limit);
 		}
-		return $this->findInOrder($userId, $ids);
+
+		$placesById = $this->findOwnedByIds($userId, array_map(static fn (array $row): string => (string)$row['id'], $rows));
+		$listRows = [];
+		foreach ($rows as $row) {
+			$place = $placesById[(string)$row['id']] ?? null;
+			if ($place !== null) {
+				$listRows[] = new PlaceListRow($place, self::intOrNull($row['duration_s']), self::intOrNull($row['distance_m']), self::stringOrNull($row['travel_status']));
+			}
+		}
+		return $listRows;
 	}
 
 	/**
@@ -52,7 +59,7 @@ final class PlaceRepository extends SyncRepository {
 		$qb = $this->filteredQuery($userId, $filter);
 		$qb->andWhere($qb->expr()->isNull('t.duration_s'));
 		if ($filter->tag !== null) {
-			return count($this->idsWithTag($qb, $filter->tag));
+			return count($this->fetchRowsWithTag($qb, $filter->tag));
 		}
 		$qb->select($qb->func()->count('*'));
 		$result = $qb->executeQuery();
@@ -85,12 +92,14 @@ final class PlaceRepository extends SyncRepository {
 	}
 
 	/**
-	 * Selects the ids of the user's live places that pass every filter except the drive limit
-	 * and the paging. Joins the user's travel row as `t` (absent for places never calculated).
+	 * Selects the id and travel columns of the user's live places that pass every filter except
+	 * the drive limit and the paging. Joins the user's travel row as `t` (absent for places
+	 * never calculated).
 	 */
 	private function filteredQuery(string $userId, PlaceFilter $filter): IQueryBuilder {
 		$qb = $this->connection->getQueryBuilder();
-		$qb->select('p.id')
+		$qb->select('p.id', 't.duration_s', 't.distance_m')
+			->selectAlias('t.status', 'travel_status')
 			->from($this->getTableName(), 'p')
 			->leftJoin('p', 'tripbook_travel', 't', $qb->expr()->andX(
 				$qb->expr()->eq('t.place_id', 'p.id'),
@@ -152,22 +161,33 @@ final class PlaceRepository extends SyncRepository {
 	}
 
 	/**
-	 * Ids of the rows of $qb (a select of `p.id`) whose tags include $tag, in query order.
+	 * The rows of $qb (see filteredQuery) whose tags include $tag, in query order.
 	 *
-	 * @return list<string>
+	 * @return list<array<string, mixed>>
 	 */
-	private function idsWithTag(IQueryBuilder $qb, string $tag): array {
+	private function fetchRowsWithTag(IQueryBuilder $qb, string $tag): array {
 		$qb->addSelect('p.tags');
 		$wanted = mb_strtolower($tag);
-		$ids = [];
+		return array_values(array_filter(
+			$this->fetchRows($qb),
+			static fn (array $row): bool => in_array($wanted, array_map(mb_strtolower(...), self::tagsOf($row['tags'] ?? null)), true),
+		));
+	}
+
+	/** @return list<array<string, mixed>> */
+	private function fetchRows(IQueryBuilder $qb): array {
 		$result = $qb->executeQuery();
-		while (($row = $result->fetchAssociative()) !== false) {
-			if (in_array($wanted, array_map(mb_strtolower(...), self::tagsOf($row['tags'] ?? null)), true)) {
-				$ids[] = (string)$row['id'];
-			}
-		}
+		$rows = $result->fetchAllAssociative();
 		$result->closeCursor();
-		return $ids;
+		return $rows;
+	}
+
+	private static function intOrNull(mixed $value): ?int {
+		return $value === null ? null : (int)$value;
+	}
+
+	private static function stringOrNull(mixed $value): ?string {
+		return $value === null ? null : (string)$value;
 	}
 
 	/**

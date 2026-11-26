@@ -20,41 +20,58 @@ final class TagCounts {
 	}
 
 	/**
-	 * Tags that differ only in case are one tag, shown in its most frequent spelling (a tie
-	 * goes to the spelling that sorts last, i.e. lowercase before capitals). A place that
-	 * repeats a tag in different cases counts once. Most used first, then by name.
+	 * Tags that differ only in case are one tag, shown in its most frequent spelling. Most used
+	 * first, then by name.
 	 *
 	 * @return list<array{tag: string, count: int}>
 	 */
 	public function forUser(string $userId): array {
-		/** @var array<string, array<string, int>> $spellingsByTag uses of each spelling, by lowercased tag */
-		$spellingsByTag = [];
-		/** @var array<string, int> $placesByTag */
-		$placesByTag = [];
+		/** @var array<string, array<string, int>> $usesBySpelling uses of each spelling, by lowercased tag */
+		$usesBySpelling = [];
 		foreach ($this->places->findTagLists($userId) as $tags) {
-			$countedForPlace = [];
-			foreach ($tags as $tag) {
-				$key = mb_strtolower($tag);
-				$spellingsByTag[$key][$tag] = ($spellingsByTag[$key][$tag] ?? 0) + 1;
-				if (!isset($countedForPlace[$key])) {
-					$countedForPlace[$key] = true;
-					$placesByTag[$key] = ($placesByTag[$key] ?? 0) + 1;
-				}
+			foreach (self::distinctIgnoringCase($tags) as $key => $spelling) {
+				$usesBySpelling[$key][$spelling] = ($usesBySpelling[$key][$spelling] ?? 0) + 1;
 			}
 		}
 
 		$counts = [];
-		foreach ($placesByTag as $key => $count) {
-			$counts[] = ['tag' => self::mostFrequentSpelling($spellingsByTag[$key]), 'count' => $count];
+		foreach ($usesBySpelling as $uses) {
+			$counts[] = ['tag' => self::mostFrequentSpelling($uses), 'count' => array_sum($uses)];
 		}
-		usort($counts, static fn (array $a, array $b): int => [$b['count'], $a['tag']] <=> [$a['count'], $b['tag']]);
+		usort($counts, self::byCountThenName(...));
 		return $counts;
 	}
 
-	/** @param array<string, int> $uses uses by spelling, not empty */
+	/**
+	 * A place counts once for a tag it repeats in different cases; its first spelling is kept.
+	 *
+	 * @param list<string> $tags
+	 * @return array<string, string> lowercased tag => spelling
+	 */
+	private static function distinctIgnoringCase(array $tags): array {
+		$distinct = [];
+		foreach ($tags as $tag) {
+			$distinct[mb_strtolower($tag)] ??= $tag;
+		}
+		return $distinct;
+	}
+
+	/**
+	 * On a tie the spelling that sorts last wins (lowercase before capitals).
+	 *
+	 * @param array<string, int> $uses uses by spelling, not empty
+	 */
 	private static function mostFrequentSpelling(array $uses): string {
-		uksort($uses, static fn (string $a, string $b): int => strcmp($b, $a));
-		arsort($uses);
-		return (string)array_key_first($uses);
+		$spellings = array_keys($uses);
+		usort($spellings, static fn (string $a, string $b): int => [$uses[$b], $b] <=> [$uses[$a], $a]);
+		return $spellings[0];
+	}
+
+	/**
+	 * @param array{tag: string, count: int} $a
+	 * @param array{tag: string, count: int} $b
+	 */
+	private static function byCountThenName(array $a, array $b): int {
+		return [$b['count'], mb_strtolower($a['tag'])] <=> [$a['count'], mb_strtolower($b['tag'])];
 	}
 }
