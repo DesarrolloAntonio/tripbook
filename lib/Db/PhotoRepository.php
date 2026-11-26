@@ -16,12 +16,19 @@ final class PhotoRepository extends SyncRepository {
 
 	/**
 	 * @return list<Photo> ordered by position ASC (then id), tombstones included
-	 * @psalm-suppress PossiblyUnusedMethod used by later tasks
 	 */
 	public function findByPlace(string $userId, string $placeId): array {
 		return iterator_to_array($this->findBy(
 			['userId' => $userId, 'placeId' => $placeId],
 			['position' => \SortDirection::Ascending, 'id' => \SortDirection::Ascending],
 		), false);
+	}
+
+	/** @return list<Photo> ordered by position ASC (then id) */
+	public function findLiveByPlace(string $userId, string $placeId): array {
+		return array_values(array_filter(
+			$this->findByPlace($userId, $placeId),
+			static fn (Photo $photo): bool => !$photo->deleted,
+		));
 	}
 }

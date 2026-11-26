@@ -20,6 +20,7 @@ use OCA\Tripbook\Sync\Uuid;
  */
 final class PhotoValidator implements EntityValidator {
 	public const int MAX_CAPTION_LENGTH = 512;
+	public const int MAX_ATTRIBUTION_LENGTH = 512;
 
 	private const array SERVER_MANAGED = ['fileId', 'mime'];
 
@@ -37,7 +38,9 @@ final class PhotoValidator implements EntityValidator {
 				$normalized[$field] = match ($field) {
 					'placeId' => $this->placeId($value, $current),
 					'position' => is_int($value) && $value >= 0 ? $value : throw new \DomainException('must be an integer >= 0'),
-					'caption' => $this->caption($value),
+					'caption' => $this->optionalText($value, self::MAX_CAPTION_LENGTH),
+					'attribution' => $this->optionalText($value, self::MAX_ATTRIBUTION_LENGTH),
+					'sourceUrl' => UrlField::validate($value),
 					default => throw new \DomainException(in_array($field, self::SERVER_MANAGED, true)
 						? 'is set by the server (upload the content instead)'
 						: 'unknown field'),
@@ -58,7 +61,7 @@ final class PhotoValidator implements EntityValidator {
 
 	#[\Override]
 	public function defaults(): array {
-		return ['position' => 0, 'caption' => null];
+		return ['position' => 0, 'caption' => null, 'attribution' => null, 'sourceUrl' => null];
 	}
 
 	#[\Override]
@@ -76,15 +79,15 @@ final class PhotoValidator implements EntityValidator {
 		return $value;
 	}
 
-	private function caption(mixed $value): ?string {
+	private function optionalText(mixed $value, int $maxLength): ?string {
 		if ($value === null) {
 			return null;
 		}
 		if (!is_string($value) || !mb_check_encoding($value, 'UTF-8')) {
 			throw new \DomainException('must be null or a UTF-8 string');
 		}
-		if (mb_strlen($value) > self::MAX_CAPTION_LENGTH) {
-			throw new \DomainException('must be at most ' . self::MAX_CAPTION_LENGTH . ' characters');
+		if (mb_strlen($value) > $maxLength) {
+			throw new \DomainException('must be at most ' . $maxLength . ' characters');
 		}
 		return $value;
 	}

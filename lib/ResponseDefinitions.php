@@ -102,6 +102,8 @@ namespace OCA\Tripbook;
  *     placeId: string,
  *     position: int,
  *     caption: ?string,
+ *     attribution: ?string,
+ *     sourceUrl: ?string,
  *     fileId: ?int,
  *     mime: ?string,
  * }

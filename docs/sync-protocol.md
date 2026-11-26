@@ -302,6 +302,8 @@ two extra endpoints (same base `/ocs/v2.php/apps/tripbook/api/v1`, same headers 
 | `placeId` | Required on create, a live place of the user (else `rejected`/`not_found`). Immutable (`validation`). |
 | `position` | Integer >= 0, default 0. Ordering among the place's photos (ties: by id). |
 | `caption` | `null` or a string of at most 512 characters, default `null`. |
+| `attribution` | `null` or a string of at most 512 characters, default `null`. The credit line (author, licence) of the image. |
+| `sourceUrl` | `null` or a URL, default `null`; same rules as the `sourceUrl` of a place. The page the image was taken from. |
 | `fileId`, `mime` | **Server-managed**: set by the content upload, never sent by clients (`validation`). `fileId` is `null` until content is uploaded, and also when the file was deleted (or moved out of reach) in Files: re-upload the content to repair it. |
 
 - **Place version follows its photos** (like an ETag): every applied photo create, update
@@ -374,13 +376,16 @@ are ignored, any other unknown field is a `400`).
 |---|---|---|
 | `GET /places` | `200` list | Filters `category`, `status`, `collection` (id; live memberships only), `tag` (exact, case-insensitive), `search` (case-insensitive text in name, locationText or description; `%` and `_` are literal), `minRating` (1..5; unrated places never match), `maxDriveSeconds` (>= 0; places without a drive time never match). `sort` is `name` (default), `updated`, `rating` or `travel`; `order` is `asc` or `desc` (default `desc` for `updated` and `rating`, else `asc`); unrated places and places without a drive time come last in either order and ties are ordered by id. Each item is a place row plus `travel`: `{durationS, distanceM, status}` of the requesting user, or `null` when none was calculated. The header `X-Tripbook-Hidden-No-Travel` is the number of places that `maxDriveSeconds` hid only because their drive time is unknown (`0` without that filter). |
 | `GET /tags` | `200` list | `[{tag, count}]` over the live places; tags that differ only in case are one tag, shown in its most frequent spelling. Most used first, then by name. |
-| `GET /stats` | `200` | `{all, planned, visited, categories, collections}`: counts of the user's live places; `categories` by category, `collections` by collection id (live memberships). |
+| `GET /stats` | `200` | `{all, planned, visited, categories, collections}`: counts of the user's live places; `categories` by category, `collections` by collection id (live memberships); both are JSON objects, `{}` when empty. |
 | `GET /places/{id}` | `200` + `ETag` | |
 | `POST /places` | `201` + `ETag` | `id` optional (UUID v7); the server generates one when missing. |
 | `PUT /places/{id}` | `200` + `ETag` | Partial update: only the fields sent change. Requires `If-Match`. |
 | `DELETE /places/{id}` | `200` `{id, version}` | Cascades like a sync delete (photos, memberships). |
 | `GET/POST /collections`, `GET/PUT/DELETE /collections/{id}` | as places | List filter: `search` (name, description). |
 | `GET/POST /memberships`, `GET/DELETE /memberships/{id}` | as places | No `PUT`: memberships are immutable (`405`). List filters: `placeId`, `collectionId`. Ordered by creation. |
+| `GET /places/{place}/photos` | `200` list | Live photos of the place ordered by `position`, then id. `404` for an unknown, deleted or foreign place. |
+| `POST /places/{place}/photos` | `201` + `ETag` | Like `POST /places`; the place is the one of the URL (a different `placeId` in the body is `400`). `404` for an unknown, deleted or foreign place. The image is uploaded afterwards ([Upload](#upload-put-photosidcontent)). |
+| `PUT /photos/{id}`, `DELETE /photos/{id}` | as places | Same `If-Match` rules; `placeId` is immutable (`400` when a different one is sent). Deleting trashes the image file. |
 | `GET /settings`, `PUT /settings` | `200` | See [Settings](#settings). |
 
 Lists exclude tombstones and take `limit` (1..500, default 200) and `offset` (>= 0). With

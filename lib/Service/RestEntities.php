@@ -39,7 +39,7 @@ use OCP\IUserSession;
  */
 final class RestEntities {
 	/** Keys of getParams() that are never entity fields: framework, route and read-only columns. */
-	private const array NOT_FIELDS = ['_route', 'format', 'id', 'version', 'deleted', 'createdAt', 'updatedAt'];
+	private const array NOT_FIELDS = ['_route', 'format', 'place', 'id', 'version', 'deleted', 'createdAt', 'updatedAt'];
 	/** If-Match: a quoted or bare version number. */
 	private const string IF_MATCH = '/^(?:"(\d{1,18})"|(\d{1,18}))\z/';
 
@@ -65,11 +65,12 @@ final class RestEntities {
 	/**
 	 * @template T of object
 	 * @param SyncRepository<T> $repository
+	 * @param array<string, mixed> $fixedFields fields the route decides (e.g. the parent), applied over the body's
 	 * @return DataResponse<Http::STATUS_*, array<string, mixed>, array<string, string>>
 	 */
-	public function create(string $type, SyncRepository $repository, IRequest $request): DataResponse {
+	public function create(string $type, SyncRepository $repository, IRequest $request, array $fixedFields = []): DataResponse {
 		$userId = $this->userId();
-		$fields = $this->fields($request);
+		$fields = [...$this->fields($request), ...$fixedFields];
 		/** @var mixed $given */
 		$given = $request->getParams()['id'] ?? null;
 		if ($given !== null && !is_string($given)) {

@@ -27,6 +27,12 @@ final class Photo {
 	#[Column(name: 'caption', type: ColumnType::String, length: 512, nullable: true)]
 	public ?string $caption = null;
 
+	#[Column(name: 'attribution', type: ColumnType::String, length: 512, nullable: true)]
+	public ?string $attribution = null;
+
+	#[Column(name: 'source_url', type: ColumnType::String, length: 2048, nullable: true)]
+	public ?string $sourceUrl = null;
+
 	#[Column(name: 'file_id', type: ColumnType::Bigint, nullable: true)]
 	public ?int $fileId = null;
 

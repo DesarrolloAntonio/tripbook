@@ -25,7 +25,7 @@ use OCP\IUserSession;
 
 /**
  * Photo content. Photo rows themselves are created, edited and deleted through sync push
- * (type "photo"); see docs/sync-protocol.md.
+ * (type "photo") or PhotoCrudController; see docs/sync-protocol.md.
  *
  * An OCSController works for the raw-body upload: for a PUT whose Content-Type is neither
  * JSON nor form data, IRequest::$put is a stream of the body, and the OCS-APIRequest header

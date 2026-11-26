@@ -24,7 +24,6 @@ final class PlaceValidator implements EntityValidator {
 	public const int MAX_RATING = 5;
 	public const int MAX_TAGS = 50;
 	public const int MAX_TAG_LENGTH = 64;
-	public const int MAX_URL_LENGTH = 2048;
 	public const int MAX_DESCRIPTION_LENGTH = 100_000;
 	/** Decimals kept of a coordinate (about 1 cm). */
 	public const int COORDINATE_DECIMALS = 7;
@@ -49,7 +48,7 @@ final class PlaceValidator implements EntityValidator {
 					'category' => $this->oneOf($value, self::CATEGORIES),
 					'status' => $this->oneOf($value, self::STATUSES),
 					'rating' => $this->rating($value),
-					'link', 'sourceUrl' => $this->url($value),
+					'link', 'sourceUrl' => UrlField::validate($value),
 					'tags' => $this->tags($value),
 					// Pure check only; PlaceGuard checks that the photo is a live photo of this place.
 					'coverPhotoId' => $value === null || (is_string($value) && Uuid::isV7($value)) ? $value : throw new \DomainException('must be null or a photo id'),
@@ -140,33 +139,6 @@ final class PlaceValidator implements EntityValidator {
 		}
 		if (!is_int($value) || $value < self::MIN_RATING || $value > self::MAX_RATING) {
 			throw new \DomainException('must be null or an integer 1-5');
-		}
-		return $value;
-	}
-
-	/**
-	 * An absolute http(s) URL with a host, stored as sent. Unlike FILTER_VALIDATE_URL (ASCII
-	 * only), UTF-8 is accepted in the path, query and fragment and in the host (IDN), since
-	 * that is what users copy from a browser's address bar.
-	 */
-	private function url(mixed $value): ?string {
-		if ($value === null) {
-			return null;
-		}
-		$error = 'must be null or an http(s) URL of at most ' . self::MAX_URL_LENGTH . ' bytes';
-		if (!is_string($value) || strlen($value) > self::MAX_URL_LENGTH || !mb_check_encoding($value, 'UTF-8')
-			// No whitespace or control characters anywhere (ASCII or Unicode), and no backslash:
-			// browsers read it as "/", parse_url() does not, so the two would see different hosts.
-			|| preg_match('/[\s\p{Z}\p{Cc}\\\\]/u', $value) === 1) {
-			throw new \DomainException($error);
-		}
-		$parts = parse_url($value);
-		$scheme = $parts === false ? '' : strtolower($parts['scheme'] ?? '');
-		$host = $parts === false ? '' : ($parts['host'] ?? '');
-		if (!in_array($scheme, ['http', 'https'], true)
-			|| !str_starts_with(strtolower($value), $scheme . '://')
-			|| preg_match('/^(?:\[[0-9A-Fa-f:.]+\]|[^\/?#@\[\]<>"]+)$/u', $host) !== 1) {
-			throw new \DomainException($error);
 		}
 		return $value;
 	}
