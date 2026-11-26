@@ -115,14 +115,16 @@ abstract class OcsHttpTestCase extends TestCase {
 
 	/**
 	 * @param string $path relative to the app's API base, or absolute when it starts with /ocs/
-	 * @param array<string, mixed>|null $body JSON body
+	 * @param array<string, mixed>|string|null $body JSON body, or a raw body (send its Content-Type in $headers)
 	 * @param list<string> $headers extra request headers ("Name: value")
-	 * @return array{status: int, headers: array<string, string>, data: mixed}
+	 * @return array{status: int, headers: array<string, string>, data: mixed, body: string} body is the raw response
 	 */
-	protected function request(string $method, string $path, ?array $body = null, array $headers = [], ?string $user = null): array {
+	protected function request(string $method, string $path, array|string|null $body = null, array $headers = [], ?string $user = null): array {
 		$curl = curl_init(self::$origin . (str_starts_with($path, '/ocs/') ? '' : self::BASE) . $path);
 		$headers = [...$headers, 'OCS-APIRequest: true', 'Accept: application/json'];
-		if ($body !== null) {
+		if (is_string($body)) {
+			curl_setopt($curl, CURLOPT_POSTFIELDS, $body);
+		} elseif ($body !== null) {
 			$headers[] = 'Content-Type: application/json';
 			curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode($body, JSON_THROW_ON_ERROR));
 		}
@@ -146,10 +148,10 @@ abstract class OcsHttpTestCase extends TestCase {
 		$this->assertIsString($raw, curl_error($curl));
 		// The framework rejects parameters outside their documented range with an empty body.
 		if ($raw === '') {
-			return ['status' => $status, 'headers' => $responseHeaders, 'data' => null];
+			return ['status' => $status, 'headers' => $responseHeaders, 'data' => null, 'body' => ''];
 		}
 		/** @var array{ocs: array{data: mixed}} $json */
 		$json = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
-		return ['status' => $status, 'headers' => $responseHeaders, 'data' => $json['ocs']['data']];
+		return ['status' => $status, 'headers' => $responseHeaders, 'data' => $json['ocs']['data'], 'body' => $raw];
 	}
 }

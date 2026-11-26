@@ -48,6 +48,16 @@ final class StatsController extends OCSController {
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/stats')]
 	public function show(): DataResponse {
-		return new DataResponse($this->statistics->forUser($this->rest->userId()));
+		$stats = $this->statistics->forUser($this->rest->userId());
+		// json_encode() turns an empty PHP array into [] but the spec says object.
+		/** @var TripbookStats $data the maps are objects on the wire, as documented */
+		$data = [
+			'all' => $stats['all'],
+			'planned' => $stats['planned'],
+			'visited' => $stats['visited'],
+			'categories' => (object)$stats['categories'],
+			'collections' => (object)$stats['collections'],
+		];
+		return new DataResponse($data);
 	}
 }

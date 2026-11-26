@@ -108,4 +108,11 @@ final class TagStatsTest extends OcsHttpTestCase {
 
 		$this->assertSame(['all' => 0, 'planned' => 0, 'visited' => 0, 'categories' => [], 'collections' => []], $stats);
 	}
+
+	public function testStatsMapsAreJsonObjectsEvenWhenEmpty(): void {
+		$body = $this->request('GET', '/stats')['body'];
+
+		$this->assertStringContainsString('"categories":{}', $body);
+		$this->assertStringContainsString('"collections":{}', $body);
+	}
 }
