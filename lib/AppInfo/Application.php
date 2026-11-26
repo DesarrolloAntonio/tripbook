@@ -9,10 +9,12 @@ namespace OCA\Viajes\AppInfo;
 
 use OCA\Viajes\Capabilities;
 use OCA\Viajes\ConfigLexicon;
+use OCA\Viajes\Listener\UserDeletedListener;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IBootstrap;
 use OCP\AppFramework\Bootstrap\IRegistrationContext;
+use OCP\User\Events\UserDeletedEvent;
 
 /**
  * @psalm-suppress UnusedClass
@@ -28,6 +30,7 @@ class Application extends App implements IBootstrap {
 	public function register(IRegistrationContext $context): void {
 		$context->registerConfigLexicon(ConfigLexicon::class);
 		$context->registerCapability(Capabilities::class);
+		$context->registerEventListener(UserDeletedEvent::class, UserDeletedListener::class);
 	}
 
 	public function boot(IBootContext $context): void {

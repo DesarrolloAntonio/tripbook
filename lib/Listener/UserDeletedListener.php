@@ -1,0 +1,63 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Viajes\Listener;
+
+use OCA\Viajes\Db\PushResultStore;
+use OCP\EventDispatcher\Event;
+use OCP\EventDispatcher\IEventListener;
+use OCP\IDBConnection;
+use OCP\User\Events\UserDeletedEvent;
+
+/**
+ * Deletes every row of a deleted user from all the app's tables, in one transaction. The
+ * photo files live in the user's Files, which Nextcloud deletes with the user. Queued travel
+ * jobs of the user find nothing to do and end.
+ *
+ * @template-implements IEventListener<Event>
+ */
+final class UserDeletedListener implements IEventListener {
+	/** Every table of the app; all have a user_id column. */
+	public const array TABLES = [
+		'viajes_memberships',
+		'viajes_photos',
+		'viajes_places',
+		'viajes_collections',
+		'viajes_travel',
+		PushResultStore::TABLE,
+		'viajes_clients',
+		'viajes_users',
+	];
+
+	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
+	public function __construct(
+		private readonly IDBConnection $connection,
+	) {
+	}
+
+	#[\Override]
+	public function handle(Event $event): void {
+		if (!$event instanceof UserDeletedEvent) {
+			return;
+		}
+		$userId = $event->getUid();
+
+		$this->connection->beginTransaction();
+		try {
+			foreach (self::TABLES as $table) {
+				$qb = $this->connection->getQueryBuilder();
+				$qb->delete($table)
+					->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+					->executeStatement();
+			}
+			$this->connection->commit();
+		} catch (\Throwable $e) {
+			$this->connection->rollBack();
+			throw $e;
+		}
+	}
+}
