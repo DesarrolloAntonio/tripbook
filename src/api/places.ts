@@ -1,0 +1,61 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Tripbook contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import type { Category, Deleted, Place, PlaceFields, PlaceStatus, PlaceSummary } from './types.ts'
+
+import { ocs, ocsData, path } from './http.ts'
+
+const HIDDEN_NO_TRAVEL_HEADER = 'x-tripbook-hidden-no-travel'
+
+export type PlaceSort = 'name' | 'updated' | 'rating' | 'travel'
+
+export type SortOrder = 'asc' | 'desc'
+
+/** The filters and sort of `GET /places`; unset means "any" (or the server default). */
+export interface PlaceFilter {
+	search?: string
+	category?: Category
+	status?: PlaceStatus
+	tag?: string
+	/** Collection id. */
+	collection?: string
+	minRating?: number
+	maxDriveSeconds?: number
+	sort?: PlaceSort
+	order?: SortOrder
+}
+
+export interface PlacePage {
+	items: PlaceSummary[]
+	/** Places that `maxDriveSeconds` hid only because their drive time is unknown. */
+	hiddenNoTravel: number
+}
+
+export type NewPlace = Partial<PlaceFields> & Pick<PlaceFields, 'name'> & { id?: string }
+
+export async function listPlaces(filter: PlaceFilter, limit: number, offset: number): Promise<PlacePage> {
+	const response = await ocs<PlaceSummary[]>('GET', '/places', { params: { ...filter, limit, offset } })
+	return {
+		items: response.data,
+		hiddenNoTravel: Number(response.headers[HIDDEN_NO_TRAVEL_HEADER] ?? 0),
+	}
+}
+
+export function getPlace(id: string): Promise<Place> {
+	return ocsData('GET', path`/places/${id}`)
+}
+
+export function createPlace(place: NewPlace): Promise<Place> {
+	return ocsData('POST', '/places', { body: place })
+}
+
+/** Changes only the given fields; `version` is the one the edit is based on (412 if they changed since). */
+export function updatePlace(id: string, fields: Partial<PlaceFields>, version: number): Promise<Place> {
+	return ocsData('PUT', path`/places/${id}`, { body: fields, ifMatch: version })
+}
+
+export function deletePlace(id: string): Promise<Deleted> {
+	return ocsData('DELETE', path`/places/${id}`)
+}

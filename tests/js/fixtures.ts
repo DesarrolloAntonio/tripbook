@@ -1,0 +1,64 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Tripbook contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import type { Collection, Place, PlaceSummary, Stats } from '../../src/api/types.ts'
+
+const CREATED_AT = '2026-11-25T10:00:00+00:00'
+
+export function aPlace(overrides: Partial<Place> = {}): Place {
+	return {
+		id: 'place-1',
+		version: 1,
+		deleted: false,
+		createdAt: CREATED_AT,
+		updatedAt: CREATED_AT,
+		name: 'Eiffel Tower',
+		description: null,
+		latitude: 48.8584,
+		longitude: 2.2945,
+		locationText: 'Paris, France',
+		category: 'place',
+		status: 'planned',
+		rating: null,
+		link: null,
+		sourceUrl: null,
+		tags: [],
+		coverPhotoId: null,
+		...overrides,
+	}
+}
+
+export function aSummary(overrides: Partial<PlaceSummary> = {}): PlaceSummary {
+	return { ...aPlace(), travel: null, ...overrides }
+}
+
+/** `count` summaries with distinct ids starting after `offset`. */
+export function summaries(count: number, offset = 0): PlaceSummary[] {
+	return Array.from({ length: count }, (_, index) => aSummary({ id: `place-${offset + index + 1}` }))
+}
+
+export function aCollection(overrides: Partial<Collection> = {}): Collection {
+	return {
+		id: 'collection-1',
+		version: 1,
+		deleted: false,
+		createdAt: CREATED_AT,
+		updatedAt: CREATED_AT,
+		name: 'Capitals',
+		description: null,
+		...overrides,
+	}
+}
+
+export function someStats(overrides: Partial<Stats> = {}): Stats {
+	return {
+		all: 12,
+		planned: 8,
+		visited: 4,
+		categories: { place: 7, hotel: 3, route: 2 },
+		collections: { 'collection-1': 5 },
+		...overrides,
+	}
+}

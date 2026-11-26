@@ -1,0 +1,83 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Tripbook contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import type { LocationQuery } from 'vue-router'
+import type { PlaceFilter, PlaceSort, SortOrder } from '../api/places.ts'
+
+import { CATEGORIES, MAX_RATING, MIN_RATING, PLACE_STATUSES } from './place.ts'
+
+/*
+ * The places filter lives in the URL query (shareable, survives a reload, shared by grid and
+ * map). Values that are missing or invalid in the URL mean "not filtered".
+ */
+
+/** One key of the URL query: missing, a value, or several values for a repeated key. */
+type QueryValue = LocationQuery[string] | undefined
+
+const PLACE_SORTS: readonly PlaceSort[] = ['name', 'updated', 'rating', 'travel']
+
+const SORT_ORDERS: readonly SortOrder[] = ['asc', 'desc']
+
+/** The URL query is a flat string map with these keys; `maxDrive` is in seconds. */
+export type PlaceRouteQuery = Partial<Record<'search' | 'category' | 'status' | 'tag' | 'collection' | 'minRating' | 'maxDrive' | 'sort' | 'order', string>>
+
+export function parsePlaceQuery(query: LocationQuery): PlaceFilter {
+	return withoutUnset({
+		search: text(query.search),
+		category: oneOf(query.category, CATEGORIES),
+		status: oneOf(query.status, PLACE_STATUSES),
+		tag: text(query.tag),
+		collection: text(query.collection),
+		minRating: integerIn(query.minRating, MIN_RATING, MAX_RATING),
+		maxDriveSeconds: integerIn(query.maxDrive, 0, Number.MAX_SAFE_INTEGER),
+		sort: oneOf(query.sort, PLACE_SORTS),
+		order: oneOf(query.order, SORT_ORDERS),
+	})
+}
+
+export function toRouteQuery(filter: PlaceFilter): PlaceRouteQuery {
+	return withoutUnset({
+		search: filter.search,
+		category: filter.category,
+		status: filter.status,
+		tag: filter.tag,
+		collection: filter.collection,
+		minRating: filter.minRating?.toString(),
+		maxDrive: filter.maxDriveSeconds?.toString(),
+		sort: filter.sort,
+		order: filter.order,
+	})
+}
+
+export function samePlaceQuery(a: PlaceFilter, b: PlaceFilter): boolean {
+	return canonical(a) === canonical(b)
+}
+
+/** The filter as a string that does not depend on the order of its keys. */
+function canonical(filter: PlaceFilter): string {
+	return JSON.stringify(Object.entries(toRouteQuery(filter)).sort(([a], [b]) => a.localeCompare(b)))
+}
+
+/** A repeated URL key (an array) is not a valid single-value filter. */
+function text(value: QueryValue): string | undefined {
+	return typeof value === 'string' && value !== '' ? value : undefined
+}
+
+function oneOf<T extends string>(value: QueryValue, allowed: readonly T[]): T | undefined {
+	return allowed.find((candidate) => candidate === value)
+}
+
+function integerIn(value: QueryValue, min: number, max: number): number | undefined {
+	const raw = text(value)
+	if (raw === undefined || !/^\d+$/.test(raw)) {
+		return undefined
+	}
+	const number = Number(raw)
+	return number >= min && number <= max ? number : undefined
+}
+
+function withoutUnset<T extends object>(object: T): T {
+	return Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined)) as T
+}

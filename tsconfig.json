@@ -1,0 +1,9 @@
+{
+	"extends": "@vue/tsconfig",
+	"include": ["./src/**/*.ts", "./src/**/*.vue", "./tests/js/**/*.ts", "./tests/e2e/**/*.ts", "./*.config.ts"],
+	"compilerOptions": {
+		"erasableSyntaxOnly": true,
+		"noUncheckedIndexedAccess": true,
+		"types": ["node"]
+	}
+}

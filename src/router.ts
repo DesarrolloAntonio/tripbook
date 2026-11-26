@@ -1,0 +1,29 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Tripbook contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import type { RouteRecordRaw } from 'vue-router'
+
+import { generateUrl } from '@nextcloud/router'
+import { createRouter, createWebHistory } from 'vue-router'
+import PlacesView from './views/PlacesView.vue'
+import { RouteName } from './routeNames.ts'
+
+// The server renders the same page for each of these paths (PageController).
+export const routes: RouteRecordRaw[] = [
+	{ path: '/', name: RouteName.Places, component: PlacesView },
+	// Lazy: MapLibre is large and only needed here.
+	{ path: '/map', name: RouteName.Map, component: () => import('./views/MapView.vue') },
+	{ path: '/place/new', name: RouteName.NewPlace, component: PlacesView },
+	{ path: '/place/:id', name: RouteName.Place, component: PlacesView },
+	{ path: '/collection/:id', name: RouteName.Collection, component: PlacesView },
+	{ path: '/:unknown(.*)*', redirect: { name: RouteName.Places } },
+]
+
+export function createAppRouter() {
+	return createRouter({
+		history: createWebHistory(generateUrl('/apps/tripbook')),
+		routes,
+	})
+}

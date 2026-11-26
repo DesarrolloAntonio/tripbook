@@ -1,0 +1,175 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Tripbook contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+/*
+ * The REST payloads, mirroring lib/ResponseDefinitions.php (the `ocs.data` of each response).
+ * Dates are ISO 8601 UTC strings.
+ */
+
+export type Category = 'general' | 'place' | 'hotel' | 'tour' | 'route'
+
+export type PlaceStatus = 'planned' | 'visited'
+
+export type TravelStatus = 'ok' | 'pending' | 'failed' | 'none'
+
+/** The columns every synced row has. */
+export interface SyncedRow {
+	id: string
+	version: number
+	deleted: boolean
+	createdAt: string
+	updatedAt: string
+}
+
+/** The fields of a place a client can write. */
+export interface PlaceFields {
+	name: string
+	description: string | null
+	latitude: number | null
+	longitude: number | null
+	locationText: string | null
+	category: Category
+	status: PlaceStatus
+	rating: number | null
+	link: string | null
+	sourceUrl: string | null
+	tags: string[]
+	coverPhotoId: string | null
+}
+
+export type Place = SyncedRow & PlaceFields
+
+/** The requesting user's drive time to a place. */
+export interface PlaceTravel {
+	durationS: number | null
+	distanceM: number | null
+	status: TravelStatus
+}
+
+/** A place as listed by `GET /places`: the row plus the user's drive time. */
+export interface PlaceSummary extends Place {
+	travel: PlaceTravel | null
+}
+
+export interface CollectionFields {
+	name: string
+	description: string | null
+}
+
+export type Collection = SyncedRow & CollectionFields
+
+export interface Membership extends SyncedRow {
+	placeId: string
+	collectionId: string
+}
+
+export interface PhotoFields {
+	position: number
+	caption: string | null
+	attribution: string | null
+	sourceUrl: string | null
+}
+
+export interface Photo extends SyncedRow, PhotoFields {
+	placeId: string
+	fileId: number | null
+	mime: string | null
+}
+
+export interface Home {
+	lat: number
+	lon: number
+	label: string | null
+}
+
+export interface Settings {
+	home: Home | null
+	photoFolder: string
+	version: number
+}
+
+export interface SettingsChanges {
+	home?: Home | null
+	photoFolder?: string
+}
+
+export interface TagCount {
+	tag: string
+	count: number
+}
+
+export interface Stats {
+	all: number
+	planned: number
+	visited: number
+	categories: Partial<Record<Category, number>>
+	/** Places per collection id. */
+	collections: Record<string, number>
+}
+
+export interface Deleted {
+	id: string
+	version: number
+}
+
+export interface GeocodeResult {
+	lat: number
+	lon: number
+	label: string
+}
+
+export interface PhotoSuggestion {
+	thumbUrl: string
+	fullUrl: string
+	pageUrl: string
+	author: string
+	license: string
+	licenseUrl: string
+}
+
+export type FieldSource = 'osm' | 'wikipedia' | 'wikidata' | 'ai'
+
+export interface AutofillDraft {
+	name: string
+	latitude: number | null
+	longitude: number | null
+	locationText: string | null
+	category: Category
+	description: string | null
+	tags: string[]
+	link: string | null
+	photoSuggestions: PhotoSuggestion[]
+	fieldSources: Partial<Record<keyof PlaceFields, FieldSource>>
+}
+
+export interface AutofillSource {
+	kind: FieldSource | 'commons'
+	url: string | null
+}
+
+export interface Autofill {
+	status: 'running' | 'done' | 'failed'
+	draft: AutofillDraft | null
+	sources: AutofillSource[]
+}
+
+export interface AutofillStarted {
+	id: string
+}
+
+/** The body of a 4xx response that is not an entity. */
+export interface ErrorBody {
+	message: string
+	errors: Record<string, string>
+}
+
+/** Initial state `config` provided by PageController. */
+export interface PageConfig {
+	mapStyleUrl: string
+	autofillEnabled: boolean
+	aiAvailable: boolean
+	homeSet: boolean
+	donationUrl: string
+}

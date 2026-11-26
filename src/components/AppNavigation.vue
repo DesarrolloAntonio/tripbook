@@ -1,0 +1,108 @@
+<!--
+  - SPDX-FileCopyrightText: 2026 Tripbook contributors
+  - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+
+<script setup lang="ts">
+import { t } from '@nextcloud/l10n'
+import { computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
+import NcAppNavigationCaption from '@nextcloud/vue/components/NcAppNavigationCaption'
+import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
+import NcAppNavigationNew from '@nextcloud/vue/components/NcAppNavigationNew'
+import PlannedIcon from 'vue-material-design-icons/BookmarkOutline.vue'
+import VisitedIcon from 'vue-material-design-icons/CheckCircleOutline.vue'
+import CogIcon from 'vue-material-design-icons/Cog.vue'
+import AllPlacesIcon from 'vue-material-design-icons/MapMarkerMultipleOutline.vue'
+import MapIcon from 'vue-material-design-icons/MapOutline.vue'
+import PlusIcon from 'vue-material-design-icons/Plus.vue'
+import CategoryIcon from './CategoryIcon.vue'
+import CollectionNavigationItem from './CollectionNavigationItem.vue'
+import FilterNavigationItem from './FilterNavigationItem.vue'
+import { CATEGORIES, categoryPlural } from '../models/place.ts'
+import { reportError } from '../notifications.ts'
+import { RouteName } from '../routeNames.ts'
+import { useCollectionsStore } from '../stores/collections.ts'
+import { usePlacesStore } from '../stores/places.ts'
+import { useStatsStore } from '../stores/stats.ts'
+import { useUiStore } from '../stores/ui.ts'
+
+const router = useRouter()
+const statsStore = useStatsStore()
+const collections = useCollectionsStore()
+const places = usePlacesStore()
+const ui = useUiStore()
+
+const stats = computed(() => statsStore.stats)
+
+onMounted(async () => {
+	try {
+		await Promise.all([statsStore.load(), collections.load()])
+	} catch (error) {
+		reportError(t('tripbook', 'Could not load the navigation'), error)
+	}
+})
+</script>
+
+<template>
+	<NcAppNavigation :aria-label="t('tripbook', 'Places')">
+		<template #list>
+			<NcAppNavigationNew :text="t('tripbook', 'New place')" @click="router.push({ name: RouteName.NewPlace })">
+				<template #icon>
+					<PlusIcon :size="20" />
+				</template>
+			</NcAppNavigationNew>
+
+			<FilterNavigationItem :name="t('tripbook', 'All places')" :filter="{}" :count="stats?.all">
+				<template #icon>
+					<AllPlacesIcon :size="20" />
+				</template>
+			</FilterNavigationItem>
+			<FilterNavigationItem :name="t('tripbook', 'Planned')" :filter="{ status: 'planned' }" :count="stats?.planned">
+				<template #icon>
+					<PlannedIcon :size="20" />
+				</template>
+			</FilterNavigationItem>
+			<FilterNavigationItem :name="t('tripbook', 'Visited')" :filter="{ status: 'visited' }" :count="stats?.visited">
+				<template #icon>
+					<VisitedIcon :size="20" />
+				</template>
+			</FilterNavigationItem>
+			<NcAppNavigationItem :name="t('tripbook', 'Map')" :to="{ name: RouteName.Map, query: places.routeQuery }">
+				<template #icon>
+					<MapIcon :size="20" />
+				</template>
+			</NcAppNavigationItem>
+
+			<NcAppNavigationCaption :name="t('tripbook', 'Collections')" />
+			<CollectionNavigationItem
+				v-for="collection in collections.sorted"
+				:key="collection.id"
+				:collection="collection"
+				:count="stats?.collections[collection.id]" />
+
+			<NcAppNavigationCaption :name="t('tripbook', 'Categories')" />
+			<FilterNavigationItem
+				v-for="category in CATEGORIES"
+				:key="category"
+				:name="categoryPlural(category)"
+				:filter="{ category }"
+				:count="stats?.categories[category]">
+				<template #icon>
+					<CategoryIcon :category="category" />
+				</template>
+			</FilterNavigationItem>
+		</template>
+
+		<template #footer>
+			<ul class="app-navigation-entry__settings">
+				<NcAppNavigationItem :name="t('tripbook', 'Settings')" @click="ui.openSettings()">
+					<template #icon>
+						<CogIcon :size="20" />
+					</template>
+				</NcAppNavigationItem>
+			</ul>
+		</template>
+	</NcAppNavigation>
+</template>

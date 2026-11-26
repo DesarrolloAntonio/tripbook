@@ -1,0 +1,123 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Tripbook contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { deletePlace, getPlace, listPlaces, updatePlace } from '../../../src/api/places.ts'
+import { parsePlaceQuery } from '../../../src/models/placeQuery.ts'
+import { PLACES_PAGE_SIZE, usePlacesStore } from '../../../src/stores/places.ts'
+import { aPlace, aSummary, summaries } from '../fixtures.ts'
+
+vi.mock('../../../src/api/places.ts')
+vi.mock('../../../src/stores/stats.ts', () => ({ useStatsStore: () => ({ reload: vi.fn() }) }))
+
+describe('places store', () => {
+	beforeEach(() => {
+		setActivePinia(createPinia())
+		vi.resetAllMocks()
+	})
+
+	it('round-trips the query through the URL', () => {
+		const urlQuery = { category: 'hotel', sort: 'travel', maxDrive: '7200' }
+		const places = usePlacesStore()
+
+		places.setQuery(parsePlaceQuery(urlQuery))
+
+		expect(places.query).toEqual({ category: 'hotel', sort: 'travel', maxDriveSeconds: 7200 })
+		expect(places.routeQuery).toEqual(urlQuery)
+	})
+
+	it('loads the first page with the query', async () => {
+		vi.mocked(listPlaces).mockResolvedValue({ items: summaries(3), hiddenNoTravel: 2 })
+		const places = usePlacesStore()
+		places.setQuery({ status: 'visited' })
+
+		await places.loadPage(true)
+
+		expect(listPlaces).toHaveBeenCalledWith({ status: 'visited' }, PLACES_PAGE_SIZE, 0)
+		expect(places.items).toHaveLength(3)
+		expect(places.hiddenNoTravel).toBe(2)
+		expect(places.loaded).toBe(true)
+	})
+
+	it('appends pages and stops when a page is not full', async () => {
+		vi.mocked(listPlaces)
+			.mockResolvedValueOnce({ items: summaries(PLACES_PAGE_SIZE), hiddenNoTravel: 0 })
+			.mockResolvedValueOnce({ items: summaries(5, PLACES_PAGE_SIZE), hiddenNoTravel: 0 })
+		const places = usePlacesStore()
+
+		await places.loadPage(true)
+		await places.loadPage(false)
+		await places.loadPage(false)
+
+		expect(listPlaces).toHaveBeenCalledTimes(2)
+		expect(listPlaces).toHaveBeenLastCalledWith({}, PLACES_PAGE_SIZE, PLACES_PAGE_SIZE)
+		expect(places.items).toHaveLength(PLACES_PAGE_SIZE + 5)
+		expect(places.hasMore).toBe(false)
+	})
+
+	it('replaces the items when reset', async () => {
+		vi.mocked(listPlaces)
+			.mockResolvedValueOnce({ items: summaries(2), hiddenNoTravel: 0 })
+			.mockResolvedValueOnce({ items: [aSummary({ id: 'other' })], hiddenNoTravel: 0 })
+		const places = usePlacesStore()
+
+		await places.loadPage(true)
+		await places.loadPage(true)
+
+		expect(places.items.map((place) => place.id)).toEqual(['other'])
+	})
+
+	it('ignores a page that arrives after a newer reset', async () => {
+		let resolveStale: (page: { items: ReturnType<typeof summaries>, hiddenNoTravel: number }) => void = () => {}
+		vi.mocked(listPlaces)
+			.mockReturnValueOnce(new Promise((resolve) => {
+				resolveStale = resolve
+			}))
+			.mockResolvedValueOnce({ items: [aSummary({ id: 'fresh' })], hiddenNoTravel: 0 })
+		const places = usePlacesStore()
+
+		const stale = places.loadPage(true)
+		await places.loadPage(true)
+		resolveStale({ items: summaries(3), hiddenNoTravel: 0 })
+		await stale
+
+		expect(places.items.map((place) => place.id)).toEqual(['fresh'])
+	})
+
+	it('caches a fetched place by id', async () => {
+		vi.mocked(getPlace).mockResolvedValue(aPlace({ id: 'p1' }))
+		const places = usePlacesStore()
+
+		await places.fetchOne('p1')
+
+		expect(places.byId.p1).toEqual(aPlace({ id: 'p1' }))
+	})
+
+	it('updates the cache and the listed summary after an update', async () => {
+		vi.mocked(listPlaces).mockResolvedValue({ items: [aSummary({ id: 'p1', travel: { durationS: 60, distanceM: 900, status: 'ok' } })], hiddenNoTravel: 0 })
+		vi.mocked(updatePlace).mockResolvedValue(aPlace({ id: 'p1', version: 2, status: 'visited' }))
+		const places = usePlacesStore()
+		await places.loadPage(true)
+
+		await places.update('p1', { status: 'visited' }, 1)
+
+		expect(updatePlace).toHaveBeenCalledWith('p1', { status: 'visited' }, 1)
+		expect(places.byId.p1?.status).toBe('visited')
+		expect(places.items[0]).toMatchObject({ status: 'visited', version: 2, travel: { durationS: 60 } })
+	})
+
+	it('forgets a removed place', async () => {
+		vi.mocked(listPlaces).mockResolvedValue({ items: summaries(2), hiddenNoTravel: 0 })
+		vi.mocked(deletePlace).mockResolvedValue({ id: 'place-1', version: 3 })
+		const places = usePlacesStore()
+		await places.loadPage(true)
+
+		await places.remove('place-1')
+
+		expect(places.items.map((place) => place.id)).toEqual(['place-2'])
+		expect(places.byId['place-1']).toBeUndefined()
+	})
+})

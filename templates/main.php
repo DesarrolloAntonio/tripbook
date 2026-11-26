@@ -9,6 +9,7 @@ use OCA\Tripbook\AppInfo\Application;
 use OCP\Util;
 
 Util::addScript(Application::APP_ID, 'tripbook-main');
+Util::addStyle(Application::APP_ID, 'tripbook-main');
 ?>
 
 <div id="content"></div>

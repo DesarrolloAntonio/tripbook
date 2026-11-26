@@ -6,7 +6,7 @@
 .tx
 .vscode
 .php-cs-fixer.*
-/.eslintrc.cjs
+/eslint.config.js
 /.gitignore
 /.nextcloudignore
 /.nvmrc
@@ -23,6 +23,10 @@
 /stylelint.config.cjs
 /tsconfig.json
 /vite.config.ts
+/vitest.config.ts
+/playwright.config.ts
+/test-results
+/playwright-report
 /vendor-bin
 /vendor/bin
 /*.md
