@@ -1,0 +1,79 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Tripbook contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import type { AddLayerObject } from 'maplibre-gl'
+import type { MapColors } from './mapColors.ts'
+
+export const PLACES_SOURCE = 'places'
+
+export const HOME_SOURCE = 'home'
+
+export const CLUSTER_LAYER = 'place-clusters'
+
+export const POINT_LAYER = 'place-points'
+
+/** Clustering as the spec asks: 50 px radius, no clusters beyond zoom 12. */
+export const CLUSTER_OPTIONS = { cluster: true, clusterRadius: 50, clusterMaxZoom: 12 } as const
+
+/** A glyph set that the default style (OpenFreeMap) provides. */
+const LABEL_FONT = ['Noto Sans Regular']
+
+const POINT_RADIUS = 8
+
+const HOME_RADIUS = 10
+
+const MARKER_OUTLINE_WIDTH = 2
+
+const CLUSTER_LABEL_SIZE = 13
+
+/** The layers of the places source (clusters, their counts, single places) and of the home. */
+export function mapLayers(colors: MapColors): AddLayerObject[] {
+	return [
+		{
+			id: CLUSTER_LAYER,
+			type: 'circle',
+			source: PLACES_SOURCE,
+			filter: ['has', 'point_count'],
+			paint: {
+				'circle-color': colors.planned,
+				// Bigger circles for bigger clusters: 16 px below 10 places, 20 px below 50, 26 px beyond.
+				'circle-radius': ['step', ['get', 'point_count'], 16, 10, 20, 50, 26],
+				'circle-stroke-width': MARKER_OUTLINE_WIDTH,
+				'circle-stroke-color': colors.onMarker,
+			},
+		},
+		{
+			id: `${CLUSTER_LAYER}-count`,
+			type: 'symbol',
+			source: PLACES_SOURCE,
+			filter: ['has', 'point_count'],
+			layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': LABEL_FONT, 'text-size': CLUSTER_LABEL_SIZE },
+			paint: { 'text-color': colors.onMarker },
+		},
+		{
+			id: POINT_LAYER,
+			type: 'circle',
+			source: PLACES_SOURCE,
+			filter: ['!', ['has', 'point_count']],
+			paint: {
+				'circle-color': ['match', ['get', 'status'], 'visited', colors.visited, colors.planned],
+				'circle-radius': POINT_RADIUS,
+				'circle-stroke-width': MARKER_OUTLINE_WIDTH,
+				'circle-stroke-color': colors.onMarker,
+			},
+		},
+		{
+			id: 'home-marker',
+			type: 'circle',
+			source: HOME_SOURCE,
+			paint: {
+				'circle-color': colors.home,
+				'circle-radius': HOME_RADIUS,
+				'circle-stroke-width': MARKER_OUTLINE_WIDTH * 2,
+				'circle-stroke-color': colors.onMarker,
+			},
+		},
+	]
+}

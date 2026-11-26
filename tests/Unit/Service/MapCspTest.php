@@ -74,10 +74,10 @@ final class MapCspTest extends TestCase {
 		$this->assertStringNotContainsString('evil.com', $policy);
 	}
 
-	public function testWorkersMayRunFromBlobsAndCommonsImagesLoad(): void {
+	public function testWorkersMayRunFromTheAppAndCommonsImagesLoad(): void {
 		$policy = $this->policy();
 
-		$this->assertContains('blob:', $this->sources($policy, 'worker-src'));
+		$this->assertContains("'self'", $this->sources($policy, 'worker-src'));
 		$this->assertContains('upload.wikimedia.org', $this->sources($policy, 'img-src'));
 		$this->assertNotContains('upload.wikimedia.org', $this->sources($policy, 'connect-src'));
 	}

@@ -12,6 +12,7 @@
 
 /node_modules/
 /js/
+/dist/
 /css/
 /build/
 /test-results/

@@ -34,8 +34,8 @@ final class MapCsp {
 			$policy->addAllowedFontDomain($host);
 		}
 		$policy->addAllowedImageDomain(self::COMMONS_IMAGE_HOST);
-		// MapLibre runs its rendering worker from a blob.
-		$policy->addAllowedWorkerSrcDomain('blob:');
+		// MapLibre runs its rendering worker from a file of the app (dist/).
+		$policy->addAllowedWorkerSrcDomain("'self'");
 		return $policy;
 	}
 

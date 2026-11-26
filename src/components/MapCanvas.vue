@@ -1,0 +1,151 @@
+<!--
+  - SPDX-FileCopyrightText: 2026 Tripbook contributors
+  - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+
+<script setup lang="ts">
+import type { GeoJSONSource, MapLayerMouseEvent, Map as MapLibreMap } from 'maplibre-gl'
+import type { PlaceSummary } from '../api/types.ts'
+import type { MapPosition } from '../models/mapPosition.ts'
+
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { logger } from '../logger.ts'
+import { readMapColors } from '../utils/mapColors.ts'
+import { CLUSTER_LAYER, CLUSTER_OPTIONS, HOME_SOURCE, mapLayers, PLACES_SOURCE, POINT_LAYER } from '../utils/mapLayers.ts'
+import { placesBounds, placesToGeoJson, pointToGeoJson } from '../utils/placeGeoJson.ts'
+
+const props = defineProps<{
+	places: PlaceSummary[]
+	home?: { lat: number, lon: number }
+	styleUrl: string
+	/** Where to start; null fits the places once they are known. */
+	initialPosition: MapPosition | null
+}>()
+
+const emit = defineEmits<{
+	select: [id: string]
+	move: [position: MapPosition]
+}>()
+
+const FIT_PADDING = 40
+
+/** A lone place would otherwise be fitted at the highest zoom. */
+const FIT_MAX_ZOOM = 14
+
+const WORLD_VIEW: MapPosition = { lat: 20, lon: 0, zoom: 1 }
+
+const container = ref<HTMLElement | null>(null)
+let map: MapLibreMap | undefined
+let destroyed = false
+let styleLoaded = false
+let fitPending = props.initialPosition === null
+
+onMounted(async () => {
+	// MapLibre is large: it is fetched with the map, not with the app.
+	const [maplibre, worker] = await Promise.all([
+		import('maplibre-gl'),
+		import('maplibre-gl/dist/maplibre-gl-worker.mjs?url'),
+		import('maplibre-gl/dist/maplibre-gl.css'),
+	])
+	// The build has to ship the worker file itself; by default MapLibre looks for it next to its own chunk.
+	maplibre.setWorkerUrl(worker.default)
+	if (destroyed || container.value === null) {
+		return
+	}
+	const start = props.initialPosition ?? WORLD_VIEW
+	map = new maplibre.Map({ container: container.value, style: props.styleUrl, center: [start.lon, start.lat], zoom: start.zoom })
+	map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'top-right')
+	map.on('load', onStyleLoaded)
+	map.on('moveend', announcePosition)
+	map.on('error', ({ error }) => logger.error('Map error', { error }))
+})
+
+onBeforeUnmount(() => {
+	destroyed = true
+	map?.remove()
+})
+
+watch(() => props.places, showData)
+watch(() => props.home, showData)
+
+function onStyleLoaded(): void {
+	if (map === undefined) {
+		return
+	}
+	map.addSource(PLACES_SOURCE, { type: 'geojson', data: placesToGeoJson(props.places), ...CLUSTER_OPTIONS })
+	map.addSource(HOME_SOURCE, { type: 'geojson', data: pointToGeoJson(props.home) })
+	const colors = readMapColors(getComputedStyle(container.value ?? document.body))
+	mapLayers(colors).forEach((layer) => map?.addLayer(layer))
+
+	map.on('click', CLUSTER_LAYER, zoomIntoCluster)
+	map.on('click', POINT_LAYER, selectPlace)
+	for (const layer of [CLUSTER_LAYER, POINT_LAYER]) {
+		map.on('mouseenter', layer, () => setCursor('pointer'))
+		map.on('mouseleave', layer, () => setCursor(''))
+	}
+	styleLoaded = true
+	fitPlacesOnce()
+}
+
+function showData(): void {
+	if (map === undefined || !styleLoaded) {
+		return
+	}
+	map.getSource<GeoJSONSource>(PLACES_SOURCE)?.setData(placesToGeoJson(props.places))
+	map.getSource<GeoJSONSource>(HOME_SOURCE)?.setData(pointToGeoJson(props.home))
+	fitPlacesOnce()
+}
+
+/** Without a saved position, the first places that arrive decide the view. */
+function fitPlacesOnce(): void {
+	const bounds = placesBounds(props.places)
+	if (!fitPending || bounds === null) {
+		return
+	}
+	fitPending = false
+	map?.fitBounds(bounds, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, animate: false })
+}
+
+function announcePosition(): void {
+	if (map !== undefined) {
+		const { lat, lng } = map.getCenter()
+		emit('move', { lat, lon: lng, zoom: map.getZoom() })
+	}
+}
+
+function selectPlace(event: MapLayerMouseEvent): void {
+	const id: unknown = event.features?.[0]?.properties.id
+	if (typeof id === 'string') {
+		emit('select', id)
+	}
+}
+
+async function zoomIntoCluster(event: MapLayerMouseEvent): Promise<void> {
+	const cluster = event.features?.[0]
+	if (map === undefined || cluster?.geometry.type !== 'Point') {
+		return
+	}
+	const zoom = await map.getSource<GeoJSONSource>(PLACES_SOURCE)?.getClusterExpansionZoom(cluster.properties.cluster_id)
+	const [lon, lat] = cluster.geometry.coordinates
+	if (zoom !== undefined && lon !== undefined && lat !== undefined) {
+		map.easeTo({ center: [lon, lat], zoom })
+	}
+}
+
+function setCursor(cursor: string): void {
+	if (map !== undefined) {
+		map.getCanvas().style.cursor = cursor
+	}
+}
+</script>
+
+<template>
+	<div ref="container" class="map-canvas" />
+</template>
+
+<style scoped lang="scss">
+.map-canvas {
+	width: 100%;
+	height: 100%;
+}
+</style>
