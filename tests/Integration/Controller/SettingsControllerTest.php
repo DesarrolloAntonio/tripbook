@@ -21,9 +21,9 @@ final class SettingsControllerTest extends OcsHttpTestCase {
 		$place = $this->request('POST', '/places', ['name' => 'Lago']);
 		$this->assertSame(201, $place['status']);
 
-		$first = $this->request('PUT', '/settings', ['home' => ['lat' => 40.4, 'lon' => -3.7, 'label' => 'Casa']]);
+		$first = $this->request('PUT', '/settings', ['home' => ['lat' => 40.4, 'lon' => -3.7, 'label' => 'Home']]);
 		$this->assertSame(200, $first['status'], json_encode($first['data']));
-		$this->assertSame(['lat' => 40.4, 'lon' => -3.7, 'label' => 'Casa'], $first['data']['home']);
+		$this->assertSame(['lat' => 40.4, 'lon' => -3.7, 'label' => 'Home'], $first['data']['home']);
 		$this->assertSame('Viajes', $first['data']['photoFolder']);
 		$this->assertGreaterThan($place['data']['version'], $first['data']['version'], 'settings use the shared version clock');
 		$this->assertSame($first['data'], $this->request('GET', '/settings')['data']);
@@ -38,7 +38,7 @@ final class SettingsControllerTest extends OcsHttpTestCase {
 		$this->assertSame($first['data']['home'], $second['data']['home'], 'absent keys are untouched');
 		$this->assertGreaterThan($first['data']['version'], $second['data']['version']);
 
-		$same = $this->request('PUT', '/settings', ['photoFolder' => 'Trips/Photos', 'home' => ['lat' => 40.4, 'lon' => -3.7, 'label' => 'Casa']]);
+		$same = $this->request('PUT', '/settings', ['photoFolder' => 'Trips/Photos', 'home' => ['lat' => 40.4, 'lon' => -3.7, 'label' => 'Home']]);
 		$this->assertSame($second['data'], $same['data'], 'no change, no new version');
 
 		$cleared = $this->request('PUT', '/settings', ['home' => null]);
@@ -47,6 +47,16 @@ final class SettingsControllerTest extends OcsHttpTestCase {
 
 		$next = $this->request('POST', '/places', ['name' => 'Otro']);
 		$this->assertGreaterThan($cleared['data']['version'], $next['data']['version'], 'the clock keeps growing');
+	}
+
+	public function testHomeIsRoundedToSevenDecimals(): void {
+		$first = $this->request('PUT', '/settings', ['home' => ['lat' => 40.123456789, 'lon' => -3.987654321]]);
+		$this->assertSame(200, $first['status']);
+		$this->assertSame(['lat' => 40.1234568, 'lon' => -3.9876543, 'label' => null], $first['data']['home']);
+
+		// The same point again, at any precision that rounds to it, changes nothing.
+		$again = $this->request('PUT', '/settings', ['home' => ['lat' => 40.12345678, 'lon' => -3.98765431]]);
+		$this->assertSame($first['data'], $again['data']);
 	}
 
 	public function testSettingsAreIsolatedPerUser(): void {

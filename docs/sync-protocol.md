@@ -285,6 +285,8 @@ Highlights of the validation rules (shared by push and REST; a violation is
 
 | Field | Rules |
 |---|---|
+| `latitude`, `longitude` | `null` or numbers in -90..90 / -180..180, both set or both `null`. **Rounded to 7 decimals** (about 1 cm) before they are compared and stored: the server value may differ from the sent one in the last digits; store the value from `server`. |
+| `description` (place and collection) | `null` or a string of at most 100 000 characters (Markdown). |
 | `link`, `sourceUrl` | `null` or an absolute `http`/`https` URL with a host, at most 2048 bytes, without whitespace, control characters or backslashes. UTF-8 is allowed in the path, query and fragment, and in the host (IDN, e.g. `https://es.wikipedia.org/wiki/Peñíscola`). Stored exactly as sent (not punycode- or percent-encoded). |
 
 ## Photos
@@ -408,7 +410,8 @@ version whose sent fields were not touched meanwhile is not a conflict and succe
 "version": 0}`; `version` is the sync version of the last change (`0` if never changed), and
 the same object is sent in pulls. `PUT /settings` changes the keys present (`home`: an
 object or `null` to clear it; `photoFolder`) and leaves the others; `version` in the body is
-ignored. Rules: `lat` -90..90, `lon` -180..180 (numbers), `label` null or at most 255
+ignored. Rules: `lat` -90..90, `lon` -180..180 (numbers, rounded to 7 decimals like place
+coordinates), `label` null or at most 255
 characters; `photoFolder` a relative path of at most 255 characters whose `/`-separated
 segments are not empty, `.` or `..` (so no leading or trailing `/`). A change takes a new
 version of the user's clock; a request that changes nothing does not. Changing

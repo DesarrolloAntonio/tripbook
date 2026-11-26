@@ -12,6 +12,7 @@ use OCA\Viajes\Db\UserStateRepository;
 use OCA\Viajes\Exception\ValidationFailed;
 use OCA\Viajes\ResponseDefinitions;
 use OCA\Viajes\Sync\AfterCommit;
+use OCA\Viajes\Sync\Validator\PlaceValidator;
 use OCA\Viajes\Sync\VersionClock;
 use OCP\IDBConnection;
 
@@ -170,7 +171,8 @@ final class SettingsService {
 			if ((!is_int($coordinate) && !is_float($coordinate)) || !is_finite((float)$coordinate) || abs((float)$coordinate) > $limit) {
 				$errors['home.' . $name] = 'must be a number between -' . $limit . ' and ' . $limit;
 			} else {
-				$home[$name] = (float)$coordinate;
+				// Same precision as place coordinates, so an unchanged home compares equal.
+				$home[$name] = round((float)$coordinate, PlaceValidator::COORDINATE_DECIMALS);
 			}
 		}
 		/** @var mixed $label */

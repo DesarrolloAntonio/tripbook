@@ -119,6 +119,14 @@ final class PlaceValidatorTest extends TestCase {
 		$this->assertSame(180.0, $fields['longitude']);
 	}
 
+	public function testCoordinatesAreRoundedToSevenDecimals(): void {
+		$fields = $this->validator->validate(['name' => 'x', 'latitude' => 40.123456789, 'longitude' => -3.00000004], null);
+		$this->assertSame(40.1234568, $fields['latitude']);
+		$this->assertSame(-3.0, $fields['longitude']);
+		// Sending the stored value again gives exactly the stored value: no change, no conflict.
+		$this->assertSame(40.1234568, $this->validator->validate(['latitude' => 40.1234568], $this->existing())['latitude']);
+	}
+
 	public function testCoordinatesBothOrNeither(): void {
 		$this->assertArrayHasKey('longitude', $this->errors(['name' => 'x', 'latitude' => 1.0]));
 		$this->assertArrayHasKey('latitude', $this->errors(['name' => 'x', 'longitude' => 1.0]));
@@ -250,6 +258,9 @@ final class PlaceValidatorTest extends TestCase {
 		$this->assertSame("# Markdown\n", $fields['description']);
 		$this->assertNull($fields['locationText']);
 		$this->assertArrayHasKey('description', $this->errors(['name' => 'x', 'description' => 3]));
+		$longest = str_repeat('é', 100_000);
+		$this->assertSame($longest, $this->validator->validate(['name' => 'x', 'description' => $longest], null)['description']);
+		$this->assertArrayHasKey('description', $this->errors(['name' => 'x', 'description' => $longest . 'a']));
 		$this->assertArrayHasKey('locationText', $this->errors(['name' => 'x', 'locationText' => str_repeat('a', 256)]));
 	}
 

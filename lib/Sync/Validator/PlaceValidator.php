@@ -23,6 +23,9 @@ final class PlaceValidator implements EntityValidator {
 	public const int MAX_TAGS = 50;
 	public const int MAX_TAG_LENGTH = 64;
 	public const int MAX_URL_LENGTH = 2048;
+	public const int MAX_DESCRIPTION_LENGTH = 100_000;
+	/** Decimals kept of a coordinate (about 1 cm). */
+	public const int COORDINATE_DECIMALS = 7;
 
 	#[\Override]
 	public function validate(array $fields, Place|Collection|Membership|Photo|null $current): array {
@@ -37,7 +40,7 @@ final class PlaceValidator implements EntityValidator {
 			try {
 				$normalized[$field] = match ($field) {
 					'name' => $this->name($value),
-					'description' => $this->optionalString($value, null),
+					'description' => $this->optionalString($value, self::MAX_DESCRIPTION_LENGTH),
 					'locationText' => $this->optionalString($value, 255),
 					'latitude' => $this->coordinate($value, 90.0),
 					'longitude' => $this->coordinate($value, 180.0),
@@ -117,7 +120,8 @@ final class PlaceValidator implements EntityValidator {
 		if ((!is_int($value) && !is_float($value)) || !is_finite((float)$value) || abs((float)$value) > $limit) {
 			throw new \DomainException('must be a number between -' . $limit . ' and ' . $limit);
 		}
-		return (float)$value;
+		// Rounded, so that a value sent again compares equal to the stored one (no float churn).
+		return round((float)$value, self::COORDINATE_DECIMALS);
 	}
 
 	/** @param list<string> $allowed */

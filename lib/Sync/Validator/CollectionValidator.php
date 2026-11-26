@@ -37,6 +37,8 @@ final class CollectionValidator implements EntityValidator {
 					$errors['name'] = 'must be 1-255 characters';
 				}
 				$normalized['name'] = $name;
+			} elseif (is_string($value) && mb_strlen($value) > PlaceValidator::MAX_DESCRIPTION_LENGTH) {
+				$errors['description'] = 'must be at most ' . PlaceValidator::MAX_DESCRIPTION_LENGTH . ' characters';
 			} else {
 				$normalized['description'] = $value;
 			}
