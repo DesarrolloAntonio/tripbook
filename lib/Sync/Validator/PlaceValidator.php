@@ -20,6 +20,8 @@ use OCA\Tripbook\Sync\Uuid;
 final class PlaceValidator implements EntityValidator {
 	public const array CATEGORIES = ['general', 'place', 'hotel', 'tour', 'route'];
 	public const array STATUSES = ['planned', 'visited'];
+	public const int MIN_RATING = 1;
+	public const int MAX_RATING = 5;
 	public const int MAX_TAGS = 50;
 	public const int MAX_TAG_LENGTH = 64;
 	public const int MAX_URL_LENGTH = 2048;
@@ -136,7 +138,7 @@ final class PlaceValidator implements EntityValidator {
 		if ($value === null) {
 			return null;
 		}
-		if (!is_int($value) || $value < 1 || $value > 5) {
+		if (!is_int($value) || $value < self::MIN_RATING || $value > self::MAX_RATING) {
 			throw new \DomainException('must be null or an integer 1-5');
 		}
 		return $value;

@@ -33,6 +33,46 @@ namespace OCA\Tripbook;
  *     coverPhotoId: ?string,
  * }
  *
+ * @psalm-type TripbookPlaceTravel = array{
+ *     durationS: ?int,
+ *     distanceM: ?int,
+ *     status: string,
+ * }
+ *
+ * @psalm-type TripbookPlaceListItem = array{
+ *     id: string,
+ *     version: int,
+ *     deleted: bool,
+ *     createdAt: string,
+ *     updatedAt: string,
+ *     name: string,
+ *     description: ?string,
+ *     latitude: ?float,
+ *     longitude: ?float,
+ *     locationText: ?string,
+ *     category: string,
+ *     status: string,
+ *     rating: ?int,
+ *     link: ?string,
+ *     sourceUrl: ?string,
+ *     tags: list<string>,
+ *     coverPhotoId: ?string,
+ *     travel: ?TripbookPlaceTravel,
+ * }
+ *
+ * @psalm-type TripbookTagCount = array{
+ *     tag: string,
+ *     count: int,
+ * }
+ *
+ * @psalm-type TripbookStats = array{
+ *     all: int,
+ *     planned: int,
+ *     visited: int,
+ *     categories: array<string, int>,
+ *     collections: array<string, int>,
+ * }
+ *
  * @psalm-type TripbookSyncCollection = array{
  *     id: string,
  *     version: int,

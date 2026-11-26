@@ -123,6 +123,166 @@
                     }
                 }
             },
+            "PlaceListItem": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "version",
+                    "deleted",
+                    "createdAt",
+                    "updatedAt",
+                    "name",
+                    "description",
+                    "latitude",
+                    "longitude",
+                    "locationText",
+                    "category",
+                    "status",
+                    "rating",
+                    "link",
+                    "sourceUrl",
+                    "tags",
+                    "coverPhotoId",
+                    "travel"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "deleted": {
+                        "type": "boolean"
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    },
+                    "updatedAt": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "latitude": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "longitude": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "locationText": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "category": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "rating": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "link": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "sourceUrl": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "tags": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "coverPhotoId": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "travel": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PlaceTravel"
+                            }
+                        ]
+                    }
+                }
+            },
+            "PlaceTravel": {
+                "type": "object",
+                "required": [
+                    "durationS",
+                    "distanceM",
+                    "status"
+                ],
+                "properties": {
+                    "durationS": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "distanceM": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                }
+            },
+            "Stats": {
+                "type": "object",
+                "required": [
+                    "all",
+                    "planned",
+                    "visited",
+                    "categories",
+                    "collections"
+                ],
+                "properties": {
+                    "all": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "planned": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "visited": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "categories": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    "collections": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    }
+                }
+            },
             "SyncCollection": {
                 "type": "object",
                 "required": [
@@ -615,6 +775,22 @@
                         "type": "string"
                     },
                     "version": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
+                }
+            },
+            "TagCount": {
+                "type": "object",
+                "required": [
+                    "tag",
+                    "count"
+                ],
+                "properties": {
+                    "tag": {
+                        "type": "string"
+                    },
+                    "count": {
                         "type": "integer",
                         "format": "int64"
                     }
@@ -2626,7 +2802,7 @@
             "get": {
                 "operationId": "place-index",
                 "summary": "List places",
-                "description": "Live places of the user ordered by name. Filters combine with AND.",
+                "description": "Live places of the user, each with the user's drive time (`travel`, null when none was calculated). Filters combine with AND. Ties in the sort are ordered by id.",
                 "tags": [
                     "place"
                 ],
@@ -2690,6 +2866,56 @@
                         }
                     },
                     {
+                        "name": "minRating",
+                        "in": "query",
+                        "description": "Only places rated at least this (1 to 5); unrated places never match",
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64",
+                            "nullable": true,
+                            "default": null
+                        }
+                    },
+                    {
+                        "name": "maxDriveSeconds",
+                        "in": "query",
+                        "description": "Only places at most this many seconds from home; places without a drive time never match",
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64",
+                            "nullable": true,
+                            "default": null
+                        }
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "description": "Sort key; unrated places and places without a drive time come last",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "name",
+                                "updated",
+                                "rating",
+                                "travel"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "order",
+                        "in": "query",
+                        "description": "Sort direction; descending for `updated` and `rating`, ascending otherwise when omitted",
+                        "schema": {
+                            "type": "string",
+                            "nullable": true,
+                            "default": null,
+                            "enum": [
+                                "asc",
+                                "desc"
+                            ]
+                        }
+                    },
+                    {
                         "name": "limit",
                         "in": "query",
                         "description": "Page size",
@@ -2725,7 +2951,14 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "The page of places",
+                        "description": "The page of places; `X-Tripbook-Hidden-No-Travel` counts the places that `maxDriveSeconds` hid only because their drive time is unknown (0 without that filter)",
+                        "headers": {
+                            "X-Tripbook-Hidden-No-Travel": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2747,7 +2980,7 @@
                                                 "data": {
                                                     "type": "array",
                                                     "items": {
-                                                        "$ref": "#/components/schemas/SyncPlace"
+                                                        "$ref": "#/components/schemas/PlaceListItem"
                                                     }
                                                 }
                                             }
@@ -2758,7 +2991,7 @@
                         }
                     },
                     "400": {
-                        "description": "A filter or paging parameter is invalid",
+                        "description": "A filter, sort or paging parameter is invalid",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3719,6 +3952,96 @@
                 }
             }
         },
+        "/ocs/v2.php/apps/tripbook/api/v1/stats": {
+            "get": {
+                "operationId": "stats-show",
+                "summary": "Get the place counts",
+                "description": "Live places of the user in total, by status, by category and by collection (collection id to number of places in it).",
+                "tags": [
+                    "stats"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The counts",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Stats"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/ocs/v2.php/apps/tripbook/api/v1/sync/pull": {
             "get": {
                 "operationId": "sync-pull",
@@ -4036,6 +4359,99 @@
                     }
                 }
             }
+        },
+        "/ocs/v2.php/apps/tripbook/api/v1/tags": {
+            "get": {
+                "operationId": "tag-index",
+                "summary": "List the tags",
+                "description": "Tags of the user's live places with the number of places using each. Tags that differ only in case are one tag. Most used first, then by name.",
+                "tags": [
+                    "tag"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The tags",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/TagCount"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "tags": [
@@ -4064,8 +4480,16 @@
             "description": "The user's settings: home point and photo folder."
         },
         {
+            "name": "stats",
+            "description": "Counts of the user's places, for the filter badges of the web UI."
+        },
+        {
             "name": "sync",
             "description": "Offline-first sync endpoints. Protocol: docs/sync-protocol.md."
+        },
+        {
+            "name": "tag",
+            "description": "The tags in use, for the tag filter of the web UI."
         }
     ]
 }

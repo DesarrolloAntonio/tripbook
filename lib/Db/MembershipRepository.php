@@ -42,6 +42,24 @@ final class MembershipRepository extends SyncRepository {
 		return null;
 	}
 
+	/** @return array<string, int> number of live memberships of the user per collection id */
+	public function countByCollection(string $userId): array {
+		$qb = $this->connection->getQueryBuilder();
+		$qb->select('collection_id')
+			->selectAlias($qb->func()->count('*'), 'total')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('deleted', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)))
+			->groupBy('collection_id');
+		$counts = [];
+		$result = $qb->executeQuery();
+		while (($row = $result->fetchAssociative()) !== false) {
+			$counts[(string)$row['collection_id']] = (int)$row['total'];
+		}
+		$result->closeCursor();
+		return $counts;
+	}
+
 	/**
 	 * The user's live memberships, optionally of one place and/or collection, ordered by id
 	 * (UUID v7: creation order), one page.

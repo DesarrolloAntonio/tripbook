@@ -1,0 +1,166 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Tripbook\Tests\Integration\Controller;
+
+use OCA\Tripbook\Db\Travel;
+use OCA\Tripbook\Db\TravelRepository;
+use OCP\Server;
+
+final class PlaceListTest extends OcsHttpTestCase {
+	/**
+	 * @param array<string, mixed> $fields
+	 * @return string the id of the created place
+	 */
+	private function createPlace(string $name, array $fields = [], ?int $durationS = null, string $travelStatus = Travel::OK): string {
+		$response = $this->request('POST', '/places', ['name' => $name, ...$fields]);
+		$this->assertSame(201, $response['status'], json_encode($response['data']));
+		/** @var string $id */
+		$id = $response['data']['id'];
+		if ($durationS !== null) {
+			$this->storeTravel($id, $durationS, $travelStatus);
+		}
+		return $id;
+	}
+
+	private function storeTravel(string $placeId, int $durationS, string $status): void {
+		$travel = new Travel();
+		$travel->placeId = $placeId;
+		$travel->userId = $this->userId;
+		$travel->durationS = $durationS;
+		$travel->distanceM = $durationS * 10;
+		$travel->status = $status;
+		Server::get(TravelRepository::class)->insert($travel);
+	}
+
+	/**
+	 * @return array{names: list<string>, headers: array<string, string>}
+	 */
+	private function list(string $query): array {
+		$response = $this->request('GET', '/places' . $query);
+		$this->assertSame(200, $response['status'], json_encode($response['data']));
+		$this->assertIsArray($response['data']);
+		return [
+			'names' => array_values(array_map(static fn (mixed $row): string => (string)(is_array($row) ? $row['name'] : ''), $response['data'])),
+			'headers' => $response['headers'],
+		];
+	}
+
+	public function testSortTravelPutsUnknownLast(): void {
+		$this->createPlace('Far', [], 3600);
+		$this->createPlace('Unknown');
+		$this->createPlace('Near', [], 1800);
+
+		$this->assertSame(['Near', 'Far', 'Unknown'], $this->list('?sort=travel')['names']);
+		$this->assertSame(['Far', 'Near', 'Unknown'], $this->list('?sort=travel&order=desc')['names']);
+	}
+
+	public function testMaxDriveExcludesUnknownAndReportsHidden(): void {
+		$this->createPlace('Far', [], 3600);
+		$this->createPlace('Unknown');
+		$this->createPlace('Near', [], 1800);
+
+		$list = $this->list('?maxDriveSeconds=3000');
+
+		$this->assertSame(['Near'], $list['names']);
+		$this->assertSame('1', $list['headers']['x-tripbook-hidden-no-travel']);
+	}
+
+	public function testHiddenCountHonoursTheOtherFilters(): void {
+		$this->createPlace('Hotel without time', ['category' => 'hotel']);
+		$this->createPlace('Lake without time', ['category' => 'place', 'tags' => ['lake']]);
+		$this->createPlace('Other without time', ['category' => 'place']);
+
+		$this->assertSame('1', $this->list('?maxDriveSeconds=3000&category=hotel')['headers']['x-tripbook-hidden-no-travel']);
+		$this->assertSame('1', $this->list('?maxDriveSeconds=3000&tag=LAKE')['headers']['x-tripbook-hidden-no-travel']);
+		$this->assertSame('3', $this->list('?maxDriveSeconds=3000')['headers']['x-tripbook-hidden-no-travel']);
+	}
+
+	public function testHiddenCountIsZeroWithoutDriveFilter(): void {
+		$this->createPlace('Unknown');
+
+		$this->assertSame('0', $this->list('')['headers']['x-tripbook-hidden-no-travel']);
+	}
+
+	public function testMinRating(): void {
+		$this->createPlace('Unrated');
+		$this->createPlace('Three', ['rating' => 3]);
+		$this->createPlace('Five', ['rating' => 5]);
+
+		$this->assertSame(['Five', 'Three'], $this->list('?minRating=3')['names']);
+		$this->assertSame(['Five'], $this->list('?minRating=4')['names']);
+	}
+
+	public function testSortRatingDefaultsDescWithUnratedLast(): void {
+		$this->createPlace('Unrated');
+		$this->createPlace('Three', ['rating' => 3]);
+		$this->createPlace('Five', ['rating' => 5]);
+
+		$this->assertSame(['Five', 'Three', 'Unrated'], $this->list('?sort=rating')['names']);
+		$this->assertSame(['Three', 'Five', 'Unrated'], $this->list('?sort=rating&order=asc')['names']);
+	}
+
+	public function testSortUpdatedDefaultsDesc(): void {
+		$first = $this->createPlace('First');
+		$this->createPlace('Second');
+		$current = $this->request('GET', '/places/' . $first);
+		$this->request('PUT', '/places/' . $first, ['rating' => 2], ['If-Match: ' . $current['headers']['etag']]);
+
+		$this->assertSame(['First', 'Second'], $this->list('?sort=updated')['names']);
+		$this->assertSame(['Second', 'First'], $this->list('?sort=updated&order=asc')['names']);
+	}
+
+	public function testNameIsTheDefaultSortAndOrderCanBeReversed(): void {
+		$this->createPlace('B');
+		$this->createPlace('A');
+
+		$this->assertSame(['A', 'B'], $this->list('')['names']);
+		$this->assertSame(['B', 'A'], $this->list('?order=desc')['names']);
+	}
+
+	public function testEqualSortKeysFallBackToIdSoPagesAreStable(): void {
+		foreach (['a', 'b', 'c', 'd'] as $name) {
+			$this->createPlace($name, ['rating' => 4]);
+		}
+
+		$pages = [...$this->list('?sort=rating&limit=2&offset=0')['names'], ...$this->list('?sort=rating&limit=2&offset=2')['names']];
+
+		$this->assertSame(['a', 'b', 'c', 'd'], $pages);
+	}
+
+	public function testInvalidSortIs400(): void {
+		foreach (['?sort=colour', '?order=sideways', '?minRating=0', '?minRating=6', '?minRating=x', '?maxDriveSeconds=-1', '?maxDriveSeconds=1.5'] as $query) {
+			$this->assertSame(400, $this->request('GET', '/places' . $query)['status'], $query);
+		}
+	}
+
+	public function testItemIncludesTravel(): void {
+		$this->createPlace('Known', [], 1800, Travel::OK);
+		$this->createPlace('Unknown');
+
+		/** @var list<array<string, mixed>> $rows */
+		$rows = $this->request('GET', '/places?sort=name')['data'];
+
+		$this->assertSame(['durationS' => 1800, 'distanceM' => 18000, 'status' => 'ok'], $rows[0]['travel']);
+		$this->assertNull($rows[1]['travel']);
+	}
+
+	public function testTravelOfAnotherUserIsNotUsed(): void {
+		$id = $this->createPlace('Mine');
+		$travel = new Travel();
+		$travel->placeId = $id;
+		$travel->userId = $this->otherUserId;
+		$travel->durationS = 100;
+		$travel->distanceM = 1000;
+		$travel->status = Travel::OK;
+		Server::get(TravelRepository::class)->insert($travel);
+
+		$this->assertNull($this->request('GET', '/places')['data'][0]['travel']);
+		$this->assertSame(['Mine'], $this->list('?sort=travel')['names']);
+		$this->assertSame([], $this->list('?maxDriveSeconds=3000')['names']);
+	}
+}

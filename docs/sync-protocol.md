@@ -372,7 +372,9 @@ are ignored, any other unknown field is a `400`).
 
 | Method and path | Success | Notes |
 |---|---|---|
-| `GET /places` | `200` list | Filters `category`, `status`, `collection` (id; live memberships only), `tag` (exact, case-insensitive), `search` (case-insensitive text in name, locationText or description; `%` and `_` are literal). Ordered by name. |
+| `GET /places` | `200` list | Filters `category`, `status`, `collection` (id; live memberships only), `tag` (exact, case-insensitive), `search` (case-insensitive text in name, locationText or description; `%` and `_` are literal), `minRating` (1..5; unrated places never match), `maxDriveSeconds` (>= 0; places without a drive time never match). `sort` is `name` (default), `updated`, `rating` or `travel`; `order` is `asc` or `desc` (default `desc` for `updated` and `rating`, else `asc`); unrated places and places without a drive time come last in either order and ties are ordered by id. Each item is a place row plus `travel`: `{durationS, distanceM, status}` of the requesting user, or `null` when none was calculated. The header `X-Tripbook-Hidden-No-Travel` is the number of places that `maxDriveSeconds` hid only because their drive time is unknown (`0` without that filter). |
+| `GET /tags` | `200` list | `[{tag, count}]` over the live places; tags that differ only in case are one tag, shown in its most frequent spelling. Most used first, then by name. |
+| `GET /stats` | `200` | `{all, planned, visited, categories, collections}`: counts of the user's live places; `categories` by category, `collections` by collection id (live memberships). |
 | `GET /places/{id}` | `200` + `ETag` | |
 | `POST /places` | `201` + `ETag` | `id` optional (UUID v7); the server generates one when missing. |
 | `PUT /places/{id}` | `200` + `ETag` | Partial update: only the fields sent change. Requires `If-Match`. |

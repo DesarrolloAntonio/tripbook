@@ -11,9 +11,9 @@ use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\Db\PlaceFilter;
 use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\ResponseDefinitions;
+use OCA\Tripbook\Service\PlaceListing;
 use OCA\Tripbook\Service\RestEntities;
 use OCA\Tripbook\Sync\EntityType;
-use OCA\Tripbook\Sync\Serializer;
 use OCA\Tripbook\Sync\Uuid;
 use OCA\Tripbook\Sync\Validator\PlaceValidator;
 use OCP\AppFramework\Http;
@@ -34,17 +34,21 @@ use OCP\IRequest;
  * by the server, not declared as parameters.
  *
  * @psalm-import-type TripbookSyncPlace from ResponseDefinitions
+ * @psalm-import-type TripbookPlaceListItem from ResponseDefinitions
  * @psalm-import-type TripbookDeleted from ResponseDefinitions
  * @psalm-import-type TripbookError from ResponseDefinitions
  *
  * @psalm-suppress UnusedClass routed by the framework (#[ApiRoute])
  */
 final class PlaceController extends OCSController {
+	private const string HIDDEN_HEADER = 'X-Tripbook-Hidden-No-Travel';
+
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		IRequest $request,
 		private readonly RestEntities $rest,
 		private readonly PlaceRepository $places,
+		private readonly PlaceListing $listing,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -52,41 +56,37 @@ final class PlaceController extends OCSController {
 	/**
 	 * List places
 	 *
-	 * Live places of the user ordered by name. Filters combine with AND.
+	 * Live places of the user, each with the user's drive time (`travel`, null when none was
+	 * calculated). Filters combine with AND. Ties in the sort are ordered by id.
 	 *
 	 * @param ?string $category Only this category: general, place, hotel, tour or route
 	 * @param ?string $status Only this status: planned or visited
 	 * @param ?string $collection Only places with a live membership in this collection id
 	 * @param ?string $tag Only places with this tag (exact, case-insensitive)
 	 * @param ?string $search Case-insensitive text found in the name, location text or description
+	 * @param ?int $minRating Only places rated at least this (1 to 5); unrated places never match
+	 * @param ?int $maxDriveSeconds Only places at most this many seconds from home; places without a drive time never match
+	 * @param 'name'|'updated'|'rating'|'travel' $sort Sort key; unrated places and places without a drive time come last
+	 * @param ?('asc'|'desc') $order Sort direction; descending for `updated` and `rating`, ascending otherwise when omitted
 	 * @param int<1, 500> $limit Page size
 	 * @param int<0, max> $offset Places to skip
-	 * @return DataResponse<Http::STATUS_OK, list<TripbookSyncPlace>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, TripbookError, array{}>
+	 * @return DataResponse<Http::STATUS_OK, list<TripbookPlaceListItem>, array{'X-Tripbook-Hidden-No-Travel': numeric-string}>|DataResponse<Http::STATUS_BAD_REQUEST, TripbookError, array{}>
 	 *
-	 * 200: The page of places
-	 * 400: A filter or paging parameter is invalid
+	 * 200: The page of places; `X-Tripbook-Hidden-No-Travel` counts the places that `maxDriveSeconds` hid only because their drive time is unknown (0 without that filter)
+	 * 400: A filter, sort or paging parameter is invalid
 	 */
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/places')]
-	public function index(?string $category = null, ?string $status = null, ?string $collection = null, ?string $tag = null, ?string $search = null, int $limit = 200, int $offset = 0): DataResponse {
-		$errors = $this->rest->integerErrors($this->request, ['limit', 'offset']);
-		if ($category !== null && !in_array($category, PlaceValidator::CATEGORIES, true)) {
-			$errors['category'] = 'must be one of: ' . implode(', ', PlaceValidator::CATEGORIES);
-		}
-		if ($status !== null && !in_array($status, PlaceValidator::STATUSES, true)) {
-			$errors['status'] = 'must be one of: ' . implode(', ', PlaceValidator::STATUSES);
-		}
-		if ($collection !== null && !Uuid::isV7($collection)) {
-			$errors['collection'] = 'must be a lowercase UUID v7';
-		}
+	public function index(?string $category = null, ?string $status = null, ?string $collection = null, ?string $tag = null, ?string $search = null, ?int $minRating = null, ?int $maxDriveSeconds = null, string $sort = PlaceFilter::SORT_NAME, ?string $order = null, int $limit = 200, int $offset = 0): DataResponse {
+		$errors = $this->rest->integerErrors($this->request, ['minRating', 'maxDriveSeconds', 'limit', 'offset']);
+		$filter = new PlaceFilter($category, $status, $collection, $tag, $search, $minRating, $maxDriveSeconds, $sort, $order ?? PlaceFilter::defaultOrder($sort), $limit, $offset);
+		$errors += self::filterErrors($filter);
 		if ($errors !== []) {
 			return RestEntities::error(Http::STATUS_BAD_REQUEST, $errors);
 		}
 
-		$places = $this->places->search($this->rest->userId(), new PlaceFilter($category, $status, $collection, $tag, $search, $limit, $offset));
-		/** @var list<TripbookSyncPlace> $rows Serializer rows have the documented shape */
-		$rows = array_map(Serializer::toArray(...), $places);
-		return new DataResponse($rows);
+		$page = $this->listing->list($this->rest->userId(), $filter);
+		return new DataResponse($page->items, Http::STATUS_OK, [self::HIDDEN_HEADER => (string)$page->hiddenWithoutDriveTime]);
 	}
 
 	/**
@@ -165,5 +165,32 @@ final class PlaceController extends OCSController {
 	public function destroy(string $id): DataResponse {
 		/** @var DataResponse<Http::STATUS_OK, TripbookDeleted, array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}> */
 		return $this->rest->delete(EntityType::Place->value, $this->places, $id);
+	}
+
+	/** @return array<string, string> the invalid fields of the filter, by name */
+	private static function filterErrors(PlaceFilter $filter): array {
+		$errors = [];
+		if ($filter->category !== null && !in_array($filter->category, PlaceValidator::CATEGORIES, true)) {
+			$errors['category'] = 'must be one of: ' . implode(', ', PlaceValidator::CATEGORIES);
+		}
+		if ($filter->status !== null && !in_array($filter->status, PlaceValidator::STATUSES, true)) {
+			$errors['status'] = 'must be one of: ' . implode(', ', PlaceValidator::STATUSES);
+		}
+		if ($filter->collectionId !== null && !Uuid::isV7($filter->collectionId)) {
+			$errors['collection'] = 'must be a lowercase UUID v7';
+		}
+		if ($filter->minRating !== null && ($filter->minRating < PlaceValidator::MIN_RATING || $filter->minRating > PlaceValidator::MAX_RATING)) {
+			$errors['minRating'] = 'must be ' . PlaceValidator::MIN_RATING . ' to ' . PlaceValidator::MAX_RATING;
+		}
+		if ($filter->maxDriveSeconds !== null && $filter->maxDriveSeconds < 0) {
+			$errors['maxDriveSeconds'] = 'must not be negative';
+		}
+		if (!in_array($filter->sort, PlaceFilter::SORTS, true)) {
+			$errors['sort'] = 'must be one of: ' . implode(', ', PlaceFilter::SORTS);
+		}
+		if (!in_array($filter->order, PlaceFilter::ORDERS, true)) {
+			$errors['order'] = 'must be one of: ' . implode(', ', PlaceFilter::ORDERS);
+		}
+		return $errors;
 	}
 }
