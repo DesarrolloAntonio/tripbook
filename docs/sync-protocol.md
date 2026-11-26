@@ -33,7 +33,9 @@ explains the semantics.
 | `cursor` | `0` | Integer >= 0: the `cursor` of the last page the client fully applied. `0` downloads everything. |
 | `limit` | `500` | Integer 1..1000: rows per page before the last version is completed. |
 
-A non-integer value, or one out of range, gives `400`.
+A non-integer value, or one out of range, gives `400` **with an empty body** (the framework
+rejects it before the app runs, so there is no OCS envelope or `errors` object): treat an
+empty `400` from pull as a client bug in the parameters, not as a server error to retry.
 
 Response:
 
@@ -97,8 +99,9 @@ Clients therefore **store travel, membership and photo rows even when the refere
 or collection is not (yet) known locally**: no foreign-key constraints between these tables
 in the local database (no Room `ForeignKey`), and never drop such rows. The UI hides
 orphans (rows whose parent is unknown or deleted locally); the parent arrives on a later
-page of the same sync. A row whose parent was deleted is itself deleted by the server in
-the same version (cascade), so orphans do not survive a complete sync.
+page of the same sync. Memberships and photos of a deleted place or collection are deleted
+by the server in the same version (cascade) and the travel row of a deleted place becomes
+`none`, so after a complete sync (`hasMore: false`) no orphan is left.
 
 ### Reset
 
@@ -432,13 +435,19 @@ geocoding service does not answer.
   runs in the background and writes Room in transactions.
 - **Generate UUID v7 ids** (lowercase) on the device for every new entity, and once for the
   installation's `clientId`.
+- **One `clientId` per account.** A `clientId` is registered to the first user that pushes
+  with it. An app that supports several Nextcloud accounts on one device keeps a separate
+  `clientId`, `mutationId` counter, outbox, cursor and local database **per account**;
+  reusing one `clientId` across accounts gives `403` for every account but the first.
 - **Outbox.** Every local write updates the entity in Room and appends a mutation
   (`type`, `id`, `op`, `baseVersion`, `fields`) to an outbox table in the same transaction.
   Successive edits of one entity may be coalesced only while the entry has no
   `mutationId` yet (was never sent); an entry that has been sent is never changed.
 - **mutationId.** Keep one persisted, monotonically increasing counter per `clientId`.
   Assign a `mutationId` to an outbox entry when it is first put in a batch, and store it
-  with the entry before sending. The server only remembers the highest `mutationId` it
+  with the entry before sending, **in the same local transaction that advances the
+  counter** (a crash between the two would either reuse an id or leave a gap that a
+  later, lower id could not fill). The server only remembers the highest `mutationId` it
   recorded and answers every id at or below it with a replay of its stored result
   **without applying it**, so the order in which ids reach the server is what keeps mutations from being lost.
 - **Ordering rule (never break it).**
@@ -459,6 +468,21 @@ geocoding service does not answer.
   mutations: those stay in the outbox without a `mutationId` until the user resolves the
   conflict, while other entities keep syncing; when finally sent they get fresh, higher ids.
   An unanswered entry is never held back: it is resent first (rule above).
+- **Rebase held-back entries.** Held-back entries were written against the old
+  `baseVersion`. After resolving the conflict (the resolution is a new upsert with
+  `baseVersion` = the conflict result's `version`), either merge the held-back entries of
+  that entity into the resolution, or rewrite their `baseVersion` to that same version
+  before they get a `mutationId`. Otherwise they conflict again on the fields the server
+  changed, for no reason.
+- **Poison entries.** An entry that the server never answers (the push always returns
+  fewer results than sent, stopping at that entry) or a batch that always gets `400`
+  blocks the outbox, because unanswered entries must be resent first. Retry with
+  exponential backoff and report the failure (log, crash reporter); after N attempts
+  (e.g. 5) **quarantine** the entry: move it out of the outbox into a separate table and
+  show it to the user (retry or discard). The outbox continues with the next entry. A
+  quarantined entry keeps its `mutationId`; if it is retried later it is sent with that id
+  and, if the server has since recorded higher ids, it is answered as a resend (it cannot
+  be applied any more): rebuild it as a new entry with a fresh id instead.
 - **WorkManager.** Run sync as unique work: an expedited one-time request after local
   changes (`ExistingWorkPolicy.KEEP`) and a periodic request, both with a network
   constraint and exponential backoff. The two can overlap, so guard the sync run itself
@@ -476,8 +500,16 @@ geocoding service does not answer.
 - **On `conflict`**: store `server` as the synced state, then present or merge the fields in
   `conflictFields` (local vs server value). To keep a local value, enqueue a new upsert
   with `baseVersion` = the result's `version`.
-- **On `deleted`**: the entity was deleted elsewhere; delete it locally (store the tombstone).
+- **On `deleted`**: the entity was deleted elsewhere; delete it locally (store the tombstone,
+  or just delete it when `server` is `null`: the tombstone was already purged).
 - **On `not_found`, `invalid_id`, `validation`**: a client bug or a stale reference; drop the
   mutation and re-read the entity from the server state (next pull).
+- **Rejected creates.** When the rejected mutation was the **create** of an entity
+  (`baseVersion: null` and the server never had the id) with reason `validation`,
+  `not_found`, `invalid_id` or `deleted`, the entity does not exist on the server and never
+  will under that id: delete the local entity too (and the outbox entries that depend on
+  it, e.g. memberships and photos of a rejected place), not only the mutation, and tell
+  the user when it was user data. Otherwise it stays on the device forever as a row that
+  never syncs.
 - **On `reset`**: wipe the local synced state (keep the outbox), set the cursor to `0` and
   pull again until `hasMore` is false; then push the outbox normally.
