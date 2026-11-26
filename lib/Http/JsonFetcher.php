@@ -16,8 +16,8 @@ use Psr\Log\LoggerInterface;
  * The one place that talks to external services: GET with the app's User-Agent and a 10 s
  * timeout through IClientService, decoded as JSON. Any failure gives null.
  *
- * Only for URLs built on admin-configured base URLs (local addresses are allowed): never
- * pass a URL whose host comes from a user.
+ * Never pass a URL whose host comes from a user. Whether local addresses are reachable is
+ * chosen by the method: only services configured by an admin may be local.
  */
 class JsonFetcher {
 	public const int TIMEOUT_SECONDS = 10;
@@ -31,17 +31,36 @@ class JsonFetcher {
 	}
 
 	/**
+	 * For the OSRM and Nominatim base URLs, which only an admin can configure and which are
+	 * often self-hosted on the local network. Users never choose the host, so allowing local
+	 * addresses opens no SSRF path.
+	 *
 	 * @param array<string, string> $headers
 	 * @return array<array-key, mixed>|null
 	 */
-	public function get(string $url, array $headers = []): ?array {
+	public function getFromConfiguredService(string $url, array $headers = []): ?array {
+		return $this->fetch($url, $headers, true);
+	}
+
+	/**
+	 * For fixed public hosts (Wikimedia): local addresses stay blocked.
+	 *
+	 * @param array<string, string> $headers
+	 * @return array<array-key, mixed>|null
+	 */
+	public function getFromPublicService(string $url, array $headers = []): ?array {
+		return $this->fetch($url, $headers, false);
+	}
+
+	/**
+	 * @param array<string, string> $headers
+	 * @return array<array-key, mixed>|null
+	 */
+	private function fetch(string $url, array $headers, bool $allowLocalAddress): ?array {
 		try {
 			$response = $this->clients->newClient()->get($url, [
 				'timeout' => self::TIMEOUT_SECONDS,
-				// The only URLs fetched are built on the OSRM and Nominatim base URLs, which only an
-				// admin can configure, and those services are often self-hosted on the local
-				// network. Users never choose the host, so this opens no SSRF path.
-				'nextcloud' => ['allow_local_address' => true],
+				'nextcloud' => ['allow_local_address' => $allowLocalAddress],
 				'headers' => ['User-Agent' => 'Tripbook-Nextcloud-App/' . $this->apps->getAppVersion(Application::APP_ID), ...$headers],
 			]);
 			if ($response->getStatusCode() !== 200) {

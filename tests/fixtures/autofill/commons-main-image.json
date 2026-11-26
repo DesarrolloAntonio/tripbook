@@ -1,0 +1,21 @@
+{
+	"query": {
+		"pages": {
+			"3001": {
+				"title": "File:Tour Eiffel Wikimedia Commons.jpg",
+				"imageinfo": [
+					{
+						"thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a8/Tour_Eiffel_Wikimedia_Commons.jpg/400px-Tour_Eiffel_Wikimedia_Commons.jpg",
+						"url": "https://upload.wikimedia.org/wikipedia/commons/a/a8/Tour_Eiffel_Wikimedia_Commons.jpg",
+						"descriptionurl": "https://commons.wikimedia.org/wiki/File:Tour_Eiffel_Wikimedia_Commons.jpg",
+						"extmetadata": {
+							"Artist": {"value": "<a href=\"//commons.wikimedia.org/wiki/User:Jane\" title=\"User:Jane\">Jane &amp; Co</a>"},
+							"LicenseShortName": {"value": "CC BY-SA 4.0"},
+							"LicenseUrl": {"value": "https://creativecommons.org/licenses/by-sa/4.0"}
+						}
+					}
+				]
+			}
+		}
+	}
+}

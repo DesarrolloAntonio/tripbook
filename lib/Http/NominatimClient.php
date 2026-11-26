@@ -32,7 +32,7 @@ class NominatimClient {
 		$base = rtrim($this->config->getValueString(Application::APP_ID, ConfigLexicon::NOMINATIM_URL, ConfigLexicon::NOMINATIM_URL_DEFAULT), '/');
 		$url = $base . '/search?' . http_build_query(['q' => $query, 'format' => 'jsonv2', 'limit' => self::LIMIT]);
 
-		$body = $this->fetcher->get($url, $language === null || $language === '' ? [] : ['Accept-Language' => $language]);
+		$body = $this->fetcher->getFromConfiguredService($url, $language === null || $language === '' ? [] : ['Accept-Language' => $language]);
 		if ($body === null || !array_is_list($body)) {
 			return null;
 		}

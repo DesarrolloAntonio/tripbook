@@ -1,0 +1,8 @@
+{
+	"title": "Eiffel Tower",
+	"extract": "The Eiffel Tower is a wrought-iron lattice tower on the Champ de Mars in Paris, France.",
+	"lang": "en",
+	"wikibase_item": "Q243",
+	"coordinates": {"lat": 48.8584, "lon": 2.2945},
+	"content_urls": {"desktop": {"page": "https://en.wikipedia.org/wiki/Eiffel_Tower"}}
+}

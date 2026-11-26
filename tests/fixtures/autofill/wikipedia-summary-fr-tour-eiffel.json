@@ -1,0 +1,8 @@
+{
+	"title": "Tour Eiffel",
+	"extract": "La tour Eiffel est une tour de fer puddlé de 330 mètres de hauteur située à Paris.",
+	"lang": "fr",
+	"wikibase_item": "Q243",
+	"coordinates": {"lat": 48.8584, "lon": 2.2945},
+	"content_urls": {"desktop": {"page": "https://fr.wikipedia.org/wiki/Tour_Eiffel"}}
+}

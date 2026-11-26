@@ -32,7 +32,7 @@ class OsrmClient {
 		$url = $base . '/route/v1/driving/' . self::coordinate($fromLon) . ',' . self::coordinate($fromLat)
 			. ';' . self::coordinate($toLon) . ',' . self::coordinate($toLat) . '?overview=false';
 
-		$body = $this->fetcher->get($url);
+		$body = $this->fetcher->getFromConfiguredService($url);
 		/** @var mixed $route */
 		$route = is_array($body['routes'] ?? null) ? ($body['routes'][0] ?? null) : null;
 		if (!is_array($route) || !is_numeric($route['duration'] ?? null) || !is_numeric($route['distance'] ?? null)) {

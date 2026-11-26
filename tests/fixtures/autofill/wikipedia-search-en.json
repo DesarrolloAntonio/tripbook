@@ -1,0 +1,6 @@
+{
+	"pages": [
+		{"id": 1001, "key": "Eiffel_Tower_(Paris,_Texas)", "title": "Eiffel Tower (Paris, Texas)", "description": "Replica of the Eiffel Tower"},
+		{"id": 1002, "key": "Eiffel_Tower", "title": "Eiffel Tower", "description": "Tower in Paris, France"}
+	]
+}

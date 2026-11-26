@@ -1,0 +1,57 @@
+{
+	"query": {
+		"pages": {
+			"3001": {
+				"title": "File:Tour Eiffel Wikimedia Commons.jpg",
+				"imageinfo": [
+					{
+						"thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a8/Tour_Eiffel_Wikimedia_Commons.jpg/400px-Tour_Eiffel_Wikimedia_Commons.jpg",
+						"url": "https://upload.wikimedia.org/wikipedia/commons/a/a8/Tour_Eiffel_Wikimedia_Commons.jpg",
+						"descriptionurl": "https://commons.wikimedia.org/wiki/File:Tour_Eiffel_Wikimedia_Commons.jpg",
+						"extmetadata": {
+							"Artist": {"value": "Jane"},
+							"LicenseShortName": {"value": "CC BY-SA 4.0"}
+						}
+					}
+				]
+			},
+			"3002": {
+				"title": "File:Eiffel Tower at night.jpg",
+				"imageinfo": [
+					{
+						"thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b1/Eiffel_Tower_at_night.jpg/400px-Eiffel_Tower_at_night.jpg",
+						"url": "https://upload.wikimedia.org/wikipedia/commons/b/b1/Eiffel_Tower_at_night.jpg",
+						"descriptionurl": "https://commons.wikimedia.org/wiki/File:Eiffel_Tower_at_night.jpg",
+						"extmetadata": {
+							"Artist": {"value": "<span>John <b>Roe</b></span>"},
+							"LicenseShortName": {"value": "CC0"},
+							"LicenseUrl": {"value": "https://creativecommons.org/publicdomain/zero/1.0/"}
+						}
+					}
+				]
+			},
+			"3003": {
+				"title": "File:Hotlinked.jpg",
+				"imageinfo": [
+					{
+						"thumburl": "https://tracker.example.org/thumb.jpg",
+						"url": "https://upload.wikimedia.org/wikipedia/commons/c/c1/Hotlinked.jpg",
+						"descriptionurl": "https://commons.wikimedia.org/wiki/File:Hotlinked.jpg",
+						"extmetadata": {"LicenseShortName": {"value": "CC0"}}
+					}
+				]
+			},
+			"3004": {
+				"title": "File:No license.jpg",
+				"imageinfo": [
+					{
+						"thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d1/No_license.jpg/400px-No_license.jpg",
+						"url": "https://upload.wikimedia.org/wikipedia/commons/d/d1/No_license.jpg",
+						"descriptionurl": "https://commons.wikimedia.org/wiki/File:No_license.jpg",
+						"extmetadata": {}
+					}
+				]
+			}
+		}
+	}
+}

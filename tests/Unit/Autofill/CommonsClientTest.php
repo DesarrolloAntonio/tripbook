@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Tripbook\Tests\Unit\Autofill;
+
+use OCA\Tripbook\Autofill\CommonsClient;
+use PHPUnit\Framework\TestCase;
+
+final class CommonsClientTest extends TestCase {
+	use ServesFixtures;
+
+	public function testCommonsStripsHtmlAndFiltersHosts(): void {
+		$client = new CommonsClient($this->fetcherServing([
+			'titles=File%3ATour' => 'commons-main-image.json',
+			'gcmtitle=Category%3AEiffel' => 'commons-category.json',
+		]));
+
+		$suggestions = $client->suggest('Tour Eiffel Wikimedia Commons.jpg', 'Eiffel Tower');
+
+		$this->assertSame([
+			[
+				'thumbUrl' => 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a8/Tour_Eiffel_Wikimedia_Commons.jpg/400px-Tour_Eiffel_Wikimedia_Commons.jpg',
+				'fullUrl' => 'https://upload.wikimedia.org/wikipedia/commons/a/a8/Tour_Eiffel_Wikimedia_Commons.jpg',
+				'pageUrl' => 'https://commons.wikimedia.org/wiki/File:Tour_Eiffel_Wikimedia_Commons.jpg',
+				'author' => 'Jane & Co',
+				'license' => 'CC BY-SA 4.0',
+				'licenseUrl' => 'https://creativecommons.org/licenses/by-sa/4.0',
+			],
+			[
+				'thumbUrl' => 'https://upload.wikimedia.org/wikipedia/commons/thumb/b/b1/Eiffel_Tower_at_night.jpg/400px-Eiffel_Tower_at_night.jpg',
+				'fullUrl' => 'https://upload.wikimedia.org/wikipedia/commons/b/b1/Eiffel_Tower_at_night.jpg',
+				'pageUrl' => 'https://commons.wikimedia.org/wiki/File:Eiffel_Tower_at_night.jpg',
+				'author' => 'John Roe',
+				'license' => 'CC0',
+				'licenseUrl' => 'https://creativecommons.org/publicdomain/zero/1.0/',
+			],
+		], $suggestions, 'the main image comes once and first; foreign hosts and unlicensed files are dropped');
+	}
+
+	public function testLimitsTheNumberOfSuggestions(): void {
+		$client = new CommonsClient($this->fetcherServing(['gcmtitle=' => 'commons-category.json']));
+
+		$this->assertCount(1, $client->suggest(null, 'Eiffel Tower', 1));
+	}
+
+	public function testNothingToSearchGivesNoSuggestions(): void {
+		$this->assertSame([], (new CommonsClient($this->fetcherServing([])))->suggest(null, null));
+	}
+
+	public function testHttpFailureGivesNoSuggestions(): void {
+		$this->assertSame([], (new CommonsClient($this->fetcherServing([])))->suggest('Tour Eiffel.jpg', 'Eiffel Tower'));
+	}
+}

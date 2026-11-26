@@ -1,0 +1,25 @@
+{
+	"entities": {
+		"Q243": {
+			"id": "Q243",
+			"claims": {
+				"P31": [
+					{"mainsnak": {"datavalue": {"value": {"entity-type": "item", "id": "Q570116"}}}},
+					{"mainsnak": {"datavalue": {"value": {"entity-type": "item", "id": "Q41176"}}}}
+				],
+				"P18": [
+					{"mainsnak": {"datavalue": {"value": "Tour Eiffel Wikimedia Commons.jpg"}}}
+				],
+				"P373": [
+					{"mainsnak": {"datavalue": {"value": "Eiffel Tower"}}}
+				],
+				"P625": [
+					{"mainsnak": {"datavalue": {"value": {"latitude": 48.85826, "longitude": 2.29450}}}}
+				],
+				"P856": [
+					{"mainsnak": {"datavalue": {"value": "https://www.toureiffel.paris/"}}}
+				]
+			}
+		}
+	}
+}
