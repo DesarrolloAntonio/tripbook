@@ -31,4 +31,13 @@ describe('ui store', () => {
 		expect(ui.sidebarPlaceId).toBeNull()
 		expect(ui.view).toBe('map')
 	})
+
+	it('opens the sidebar over the map on the map place route', () => {
+		const ui = useUiStore()
+
+		ui.followRoute({ name: RouteName.MapPlace, params: { id: 'p1' } })
+
+		expect(ui.sidebarPlaceId).toBe('p1')
+		expect(ui.view).toBe('map')
+	})
 })

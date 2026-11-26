@@ -11,11 +11,15 @@ import PlacesView from './views/PlacesView.vue'
 import { RouteName } from './routeNames.ts'
 import { useUiStore } from './stores/ui.ts'
 
+// Lazy: MapLibre is large and only needed on the map.
+const loadMapView = () => import('./views/MapView.vue')
+
 // The server renders the same page for each of these paths (PageController).
 export const routes: RouteRecordRaw[] = [
 	{ path: '/', name: RouteName.Places, component: PlacesView },
-	// Lazy: MapLibre is large and only needed here.
-	{ path: '/map', name: RouteName.Map, component: () => import('./views/MapView.vue') },
+	{ path: '/map', name: RouteName.Map, component: loadMapView },
+	// The same view as /map, with the sidebar open: the map stays under it and keeps its position in the query.
+	{ path: '/map/place/:id', name: RouteName.MapPlace, component: loadMapView },
 	{ path: '/place/new', name: RouteName.NewPlace, component: PlacesView },
 	{ path: '/place/:id', name: RouteName.Place, component: PlacesView },
 	{ path: '/collection/:id', name: RouteName.Collection, component: PlacesView },

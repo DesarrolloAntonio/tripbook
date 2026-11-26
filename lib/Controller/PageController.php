@@ -43,6 +43,7 @@ final class PageController extends Controller {
 	#[NoCSRFRequired]
 	#[FrontpageRoute(verb: 'GET', url: '/')]
 	#[FrontpageRoute(verb: 'GET', url: '/map', postfix: 'map')]
+	#[FrontpageRoute(verb: 'GET', url: '/map/place/{id}', postfix: 'map_place')]
 	#[FrontpageRoute(verb: 'GET', url: '/place/{id}', postfix: 'place')]
 	#[FrontpageRoute(verb: 'GET', url: '/collection/{id}', postfix: 'collection')]
 	public function index(): TemplateResponse {

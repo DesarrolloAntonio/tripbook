@@ -48,7 +48,7 @@ function applyFilter(changed: PlaceFilter): Promise<unknown> {
 }
 
 function openPlace(id: string): Promise<unknown> {
-	return router.push({ name: RouteName.Place, params: { id }, query: toRouteQuery(filter.value) })
+	return router.push({ name: RouteName.MapPlace, params: { id }, query: withPosition(toRouteQuery(filter.value)) })
 }
 </script>
 

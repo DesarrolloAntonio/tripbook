@@ -7,6 +7,8 @@ export const RouteName = {
 	Places: 'places',
 	Map: 'map',
 	Place: 'place',
+	/** A place opened over the map. */
+	MapPlace: 'map-place',
 	NewPlace: 'place-new',
 	Collection: 'collection',
 } as const

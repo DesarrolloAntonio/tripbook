@@ -5,6 +5,7 @@
 
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../../../src/api/http.ts'
 import { deletePlace, getPlace, listPlaces, updatePlace } from '../../../src/api/places.ts'
 import { parsePlaceQuery } from '../../../src/models/placeQuery.ts'
 import { PLACES_PAGE_SIZE, usePlacesStore } from '../../../src/stores/places.ts'
@@ -143,6 +144,28 @@ describe('places store', () => {
 		await places.update('p1', { latitude: 40.4168, longitude: -3.7038 }, 1)
 
 		expect(places.items[0]?.travel).toEqual({ durationS: null, distanceM: null, status: 'pending' })
+	})
+
+	it('takes the server place when an update is out of date, and rethrows', async () => {
+		const conflict = new ApiError(412, undefined, aPlace({ id: 'p1', version: 5, name: 'Renamed elsewhere' }))
+		vi.mocked(listPlaces).mockResolvedValue({ items: [aSummary({ id: 'p1' })], hiddenNoTravel: 0 })
+		vi.mocked(updatePlace).mockRejectedValue(conflict)
+		const places = usePlacesStore()
+		await places.loadPage(true)
+
+		await expect(places.update('p1', { status: 'visited' }, 1)).rejects.toBe(conflict)
+
+		expect(places.byId.p1).toMatchObject({ version: 5, name: 'Renamed elsewhere' })
+		expect(places.items[0]).toMatchObject({ version: 5, name: 'Renamed elsewhere' })
+	})
+
+	it('finds the listed summary of a place', async () => {
+		vi.mocked(listPlaces).mockResolvedValue({ items: summaries(2), hiddenNoTravel: 0 })
+		const places = usePlacesStore()
+		await places.loadPage(true)
+
+		expect(places.summaryOf('place-2')?.id).toBe('place-2')
+		expect(places.summaryOf('unlisted')).toBeUndefined()
 	})
 
 	it('forgets a removed place', async () => {

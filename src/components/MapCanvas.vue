@@ -5,7 +5,7 @@
 
 <script setup lang="ts">
 import type { GeoJSONSource, MapLayerMouseEvent, Map as MapLibreMap } from 'maplibre-gl'
-import type { PlaceSummary } from '../api/types.ts'
+import type { Place } from '../api/types.ts'
 import type { MapPosition } from '../models/mapPosition.ts'
 
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -16,11 +16,13 @@ import { CLUSTER_LAYER, CLUSTER_OPTIONS, HOME_SOURCE, mapLayers, PLACES_SOURCE, 
 import { placesBounds, placesToGeoJson, pointToGeoJson } from '../utils/placeGeoJson.ts'
 
 const props = defineProps<{
-	places: PlaceSummary[]
+	places: Place[]
 	home?: { lat: number, lon: number }
 	styleUrl: string
 	/** Where to start; null fits the places once they are known. */
 	initialPosition: MapPosition | null
+	/** A small picture of a place: no panning, zooming or controls. */
+	staticView?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -54,8 +56,10 @@ onMounted(async () => {
 		return
 	}
 	const start = props.initialPosition ?? WORLD_VIEW
-	map = new maplibre.Map({ container: container.value, style: props.styleUrl, center: [start.lon, start.lat], zoom: start.zoom })
-	map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'top-right')
+	map = new maplibre.Map({ container: container.value, style: props.styleUrl, center: [start.lon, start.lat], zoom: start.zoom, interactive: !props.staticView })
+	if (!props.staticView) {
+		map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'top-right')
+	}
 	map.on('load', onStyleLoaded)
 	map.on('moveend', announcePosition)
 	map.on('error', ({ error }) => logger.error('Map error', { error }))

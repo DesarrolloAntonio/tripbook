@@ -18,9 +18,10 @@ export const useUiStore = defineStore('ui', () => {
 	const settingsOpen = ref(false)
 
 	function followRoute(route: Pick<RouteLocationNormalized, 'name' | 'params'>): void {
-		view.value = route.name === RouteName.Map ? 'map' : 'grid'
+		view.value = route.name === RouteName.Map || route.name === RouteName.MapPlace ? 'map' : 'grid'
 		const id = route.params.id
-		sidebarPlaceId.value = route.name === RouteName.Place && typeof id === 'string' ? id : null
+		const opensPlace = route.name === RouteName.Place || route.name === RouteName.MapPlace
+		sidebarPlaceId.value = opensPlace && typeof id === 'string' ? id : null
 	}
 
 	function openSettings(): void {

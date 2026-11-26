@@ -4,7 +4,7 @@
  */
 
 import type { Feature, FeatureCollection, Point } from 'geojson'
-import type { Category, PlaceStatus, PlaceSummary } from '../api/types.ts'
+import type { Category, Place, PlaceStatus } from '../api/types.ts'
 
 export interface PlaceFeatureProperties {
 	id: string
@@ -17,9 +17,9 @@ export type PlaceFeature = Feature<Point, PlaceFeatureProperties>
 /** [west, south, east, north] */
 export type Bounds = [number, number, number, number]
 
-type LocatedPlace = PlaceSummary & { latitude: number, longitude: number }
+type LocatedPlace = Place & { latitude: number, longitude: number }
 
-export function hasCoordinates(place: PlaceSummary): place is LocatedPlace {
+export function hasCoordinates(place: Place): place is LocatedPlace {
 	return place.latitude !== null && place.longitude !== null
 }
 
@@ -33,7 +33,7 @@ function toFeature(place: LocatedPlace): PlaceFeature {
 }
 
 /** The places that have coordinates, as map features. */
-export function placesToGeoJson(places: readonly PlaceSummary[]): FeatureCollection<Point, PlaceFeatureProperties> {
+export function placesToGeoJson(places: readonly Place[]): FeatureCollection<Point, PlaceFeatureProperties> {
 	return { type: 'FeatureCollection', features: places.filter(hasCoordinates).map(toFeature) }
 }
 
@@ -46,7 +46,7 @@ export function pointToGeoJson(point: { lat: number, lon: number } | undefined):
 }
 
 /** The box around all located places; null when none has coordinates. */
-export function placesBounds(places: readonly PlaceSummary[]): Bounds | null {
+export function placesBounds(places: readonly Place[]): Bounds | null {
 	const located = places.filter(hasCoordinates)
 	if (located.length === 0) {
 		return null

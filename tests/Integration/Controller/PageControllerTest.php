@@ -36,7 +36,7 @@ final class PageControllerTest extends OcsHttpTestCase {
 
 	/** @return list<array{string}> */
 	public static function pagePaths(): array {
-		return [['/apps/tripbook/'], ['/apps/tripbook/map'], ['/apps/tripbook/place/x'], ['/apps/tripbook/collection/x']];
+		return [['/apps/tripbook/'], ['/apps/tripbook/map'], ['/apps/tripbook/map/place/x'], ['/apps/tripbook/place/x'], ['/apps/tripbook/collection/x']];
 	}
 
 	#[DataProvider('pagePaths')]

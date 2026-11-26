@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import type { Mock } from 'vitest'
+
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import MapCanvas from '../../../src/components/MapCanvas.vue'
@@ -20,6 +22,7 @@ const fake = vi.hoisted(() => ({
 		sources: Map<string, { data: unknown, setData: (data: unknown) => void, getClusterExpansionZoom: (id: number) => Promise<number> }>
 		fitBounds: (bounds: unknown, options: unknown) => void
 		easeTo: (options: unknown) => void
+		addControl: Mock
 		remove: () => void
 	}>,
 }))
@@ -110,6 +113,20 @@ describe('MapCanvas', () => {
 		await mountCanvas()
 
 		expect(addCategoryIcons).toHaveBeenCalledWith(currentMap(), expect.stringMatching(/^#/))
+	})
+
+	it('is interactive with navigation controls by default', async () => {
+		await mountCanvas()
+
+		expect(currentMap().options.interactive).toBe(true)
+		expect(currentMap().addControl).toHaveBeenCalledOnce()
+	})
+
+	it('shows a static picture without controls when it is a static view', async () => {
+		await mountCanvas({ staticView: true })
+
+		expect(currentMap().options.interactive).toBe(false)
+		expect(currentMap().addControl).not.toHaveBeenCalled()
 	})
 
 	it('shows the home as its own source', async () => {

@@ -3,18 +3,16 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { APIRequestContext, Page } from '@playwright/test'
+import type { APIRequestContext } from '@playwright/test'
 
 import { expect, test } from '@playwright/test'
 import { login, tripbookApi } from './support/nextcloud.ts'
+import { openMap, seedPlace } from './support/places.ts'
 
 // Unique, so a leftover of an aborted run cannot satisfy the assertions and the search isolates the test places.
 const RUN = Date.now()
 const SEARCH = `Map smoke ${RUN}`
 const CLUSTER_ZOOM = 4
-
-/** A style without tiles: the test needs the map's own layers, not a tile server. */
-const EMPTY_STYLE = { version: 8, sources: {}, layers: [] }
 
 let api: APIRequestContext | undefined
 const placeIds: string[] = []
@@ -26,23 +24,11 @@ function client(): APIRequestContext {
 	return api
 }
 
-async function seedPlace(name: string, latitude: number, longitude: number): Promise<void> {
-	const created = await client().post('places', { data: { name: `${SEARCH} ${name}`, latitude, longitude } })
-	expect(created.status()).toBe(201)
-	placeIds.push((await created.json()).ocs.data.id)
-}
-
-/** Opens the map with the given query; the style request is answered locally. */
-async function openMap(page: Page, search: string, position = ''): Promise<void> {
-	await page.route(/\/styles\//, (route) => route.fulfill({ json: EMPTY_STYLE }))
-	await page.goto(`/index.php/apps/tripbook/map?search=${encodeURIComponent(search)}${position}`, { waitUntil: 'domcontentloaded' })
-}
-
 test.beforeAll(async ({ baseURL }) => {
 	api = await tripbookApi(baseURL ?? '')
 	// Two places a few hundred meters apart.
-	await seedPlace('A', 40.4168, -3.7038)
-	await seedPlace('B', 40.4190, -3.7010)
+	placeIds.push(await seedPlace(client(), `${SEARCH} A`, 40.4168, -3.7038))
+	placeIds.push(await seedPlace(client(), `${SEARCH} B`, 40.4190, -3.7010))
 })
 
 test.afterAll(async () => {
@@ -62,7 +48,7 @@ test('a click on a place opens it', async ({ page }) => {
 
 	await canvas.click()
 
-	await expect(page).toHaveURL(/\/place\//)
+	await expect(page).toHaveURL(/\/map\/place\//)
 })
 
 test('a click on a cluster zooms in', async ({ page }) => {

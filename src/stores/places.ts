@@ -8,6 +8,7 @@ import type { Place, PlaceFields, PlaceSummary, PlaceTravel } from '../api/types
 
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
+import { conflictingEntity } from '../api/http.ts'
 import { fetchUpTo } from '../api/paging.ts'
 import { createPlace, deletePlace, getPlace, listPlaces, updatePlace } from '../api/places.ts'
 import { samePlaceQuery, toRouteQuery } from '../models/placeQuery.ts'
@@ -119,6 +120,11 @@ export const usePlacesStore = defineStore('places', () => {
 		return mapQuery.value !== null && samePlaceQuery(filter, mapQuery.value)
 	}
 
+	/** The listed summary of a place (it carries the drive time), from either list. */
+	function summaryOf(id: string): PlaceSummary | undefined {
+		return items.value.find((item) => item.id === id) ?? mapItems.value.find((item) => item.id === id)
+	}
+
 	async function fetchOne(id: string): Promise<Place> {
 		const place = await getPlace(id)
 		remember(place)
@@ -132,13 +138,23 @@ export const usePlacesStore = defineStore('places', () => {
 		return created
 	}
 
-	/** Saves the given fields based on `version`; a 412 ApiError carries the current place. */
+	/**
+	 * Saves the given fields based on `version`. On a 412 the store takes the server's place
+	 * (so the next edit is based on it) and rethrows.
+	 */
 	async function update(id: string, fields: Partial<PlaceFields>, version: number): Promise<Place> {
-		const updated = await updatePlace(id, fields, version)
-		remember(updated)
-		patchLists((list) => list.map((item) => item.id === id ? { ...updated, travel: travelAfterUpdate(item, updated) } : item))
-		void useStatsStore().reload()
-		return updated
+		try {
+			const updated = await updatePlace(id, fields, version)
+			replace(updated)
+			void useStatsStore().reload()
+			return updated
+		} catch (error) {
+			const latest = conflictingEntity<Place>(error, id)
+			if (latest !== undefined) {
+				replace(latest)
+			}
+			throw error
+		}
 	}
 
 	async function remove(id: string): Promise<void> {
@@ -146,6 +162,11 @@ export const usePlacesStore = defineStore('places', () => {
 		forget(id)
 		patchLists((list) => list.filter((item) => item.id !== id))
 		void useStatsStore().reload()
+	}
+
+	function replace(place: Place): void {
+		remember(place)
+		patchLists((list) => list.map((item) => item.id === place.id ? { ...place, travel: travelAfterUpdate(item, place) } : item))
 	}
 
 	function patchLists(patch: (list: PlaceSummary[]) => PlaceSummary[]): void {
@@ -163,5 +184,5 @@ export const usePlacesStore = defineStore('places', () => {
 		byId.value = others
 	}
 
-	return { query, items, hiddenNoTravel, loading, loaded, hasMore, mapItems, mapTruncated, byId, routeQuery, setQuery, loadPage, loadAllForMap, isMapLoadedFor, fetchOne, create, update, remove }
+	return { query, items, hiddenNoTravel, loading, loaded, hasMore, mapItems, mapTruncated, byId, routeQuery, setQuery, loadPage, loadAllForMap, isMapLoadedFor, summaryOf, fetchOne, create, update, remove }
 })
