@@ -98,6 +98,21 @@ than the server's current version (e.g. the server was restored from a backup), 
 than the oldest deletion the server still remembers (old tombstones are purged). The
 client wipes its synced state (keeping its outbox) and pulls again from cursor `0`.
 
+### Retention
+
+A daily server job physically deletes tombstones (deleted places, collections,
+memberships and photos) whose last change is older than `tombstone_days` (admin setting,
+default 90 days) and raises the user's purge mark to the highest version it removed. A
+cursor of `0` is never reset by a purge, but **a client whose last successful pull is older
+than `tombstone_days` may get `reset: true`**: it can no longer be told what was deleted, so
+it must re-sync from `0`. Syncing at least once within `tombstone_days` avoids the reset.
+Photo files are not touched by the purge (they were trashed when the photo was deleted).
+
+Sync clients not seen (no push) for **180 days** are forgotten, including their last
+`mutationId`. A client that comes back after that is treated as new: it should start with a
+new `clientId` and a `mutationId` sequence from 1, because the server no longer knows which
+of its old mutations were already applied.
+
 ### Travel rows
 
 - `travel` rows hold the drive time from the user's home to a place. They are computed by the

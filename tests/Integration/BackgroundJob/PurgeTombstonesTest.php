@@ -1,0 +1,215 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Viajes\Tests\Integration\BackgroundJob;
+
+use OCA\Viajes\BackgroundJob\PurgeTombstones;
+use OCA\Viajes\Db\UserStateRepository;
+use OCA\Viajes\Sync\ApplyResult;
+use OCA\Viajes\Sync\EntityWriter;
+use OCA\Viajes\Sync\Mutation;
+use OCA\Viajes\Sync\PullService;
+use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\BackgroundJob\IJobList;
+use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\IAppConfig;
+use OCP\IDBConnection;
+use OCP\Server;
+use PHPUnit\Framework\TestCase;
+
+final class PurgeTombstonesTest extends TestCase {
+	private const array TABLES = ['viajes_memberships', 'viajes_collections', 'viajes_photos', 'viajes_places', 'viajes_travel', 'viajes_users', 'viajes_clients'];
+	private const int NOW = 1_800_000_000;
+	private const int DAY = 86400;
+
+	private IDBConnection $connection;
+	private EntityWriter $writer;
+	private string $userId;
+	private string $otherUserId;
+	private string $clientPrefix;
+
+	protected function setUp(): void {
+		$this->connection = Server::get(IDBConnection::class);
+		$this->writer = Server::get(EntityWriter::class);
+		$suffix = bin2hex(random_bytes(6));
+		$this->userId = 'purge-' . $suffix;
+		$this->otherUserId = 'purge-other-' . $suffix;
+		$this->clientPrefix = $suffix;
+	}
+
+	protected function tearDown(): void {
+		while ($this->connection->inTransaction()) {
+			$this->connection->rollBack();
+		}
+		foreach (self::TABLES as $table) {
+			$qb = $this->connection->getQueryBuilder();
+			$qb->delete($table)
+				->where($qb->expr()->in('user_id', $qb->createNamedParameter([$this->userId, $this->otherUserId], IQueryBuilder::PARAM_STR_ARRAY)))
+				->executeStatement();
+		}
+	}
+
+	private function uuid(): string {
+		$hex = bin2hex(random_bytes(16));
+		$hex[12] = '7';
+		$hex[16] = dechex(8 | (hexdec($hex[16]) & 3));
+		return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
+	}
+
+	/** @param array<string, mixed> $fields */
+	private function upsert(string $userId, string $type, array $fields): string {
+		$id = $this->uuid();
+		$result = $this->writer->apply($userId, new Mutation($type, $id, 'upsert', null, $fields));
+		$this->assertSame(ApplyResult::APPLIED, $result->status);
+		return $id;
+	}
+
+	private function delete(string $userId, string $type, string $id): int {
+		$result = $this->writer->apply($userId, new Mutation($type, $id, 'delete', null, []));
+		$this->assertSame(ApplyResult::APPLIED, $result->status);
+		return (int)$result->version;
+	}
+
+	private function age(string $table, string $id, int $days): void {
+		$qb = $this->connection->getQueryBuilder();
+		$qb->update($table)
+			->set('updated_at', $qb->createNamedParameter(new \DateTimeImmutable('@' . (self::NOW - $days * self::DAY)), IQueryBuilder::PARAM_DATETIME_IMMUTABLE))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id)))
+			->executeStatement();
+	}
+
+	private function exists(string $table, string $id): bool {
+		$qb = $this->connection->getQueryBuilder();
+		$result = $qb->select('id')->from($table)->where($qb->expr()->eq('id', $qb->createNamedParameter($id)))->executeQuery();
+		$found = $result->fetchOne() !== false;
+		$result->closeCursor();
+		return $found;
+	}
+
+	private function purgedVersion(string $userId): int {
+		return Server::get(UserStateRepository::class)->find($userId)?->purgedVersion ?? -1;
+	}
+
+	private function runJob(): void {
+		$time = $this->createMock(ITimeFactory::class);
+		$time->method('getTime')->willReturn(self::NOW);
+		$job = new PurgeTombstones(
+			$time,
+			$this->connection,
+			Server::get(IAppConfig::class),
+		);
+		$job->start(Server::get(IJobList::class));
+	}
+
+	private function client(string $suffix, string $userId, int $daysAgo): string {
+		$id = substr($this->clientPrefix . '-' . $suffix, 0, 36);
+		$qb = $this->connection->getQueryBuilder();
+		$qb->insert('viajes_clients')
+			->values([
+				'client_id' => $qb->createNamedParameter($id),
+				'user_id' => $qb->createNamedParameter($userId),
+				'last_mutation_id' => $qb->createNamedParameter(5, IQueryBuilder::PARAM_INT),
+				'last_seen' => $qb->createNamedParameter(new \DateTimeImmutable('@' . (self::NOW - $daysAgo * self::DAY)), IQueryBuilder::PARAM_DATETIME_IMMUTABLE),
+			])
+			->executeStatement();
+		return $id;
+	}
+
+	public function testPurgesOldTombstonesOnly(): void {
+		$oldPlace = $this->upsert($this->userId, 'place', ['name' => 'Old']);
+		$recentPlace = $this->upsert($this->userId, 'place', ['name' => 'Recent']);
+		$livePlace = $this->upsert($this->userId, 'place', ['name' => 'Live']);
+		$oldCollection = $this->upsert($this->userId, 'collection', ['name' => 'OldC']);
+		$otherUserPlace = $this->upsert($this->otherUserId, 'place', ['name' => 'Other']);
+		$this->delete($this->userId, 'place', $oldPlace);
+		$this->delete($this->userId, 'place', $recentPlace);
+		$this->delete($this->userId, 'collection', $oldCollection);
+		$this->delete($this->otherUserId, 'place', $otherUserPlace);
+		$this->age('viajes_places', $oldPlace, 91);
+		$this->age('viajes_places', $recentPlace, 89);
+		$this->age('viajes_collections', $oldCollection, 200);
+		$this->age('viajes_places', $livePlace, 500);
+		$this->age('viajes_places', $otherUserPlace, 91);
+
+		$this->runJob();
+
+		$this->assertFalse($this->exists('viajes_places', $oldPlace));
+		$this->assertFalse($this->exists('viajes_collections', $oldCollection));
+		$this->assertTrue($this->exists('viajes_places', $recentPlace));
+		$this->assertTrue($this->exists('viajes_places', $livePlace), 'live rows are never purged, however old');
+		$this->assertFalse($this->exists('viajes_places', $otherUserPlace));
+	}
+
+	public function testPurgesMembershipTombstones(): void {
+		$place = $this->upsert($this->userId, 'place', ['name' => 'P']);
+		$collection = $this->upsert($this->userId, 'collection', ['name' => 'C']);
+		$membership = $this->upsert($this->userId, 'membership', ['placeId' => $place, 'collectionId' => $collection]);
+		$this->delete($this->userId, 'membership', $membership);
+		$this->age('viajes_memberships', $membership, 100);
+
+		$this->runJob();
+
+		$this->assertFalse($this->exists('viajes_memberships', $membership));
+		$this->assertTrue($this->exists('viajes_places', $place));
+	}
+
+	public function testSetsPurgedVersionSoOldCursorsReset(): void {
+		$kept = $this->upsert($this->userId, 'place', ['name' => 'Kept']);
+		$old = $this->upsert($this->userId, 'place', ['name' => 'Old']);
+		$pull = Server::get(PullService::class);
+		$cursor = $pull->pull($this->userId, 0)['cursor'];
+		$this->assertGreaterThan(0, $cursor);
+		$deletedVersion = $this->delete($this->userId, 'place', $old);
+		$this->age('viajes_places', $old, 120);
+
+		$this->runJob();
+
+		$this->assertSame($deletedVersion, $this->purgedVersion($this->userId));
+		$reset = $pull->pull($this->userId, $cursor);
+		$this->assertTrue($reset['reset']);
+		$this->assertSame(0, $reset['cursor']);
+		$full = $pull->pull($this->userId, 0);
+		$this->assertFalse($full['reset']);
+		$this->assertContains($kept, array_map(static fn (array $p): string => (string)$p['id'], $full['changes']['places']));
+
+		// A client that already saw the purged deletion is not reset.
+		$this->assertFalse($pull->pull($this->userId, $deletedVersion)['reset']);
+	}
+
+	public function testPurgedVersionNeverDecreasesAndOnlyChangesForPurgedUsers(): void {
+		$old = $this->upsert($this->userId, 'place', ['name' => 'Old']);
+		$this->upsert($this->otherUserId, 'place', ['name' => 'Live']);
+		$this->delete($this->userId, 'place', $old);
+		$this->age('viajes_places', $old, 100);
+		$qb = $this->connection->getQueryBuilder();
+		$qb->update('viajes_users')
+			->set('purged_version', $qb->createNamedParameter(1000, IQueryBuilder::PARAM_INT))
+			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($this->userId)))
+			->executeStatement();
+
+		$this->runJob();
+
+		$this->assertFalse($this->exists('viajes_places', $old));
+		$this->assertSame(1000, $this->purgedVersion($this->userId));
+		$this->assertSame(0, $this->purgedVersion($this->otherUserId));
+	}
+
+	public function testRemovesStaleClients(): void {
+		$stale = $this->client('stale', $this->userId, 181);
+		$fresh = $this->client('fresh', $this->userId, 179);
+
+		$this->runJob();
+
+		$qb = $this->connection->getQueryBuilder();
+		$result = $qb->select('client_id')->from('viajes_clients')
+			->where($qb->expr()->in('client_id', $qb->createNamedParameter([$stale, $fresh], IQueryBuilder::PARAM_STR_ARRAY)))
+			->executeQuery();
+		$left = $result->fetchFirstColumn();
+		$result->closeCursor();
+		$this->assertSame([$fresh], $left);
+	}
+}

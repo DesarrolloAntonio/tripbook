@@ -9,7 +9,7 @@
 	<name>Viajes</name>
 	<summary>Travel places library with an offline-first sync API</summary>
 	<description>Keep a personal library of places you want to visit or have visited, organised in collections, with photos and travel times. Provides an offline-first sync API for mobile clients.</description>
-	<version>0.1.2</version>
+	<version>0.1.3</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author>Viajes contributors</author>
 	<namespace>Viajes</namespace>
@@ -17,6 +17,7 @@
 	<bugs>https://github.com/viajes-app/viajes/issues</bugs>
 	<background-jobs>
 		<job>OCA\Viajes\BackgroundJob\RetryUnfinishedTravel</job>
+		<job>OCA\Viajes\BackgroundJob\PurgeTombstones</job>
 	</background-jobs>
 	<dependencies>
 		<nextcloud min-version="35" max-version="35"/>

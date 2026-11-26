@@ -1,0 +1,151 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Viajes\BackgroundJob;
+
+use OCA\Viajes\AppInfo\Application;
+use OCA\Viajes\ConfigLexicon;
+use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\BackgroundJob\TimedJob;
+use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\IAppConfig;
+use OCP\IDBConnection;
+
+/**
+ * Daily: physically deletes tombstones older than `tombstone_days` and sync clients that
+ * have not been seen for 180 days.
+ *
+ * Per user, in ONE transaction: the old tombstones are deleted and `purged_version` is raised
+ * to the highest version among them (never lowered). PullService relies on this atomicity:
+ * it resets clients whose cursor is below `purged_version` and re-checks it at the end of a
+ * read. Travel rows have no tombstones and are never purged. Photo files were trashed when
+ * the photo was deleted; only database rows are removed here.
+ *
+ * @psalm-suppress UnusedClass run by the job list
+ */
+final class PurgeTombstones extends TimedJob {
+	/** Syncable tables that keep tombstones. */
+	private const array TABLES = ['viajes_places', 'viajes_collections', 'viajes_memberships', 'viajes_photos'];
+
+	/** A client unseen for this long loses its mutation record. */
+	public const int STALE_CLIENT_DAYS = 180;
+
+	/** Ids per DELETE (Oracle IN-list limit). */
+	private const int BATCH = 1000;
+
+	private const int DAY = 86400;
+
+	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
+	public function __construct(
+		private readonly ITimeFactory $clock,
+		private readonly IDBConnection $connection,
+		private readonly IAppConfig $config,
+	) {
+		parent::__construct($clock);
+		$this->setInterval(24 * 3600);
+		$this->setTimeSensitivity(self::TIME_INSENSITIVE);
+	}
+
+	/** @param mixed $argument */
+	#[\Override]
+	protected function run($argument): void {
+		$now = $this->clock->getTime();
+		$days = max(1, $this->config->getValueInt(Application::APP_ID, ConfigLexicon::TOMBSTONE_DAYS, ConfigLexicon::TOMBSTONE_DAYS_DEFAULT));
+		$cutoff = new \DateTimeImmutable('@' . ($now - $days * self::DAY));
+
+		foreach ($this->usersWithOldTombstones($cutoff) as $userId) {
+			$this->purgeUser($userId, $cutoff);
+		}
+
+		$this->removeStaleClients(new \DateTimeImmutable('@' . ($now - self::STALE_CLIENT_DAYS * self::DAY)));
+	}
+
+	/** @return list<string> */
+	private function usersWithOldTombstones(\DateTimeImmutable $cutoff): array {
+		$users = [];
+		foreach (self::TABLES as $table) {
+			$qb = $this->connection->getQueryBuilder();
+			$qb->selectDistinct('user_id')
+				->from($table)
+				->where($qb->expr()->eq('deleted', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
+				->andWhere($qb->expr()->lt('updated_at', $qb->createNamedParameter($cutoff, IQueryBuilder::PARAM_DATETIME_IMMUTABLE)));
+			$result = $qb->executeQuery();
+			/** @var list<string> $userIds */
+			$userIds = $result->fetchFirstColumn();
+			$result->closeCursor();
+			foreach ($userIds as $userId) {
+				$users[$userId] = true;
+			}
+		}
+		return array_map(strval(...), array_keys($users));
+	}
+
+	private function purgeUser(string $userId, \DateTimeImmutable $cutoff): void {
+		$this->connection->beginTransaction();
+		try {
+			$maxVersion = 0;
+			foreach (self::TABLES as $table) {
+				$maxVersion = max($maxVersion, $this->purgeTable($table, $userId, $cutoff));
+			}
+			if ($maxVersion > 0) {
+				$qb = $this->connection->getQueryBuilder();
+				$qb->update('viajes_users')
+					->set('purged_version', $qb->createNamedParameter($maxVersion, IQueryBuilder::PARAM_INT))
+					->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+					->andWhere($qb->expr()->lt('purged_version', $qb->createNamedParameter($maxVersion, IQueryBuilder::PARAM_INT)))
+					->executeStatement();
+			}
+			$this->connection->commit();
+		} catch (\Throwable $e) {
+			$this->connection->rollBack();
+			throw $e;
+		}
+	}
+
+	/** @return int highest version among the deleted rows (0 when none) */
+	private function purgeTable(string $table, string $userId, \DateTimeImmutable $cutoff): int {
+		$maxVersion = 0;
+		do {
+			$qb = $this->connection->getQueryBuilder();
+			$qb->select('id', 'version')
+				->from($table)
+				->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+				->andWhere($qb->expr()->eq('deleted', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
+				->andWhere($qb->expr()->lt('updated_at', $qb->createNamedParameter($cutoff, IQueryBuilder::PARAM_DATETIME_IMMUTABLE)))
+				->setMaxResults(self::BATCH);
+			$result = $qb->executeQuery();
+			/** @var list<array{id: string, version: int|numeric-string}> $rows */
+			$rows = $result->fetchAll();
+			$result->closeCursor();
+			if ($rows === []) {
+				break;
+			}
+
+			$ids = [];
+			foreach ($rows as $row) {
+				$ids[] = $row['id'];
+				$maxVersion = max($maxVersion, (int)$row['version']);
+			}
+
+			$qb = $this->connection->getQueryBuilder();
+			$qb->delete($table)
+				->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+				->andWhere($qb->expr()->eq('deleted', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
+				->andWhere($qb->expr()->in('id', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_STR_ARRAY)))
+				->executeStatement();
+		} while (count($rows) === self::BATCH);
+
+		return $maxVersion;
+	}
+
+	private function removeStaleClients(\DateTimeImmutable $cutoff): void {
+		$qb = $this->connection->getQueryBuilder();
+		$qb->delete('viajes_clients')
+			->where($qb->expr()->lt('last_seen', $qb->createNamedParameter($cutoff, IQueryBuilder::PARAM_DATETIME_IMMUTABLE)))
+			->executeStatement();
+	}
+}
