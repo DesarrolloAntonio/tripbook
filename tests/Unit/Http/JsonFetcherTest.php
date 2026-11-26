@@ -11,6 +11,7 @@ use OCA\Viajes\Http\JsonFetcher;
 use OCP\App\IAppManager;
 use OCP\Http\Client\IClient;
 use OCP\Http\Client\IClientService;
+use OCP\Http\Client\IResponse;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -35,5 +36,24 @@ final class JsonFetcherTest extends TestCase {
 		);
 
 		$this->assertNull((new JsonFetcher($service, $apps, $logger))->get($url));
+	}
+
+	public function testAllowsLocalAddressesForTheAdminConfiguredServices(): void {
+		$response = $this->createMock(IResponse::class);
+		$response->method('getStatusCode')->willReturn(200);
+		$response->method('getBody')->willReturn('{"ok": true}');
+		$http = $this->createMock(IClient::class);
+		$http->expects($this->once())->method('get')->with(
+			'http://10.0.0.5:5000/route',
+			$this->callback(static fn (array $options): bool => ($options['nextcloud']['allow_local_address'] ?? null) === true
+				&& $options['timeout'] === JsonFetcher::TIMEOUT_SECONDS
+				&& $options['headers']['User-Agent'] === 'Viajes-Nextcloud-App/1.0.0'),
+		)->willReturn($response);
+		$service = $this->createMock(IClientService::class);
+		$service->method('newClient')->willReturn($http);
+		$apps = $this->createMock(IAppManager::class);
+		$apps->method('getAppVersion')->willReturn('1.0.0');
+
+		$this->assertSame(['ok' => true], (new JsonFetcher($service, $apps, $this->createMock(LoggerInterface::class)))->get('http://10.0.0.5:5000/route'));
 	}
 }

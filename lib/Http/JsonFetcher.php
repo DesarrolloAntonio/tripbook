@@ -15,6 +15,9 @@ use Psr\Log\LoggerInterface;
 /**
  * The one place that talks to external services: GET with the app's User-Agent and a 10 s
  * timeout through IClientService, decoded as JSON. Any failure gives null.
+ *
+ * Only for URLs built on admin-configured base URLs (local addresses are allowed): never
+ * pass a URL whose host comes from a user.
  */
 class JsonFetcher {
 	public const int TIMEOUT_SECONDS = 10;
@@ -35,6 +38,10 @@ class JsonFetcher {
 		try {
 			$response = $this->clients->newClient()->get($url, [
 				'timeout' => self::TIMEOUT_SECONDS,
+				// The only URLs fetched are built on the OSRM and Nominatim base URLs, which only an
+				// admin can configure, and those services are often self-hosted on the local
+				// network. Users never choose the host, so this opens no SSRF path.
+				'nextcloud' => ['allow_local_address' => true],
 				'headers' => ['User-Agent' => 'Viajes-Nextcloud-App/' . $this->apps->getAppVersion(Application::APP_ID), ...$headers],
 			]);
 			if ($response->getStatusCode() !== 200) {
