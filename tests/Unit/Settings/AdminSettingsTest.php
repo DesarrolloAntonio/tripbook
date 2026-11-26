@@ -9,6 +9,7 @@ namespace OCA\Tripbook\Tests\Unit\Settings;
 
 use OCA\Tripbook\ConfigLexicon;
 use OCA\Tripbook\Settings\AdminSettings;
+use OCP\IAppConfig;
 use OCP\IL10N;
 use OCP\Settings\DeclarativeSettingsTypes;
 use PHPUnit\Framework\TestCase;
@@ -18,7 +19,7 @@ final class AdminSettingsTest extends TestCase {
 	private function schema(): array {
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
-		return (new AdminSettings($l10n))->getSchema();
+		return (new AdminSettings($l10n, $this->createMock(IAppConfig::class)))->getSchema();
 	}
 
 	/** @return array<string, array<string, mixed>> the form's fields by id */
@@ -31,12 +32,12 @@ final class AdminSettingsTest extends TestCase {
 		return $fields;
 	}
 
-	public function testFormIsAnAdminSectionStoredInTheAppConfig(): void {
+	public function testFormIsAnAdminSectionStoredByTheForm(): void {
 		$schema = $this->schema();
 
 		$this->assertSame('tripbook', $schema['id']);
 		$this->assertSame(DeclarativeSettingsTypes::SECTION_TYPE_ADMIN, $schema['section_type']);
-		$this->assertSame(DeclarativeSettingsTypes::STORAGE_TYPE_INTERNAL, $schema['storage_type']);
+		$this->assertSame(DeclarativeSettingsTypes::STORAGE_TYPE_EXTERNAL, $schema['storage_type']);
 	}
 
 	public function testFormOffersTheConfiguredServicesAndSwitches(): void {

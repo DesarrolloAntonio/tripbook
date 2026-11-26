@@ -9,10 +9,14 @@ namespace OCA\Tripbook\Tests\Integration\Controller;
 
 use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\ConfigLexicon;
+use OCA\Tripbook\Settings\AdminSection;
 use OCP\IAppConfig;
 use OCP\IGroupManager;
+use OCP\IUser;
 use OCP\IUserManager;
 use OCP\Server;
+use OCP\Settings\DeclarativeSettingsTypes;
+use OCP\Settings\IDeclarativeManager;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class PageControllerTest extends OcsHttpTestCase {
@@ -24,7 +28,9 @@ final class PageControllerTest extends OcsHttpTestCase {
 	}
 
 	protected function tearDown(): void {
-		$this->config->deleteKey(Application::APP_ID, ConfigLexicon::MAP_STYLE_URL);
+		foreach ([ConfigLexicon::MAP_STYLE_URL, ConfigLexicon::AUTOFILL_ENABLED, ConfigLexicon::AUTOFILL_AI_ENABLED, ConfigLexicon::WIKIPEDIA_FALLBACK_LANG] as $key) {
+			$this->config->deleteKey(Application::APP_ID, $key);
+		}
 		parent::tearDown();
 	}
 
@@ -73,19 +79,71 @@ final class PageControllerTest extends OcsHttpTestCase {
 	}
 
 	public function testAdminSettingsSectionRenders(): void {
-		$groups = Server::get(IGroupManager::class);
-		$admins = $groups->get('admin') ?? $this->fail('the admin group is missing');
-		$user = Server::get(IUserManager::class)->get($this->userId) ?? $this->fail('the test user is missing');
-		$admins->addUser($user);
-
-		try {
-			$response = $this->page('/settings/admin/tripbook');
-		} finally {
-			$admins->removeUser($user);
-		}
+		$response = $this->asAdmin(fn (): array => $this->page('/settings/admin/tripbook'));
 
 		$this->assertSame(200, $response['status']);
 		$this->assertStringContainsString('declarative-settings', $response['body']);
+	}
+
+	public function testStringSettingIsSavedAsAString(): void {
+		$this->asAdmin(fn () => $this->saveSetting(ConfigLexicon::WIKIPEDIA_FALLBACK_LANG, 'de'));
+
+		$this->assertSame('de', $this->config->getValueString(Application::APP_ID, ConfigLexicon::WIKIPEDIA_FALLBACK_LANG));
+	}
+
+	public function testBooleanSettingIsSavedAsABoolean(): void {
+		$this->asAdmin(fn () => $this->saveSetting(ConfigLexicon::AUTOFILL_ENABLED, false));
+		$this->assertFalse($this->config->getValueBool(Application::APP_ID, ConfigLexicon::AUTOFILL_ENABLED, true));
+
+		$this->asAdmin(fn () => $this->saveSetting(ConfigLexicon::AUTOFILL_AI_ENABLED, false));
+		$this->assertFalse($this->config->getValueBool(Application::APP_ID, ConfigLexicon::AUTOFILL_AI_ENABLED, true));
+
+		$this->asAdmin(fn () => $this->saveSetting(ConfigLexicon::AUTOFILL_ENABLED, true));
+		$this->assertTrue($this->config->getValueBool(Application::APP_ID, ConfigLexicon::AUTOFILL_ENABLED));
+	}
+
+	public function testSavedSettingsAreShownInTheForm(): void {
+		$this->config->setValueBool(Application::APP_ID, ConfigLexicon::AUTOFILL_ENABLED, false);
+		$this->config->setValueString(Application::APP_ID, ConfigLexicon::MAP_STYLE_URL, 'https://maps.example.org/style.json');
+
+		$forms = $this->asAdmin(fn (): array => $this->declarativeManager()
+			->getFormsWithValues($this->user(), DeclarativeSettingsTypes::SECTION_TYPE_ADMIN, AdminSection::ID));
+
+		$values = [];
+		foreach ($forms[0]['fields'] as $field) {
+			$values[$field['id']] = $field['value'];
+		}
+		$this->assertFalse($values[ConfigLexicon::AUTOFILL_ENABLED]);
+		$this->assertSame('https://maps.example.org/style.json', $values[ConfigLexicon::MAP_STYLE_URL]);
+	}
+
+	private function declarativeManager(): IDeclarativeManager {
+		$manager = Server::get(IDeclarativeManager::class);
+		$manager->loadSchemas();
+		return $manager;
+	}
+
+	private function saveSetting(string $key, string|bool $value): void {
+		$this->declarativeManager()->setValue($this->user(), Application::APP_ID, Application::APP_ID, $key, $value);
+	}
+
+	private function user(): IUser {
+		return Server::get(IUserManager::class)->get($this->userId) ?? $this->fail('the test user is missing');
+	}
+
+	/**
+	 * @template T
+	 * @param callable(): T $action
+	 * @return T
+	 */
+	private function asAdmin(callable $action): mixed {
+		$admins = Server::get(IGroupManager::class)->get('admin') ?? $this->fail('the admin group is missing');
+		$admins->addUser($this->user());
+		try {
+			return $action();
+		} finally {
+			$admins->removeUser($this->user());
+		}
 	}
 
 	/** @return array<string, mixed> */

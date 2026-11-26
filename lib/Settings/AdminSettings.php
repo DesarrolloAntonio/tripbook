@@ -9,23 +9,28 @@ namespace OCA\Tripbook\Settings;
 
 use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\ConfigLexicon;
+use OCP\IAppConfig;
 use OCP\IL10N;
+use OCP\IUser;
 use OCP\Settings\DeclarativeSettingsTypes;
 use OCP\Settings\IDeclarativeSettingsForm;
+use OCP\Settings\IDeclarativeSettingsFormWithHandlers;
 
 /**
  * The "Tripbook" section of the administration settings. Each field is the app config key of
- * the same name (see ConfigLexicon).
+ * the same name (see ConfigLexicon). The form stores values itself because the framework's
+ * internal storage writes everything as a string, which the lexicon rejects for boolean keys.
  *
  * @psalm-import-type DeclarativeSettingsFormSchemaWithoutValues from IDeclarativeSettingsForm
  * @psalm-import-type DeclarativeSettingsFormField from IDeclarativeSettingsForm
  *
  * @psalm-suppress UnusedClass registered in Application
  */
-final class AdminSettings implements IDeclarativeSettingsForm {
+final class AdminSettings implements IDeclarativeSettingsFormWithHandlers {
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		private readonly IL10N $l10n,
+		private readonly IAppConfig $config,
 	) {
 	}
 
@@ -37,7 +42,7 @@ final class AdminSettings implements IDeclarativeSettingsForm {
 			'priority' => 50,
 			'section_type' => DeclarativeSettingsTypes::SECTION_TYPE_ADMIN,
 			'section_id' => AdminSection::ID,
-			'storage_type' => DeclarativeSettingsTypes::STORAGE_TYPE_INTERNAL,
+			'storage_type' => DeclarativeSettingsTypes::STORAGE_TYPE_EXTERNAL,
 			'title' => $this->l10n->t('Tripbook'),
 			'description' => $this->l10n->t('Map, travel time and place autofill services used by the Tripbook web interface.'),
 			'fields' => [
@@ -83,6 +88,33 @@ final class AdminSettings implements IDeclarativeSettingsForm {
 				),
 			],
 		];
+	}
+
+	#[\Override]
+	public function getValue(string $fieldId, IUser $user): string|bool {
+		$field = $this->fieldById($fieldId);
+		return $field['type'] === DeclarativeSettingsTypes::CHECKBOX
+			? $this->config->getValueBool(Application::APP_ID, $fieldId, (bool)$field['default'])
+			: $this->config->getValueString(Application::APP_ID, $fieldId, (string)$field['default']);
+	}
+
+	#[\Override]
+	public function setValue(string $fieldId, mixed $value, IUser $user): void {
+		if ($this->fieldById($fieldId)['type'] === DeclarativeSettingsTypes::CHECKBOX) {
+			$this->config->setValueBool(Application::APP_ID, $fieldId, filter_var($value, FILTER_VALIDATE_BOOLEAN));
+		} else {
+			$this->config->setValueString(Application::APP_ID, $fieldId, (string)$value);
+		}
+	}
+
+	/** @return DeclarativeSettingsFormField */
+	private function fieldById(string $fieldId): array {
+		foreach ($this->getSchema()['fields'] as $field) {
+			if ($field['id'] === $fieldId) {
+				return $field;
+			}
+		}
+		throw new \InvalidArgumentException('Unknown Tripbook setting ' . $fieldId);
 	}
 
 	/** @return DeclarativeSettingsFormField */
