@@ -64,10 +64,12 @@ jobs:
         working-directory: apps/viajes
         env:
           NEXTCLOUD_ROOT: ${{ github.workspace }}
+          COMPOSER_PROCESS_TIMEOUT: 0
         run: composer run test:unit
 
       - name: Integration tests
         working-directory: apps/viajes
         env:
           NEXTCLOUD_ROOT: ${{ github.workspace }}
+          COMPOSER_PROCESS_TIMEOUT: 0
         run: composer run test:integration
