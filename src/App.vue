@@ -4,13 +4,21 @@
 -->
 
 <script setup lang="ts">
+import { t } from '@nextcloud/l10n'
 import { defineAsyncComponent } from 'vue'
 import NcContent from '@nextcloud/vue/components/NcContent'
 import AppNavigation from './components/AppNavigation.vue'
+import { reportError } from './reportError.ts'
 import { useUiStore } from './stores/ui.ts'
 
 // Only needed once a place is opened; keeps the markdown renderer out of the first load.
-const PlaceSidebar = defineAsyncComponent(() => import('./components/PlaceSidebar.vue'))
+const PlaceSidebar = defineAsyncComponent({
+	loader: () => import('./components/PlaceSidebar.vue'),
+	onError: (error, _retry, fail) => {
+		reportError(t('tripbook', 'Could not load the place details'), error)
+		fail()
+	},
+})
 
 const ui = useUiStore()
 </script>

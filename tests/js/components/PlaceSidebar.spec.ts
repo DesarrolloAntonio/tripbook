@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { PageConfig } from '../../../src/api/types.ts'
+import type { PageConfig, Place } from '../../../src/api/types.ts'
 
 import { showInfo, showSuccess } from '@nextcloud/dialogs'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -43,11 +43,13 @@ function provideInitialState(key: string, value: unknown): void {
 	document.body.replaceChildren(input)
 }
 
-async function mountSidebar(place = aPlace(), url = '/place/place-1?category=hotel') {
-	// A test may have made the place unavailable before mounting.
-	if (vi.mocked(getPlace).getMockImplementation() === undefined) {
-		vi.mocked(getPlace).mockResolvedValue(place)
-	}
+/** Mounts the sidebar of `place`; `load` is what the server answers when it is fetched. */
+async function mountSidebar(
+	place = aPlace(),
+	url = '/place/place-1?category=hotel',
+	load: () => Promise<Place> = () => Promise.resolve(place),
+) {
+	vi.mocked(getPlace).mockImplementation(load)
 	const router = createRouter({ history: createMemoryHistory(), routes })
 	await router.push(url)
 	const wrapper = mount(PlaceSidebar, {
@@ -131,8 +133,7 @@ describe('PlaceSidebar', () => {
 	})
 
 	it('goes back to the view when the place does not exist', async () => {
-		vi.mocked(getPlace).mockRejectedValue(new ApiError(404, 'Not found'))
-		const { router } = await mountSidebar(aPlace(), '/place/gone?category=hotel')
+		const { router } = await mountSidebar(aPlace(), '/place/gone?category=hotel', () => Promise.reject(new ApiError(404, 'Not found')))
 
 		expect(showInfo).toHaveBeenCalledWith('This place does not exist anymore')
 		expect(router.currentRoute.value.name).toBe(RouteName.Places)
