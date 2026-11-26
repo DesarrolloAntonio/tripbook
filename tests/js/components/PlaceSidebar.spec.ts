@@ -44,7 +44,10 @@ function provideInitialState(key: string, value: unknown): void {
 }
 
 async function mountSidebar(place = aPlace(), url = '/place/place-1?category=hotel') {
-	vi.mocked(getPlace).mockResolvedValue(place)
+	// A test may have made the place unavailable before mounting.
+	if (vi.mocked(getPlace).getMockImplementation() === undefined) {
+		vi.mocked(getPlace).mockResolvedValue(place)
+	}
 	const router = createRouter({ history: createMemoryHistory(), routes })
 	await router.push(url)
 	const wrapper = mount(PlaceSidebar, {
@@ -110,6 +113,30 @@ describe('PlaceSidebar', () => {
 		await wrapper.find('button[aria-label="4 stars"]').trigger('click')
 
 		expect(updatePlace).toHaveBeenCalledWith('place-1', { rating: 4 }, 1)
+	})
+
+	it('bases a quick second save on the version the first one produced', async () => {
+		vi.mocked(updatePlace)
+			.mockResolvedValueOnce(aPlace({ version: 2, rating: 3 }))
+			.mockResolvedValueOnce(aPlace({ version: 3, rating: 4 }))
+		const { wrapper } = await mountSidebar()
+
+		await wrapper.find('button[aria-label="3 stars"]').trigger('click')
+		await wrapper.find('button[aria-label="4 stars"]').trigger('click')
+		await flushPromises()
+
+		expect(updatePlace).toHaveBeenNthCalledWith(1, 'place-1', { rating: 3 }, 1)
+		expect(updatePlace).toHaveBeenNthCalledWith(2, 'place-1', { rating: 4 }, 2)
+		expect(showInfo).not.toHaveBeenCalled()
+	})
+
+	it('goes back to the view when the place does not exist', async () => {
+		vi.mocked(getPlace).mockRejectedValue(new ApiError(404, 'Not found'))
+		const { router } = await mountSidebar(aPlace(), '/place/gone?category=hotel')
+
+		expect(showInfo).toHaveBeenCalledWith('This place does not exist anymore')
+		expect(router.currentRoute.value.name).toBe(RouteName.Places)
+		expect(router.currentRoute.value.query).toEqual({ category: 'hotel' })
 	})
 
 	it('shows the latest version and says so when the place changed elsewhere', async () => {

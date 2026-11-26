@@ -4,10 +4,13 @@
 -->
 
 <script setup lang="ts">
+import { defineAsyncComponent } from 'vue'
 import NcContent from '@nextcloud/vue/components/NcContent'
 import AppNavigation from './components/AppNavigation.vue'
-import PlaceSidebar from './components/PlaceSidebar.vue'
 import { useUiStore } from './stores/ui.ts'
+
+// Only needed once a place is opened; keeps the markdown renderer out of the first load.
+const PlaceSidebar = defineAsyncComponent(() => import('./components/PlaceSidebar.vue'))
 
 const ui = useUiStore()
 </script>

@@ -10,7 +10,7 @@ import { showInfo, showSuccess } from '@nextcloud/dialogs'
 import { t } from '@nextcloud/l10n'
 import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { conflictingEntity } from '../api/http.ts'
+import { ApiError, conflictingEntity, NOT_FOUND } from '../api/http.ts'
 import { reportError } from '../reportError.ts'
 import { RouteName } from '../routeNames.ts'
 import { usePlacesStore } from '../stores/places.ts'
@@ -31,7 +31,13 @@ export function usePlaceSidebar(placeId: Ref<string>) {
 		try {
 			await places.fetchOne(id)
 		} catch (error) {
-			reportError(t('tripbook', 'Could not load the place'), error)
+			if (error instanceof ApiError && error.status === NOT_FOUND) {
+				// A stale link or a place deleted elsewhere: there is nothing to show.
+				showInfo(t('tripbook', 'This place does not exist anymore'))
+				await close()
+			} else {
+				reportError(t('tripbook', 'Could not load the place'), error)
+			}
 		}
 	}, { immediate: true })
 
@@ -41,7 +47,15 @@ export function usePlaceSidebar(placeId: Ref<string>) {
 		return router.push({ name, query: route.query })
 	}
 
-	async function save(fields: Partial<PlaceFields>): Promise<void> {
+	// Saves run one after the other: each is based on the version the previous one produced.
+	let lastSave: Promise<void> = Promise.resolve()
+
+	function save(fields: Partial<PlaceFields>): Promise<void> {
+		lastSave = lastSave.then(() => saveNow(fields))
+		return lastSave
+	}
+
+	async function saveNow(fields: Partial<PlaceFields>): Promise<void> {
 		if (place.value === undefined) {
 			return
 		}
