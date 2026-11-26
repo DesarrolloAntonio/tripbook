@@ -363,7 +363,6 @@ final class TravelServiceTest extends TestCase {
 		foreach ($ids as $id) {
 			$this->assertSame('failed', $this->row($id)['status'] ?? null);
 		}
-		$this->assertFalse($this->hasJob(['userId' => $this->userId, 'unfinishedOnly' => true]), 'left to the daily retry');
 	}
 
 	public function testSuccessResetsTheFailureCount(): void {
@@ -395,6 +394,94 @@ final class TravelServiceTest extends TestCase {
 		$statuses = array_map(fn (string $id): ?string => $this->row($id)['status'] ?? null, $ids);
 		sort($statuses);
 		$this->assertSame(['ok', 'ok', 'pending'], $statuses);
-		$this->assertTrue($this->hasJob(['userId' => $this->userId, 'unfinishedOnly' => true]), 'continuation');
+		$sorted = $ids;
+		sort($sorted);
+		$this->assertSame('pending', $this->row($sorted[2])['status'] ?? null);
+		$this->assertTrue($this->hasJob(['userId' => $this->userId, 'afterPlaceId' => $sorted[1]]), 'continuation after the last processed place');
+	}
+
+	/** @return list<string> ids of $count places with an ok row from the first home, sorted by id */
+	private function okPlaces(int $count): array {
+		$this->setHome();
+		$ids = [];
+		for ($i = 0; $i < $count; $i++) {
+			$ids[] = $this->located();
+		}
+		sort($ids);
+		$this->osrm->method('route')->willReturn(['durationS' => 100, 'distanceM' => 200]);
+		foreach ($ids as $id) {
+			$this->service->refresh($this->userId, $id);
+		}
+		$this->jobs->remove(RecalculateTravel::class, ['userId' => $this->userId]);
+		return $ids;
+	}
+
+	private function serviceWith(OsrmClient $osrm, Sleeper $sleeper): TravelService {
+		return new TravelService($this->connection, Server::get(VersionClock::class), $this->travel, Server::get(PlaceRepository::class), Server::get(UserStateRepository::class), $osrm, $sleeper, Server::get(TravelQueue::class));
+	}
+
+	public function testBreakerLeavesExistingRowsUntouchedAndSchedulesDelayedContinuation(): void {
+		$ids = $this->okPlaces(5);
+		$before = array_map(fn (string $id): ?array => $this->row($id), $ids);
+		$down = $this->createMock(OsrmClient::class);
+		$down->expects($this->exactly(3))->method('route')->willReturn(null);
+		$now = 5_000_000;
+		$sleeper = $this->createMock(Sleeper::class);
+		$sleeper->method('now')->willReturn($now);
+
+		$this->serviceWith($down, $sleeper)->refreshAll($this->userId);
+
+		foreach ([0, 1, 2] as $i) {
+			$this->assertSame('failed', $this->row($ids[$i])['status'] ?? null, 'requested and failed');
+		}
+		foreach ([3, 4] as $i) {
+			$this->assertSame($before[$i], $this->row($ids[$i]), 'not reached: values and version kept');
+		}
+		$argument = ['userId' => $this->userId, 'afterPlaceId' => $ids[2]];
+		$this->assertTrue($this->hasJob($argument), 'continuation scheduled');
+		$qb = $this->connection->getQueryBuilder();
+		$qb->select('last_checked')->from('jobs')
+			->where($qb->expr()->eq('argument_hash', $qb->createNamedParameter(hash('sha256', json_encode($argument) ?: ''))));
+		$result = $qb->executeQuery();
+		$job = $result->fetchAssociative();
+		$result->closeCursor();
+		$this->assertIsArray($job);
+		// scheduleAfter() stores the earliest run time as last_checked.
+		$this->assertSame($now + TravelService::CONTINUE_AFTER_FAILURES_SECONDS, (int)$job['last_checked'], 'delayed by an hour');
+	}
+
+	public function testDeadlineLeavesRowsUntouchedAndContinuationCoversTheRest(): void {
+		$ids = $this->okPlaces(3);
+		$before = array_map(fn (string $id): ?array => $this->row($id), $ids);
+		// The home moves: every ok row is stale.
+		$this->settings->update($this->userId, ['home' => ['lat' => 38.0, 'lon' => -2.0]]);
+		$this->jobs->remove(RecalculateTravel::class, ['userId' => $this->userId]);
+
+		$now = 1_000;
+		$sleeper = $this->createMock(Sleeper::class);
+		$sleeper->method('now')->willReturnCallback(static function () use (&$now): int {
+			return $now;
+		});
+		$osrm = $this->createMock(OsrmClient::class);
+		$osrm->expects($this->exactly(2))->method('route')->with(38.0, -2.0, 41.0, -4.0)->willReturnCallback(static function () use (&$now): array {
+			$now += 200;
+			return ['durationS' => 300, 'distanceM' => 400];
+		});
+
+		$this->serviceWith($osrm, $sleeper)->refreshAll($this->userId);
+
+		$this->assertSame(300, $this->row($ids[0])['durationS'] ?? 0);
+		$this->assertSame(300, $this->row($ids[1])['durationS'] ?? 0);
+		$this->assertSame($before[2], $this->row($ids[2]), 'not reached: untouched (no pending, same version)');
+		$this->assertTrue($this->hasJob(['userId' => $this->userId, 'afterPlaceId' => $ids[1]]));
+
+		// The continuation job handles the rest, the ok row needing the new home included.
+		$osrm2 = $this->createMock(OsrmClient::class);
+		$osrm2->expects($this->once())->method('route')->with(38.0, -2.0, 41.0, -4.0)->willReturn(['durationS' => 300, 'distanceM' => 400]);
+		$job = new RecalculateTravel(Server::get(ITimeFactory::class), $this->serviceWith($osrm2, $this->sleeper));
+		$job->setArgument(['userId' => $this->userId, 'afterPlaceId' => $ids[1]]);
+		$job->start($this->jobs);
+		$this->assertSame(300, $this->row($ids[2])['durationS'] ?? 0);
+		$this->assertGreaterThan($before[2]['version'] ?? 0, $this->row($ids[2])['version'] ?? 0);
 	}
 }

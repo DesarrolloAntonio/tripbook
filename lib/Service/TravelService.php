@@ -30,10 +30,15 @@ use OCP\IDBConnection;
  * recalculation that finds the same route costs no version. A failure is retried by the daily
  * RetryUnfinishedTravel job.
  *
- * A run over many places is bounded: after FAILURE_LIMIT consecutive failures the routing
- * service is considered down and the remaining places are marked `failed` (left to the daily
- * retry) without further requests; after RUN_SECONDS of wall time the remaining places are
- * marked `pending` and a continuation job (the unfinished-only run) is queued.
+ * A run over many places is bounded, and stopping never touches a row that exists and is not
+ * `none` (good values are not wiped by an outage). Places without a row (or `none`) get
+ * `failed` (breaker) or `pending` (deadline) so that they are retried. Both stops queue a
+ * continuation that carries on after the last processed place (ordered by id), so places not
+ * reached still get a recalculation, e.g. after a home change:
+ * - after FAILURE_LIMIT consecutive failures the routing service is considered down: no more
+ *   requests, continuation in CONTINUE_AFTER_FAILURES_SECONDS (it trips again cheaply if the
+ *   service is still down);
+ * - after RUN_SECONDS of wall time: no more requests, continuation right away.
  */
 final class TravelService {
 	/** Pause between two requests of one run: the public OSRM server allows about one per second. */
@@ -42,6 +47,8 @@ final class TravelService {
 	public const int FAILURE_LIMIT = 3;
 	/** Wall time after which a run stops and queues a continuation. */
 	public const int RUN_SECONDS = 300;
+	/** Delay of the continuation after the routing service looked down. */
+	public const int CONTINUE_AFTER_FAILURES_SECONDS = 3600;
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
@@ -64,42 +71,60 @@ final class TravelService {
 	/**
 	 * Recomputes the travel of all the user's live places, or only of those whose travel failed
 	 * or never finished, pausing between requests. Bounded: see the class comment.
+	 *
+	 * @param string|null $afterPlaceId continue a stopped run: only places with a greater id
 	 */
-	public function refreshAll(string $userId, bool $unfinishedOnly = false): void {
+	public function refreshAll(string $userId, bool $unfinishedOnly = false, ?string $afterPlaceId = null): void {
 		$home = $this->home($userId);
 		$run = new TravelRun($this->sleeper->now() + self::RUN_SECONDS);
 		if ($unfinishedOnly) {
 			foreach ($this->travel->findUnfinishedPlaceIds($userId) as $placeId) {
 				$this->update($userId, $placeId, $this->places->findOwned($userId, $placeId), $home, $run);
 			}
-		} else {
-			// Materialized: rows are written while iterating.
-			foreach (iterator_to_array($this->places->findBy(['userId' => $userId]), false) as $place) {
-				if (!$place->deleted) {
-					$this->update($userId, $place->id, $place, $home, $run);
-				}
+			// Those rows are still unfinished.
+			if ($run->stoppedBy === TravelRun::STOPPED_BY_TIME) {
+				$this->queue->enqueueUnfinished($userId);
+			}
+			return;
+		}
+
+		// Materialized: rows are written while iterating. Deterministic order for the cursor.
+		$places = array_values(array_filter(
+			iterator_to_array($this->places->findBy(['userId' => $userId]), false),
+			static fn (Place $place): bool => !$place->deleted && ($afterPlaceId === null || strcmp($place->id, $afterPlaceId) > 0),
+		));
+		usort($places, static fn (Place $a, Place $b): int => strcmp($a->id, $b->id));
+		$lastProcessed = $afterPlaceId ?? '';
+		foreach ($places as $place) {
+			if ($this->update($userId, $place->id, $place, $home, $run)) {
+				$lastProcessed = $place->id;
 			}
 		}
 		if ($run->stoppedBy === TravelRun::STOPPED_BY_TIME) {
-			$this->queue->enqueueUnfinished($userId);
+			$this->queue->enqueueUserAfter($userId, $lastProcessed);
+		} elseif ($run->stoppedBy === TravelRun::STOPPED_BY_FAILURES) {
+			$this->queue->enqueueUserAfter($userId, $lastProcessed, $this->sleeper->now() + self::CONTINUE_AFTER_FAILURES_SECONDS);
 		}
 	}
 
-	/** @param array{lat: float, lon: float}|null $home */
-	private function update(string $userId, string $placeId, ?Place $place, ?array $home, TravelRun $run): void {
+	/**
+	 * @param array{lat: float, lon: float}|null $home
+	 * @return bool false when the run had stopped and the place was left for the continuation
+	 */
+	private function update(string $userId, string $placeId, ?Place $place, ?array $home, TravelRun $run): bool {
 		if ($place === null) {
 			// Unknown id (or another user's): only a row that already exists is brought to `none`.
 			if ($this->travel->findByPlaceIds($userId, [$placeId]) !== []) {
 				$this->store($userId, $placeId, Travel::NONE, null, null, null);
 			}
-			return;
+			return true;
 		}
 		$target = $place->deleted || $place->latitude === null || $place->longitude === null
 			? null
 			: ['lat' => $place->latitude, 'lon' => $place->longitude];
 		if ($home === null || $target === null) {
 			$this->store($userId, $placeId, Travel::NONE, null, null, null);
-			return;
+			return true;
 		}
 		$basis = [$home, $target];
 
@@ -107,10 +132,14 @@ final class TravelService {
 			$run->stoppedBy = TravelRun::STOPPED_BY_TIME;
 		}
 		if ($run->stoppedBy !== null) {
-			// Not computed in this run: whatever was stored is stale (the home or place changed).
-			$status = $run->stoppedBy === TravelRun::STOPPED_BY_TIME ? Travel::PENDING : Travel::FAILED;
-			$this->store($userId, $placeId, $status, null, null, $basis);
-			return;
+			// Not computed in this run. Existing rows are left alone (the continuation recomputes
+			// them; after an outage the old values are better than none); only a place without
+			// a usable row yet says why.
+			$existing = $this->travel->findByPlaceIds($userId, [$placeId])[$placeId] ?? null;
+			if ($existing === null || $existing->status === Travel::NONE) {
+				$this->store($userId, $placeId, $run->stoppedBy === TravelRun::STOPPED_BY_TIME ? Travel::PENDING : Travel::FAILED, null, null, $basis);
+			}
+			return false;
 		}
 
 		$existing = $this->travel->findByPlaceIds($userId, [$placeId])[$placeId] ?? null;
@@ -127,10 +156,11 @@ final class TravelService {
 			if (++$run->consecutiveFailures >= self::FAILURE_LIMIT) {
 				$run->stoppedBy = TravelRun::STOPPED_BY_FAILURES;
 			}
-			return;
+			return true;
 		}
 		$run->consecutiveFailures = 0;
 		$this->store($userId, $placeId, Travel::OK, $route['durationS'], $route['distanceM'], $basis);
+		return true;
 	}
 
 	/** @return array{lat: float, lon: float}|null */

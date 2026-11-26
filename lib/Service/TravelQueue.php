@@ -30,6 +30,20 @@ class TravelQueue {
 		$this->jobs->add(RecalculateTravel::class, ['userId' => $userId]);
 	}
 
+	/**
+	 * Continues a stopped run over all the user's places with an id greater than $afterPlaceId.
+	 *
+	 * @param int|null $runAfter Unix time before which the job must not run
+	 */
+	public function enqueueUserAfter(string $userId, string $afterPlaceId, ?int $runAfter = null): void {
+		$argument = ['userId' => $userId, 'afterPlaceId' => $afterPlaceId];
+		if ($runAfter === null) {
+			$this->jobs->add(RecalculateTravel::class, $argument);
+		} else {
+			$this->jobs->scheduleAfter(RecalculateTravel::class, $runAfter, $argument);
+		}
+	}
+
 	/** Only the places whose travel failed or never finished. */
 	public function enqueueUnfinished(string $userId): void {
 		$this->jobs->add(RecalculateTravel::class, ['userId' => $userId, 'unfinishedOnly' => true]);

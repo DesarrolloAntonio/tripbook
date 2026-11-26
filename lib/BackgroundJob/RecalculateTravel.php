@@ -12,7 +12,7 @@ use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\QueuedJob;
 
 /**
- * Argument: `{userId, placeId?, unfinishedOnly?}`. With a `placeId` one place is refreshed,
+ * Argument: `{userId, placeId?, unfinishedOnly?, afterPlaceId?}`. With a `placeId` one place is refreshed,
  * otherwise all the user's places (or only the failed/unfinished ones).
  *
  * @psalm-suppress UnusedClass run by the job list
@@ -39,10 +39,12 @@ final class RecalculateTravel extends QueuedJob {
 		if (!is_string($userId)) {
 			return;
 		}
+		/** @var mixed $after */
+		$after = $argument['afterPlaceId'] ?? null;
 		if (is_string($placeId)) {
 			$this->travel->refresh($userId, $placeId);
 		} else {
-			$this->travel->refreshAll($userId, ($argument['unfinishedOnly'] ?? false) === true);
+			$this->travel->refreshAll($userId, ($argument['unfinishedOnly'] ?? false) === true, is_string($after) && $after !== '' ? $after : null);
 		}
 	}
 }
