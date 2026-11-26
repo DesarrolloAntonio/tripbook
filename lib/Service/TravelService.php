@@ -96,7 +96,10 @@ final class TravelService {
 		usort($places, static fn (Place $a, Place $b): int => strcmp($a->id, $b->id));
 		$lastProcessed = $afterPlaceId ?? '';
 		foreach ($places as $place) {
-			if ($this->update($userId, $place->id, $place, $home, $run)) {
+			// Once the run stopped, a later place that needs no request (no home, no coordinates)
+			// is still handled, but must not move the cursor past a place that was skipped.
+			$wasStopped = $run->stoppedBy !== null;
+			if ($this->update($userId, $place->id, $place, $home, $run) && !$wasStopped) {
 				$lastProcessed = $place->id;
 			}
 		}

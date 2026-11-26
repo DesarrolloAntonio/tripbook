@@ -484,4 +484,39 @@ final class TravelServiceTest extends TestCase {
 		$this->assertSame(300, $this->row($ids[2])['durationS'] ?? 0);
 		$this->assertGreaterThan($before[2]['version'] ?? 0, $this->row($ids[2])['version'] ?? 0);
 	}
+
+	public function testCursorDoesNotSkipPlacesBecauseALaterPlaceNeedsNoRequest(): void {
+		[$a, $b] = $this->okPlaces(2);
+		// Sorts after both: a place without coordinates, which needs no request even after the stop.
+		$bare = 'ffffffff-ffff-7fff-bfff-ffffffffffff';
+		$created = $this->writer->apply($this->userId, new Mutation('place', $bare, 'upsert', null, ['name' => 'Bare']));
+		$this->assertSame('applied', $created->status);
+		$this->settings->update($this->userId, ['home' => ['lat' => 38.0, 'lon' => -2.0]]);
+		$this->jobs->remove(RecalculateTravel::class, ['userId' => $this->userId]);
+		$beforeB = $this->row($b);
+
+		$now = 1_000;
+		$sleeper = $this->createMock(Sleeper::class);
+		$sleeper->method('now')->willReturnCallback(static function () use (&$now): int {
+			return $now;
+		});
+		$osrm = $this->createMock(OsrmClient::class);
+		$osrm->expects($this->once())->method('route')->willReturnCallback(static function () use (&$now): array {
+			$now += 400; // past the deadline after the first request
+			return ['durationS' => 300, 'distanceM' => 400];
+		});
+
+		$this->serviceWith($osrm, $sleeper)->refreshAll($this->userId);
+
+		$this->assertSame($beforeB, $this->row($b), 'skipped by the stop');
+		$this->assertSame('none', $this->row($bare)['status'] ?? null, 'handled without a request');
+		$this->assertTrue($this->hasJob(['userId' => $this->userId, 'afterPlaceId' => $a]), 'cursor stays at the last processed place');
+
+		$osrm2 = $this->createMock(OsrmClient::class);
+		$osrm2->expects($this->once())->method('route')->willReturn(['durationS' => 300, 'distanceM' => 400]);
+		$job = new RecalculateTravel(Server::get(ITimeFactory::class), $this->serviceWith($osrm2, $this->sleeper));
+		$job->setArgument(['userId' => $this->userId, 'afterPlaceId' => $a]);
+		$job->start($this->jobs);
+		$this->assertSame(300, $this->row($b)['durationS'] ?? 0, 'the skipped place is recomputed');
+	}
 }
