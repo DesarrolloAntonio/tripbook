@@ -38,6 +38,22 @@ Admin settings (app config, e.g. `occ config:app:set tripbook osrm_url --value=.
 | `osrm_url` | `https://router.project-osrm.org` | Base URL of the OSRM routing service. |
 | `nominatim_url` | `https://nominatim.openstreetmap.org` | Base URL of the Nominatim geocoding service. |
 | `tombstone_days` | `90` | Days a deleted row is kept so that clients learn about the deletion. |
+| `map_style_url` | `https://tiles.openfreemap.org/styles/liberty` | MapLibre style of the web map. Browsers fetch it and its tiles directly. |
+| `map_extra_domains` | empty | Space-separated hosts the map may also load tiles, sprites and fonts from. The style URL's host is always allowed; invalid entries are ignored. |
+| `autofill_enabled` | `true` | Let users fill in a new place from its name. |
+| `autofill_ai_enabled` | `true` | Let the autofill draft descriptions with the server's text generation provider, when one is installed. |
+| `wikipedia_fallback_lang` | `en` | Wikipedia language used when the user's language has no article. |
+
+All of them except `tombstone_days` are also in the **Tripbook** section of the
+administration settings. The page's content security policy lets the browser
+connect to the style host and `map_extra_domains` (and load images and fonts from
+them), and load Wikimedia Commons images; nothing else.
+
+## Before release
+
+- Replace the placeholder donation URL `https://github.com/sponsors/OWNER` in
+  `Application::DONATION_URL` and in the `<donation>` element of
+  `appinfo/info.xml` (a unit test checks that they match).
 
 ## Privacy
 

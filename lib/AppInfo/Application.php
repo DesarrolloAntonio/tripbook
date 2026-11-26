@@ -10,6 +10,7 @@ namespace OCA\Tripbook\AppInfo;
 use OCA\Tripbook\Capabilities;
 use OCA\Tripbook\ConfigLexicon;
 use OCA\Tripbook\Listener\UserDeletedListener;
+use OCA\Tripbook\Settings\AdminSettings;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IBootstrap;
@@ -21,6 +22,8 @@ use OCP\User\Events\UserDeletedEvent;
  */
 class Application extends App implements IBootstrap {
 	public const string APP_ID = 'tripbook';
+	/** Where users can support the project; shown in the app and in the app store listing (info.xml). */
+	public const string DONATION_URL = 'https://github.com/sponsors/OWNER';
 
 	/** @psalm-suppress PossiblyUnusedMethod */
 	public function __construct() {
@@ -29,6 +32,7 @@ class Application extends App implements IBootstrap {
 
 	public function register(IRegistrationContext $context): void {
 		$context->registerConfigLexicon(ConfigLexicon::class);
+		$context->registerDeclarativeSettings(AdminSettings::class);
 		$context->registerCapability(Capabilities::class);
 		$context->registerEventListener(UserDeletedEvent::class, UserDeletedListener::class);
 	}

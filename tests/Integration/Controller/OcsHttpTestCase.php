@@ -120,13 +120,41 @@ abstract class OcsHttpTestCase extends TestCase {
 	 * @return array{status: int, headers: array<string, string>, data: mixed, body: string} body is the raw response
 	 */
 	protected function request(string $method, string $path, array|string|null $body = null, array $headers = [], ?string $user = null): array {
-		$curl = curl_init(self::$origin . (str_starts_with($path, '/ocs/') ? '' : self::BASE) . $path);
 		$headers = [...$headers, 'OCS-APIRequest: true', 'Accept: application/json'];
-		if (is_string($body)) {
-			curl_setopt($curl, CURLOPT_POSTFIELDS, $body);
-		} elseif ($body !== null) {
+		if (is_array($body)) {
 			$headers[] = 'Content-Type: application/json';
-			curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode($body, JSON_THROW_ON_ERROR));
+			$body = json_encode($body, JSON_THROW_ON_ERROR);
+		}
+		$url = self::$origin . (str_starts_with($path, '/ocs/') ? '' : self::BASE) . $path;
+		['status' => $status, 'headers' => $responseHeaders, 'body' => $raw] = $this->send($method, $url, $headers, $body, $user);
+		// The framework rejects parameters outside their documented range with an empty body.
+		if ($raw === '') {
+			return ['status' => $status, 'headers' => $responseHeaders, 'data' => null, 'body' => ''];
+		}
+		/** @var array{ocs: array{data: mixed}} $json */
+		$json = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+		return ['status' => $status, 'headers' => $responseHeaders, 'data' => $json['ocs']['data'], 'body' => $raw];
+	}
+
+	/**
+	 * GET a page of the web interface (not the OCS API).
+	 *
+	 * @param string $path absolute path on the server, e.g. /apps/tripbook/map
+	 * @return array{status: int, headers: array<string, string>, body: string}
+	 */
+	protected function page(string $path): array {
+		// Without the web server's rewrite rules, PHP's built-in server needs index.php in the URL.
+		return $this->send('GET', self::$origin . '/index.php' . $path, ['Accept: text/html'], null, null);
+	}
+
+	/**
+	 * @param list<string> $headers
+	 * @return array{status: int, headers: array<string, string>, body: string} header names are lower case
+	 */
+	private function send(string $method, string $url, array $headers, ?string $body, ?string $user): array {
+		$curl = curl_init($url);
+		if ($body !== null) {
+			curl_setopt($curl, CURLOPT_POSTFIELDS, $body);
 		}
 		$responseHeaders = [];
 		curl_setopt_array($curl, [
@@ -144,14 +172,7 @@ abstract class OcsHttpTestCase extends TestCase {
 			},
 		]);
 		$raw = curl_exec($curl);
-		$status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
 		$this->assertIsString($raw, curl_error($curl));
-		// The framework rejects parameters outside their documented range with an empty body.
-		if ($raw === '') {
-			return ['status' => $status, 'headers' => $responseHeaders, 'data' => null, 'body' => ''];
-		}
-		/** @var array{ocs: array{data: mixed}} $json */
-		$json = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
-		return ['status' => $status, 'headers' => $responseHeaders, 'data' => $json['ocs']['data'], 'body' => $raw];
+		return ['status' => curl_getinfo($curl, CURLINFO_RESPONSE_CODE), 'headers' => $responseHeaders, 'body' => $raw];
 	}
 }

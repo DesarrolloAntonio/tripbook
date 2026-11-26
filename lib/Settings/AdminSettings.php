@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Tripbook\Settings;
+
+use OCA\Tripbook\AppInfo\Application;
+use OCA\Tripbook\ConfigLexicon;
+use OCP\IL10N;
+use OCP\Settings\DeclarativeSettingsTypes;
+use OCP\Settings\IDeclarativeSettingsForm;
+
+/**
+ * The "Tripbook" section of the administration settings. Each field is the app config key of
+ * the same name (see ConfigLexicon).
+ *
+ * @psalm-import-type DeclarativeSettingsFormSchemaWithoutValues from IDeclarativeSettingsForm
+ * @psalm-import-type DeclarativeSettingsFormField from IDeclarativeSettingsForm
+ *
+ * @psalm-suppress UnusedClass registered in Application
+ */
+final class AdminSettings implements IDeclarativeSettingsForm {
+	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
+	public function __construct(
+		private readonly IL10N $l10n,
+	) {
+	}
+
+	/** @return DeclarativeSettingsFormSchemaWithoutValues */
+	#[\Override]
+	public function getSchema(): array {
+		return [
+			'id' => Application::APP_ID,
+			'priority' => 50,
+			'section_type' => DeclarativeSettingsTypes::SECTION_TYPE_ADMIN,
+			'section_id' => AdminSection::ID,
+			'storage_type' => DeclarativeSettingsTypes::STORAGE_TYPE_INTERNAL,
+			'title' => $this->l10n->t('Tripbook'),
+			'description' => $this->l10n->t('Map, travel time and place autofill services used by the Tripbook web interface.'),
+			'fields' => [
+				$this->urlField(
+					ConfigLexicon::MAP_STYLE_URL,
+					$this->l10n->t('Map style URL'),
+					$this->l10n->t('MapLibre style document of the map. Users\' browsers fetch it and the tiles it references directly.'),
+					ConfigLexicon::MAP_STYLE_URL_DEFAULT,
+				),
+				$this->textField(
+					ConfigLexicon::MAP_EXTRA_DOMAINS,
+					$this->l10n->t('Additional map hosts'),
+					$this->l10n->t('Space-separated hosts the map may also load tiles, sprites and fonts from, if they differ from the style URL\'s host.'),
+					'',
+				),
+				$this->urlField(
+					ConfigLexicon::OSRM_URL,
+					$this->l10n->t('OSRM routing service URL'),
+					$this->l10n->t('Used by the server to compute travel times. Self-hosting is recommended for privacy.'),
+					ConfigLexicon::OSRM_URL_DEFAULT,
+				),
+				$this->urlField(
+					ConfigLexicon::NOMINATIM_URL,
+					$this->l10n->t('Nominatim geocoding service URL'),
+					$this->l10n->t('Used by the server to look up places by name. Self-hosting is recommended for privacy.'),
+					ConfigLexicon::NOMINATIM_URL_DEFAULT,
+				),
+				$this->checkboxField(
+					ConfigLexicon::AUTOFILL_ENABLED,
+					$this->l10n->t('Place autofill'),
+					$this->l10n->t('Let users fill in a new place from its name, using Wikipedia, Wikimedia Commons and geocoding.'),
+				),
+				$this->checkboxField(
+					ConfigLexicon::AUTOFILL_AI_ENABLED,
+					$this->l10n->t('Draft descriptions with AI'),
+					$this->l10n->t('Let the autofill draft a description with this server\'s text generation provider, when one is installed.'),
+				),
+				$this->textField(
+					ConfigLexicon::WIKIPEDIA_FALLBACK_LANG,
+					$this->l10n->t('Wikipedia fallback language'),
+					$this->l10n->t('Language code (for example "en") of the Wikipedia edition used when there is no article in the user\'s language.'),
+					ConfigLexicon::WIKIPEDIA_FALLBACK_LANG_DEFAULT,
+				),
+			],
+		];
+	}
+
+	/** @return DeclarativeSettingsFormField */
+	private function textField(string $key, string $title, string $description, string $default): array {
+		return self::field($key, $title, $description, DeclarativeSettingsTypes::TEXT, $default);
+	}
+
+	/** @return DeclarativeSettingsFormField */
+	private function urlField(string $key, string $title, string $description, string $default): array {
+		return self::field($key, $title, $description, DeclarativeSettingsTypes::URL, $default);
+	}
+
+	/** @return DeclarativeSettingsFormField */
+	private function checkboxField(string $key, string $title, string $description): array {
+		return self::field($key, $title, $description, DeclarativeSettingsTypes::CHECKBOX, true);
+	}
+
+	/**
+	 * @param 'text'|'url'|'checkbox' $type
+	 * @return DeclarativeSettingsFormField
+	 */
+	private static function field(string $key, string $title, string $description, string $type, string|bool $default): array {
+		return ['id' => $key, 'title' => $title, 'description' => $description, 'type' => $type, 'default' => $default];
+	}
+}

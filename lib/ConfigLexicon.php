@@ -24,6 +24,18 @@ final class ConfigLexicon implements ILexicon {
 	/** Geocoding service. */
 	public const string NOMINATIM_URL = 'nominatim_url';
 	public const string NOMINATIM_URL_DEFAULT = 'https://nominatim.openstreetmap.org';
+	/** Style document of the web map (MapLibre style JSON). */
+	public const string MAP_STYLE_URL = 'map_style_url';
+	public const string MAP_STYLE_URL_DEFAULT = 'https://tiles.openfreemap.org/styles/liberty';
+	/** Space-separated hosts the map may load tiles, sprites and fonts from, besides the style's own host. */
+	public const string MAP_EXTRA_DOMAINS = 'map_extra_domains';
+	/** Fill in a new place from its name (Wikipedia, geocoding). */
+	public const string AUTOFILL_ENABLED = 'autofill_enabled';
+	/** Let the autofill draft descriptions with the instance's text generation (when available). */
+	public const string AUTOFILL_AI_ENABLED = 'autofill_ai_enabled';
+	/** Wikipedia language tried when the user's language has no article. */
+	public const string WIKIPEDIA_FALLBACK_LANG = 'wikipedia_fallback_lang';
+	public const string WIKIPEDIA_FALLBACK_LANG_DEFAULT = 'en';
 	/** Days a deleted row stays as a tombstone before it is purged. */
 	public const string TOMBSTONE_DAYS = 'tombstone_days';
 	public const int TOMBSTONE_DAYS_DEFAULT = 90;
@@ -38,6 +50,11 @@ final class ConfigLexicon implements ILexicon {
 		return [
 			new Entry(self::OSRM_URL, ValueType::STRING, self::OSRM_URL_DEFAULT, 'Base URL of the OSRM routing service'),
 			new Entry(self::NOMINATIM_URL, ValueType::STRING, self::NOMINATIM_URL_DEFAULT, 'Base URL of the Nominatim geocoding service'),
+			new Entry(self::MAP_STYLE_URL, ValueType::STRING, self::MAP_STYLE_URL_DEFAULT, 'URL of the map style used by the web interface'),
+			new Entry(self::MAP_EXTRA_DOMAINS, ValueType::STRING, '', 'Extra hosts (space-separated) the map may load tiles, sprites and fonts from'),
+			new Entry(self::AUTOFILL_ENABLED, ValueType::BOOL, true, 'Whether the web interface can fill in a new place from its name'),
+			new Entry(self::AUTOFILL_AI_ENABLED, ValueType::BOOL, true, 'Whether the autofill may draft a description with the instance text generation'),
+			new Entry(self::WIKIPEDIA_FALLBACK_LANG, ValueType::STRING, self::WIKIPEDIA_FALLBACK_LANG_DEFAULT, 'Wikipedia language used when the user language has no article'),
 			new Entry(self::TOMBSTONE_DAYS, ValueType::INT, self::TOMBSTONE_DAYS_DEFAULT, 'Days a deleted row is kept so that clients learn about the deletion'),
 		];
 	}
