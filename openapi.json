@@ -3866,7 +3866,7 @@
             "post": {
                 "operationId": "sync-push",
                 "summary": "Upload local changes",
-                "description": "Mutations are applied in order, each one atomically with the record of its mutationId, so a batch can be resent safely: mutations already handled are answered with status \"applied\" and reason \"already_applied\". Resend from the first mutation after `lastMutationId` if the response holds fewer results than mutations sent.",
+                "description": "Mutations are applied in order, each one atomically with the record of its mutationId, so a batch can be resent safely: mutations already handled are not applied again and are answered with their original result and `replayed` true (status \"applied\" and reason \"already_applied\" once that result is older than 30 days). Resend from the first mutation after `lastMutationId` if the response holds fewer results than mutations sent.",
                 "tags": [
                     "sync"
                 ],

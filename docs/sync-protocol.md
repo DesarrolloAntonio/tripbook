@@ -33,9 +33,10 @@ explains the semantics.
 | `cursor` | `0` | Integer >= 0: the `cursor` of the last page the client fully applied. `0` downloads everything. |
 | `limit` | `500` | Integer 1..1000: rows per page before the last version is completed. |
 
-A non-integer value, or one out of range, gives `400` **with an empty body** (the framework
-rejects it before the app runs, so there is no OCS envelope or `errors` object): treat an
-empty `400` from pull as a client bug in the parameters, not as a server error to retry.
+A non-integer value gives `400` with `{"message", "errors"}`. An integer out of range gives
+`400` **with an empty body** (the framework rejects it before the app runs, so there is no
+OCS envelope or `errors` object). Either is a client bug in the parameters, not a server
+error to retry.
 
 Response:
 

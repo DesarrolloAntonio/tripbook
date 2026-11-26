@@ -86,8 +86,9 @@ final class SyncController extends OCSController {
 	 * Upload local changes
 	 *
 	 * Mutations are applied in order, each one atomically with the record of its
-	 * mutationId, so a batch can be resent safely: mutations already handled are answered
-	 * with status "applied" and reason "already_applied". Resend from the first mutation
+	 * mutationId, so a batch can be resent safely: mutations already handled are not applied
+	 * again and are answered with their original result and `replayed` true (status
+	 * "applied" and reason "already_applied" once that result is older than 30 days). Resend from the first mutation
 	 * after `lastMutationId` if the response holds fewer results than mutations sent.
 	 *
 	 * @param string $clientId UUID v7 of this installation, generated once and kept on the device
