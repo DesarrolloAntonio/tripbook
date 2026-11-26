@@ -240,7 +240,8 @@
                     "version",
                     "reason",
                     "conflictFields",
-                    "server"
+                    "server",
+                    "replayed"
                 ],
                 "properties": {
                     "mutationId": {
@@ -271,6 +272,9 @@
                         "additionalProperties": {
                             "type": "object"
                         }
+                    },
+                    "replayed": {
+                        "type": "boolean"
                     }
                 }
             },
