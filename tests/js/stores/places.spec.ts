@@ -87,6 +87,31 @@ describe('places store', () => {
 		expect(places.items.map((place) => place.id)).toEqual(['fresh'])
 	})
 
+	it('drops the failure of a request superseded by a newer reset', async () => {
+		let rejectStale: (error: Error) => void = () => {}
+		vi.mocked(listPlaces)
+			.mockReturnValueOnce(new Promise((_, reject) => {
+				rejectStale = reject
+			}))
+			.mockResolvedValueOnce({ items: [aSummary({ id: 'fresh' })], hiddenNoTravel: 0 })
+		const places = usePlacesStore()
+
+		const stale = places.loadPage(true)
+		await places.loadPage(true)
+		rejectStale(new Error('aborted'))
+
+		await expect(stale).resolves.toBeUndefined()
+		expect(places.items.map((place) => place.id)).toEqual(['fresh'])
+	})
+
+	it('reports the failure of the current request', async () => {
+		vi.mocked(listPlaces).mockRejectedValue(new Error('offline'))
+		const places = usePlacesStore()
+
+		await expect(places.loadPage(true)).rejects.toThrow('offline')
+		expect(places.loading).toBe(false)
+	})
+
 	it('caches a fetched place by id', async () => {
 		vi.mocked(getPlace).mockResolvedValue(aPlace({ id: 'p1' }))
 		const places = usePlacesStore()
@@ -107,6 +132,17 @@ describe('places store', () => {
 		expect(updatePlace).toHaveBeenCalledWith('p1', { status: 'visited' }, 1)
 		expect(places.byId.p1?.status).toBe('visited')
 		expect(places.items[0]).toMatchObject({ status: 'visited', version: 2, travel: { durationS: 60 } })
+	})
+
+	it('marks the drive time as pending when the coordinates moved', async () => {
+		vi.mocked(listPlaces).mockResolvedValue({ items: [aSummary({ id: 'p1', travel: { durationS: 60, distanceM: 900, status: 'ok' } })], hiddenNoTravel: 0 })
+		vi.mocked(updatePlace).mockResolvedValue(aPlace({ id: 'p1', version: 2, latitude: 40.4168, longitude: -3.7038 }))
+		const places = usePlacesStore()
+		await places.loadPage(true)
+
+		await places.update('p1', { latitude: 40.4168, longitude: -3.7038 }, 1)
+
+		expect(places.items[0]?.travel).toEqual({ durationS: null, distanceM: null, status: 'pending' })
 	})
 
 	it('forgets a removed place', async () => {

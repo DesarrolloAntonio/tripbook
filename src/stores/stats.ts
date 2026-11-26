@@ -9,7 +9,7 @@ import { t } from '@nextcloud/l10n'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { getStats } from '../api/stats.ts'
-import { reportError } from '../notifications.ts'
+import { reportError } from '../reportError.ts'
 
 /** The counters of the navigation (unfiltered counts of the user's places). */
 export const useStatsStore = defineStore('stats', () => {

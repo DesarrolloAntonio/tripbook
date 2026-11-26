@@ -4,9 +4,10 @@
  */
 
 import type { LocationQuery } from 'vue-router'
-import type { PlaceFilter, PlaceSort, SortOrder } from '../api/places.ts'
+import type { PlaceFilter } from '../api/places.ts'
 
-import { CATEGORIES, MAX_RATING, MIN_RATING, PLACE_STATUSES } from './place.ts'
+import { CATEGORIES, PLACE_SORTS, PLACE_STATUSES, SORT_ORDERS } from '../api/types.ts'
+import { MAX_RATING, MIN_RATING } from './place.ts'
 
 /*
  * The places filter lives in the URL query (shareable, survives a reload, shared by grid and
@@ -15,10 +16,6 @@ import { CATEGORIES, MAX_RATING, MIN_RATING, PLACE_STATUSES } from './place.ts'
 
 /** One key of the URL query: missing, a value, or several values for a repeated key. */
 type QueryValue = LocationQuery[string] | undefined
-
-const PLACE_SORTS: readonly PlaceSort[] = ['name', 'updated', 'rating', 'travel']
-
-const SORT_ORDERS: readonly SortOrder[] = ['asc', 'desc']
 
 /** The URL query is a flat string map with these keys; `maxDrive` is in seconds. */
 export type PlaceRouteQuery = Partial<Record<'search' | 'category' | 'status' | 'tag' | 'collection' | 'minRating' | 'maxDrive' | 'sort' | 'order', string>>

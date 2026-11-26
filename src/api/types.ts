@@ -8,9 +8,23 @@
  * Dates are ISO 8601 UTC strings.
  */
 
-export type Category = 'general' | 'place' | 'hotel' | 'tour' | 'route'
+/** In display order; the same values as PlaceValidator::CATEGORIES. */
+export const CATEGORIES = ['general', 'place', 'hotel', 'tour', 'route'] as const
 
-export type PlaceStatus = 'planned' | 'visited'
+export type Category = typeof CATEGORIES[number]
+
+export const PLACE_STATUSES = ['planned', 'visited'] as const
+
+export type PlaceStatus = typeof PLACE_STATUSES[number]
+
+/** Sort keys of `GET /places`. */
+export const PLACE_SORTS = ['name', 'updated', 'rating', 'travel'] as const
+
+export type PlaceSort = typeof PLACE_SORTS[number]
+
+export const SORT_ORDERS = ['asc', 'desc'] as const
+
+export type SortOrder = typeof SORT_ORDERS[number]
 
 export type TravelStatus = 'ok' | 'pending' | 'failed' | 'none'
 

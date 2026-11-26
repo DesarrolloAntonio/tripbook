@@ -15,7 +15,7 @@ import NcCounterBubble from '@nextcloud/vue/components/NcCounterBubble'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import FolderIcon from 'vue-material-design-icons/FolderOutline.vue'
 import DeleteIcon from 'vue-material-design-icons/TrashCanOutline.vue'
-import { reportError } from '../notifications.ts'
+import { reportError } from '../reportError.ts'
 import { RouteName } from '../routeNames.ts'
 import { useCollectionsStore } from '../stores/collections.ts'
 

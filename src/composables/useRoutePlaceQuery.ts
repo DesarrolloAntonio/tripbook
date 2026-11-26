@@ -10,7 +10,7 @@ import { t } from '@nextcloud/l10n'
 import { watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { parsePlaceQuery, samePlaceQuery } from '../models/placeQuery.ts'
-import { reportError } from '../notifications.ts'
+import { reportError } from '../reportError.ts'
 import { RouteName } from '../routeNames.ts'
 import { usePlacesStore } from '../stores/places.ts'
 

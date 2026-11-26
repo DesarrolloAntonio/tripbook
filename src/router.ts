@@ -9,6 +9,7 @@ import { generateUrl } from '@nextcloud/router'
 import { createRouter, createWebHistory } from 'vue-router'
 import PlacesView from './views/PlacesView.vue'
 import { RouteName } from './routeNames.ts'
+import { useUiStore } from './stores/ui.ts'
 
 // The server renders the same page for each of these paths (PageController).
 export const routes: RouteRecordRaw[] = [
@@ -21,9 +22,12 @@ export const routes: RouteRecordRaw[] = [
 	{ path: '/:unknown(.*)*', redirect: { name: RouteName.Places } },
 ]
 
+/** The app's router; install Pinia first, as the UI store follows every navigation. */
 export function createAppRouter() {
-	return createRouter({
+	const router = createRouter({
 		history: createWebHistory(generateUrl('/apps/tripbook')),
 		routes,
 	})
+	router.afterEach((route) => useUiStore().followRoute(route))
+	return router
 }

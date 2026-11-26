@@ -4,7 +4,7 @@
  */
 
 import type { NewPlace, PlaceFilter } from '../api/places.ts'
-import type { Place, PlaceFields, PlaceSummary } from '../api/types.ts'
+import type { Place, PlaceFields, PlaceSummary, PlaceTravel } from '../api/types.ts'
 
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
@@ -13,6 +13,14 @@ import { toRouteQuery } from '../models/placeQuery.ts'
 import { useStatsStore } from './stats.ts'
 
 export const PLACES_PAGE_SIZE = 200
+
+/** The server recalculates the drive time when the coordinates moved; until then it is pending. */
+const PENDING_TRAVEL: PlaceTravel = { durationS: null, distanceM: null, status: 'pending' }
+
+function travelAfterUpdate(before: PlaceSummary, after: Place): PlaceTravel | null {
+	const moved = before.latitude !== after.latitude || before.longitude !== after.longitude
+	return moved ? PENDING_TRAVEL : before.travel
+}
 
 /** The listed places (grid and map) for the current query, plus full places cached by id. */
 export const usePlacesStore = defineStore('places', () => {
@@ -33,7 +41,10 @@ export const usePlacesStore = defineStore('places', () => {
 		query.value = filter
 	}
 
-	/** Loads the next page, or the first one when `reset` (dropping what was listed). */
+	/**
+	 * Loads the next page, or the first one when `reset` (dropping what was listed). A request
+	 * superseded by a newer reset is dropped, its failure included: nobody waits for it anymore.
+	 */
 	async function loadPage(reset: boolean): Promise<void> {
 		if (reset) {
 			generation++
@@ -41,19 +52,23 @@ export const usePlacesStore = defineStore('places', () => {
 			return
 		}
 		const requested = generation
+		const isCurrent = () => requested === generation
 		const offset = reset ? 0 : items.value.length
 		loading.value = true
 		try {
 			const page = await listPlaces(query.value, PLACES_PAGE_SIZE, offset)
-			if (requested !== generation) {
-				return
+			if (isCurrent()) {
+				items.value = reset ? page.items : [...items.value, ...page.items]
+				hiddenNoTravel.value = page.hiddenNoTravel
+				hasMore.value = page.items.length === PLACES_PAGE_SIZE
+				loaded.value = true
 			}
-			items.value = reset ? page.items : [...items.value, ...page.items]
-			hiddenNoTravel.value = page.hiddenNoTravel
-			hasMore.value = page.items.length === PLACES_PAGE_SIZE
-			loaded.value = true
+		} catch (error) {
+			if (isCurrent()) {
+				throw error
+			}
 		} finally {
-			if (requested === generation) {
+			if (isCurrent()) {
 				loading.value = false
 			}
 		}
@@ -76,7 +91,7 @@ export const usePlacesStore = defineStore('places', () => {
 	async function update(id: string, fields: Partial<PlaceFields>, version: number): Promise<Place> {
 		const updated = await updatePlace(id, fields, version)
 		remember(updated)
-		items.value = items.value.map((item) => item.id === id ? { ...updated, travel: item.travel } : item)
+		items.value = items.value.map((item) => item.id === id ? { ...updated, travel: travelAfterUpdate(item, updated) } : item)
 		void useStatsStore().reload()
 		return updated
 	}

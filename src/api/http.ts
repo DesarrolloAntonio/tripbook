@@ -10,8 +10,14 @@ import { generateOcsUrl } from '@nextcloud/router'
 
 const API_BASE = '/apps/tripbook/api/v1'
 
+export const NOT_FOUND = 404
+
+const CONFLICT = 409
+
+const PRECONDITION_FAILED = 412
+
 /** Statuses whose body is the current entity instead of an error (see docs/sync-protocol.md). */
-const ENTITY_ERROR_STATUSES = [409, 412]
+const ENTITY_ERROR_STATUSES = [CONFLICT, PRECONDITION_FAILED]
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE'
 
@@ -56,6 +62,17 @@ export class ApiError extends Error {
 		this.server = server
 		this.errors = errors
 	}
+}
+
+/** The server's current version of entity `id` when `error` is a 412 for it, else undefined. */
+export function conflictingEntity<T extends { id: string }>(error: unknown, id: string): T | undefined {
+	if (!(error instanceof ApiError) || error.status !== PRECONDITION_FAILED) {
+		return undefined
+	}
+	const server = error.server
+	const isThatEntity = typeof server === 'object' && server !== null && 'id' in server && server.id === id
+	// The 412 body is the entity of the request's type (docs/sync-protocol.md), checked here by id.
+	return isThatEntity ? server as T : undefined
 }
 
 /** Tagged template for API paths that URL-encodes the interpolated ids: path`/places/${id}`. */

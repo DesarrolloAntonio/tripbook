@@ -3,14 +3,9 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Category, PlaceStatus } from '../api/types.ts'
+import type { Category } from '../api/types.ts'
 
 import { t } from '@nextcloud/l10n'
-
-/** In display order; the same values as PlaceValidator::CATEGORIES. */
-export const CATEGORIES: readonly Category[] = ['general', 'place', 'hotel', 'tour', 'route']
-
-export const PLACE_STATUSES: readonly PlaceStatus[] = ['planned', 'visited']
 
 export const MIN_RATING = 1
 
