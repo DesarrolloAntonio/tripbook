@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Collection, Place, PlaceSummary, Stats } from '../../src/api/types.ts'
+import type { Collection, Photo, Place, PlaceSummary, Stats } from '../../src/api/types.ts'
 
 const CREATED_AT = '2026-11-25T10:00:00+00:00'
 
@@ -26,6 +26,24 @@ export function aPlace(overrides: Partial<Place> = {}): Place {
 		sourceUrl: null,
 		tags: [],
 		coverPhotoId: null,
+		...overrides,
+	}
+}
+
+export function aPhoto(overrides: Partial<Photo> = {}): Photo {
+	return {
+		id: 'photo-1',
+		version: 1,
+		deleted: false,
+		createdAt: CREATED_AT,
+		updatedAt: CREATED_AT,
+		placeId: 'place-1',
+		position: 0,
+		caption: null,
+		attribution: null,
+		sourceUrl: null,
+		fileId: 10,
+		mime: 'image/jpeg',
 		...overrides,
 	}
 }

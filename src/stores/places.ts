@@ -131,6 +131,11 @@ export const usePlacesStore = defineStore('places', () => {
 		return place
 	}
 
+	/** Takes the server's current place into the cache and the lists (photo writes change it). */
+	async function refresh(id: string): Promise<void> {
+		replace(await getPlace(id))
+	}
+
 	async function create(place: NewPlace): Promise<Place> {
 		const created = await createPlace(place)
 		remember(created)
@@ -184,5 +189,5 @@ export const usePlacesStore = defineStore('places', () => {
 		byId.value = others
 	}
 
-	return { query, items, hiddenNoTravel, loading, loaded, hasMore, mapItems, mapTruncated, byId, routeQuery, setQuery, loadPage, loadAllForMap, isMapLoadedFor, summaryOf, fetchOne, create, update, remove }
+	return { query, items, hiddenNoTravel, loading, loaded, hasMore, mapItems, mapTruncated, byId, routeQuery, setQuery, loadPage, loadAllForMap, isMapLoadedFor, summaryOf, fetchOne, refresh, create, update, remove }
 })

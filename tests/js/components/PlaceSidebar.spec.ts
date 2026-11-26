@@ -13,17 +13,19 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import PlaceSidebar from '../../../src/components/PlaceSidebar.vue'
 import { ApiError } from '../../../src/api/http.ts'
 import { deleteMembership, listMemberships } from '../../../src/api/memberships.ts'
+import { listPhotos } from '../../../src/api/photos.ts'
 import { deletePlace, getPlace, listPlaces, updatePlace } from '../../../src/api/places.ts'
 import { RouteName } from '../../../src/routeNames.ts'
 import { routes } from '../../../src/router.ts'
 import { useCollectionsStore } from '../../../src/stores/collections.ts'
 import { usePlacesStore } from '../../../src/stores/places.ts'
 import { useUiStore } from '../../../src/stores/ui.ts'
-import { aCollection, aPlace, aSummary } from '../fixtures.ts'
+import { aCollection, aPhoto, aPlace, aSummary } from '../fixtures.ts'
 
 vi.mock('@nextcloud/dialogs')
 vi.mock('../../../src/api/places.ts')
 vi.mock('../../../src/api/memberships.ts')
+vi.mock('../../../src/api/photos.ts')
 vi.mock('../../../src/stores/stats.ts', () => ({ useStatsStore: () => ({ reload: vi.fn() }) }))
 
 const CONFIG: PageConfig = {
@@ -67,6 +69,7 @@ describe('PlaceSidebar', () => {
 		vi.resetAllMocks()
 		provideInitialState('config', CONFIG)
 		vi.mocked(listMemberships).mockResolvedValue([])
+		vi.mocked(listPhotos).mockResolvedValue([])
 	})
 
 	it('shows the place name and its category', async () => {
@@ -173,6 +176,19 @@ describe('PlaceSidebar', () => {
 		expect(showSuccess).toHaveBeenCalledWith('Place deleted')
 		expect(router.currentRoute.value.name).toBe(RouteName.Places)
 		expect(router.currentRoute.value.query).toEqual({ category: 'hotel' })
+	})
+
+	it('sets the cover to the chosen photo, based on the place version it shows', async () => {
+		vi.mocked(listPhotos).mockResolvedValue([aPhoto({ id: 'photo-1' }), aPhoto({ id: 'photo-2', position: 1 })])
+		vi.mocked(updatePlace).mockResolvedValue(aPlace({ version: 2, coverPhotoId: 'photo-2' }))
+		const { wrapper } = await mountSidebar(aPlace({ version: 1 }))
+		wrapper.getComponent({ name: 'NcAppSidebar' }).vm.$emit('update:active', 'photos')
+		await flushPromises()
+
+		await wrapper.getComponent({ name: 'PhotosTab' }).vm.$emit('setCover', 'photo-2')
+		await flushPromises()
+
+		expect(updatePlace).toHaveBeenCalledWith('place-1', { coverPhotoId: 'photo-2' }, 1)
 	})
 
 	it('closes back to the map when it was opened over the map', async () => {

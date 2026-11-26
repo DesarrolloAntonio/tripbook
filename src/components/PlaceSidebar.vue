@@ -14,8 +14,8 @@ import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwit
 import DeleteIcon from 'vue-material-design-icons/DeleteOutline.vue'
 import MapMarkerIcon from 'vue-material-design-icons/MapMarkerOutline.vue'
 import DeletePlaceDialog from './DeletePlaceDialog.vue'
+import PhotosTab from './PhotosTab.vue'
 import PlaceDetails from './PlaceDetails.vue'
-import PlacePhotosPlaceholder from './PlacePhotosPlaceholder.vue'
 import RatingInput from './RatingInput.vue'
 import { photoPreviewUrl } from '../api/photos.ts'
 import { usePlaceSidebar } from '../composables/usePlaceSidebar.ts'
@@ -84,7 +84,11 @@ const located = computed(() => place.value !== undefined && hasCoordinates(place
 			<PlaceDetails v-if="place" :place="place" :travel="travel" />
 		</NcAppSidebarTab>
 		<NcAppSidebarTab id="photos" :name="t('tripbook', 'Photos')" :order="2">
-			<PlacePhotosPlaceholder />
+			<PhotosTab
+				v-if="place"
+				:placeId="place.id"
+				:coverPhotoId="place.coverPhotoId"
+				@setCover="save({ coverPhotoId: $event })" />
 		</NcAppSidebarTab>
 	</NcAppSidebar>
 	<DeletePlaceDialog

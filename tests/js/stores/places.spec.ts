@@ -135,6 +135,18 @@ describe('places store', () => {
 		expect(places.items[0]).toMatchObject({ status: 'visited', version: 2, travel: { durationS: 60 } })
 	})
 
+	it('refreshes the cached place and the listed summary from the server', async () => {
+		vi.mocked(listPlaces).mockResolvedValue({ items: [aSummary({ version: 3 })], hiddenNoTravel: 0 })
+		vi.mocked(getPlace).mockResolvedValue(aPlace({ version: 5, coverPhotoId: 'photo-1' }))
+		const places = usePlacesStore()
+		await places.loadPage(true)
+
+		await places.refresh('place-1')
+
+		expect(places.byId['place-1']?.version).toBe(5)
+		expect(places.items[0]?.coverPhotoId).toBe('photo-1')
+	})
+
 	it('marks the drive time as pending when the coordinates moved', async () => {
 		vi.mocked(listPlaces).mockResolvedValue({ items: [aSummary({ id: 'p1', travel: { durationS: 60, distanceM: 900, status: 'ok' } })], hiddenNoTravel: 0 })
 		vi.mocked(updatePlace).mockResolvedValue(aPlace({ id: 'p1', version: 2, latitude: 40.4168, longitude: -3.7038 }))

@@ -28,6 +28,10 @@ export interface OcsOptions {
 	body?: unknown
 	/** The version the write is based on; sent as `If-Match`. */
 	ifMatch?: number
+	/** The type of a raw (non-JSON) body such as a file. */
+	contentType?: string
+	/** Called while a body is sent, with the sent share between 0 and 1. */
+	onUploadProgress?: (fraction: number) => void
 }
 
 export interface OcsResponse<T> {
@@ -93,7 +97,8 @@ export async function ocs<T>(method: HttpMethod, endpoint: string, options: OcsO
 			url: apiUrl(endpoint),
 			params: definedParams(options.params),
 			data: options.body,
-			headers: requestHeaders(options.ifMatch),
+			headers: requestHeaders(options),
+			onUploadProgress: options.onUploadProgress && ((event) => options.onUploadProgress?.(event.progress ?? 0)),
 		})
 		const headers = lowercaseHeaders(response.headers)
 		return { data: response.data.ocs.data, etag: parseEtag(headers.etag), headers }
@@ -107,10 +112,13 @@ export async function ocsData<T>(method: HttpMethod, endpoint: string, options: 
 	return (await ocs<T>(method, endpoint, options)).data
 }
 
-function requestHeaders(ifMatch: number | undefined): Record<string, string> {
+function requestHeaders({ ifMatch, contentType }: OcsOptions): Record<string, string> {
 	const headers: Record<string, string> = { 'OCS-APIRequest': 'true', Accept: 'application/json' }
 	if (ifMatch !== undefined) {
 		headers['If-Match'] = `"${ifMatch}"`
+	}
+	if (contentType !== undefined) {
+		headers['Content-Type'] = contentType
 	}
 	return headers
 }

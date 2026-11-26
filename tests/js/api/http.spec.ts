@@ -69,6 +69,23 @@ describe('ocs', () => {
 		expect(response.headers['x-tripbook-hidden-no-travel']).toBe('2')
 	})
 
+	it('sends a raw body with its type and reports the upload progress', async () => {
+		request.mockImplementation((config) => {
+			config.onUploadProgress?.({ progress: 0.5 } as never)
+			return Promise.resolve(ocsResponse({}))
+		})
+		const progress = vi.fn()
+		const file = new File(['x'], 'a.png', { type: 'image/png' })
+
+		await ocs('PUT', '/photos/p1/content', { body: file, contentType: 'image/png', onUploadProgress: progress })
+
+		expect(request).toHaveBeenCalledWith(expect.objectContaining({
+			data: file,
+			headers: expect.objectContaining({ 'Content-Type': 'image/png' }),
+		}))
+		expect(progress).toHaveBeenCalledWith(0.5)
+	})
+
 	it('maps a 412 to an ApiError holding the current entity', async () => {
 		const current = aPlace({ version: 9, name: 'Changed elsewhere' })
 		request.mockRejectedValue(ocsFailure(current, 412))

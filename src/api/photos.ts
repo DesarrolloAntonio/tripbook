@@ -21,6 +21,11 @@ export function updatePhoto(id: string, fields: Partial<PhotoFields>, version: n
 	return ocsData('PUT', path`/photos/${id}`, { body: fields, ifMatch: version })
 }
 
+/** Uploads the image of a photo row; `onProgress` gets the sent share between 0 and 1. */
+export function uploadPhotoContent(id: string, file: File, onProgress: (fraction: number) => void): Promise<Photo> {
+	return ocsData('PUT', path`/photos/${id}/content`, { body: file, contentType: file.type, onUploadProgress: onProgress })
+}
+
 export function deletePhoto(id: string): Promise<Deleted> {
 	return ocsData('DELETE', path`/photos/${id}`)
 }
