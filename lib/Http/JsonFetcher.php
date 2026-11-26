@@ -44,13 +44,28 @@ class JsonFetcher {
 			$decoded = json_decode((string)$response->getBody(), true, 16);
 			return is_array($decoded) ? $decoded : null;
 		} catch (\Throwable $e) {
-			// Never log the URL's query: it can contain what the user searched for.
-			$this->logger->warning('Request to an external service failed: {message}', [
+			// Neither the message nor the exception object: Guzzle puts the whole URL in them, and
+			// the URL holds what the user searched for or their home coordinates.
+			$this->logger->warning('Request to an external service failed: {error}', [
 				'app' => Application::APP_ID,
-				'message' => $e->getMessage(),
-				'exception' => $e,
+				'error' => self::describe($e),
 			]);
 			return null;
 		}
+	}
+
+	/** Class and HTTP status only. */
+	private static function describe(\Throwable $e): string {
+		$status = self::statusOf($e);
+		return $e::class . ($status === null ? '' : ' (HTTP ' . $status . ')');
+	}
+
+	private static function statusOf(\Throwable $e): ?int {
+		if (!method_exists($e, 'getResponse')) {
+			return null;
+		}
+		/** @var mixed $response */
+		$response = $e->getResponse();
+		return is_object($response) && method_exists($response, 'getStatusCode') ? (int)$response->getStatusCode() : null;
 	}
 }

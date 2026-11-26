@@ -7,8 +7,13 @@ declare(strict_types=1);
 
 namespace OCA\Viajes\Service;
 
-/** Waiting, as a dependency so that tests do not really sleep. */
+/** Waiting and the clock, as a dependency so that tests neither sleep nor depend on time. */
 class Sleeper {
+	/** Unix time in seconds. */
+	public function now(): int {
+		return time();
+	}
+
 	public function pause(int $seconds): void {
 		sleep(max(0, $seconds));
 	}

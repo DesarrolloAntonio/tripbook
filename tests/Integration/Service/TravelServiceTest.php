@@ -62,6 +62,7 @@ final class TravelServiceTest extends TestCase {
 			Server::get(UserStateRepository::class),
 			$this->osrm,
 			$this->sleeper,
+			Server::get(TravelQueue::class),
 		);
 		$suffix = bin2hex(random_bytes(6));
 		$this->userId = 'trav-' . $suffix;
@@ -319,10 +320,81 @@ final class TravelServiceTest extends TestCase {
 		// Running it retries only the failed rows and succeeds now.
 		$osrm = $this->createMock(OsrmClient::class);
 		$osrm->method('route')->willReturn(['durationS' => 7, 'distanceM' => 8]);
-		$service = new TravelService($this->connection, Server::get(VersionClock::class), $this->travel, Server::get(PlaceRepository::class), Server::get(UserStateRepository::class), $osrm, $this->sleeper);
+		$service = new TravelService($this->connection, Server::get(VersionClock::class), $this->travel, Server::get(PlaceRepository::class), Server::get(UserStateRepository::class), $osrm, $this->sleeper, Server::get(TravelQueue::class));
 		$job = new RecalculateTravel(Server::get(ITimeFactory::class), $service);
 		$job->setArgument(['userId' => $this->userId, 'unfinishedOnly' => true]);
 		$job->start($this->jobs);
 		$this->assertSame('ok', $this->row($placeId)['status'] ?? null);
+	}
+
+	public function testIdenticalRecomputeKeepsVersionAndChangedOneBumpsOnce(): void {
+		$this->setHome();
+		$placeId = $this->located();
+		$results = [['durationS' => 100, 'distanceM' => 200], ['durationS' => 100, 'distanceM' => 200], ['durationS' => 150, 'distanceM' => 250]];
+		$seen = [];
+		$this->osrm->method('route')->willReturnCallback(function () use (&$results, &$seen, $placeId): array {
+			$seen[] = $this->row($placeId)['status'] ?? null;
+			return array_shift($results);
+		});
+		$clock = Server::get(VersionClock::class);
+
+		$this->service->refresh($this->userId, $placeId);
+		$first = $this->row($placeId)['version'] ?? 0;
+		$this->assertSame('ok', $this->row($placeId)['status'] ?? null);
+
+		$this->service->refresh($this->userId, $placeId);
+		$this->assertSame($first, $this->row($placeId)['version'] ?? 0, 'same result: no version');
+		$this->assertSame($first, $clock->current($this->userId), 'and no version taken at all');
+
+		$this->service->refresh($this->userId, $placeId);
+		$row = $this->row($placeId);
+		$this->assertSame([150, 250, $first + 1], [$row['durationS'] ?? 0, $row['distanceM'] ?? 0, $row['version'] ?? 0], 'changed result: exactly one new version');
+		// The stored row keeps its state while recomputing: no pending in between.
+		$this->assertSame(['pending', 'ok', 'ok'], $seen);
+	}
+
+	public function testRunStopsCallingOutAfterThreeConsecutiveFailures(): void {
+		$this->setHome();
+		$ids = [$this->located(), $this->located(), $this->located(), $this->located(), $this->located()];
+		$this->osrm->expects($this->exactly(3))->method('route')->willReturn(null);
+
+		$this->service->refreshAll($this->userId);
+
+		foreach ($ids as $id) {
+			$this->assertSame('failed', $this->row($id)['status'] ?? null);
+		}
+		$this->assertFalse($this->hasJob(['userId' => $this->userId, 'unfinishedOnly' => true]), 'left to the daily retry');
+	}
+
+	public function testSuccessResetsTheFailureCount(): void {
+		$this->setHome();
+		for ($i = 0; $i < 5; $i++) {
+			$this->located();
+		}
+		$answers = [null, null, ['durationS' => 1, 'distanceM' => 1], null, null];
+		$this->osrm->expects($this->exactly(5))->method('route')->willReturnCallback(static function () use (&$answers): ?array {
+			return array_shift($answers);
+		});
+		$this->service->refreshAll($this->userId);
+	}
+
+	public function testRunIsBoundedByTimeAndQueuesContinuation(): void {
+		$this->setHome();
+		$ids = [$this->located(), $this->located(), $this->located()];
+		$now = 1_000;
+		$this->sleeper->method('now')->willReturnCallback(static function () use (&$now): int {
+			return $now;
+		});
+		$this->osrm->expects($this->exactly(2))->method('route')->willReturnCallback(static function () use (&$now): array {
+			$now += 200;
+			return ['durationS' => 1, 'distanceM' => 2];
+		});
+
+		$this->service->refreshAll($this->userId);
+
+		$statuses = array_map(fn (string $id): ?string => $this->row($id)['status'] ?? null, $ids);
+		sort($statuses);
+		$this->assertSame(['ok', 'ok', 'pending'], $statuses);
+		$this->assertTrue($this->hasJob(['userId' => $this->userId, 'unfinishedOnly' => true]), 'continuation');
 	}
 }
