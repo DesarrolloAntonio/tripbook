@@ -168,12 +168,15 @@ final class EntityWriterCollectionTest extends TestCase {
 		$this->assertSame('applied', $readded->status);
 
 		// Pull: the old id still reaches clients, as a tombstone.
-		$changed = $this->memberships->findChangedSince($this->userId, 0, 100);
+		$keys = $this->memberships->findChangedKeys($this->userId, 0, null, PHP_INT_MAX, 100);
 		$byId = [];
-		foreach ($changed as $m) {
+		foreach ($this->memberships->findOwnedByIds($this->userId, array_column($keys, 'id')) as $m) {
 			$byId[$m->id] = $m->deleted;
 		}
-		$this->assertSame([$oldId => true, $newId => false], $byId);
+		ksort($byId);
+		$expected = [$oldId => true, $newId => false];
+		ksort($expected);
+		$this->assertSame($expected, $byId);
 
 		// And the live pair is unique again.
 		$this->assertSame('duplicate', $this->link($place, $collection)->reason);

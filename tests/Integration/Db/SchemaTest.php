@@ -143,7 +143,12 @@ final class SchemaTest extends TestCase {
 		$this->assertNull($repo->findOwned($this->userId, $this->uuid()));
 	}
 
-	public function testFindChangedSince(): void {
+	/** @param list<array{version: int, id: string}> $keys @return list<string> */
+	private static function keyIds(array $keys): array {
+		return array_column($keys, 'id');
+	}
+
+	public function testFindChangedKeys(): void {
 		$repo = Server::get(PlaceRepository::class);
 		$v1 = $this->place($this->userId, 1);
 		$v3 = $this->place($this->userId, 3);
@@ -155,15 +160,15 @@ final class SchemaTest extends TestCase {
 			$repo->insert($p);
 		}
 
-		$rows = $repo->findChangedSince($this->userId, 2, 10);
-		$this->assertSame([$v3->id, $v4->id, $v5->id], array_map(static fn (Place $p): string => $p->id, $rows));
-		$this->assertTrue($rows[1]->deleted);
+		$keys = $repo->findChangedKeys($this->userId, 2, null, 100, 10);
+		$this->assertSame([['version' => 3, 'id' => $v3->id], ['version' => 4, 'id' => $v4->id], ['version' => 5, 'id' => $v5->id]], $keys, 'tombstones included, by version');
+		$this->assertTrue($repo->findOwnedByIds($this->userId, self::keyIds($keys))[$v4->id]->deleted);
 
-		$limited = $repo->findChangedSince($this->userId, 2, 2);
-		$this->assertSame([$v3->id, $v4->id], array_map(static fn (Place $p): string => $p->id, $limited));
-
-		$this->assertSame([], $repo->findChangedSince($this->userId, 5, 10));
-		$this->assertSame([], $repo->findChangedSince($this->userId, 0, 0));
+		$this->assertSame([$v3->id, $v4->id], self::keyIds($repo->findChangedKeys($this->userId, 2, null, 100, 2)));
+		$this->assertSame([$v3->id, $v4->id], self::keyIds($repo->findChangedKeys($this->userId, 2, null, 4, 10)), 'bounded by upTo');
+		$this->assertSame([$v4->id, $v5->id], self::keyIds($repo->findChangedKeys($this->userId, 3, $v3->id, 100, 10)), 'after (version, id)');
+		$this->assertSame([], $repo->findChangedKeys($this->userId, 5, null, 100, 10));
+		$this->assertSame([], $repo->findOwnedByIds($this->otherUserId, [$v3->id]));
 	}
 
 	public function testCollectionRoundTripAndChangedSince(): void {
@@ -186,8 +191,8 @@ final class SchemaTest extends TestCase {
 		$this->assertNull($found->description);
 		$this->assertSame(['name' => 3], $found->fieldVersions);
 		$this->assertNull($repo->findOwned($this->otherUserId, $c->id));
-		$this->assertCount(1, $repo->findChangedSince($this->userId, 3, 10));
-		$this->assertCount(0, $repo->findChangedSince($this->userId, 4, 10));
+		$this->assertCount(1, $repo->findChangedKeys($this->userId, 3, null, 100, 10));
+		$this->assertCount(0, $repo->findChangedKeys($this->userId, 4, null, 100, 10));
 	}
 
 	private function membership(string $placeId, string $collectionId, int $version = 1): Membership {
@@ -228,8 +233,7 @@ final class SchemaTest extends TestCase {
 		$this->assertNull($repo->findLivePair($this->userId, $p2, $this->uuid()));
 		$this->assertNull($repo->findLivePair($this->otherUserId, $p2, $c1));
 
-		$changed = $repo->findChangedSince($this->userId, 3, 10);
-		$this->assertSame([$m2->id], array_map(static fn (Membership $m): string => $m->id, $changed));
+		$this->assertSame([$m2->id], self::keyIds($repo->findChangedKeys($this->userId, 3, null, 100, 10)));
 	}
 
 	public function testMembershipPairIndexIsNotUnique(): void {
@@ -284,7 +288,7 @@ final class SchemaTest extends TestCase {
 		$byPlace = $repo->findByPlace($this->userId, $placeId);
 		$this->assertSame([$first->id, $second->id], array_map(static fn (Photo $p): string => $p->id, $byPlace));
 		$this->assertSame([], $repo->findByPlace($this->otherUserId, $placeId));
-		$this->assertSame([$first->id], array_map(static fn (Photo $p): string => $p->id, $repo->findChangedSince($this->userId, 2, 10)));
+		$this->assertSame([$first->id], self::keyIds($repo->findChangedKeys($this->userId, 2, null, 100, 10)));
 	}
 
 	public function testTravelCompositeKey(): void {
