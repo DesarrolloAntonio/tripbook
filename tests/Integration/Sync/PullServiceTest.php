@@ -298,6 +298,55 @@ final class PullServiceTest extends TestCase {
 		$this->assertSame([$photoId], $this->ids($full, 'changes', 'photos'));
 	}
 
+	public function testChildRowsCanArriveBeforeTheirParentAcrossPages(): void {
+		// Rows carry only their latest version: editing the parents after their children were
+		// written moves the parents to later pages.
+		$place = $this->place('Parent');
+		$collection = $this->collection('Parent');
+		$membership = $this->link($place, $collection);
+		$photo = $this->upsert('photo', ['placeId' => $place]);
+		$this->withVersion(function (int $version) use ($place): void {
+			$this->insertTravel($place, $version);
+		});
+		$this->rename($place, 'Parent renamed');
+		$renamed = $this->writer->apply($this->userId, new Mutation('collection', $collection, 'upsert', $this->clock->current($this->userId), ['name' => 'Renamed']));
+		$this->assertSame(ApplyResult::APPLIED, $renamed->status);
+
+		$full = $this->pull->pull($this->userId, 0);
+		$cursor = 0;
+		$arrival = [];
+		$union = ['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'travel' => []];
+		for ($round = 1; $round < 50; $round++) {
+			$page = $this->pull->pull($this->userId, $cursor, 1);
+			$cursor = $page['cursor'];
+			foreach (['places', 'collections', 'memberships', 'photos'] as $table) {
+				foreach ($page['changes'][$table] as $row) {
+					$arrival[$table . ':' . (string)$row['id']] ??= $round;
+					$union[$table][(string)$row['id']] = $row;
+				}
+			}
+			foreach ($page['changes']['travel'] as $travel) {
+				$arrival['travel:' . $travel['placeId']] ??= $round;
+				$union['travel'][$travel['placeId']] = $travel;
+			}
+			if (!$page['hasMore']) {
+				break;
+			}
+		}
+
+		// The children came on earlier pages than their parents (a client must keep them)...
+		$this->assertLessThan($arrival['places:' . $place], $arrival['memberships:' . $membership]);
+		$this->assertLessThan($arrival['collections:' . $collection], $arrival['memberships:' . $membership]);
+		$this->assertLessThan($arrival['places:' . $place], $arrival['photos:' . $photo]);
+		$this->assertLessThan($arrival['places:' . $place], $arrival['travel:' . $place]);
+		// ...and the union of the pages is the full state.
+		$this->assertSame($full['cursor'], $cursor);
+		foreach (['places', 'collections', 'memberships', 'photos', 'travel'] as $table) {
+			$this->assertEqualsCanonicalizing($full['changes'][$table], array_values($union[$table]), $table);
+		}
+		$this->assertSame('Parent renamed', $union['places'][$place]['name']);
+	}
+
 	public function testTravelAndSettingsAreIncluded(): void {
 		$p = $this->place();
 		$cursor = $this->pull->pull($this->userId, 0)['cursor'];

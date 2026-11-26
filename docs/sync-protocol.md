@@ -85,6 +85,21 @@ page. One mutation can write many rows with the same version (deleting a place a
 deletes its memberships and its photos), so **a page can contain more than `limit` rows** when
 the last version on it touched many rows. Clients must not assume `rows <= limit`.
 
+### Forward references
+
+Every row is sent with its **latest** version only, so a pull that takes several pages
+can deliver a child row before its parent: a membership before its place or collection, a
+photo or a travel row before its place (for example, the place was edited after the
+membership was created, so the place now has a higher version and comes on a later page).
+Pages are only consistent as a whole once `hasMore` is false.
+
+Clients therefore **store travel, membership and photo rows even when the referenced place
+or collection is not (yet) known locally**: no foreign-key constraints between these tables
+in the local database (no Room `ForeignKey`), and never drop such rows. The UI hides
+orphans (rows whose parent is unknown or deleted locally); the parent arrives on a later
+page of the same sync. A row whose parent was deleted is itself deleted by the server in
+the same version (cascade), so orphans do not survive a complete sync.
+
 ### Reset
 
 ```json
@@ -135,7 +150,8 @@ of its old mutations were already applied.
   and all places after the home changed (set, moved or cleared). The calculation runs in a
   background job shortly after the change, one request per second at most, so rows arrive in
   later pulls, not in the response of the push that caused them.
-- Clients ignore travel rows whose `placeId` they do not have, or have deleted.
+- A travel row can arrive before its place (see [Forward references](#forward-references)):
+  store it anyway.
 
 ## Push: `POST /push`
 
@@ -441,8 +457,10 @@ geocoding service does not answer.
   push the outbox (in batches of <= 200, following the ordering rule), then pull until
   `hasMore` is false.
 - **Applying pulls.** Apply each page in one Room transaction together with the new
-  cursor: upsert `changes`, delete the ids in `deleted`, ignore travel rows for unknown or
-  deleted places. Rows you just pushed come back in the pull; applying them again is
+  cursor: upsert `changes` and delete the ids in `deleted`. Store travel, membership and
+  photo rows even if their place or collection is unknown locally (no FK constraints) and
+  hide such orphans in the UI; never drop them (see
+  [Forward references](#forward-references)). Rows you just pushed come back in the pull; applying them again is
   harmless. Keep local unsent edits (outbox) on top of pulled data.
 - **On `duplicate`**: adopt the membership in `server` (store it locally) and drop the
   local membership with the rejected id.
