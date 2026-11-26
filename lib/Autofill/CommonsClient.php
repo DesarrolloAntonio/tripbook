@@ -94,8 +94,13 @@ class CommonsClient {
 			'pageUrl' => $pageUrl,
 			'author' => self::metadataText($info, 'Artist'),
 			'license' => $license,
-			'licenseUrl' => self::metadataText($info, 'LicenseUrl'),
+			'licenseUrl' => self::webUrlOrEmpty(self::metadataText($info, 'LicenseUrl')),
 		];
+	}
+
+	/** The license URL is contributor-editable and ends up in a link: only web URLs may pass. */
+	private static function webUrlOrEmpty(string $url): string {
+		return in_array(parse_url($url, PHP_URL_SCHEME), ['http', 'https'], true) ? $url : '';
 	}
 
 	/**

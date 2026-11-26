@@ -41,6 +41,21 @@
 					}
 				]
 			},
+			"3005": {
+				"title": "File:Script license.jpg",
+				"imageinfo": [
+					{
+						"thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e1/Script_license.jpg/400px-Script_license.jpg",
+						"url": "https://upload.wikimedia.org/wikipedia/commons/e/e1/Script_license.jpg",
+						"descriptionurl": "https://commons.wikimedia.org/wiki/File:Script_license.jpg",
+						"extmetadata": {
+							"Artist": {"value": "Sam"},
+							"LicenseShortName": {"value": "Custom"},
+							"LicenseUrl": {"value": "javascript:alert(1)"}
+						}
+					}
+				]
+			},
 			"3004": {
 				"title": "File:No license.jpg",
 				"imageinfo": [

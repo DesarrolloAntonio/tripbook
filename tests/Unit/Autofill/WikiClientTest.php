@@ -21,6 +21,15 @@ final class WikiClientTest extends TestCase {
 		return new WikiClient($fetcher, $config);
 	}
 
+	/** English Wikipedia knows two articles for "Eiffel Tower": the replica in Texas ranks first. */
+	private function englishEiffelClient(): WikiClient {
+		return $this->client($this->fetcherServing([
+			'https://en.wikipedia.org/w/rest.php/v1/search/page?q=Eiffel+Tower&limit=5' => 'wikipedia-search-en.json',
+			'https://en.wikipedia.org/api/rest_v1/page/summary/Eiffel_Tower_%28' => 'wikipedia-summary-en-texas-replica.json',
+			'https://en.wikipedia.org/api/rest_v1/page/summary/Eiffel_Tower' => 'wikipedia-summary-en-eiffel-tower.json',
+		]));
+	}
+
 	public function testLookupBuildsFacts(): void {
 		$client = $this->client($this->fetcherServing([
 			'https://fr.wikipedia.org/w/rest.php/v1/search/page?q=Tour+Eiffel&limit=5' => 'wikipedia-search-fr.json',
@@ -44,13 +53,7 @@ final class WikiClientTest extends TestCase {
 	}
 
 	public function testFallbackLanguage(): void {
-		$client = $this->client($this->fetcherServing([
-			'https://en.wikipedia.org/w/rest.php/v1/search/page?q=Eiffel+Tower&limit=5' => 'wikipedia-search-en.json',
-			'https://en.wikipedia.org/api/rest_v1/page/summary/Eiffel_Tower_%28' => 'wikipedia-summary-en-texas-replica.json',
-			'https://en.wikipedia.org/api/rest_v1/page/summary/Eiffel_Tower' => 'wikipedia-summary-en-eiffel-tower.json',
-		]));
-
-		$facts = $client->lookup('Eiffel Tower', 'de', null, null);
+		$facts = $this->englishEiffelClient()->lookup('Eiffel Tower', 'de', null, null);
 
 		$this->assertNotNull($facts);
 		$this->assertSame('en', $facts->lang);
@@ -59,26 +62,14 @@ final class WikiClientTest extends TestCase {
 	}
 
 	public function testPrefersNearbyResult(): void {
-		$client = $this->client($this->fetcherServing([
-			'https://en.wikipedia.org/w/rest.php/v1/search/page?q=Eiffel+Tower&limit=5' => 'wikipedia-search-en.json',
-			'https://en.wikipedia.org/api/rest_v1/page/summary/Eiffel_Tower_%28' => 'wikipedia-summary-en-texas-replica.json',
-			'https://en.wikipedia.org/api/rest_v1/page/summary/Eiffel_Tower' => 'wikipedia-summary-en-eiffel-tower.json',
-		]));
-
-		$facts = $client->lookup('Eiffel Tower', 'en', 48.86, 2.35);
+		$facts = $this->englishEiffelClient()->lookup('Eiffel Tower', 'en', 48.86, 2.35);
 
 		$this->assertNotNull($facts);
 		$this->assertSame('Eiffel Tower', $facts->title);
 	}
 
 	public function testFallsBackToFirstResultWhenNoneIsNearby(): void {
-		$client = $this->client($this->fetcherServing([
-			'https://en.wikipedia.org/w/rest.php/v1/search/page?q=Eiffel+Tower&limit=5' => 'wikipedia-search-en.json',
-			'https://en.wikipedia.org/api/rest_v1/page/summary/Eiffel_Tower_%28' => 'wikipedia-summary-en-texas-replica.json',
-			'https://en.wikipedia.org/api/rest_v1/page/summary/Eiffel_Tower' => 'wikipedia-summary-en-eiffel-tower.json',
-		]));
-
-		$facts = $client->lookup('Eiffel Tower', 'en', -33.86, 151.21);
+		$facts = $this->englishEiffelClient()->lookup('Eiffel Tower', 'en', -33.86, 151.21);
 
 		$this->assertNotNull($facts);
 		$this->assertSame('Eiffel Tower (Paris, Texas)', $facts->title);

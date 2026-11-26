@@ -38,7 +38,15 @@ final class CommonsClientTest extends TestCase {
 				'license' => 'CC0',
 				'licenseUrl' => 'https://creativecommons.org/publicdomain/zero/1.0/',
 			],
-		], $suggestions, 'the main image comes once and first; foreign hosts and unlicensed files are dropped');
+			[
+				'thumbUrl' => 'https://upload.wikimedia.org/wikipedia/commons/thumb/e/e1/Script_license.jpg/400px-Script_license.jpg',
+				'fullUrl' => 'https://upload.wikimedia.org/wikipedia/commons/e/e1/Script_license.jpg',
+				'pageUrl' => 'https://commons.wikimedia.org/wiki/File:Script_license.jpg',
+				'author' => 'Sam',
+				'license' => 'Custom',
+				'licenseUrl' => '',
+			],
+		], $suggestions, 'the main image comes once and first; foreign hosts and unlicensed files are dropped; a non-web license URL is blanked');
 	}
 
 	public function testLimitsTheNumberOfSuggestions(): void {

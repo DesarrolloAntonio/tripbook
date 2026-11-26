@@ -20,10 +20,6 @@ final class JsonFetcherTest extends TestCase {
 		$url = 'https://osrm.example.org/route/v1/driving/-3.7038,40.4168;1,2?overview=false';
 		$http = $this->createMock(IClient::class);
 		$http->method('get')->willThrowException(new \RuntimeException('cURL error 6: could not resolve ' . $url));
-		$service = $this->createMock(IClientService::class);
-		$service->method('newClient')->willReturn($http);
-		$apps = $this->createMock(IAppManager::class);
-		$apps->method('getAppVersion')->willReturn('1.0.0');
 		$logger = $this->createMock(LoggerInterface::class);
 		$logger->expects($this->once())->method('warning')->with(
 			$this->logicalNot($this->stringContains('osrm')),
@@ -35,42 +31,44 @@ final class JsonFetcherTest extends TestCase {
 			}),
 		);
 
-		$this->assertNull((new JsonFetcher($service, $apps, $logger))->getFromConfiguredService($url));
+		$this->assertNull($this->fetcherUsing($http, $logger)->getFromConfiguredService($url));
 	}
 
 	public function testAllowsLocalAddressesForTheAdminConfiguredServices(): void {
-		$response = $this->createMock(IResponse::class);
-		$response->method('getStatusCode')->willReturn(200);
-		$response->method('getBody')->willReturn('{"ok": true}');
 		$http = $this->createMock(IClient::class);
 		$http->expects($this->once())->method('get')->with(
 			'http://10.0.0.5:5000/route',
 			$this->callback(static fn (array $options): bool => ($options['nextcloud']['allow_local_address'] ?? null) === true
 				&& $options['timeout'] === JsonFetcher::TIMEOUT_SECONDS
 				&& $options['headers']['User-Agent'] === 'Tripbook-Nextcloud-App/1.0.0'),
-		)->willReturn($response);
-		$service = $this->createMock(IClientService::class);
-		$service->method('newClient')->willReturn($http);
-		$apps = $this->createMock(IAppManager::class);
-		$apps->method('getAppVersion')->willReturn('1.0.0');
+		)->willReturn($this->okResponse());
 
-		$this->assertSame(['ok' => true], (new JsonFetcher($service, $apps, $this->createMock(LoggerInterface::class)))->getFromConfiguredService('http://10.0.0.5:5000/route'));
+		$this->assertSame(['ok' => true], $this->fetcherUsing($http)->getFromConfiguredService('http://10.0.0.5:5000/route'));
 	}
 
 	public function testRefusesLocalAddressesForPublicServices(): void {
-		$response = $this->createMock(IResponse::class);
-		$response->method('getStatusCode')->willReturn(200);
-		$response->method('getBody')->willReturn('{"ok": true}');
 		$http = $this->createMock(IClient::class);
 		$http->expects($this->once())->method('get')->with(
 			'https://en.wikipedia.org/w/rest.php/v1/search/page',
 			$this->callback(static fn (array $options): bool => ($options['nextcloud']['allow_local_address'] ?? null) === false),
-		)->willReturn($response);
+		)->willReturn($this->okResponse());
+
+		$this->assertSame(['ok' => true], $this->fetcherUsing($http)->getFromPublicService('https://en.wikipedia.org/w/rest.php/v1/search/page'));
+	}
+
+	private function okResponse(): IResponse {
+		$response = $this->createMock(IResponse::class);
+		$response->method('getStatusCode')->willReturn(200);
+		$response->method('getBody')->willReturn('{"ok": true}');
+		return $response;
+	}
+
+	/** A fetcher reporting app version 1.0.0 whose HTTP client is the given one. */
+	private function fetcherUsing(IClient $http, ?LoggerInterface $logger = null): JsonFetcher {
 		$service = $this->createMock(IClientService::class);
 		$service->method('newClient')->willReturn($http);
 		$apps = $this->createMock(IAppManager::class);
 		$apps->method('getAppVersion')->willReturn('1.0.0');
-
-		$this->assertSame(['ok' => true], (new JsonFetcher($service, $apps, $this->createMock(LoggerInterface::class)))->getFromPublicService('https://en.wikipedia.org/w/rest.php/v1/search/page'));
+		return new JsonFetcher($service, $apps, $logger ?? $this->createMock(LoggerInterface::class));
 	}
 }
