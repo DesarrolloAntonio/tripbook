@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Sync;
+namespace OCA\Tripbook\Sync;
 
-use OCA\Viajes\Db\Collection;
-use OCA\Viajes\Db\Membership;
-use OCA\Viajes\Db\Photo;
-use OCA\Viajes\Db\Place;
-use OCA\Viajes\Db\SyncRepository;
-use OCA\Viajes\Sync\Validator\EntityValidator;
+use OCA\Tripbook\Db\Collection;
+use OCA\Tripbook\Db\Membership;
+use OCA\Tripbook\Db\Photo;
+use OCA\Tripbook\Db\Place;
+use OCA\Tripbook\Db\SyncRepository;
+use OCA\Tripbook\Sync\Validator\EntityValidator;
 
 /**
  * What EntityWriter needs to know about one entity type.

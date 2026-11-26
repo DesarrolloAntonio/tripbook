@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Controller;
+namespace OCA\Tripbook\Controller;
 
-use OCA\Viajes\AppInfo\Application;
-use OCA\Viajes\Exception\UpstreamFailed;
-use OCA\Viajes\ResponseDefinitions;
-use OCA\Viajes\Service\GeocodeService;
+use OCA\Tripbook\AppInfo\Application;
+use OCA\Tripbook\Exception\UpstreamFailed;
+use OCA\Tripbook\ResponseDefinitions;
+use OCA\Tripbook\Service\GeocodeService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -24,8 +24,8 @@ use OCP\L10N\IFactory;
  * Place search (geocoding) for clients, through the server so that the cache is shared and
  * the external service sees one User-Agent.
  *
- * @psalm-import-type ViajesGeocodeResult from ResponseDefinitions
- * @psalm-import-type ViajesError from ResponseDefinitions
+ * @psalm-import-type TripbookGeocodeResult from ResponseDefinitions
+ * @psalm-import-type TripbookError from ResponseDefinitions
  *
  * @psalm-suppress UnusedClass routed by the framework (#[ApiRoute])
  */
@@ -48,7 +48,7 @@ final class GeocodeController extends OCSController {
 	 * minute and user.
 	 *
 	 * @param string $q What to search for: 1 to 200 characters
-	 * @return DataResponse<Http::STATUS_OK, list<ViajesGeocodeResult>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_BAD_GATEWAY, ViajesError, array{}>
+	 * @return DataResponse<Http::STATUS_OK, list<TripbookGeocodeResult>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_BAD_GATEWAY, TripbookError, array{}>
 	 *
 	 * 200: The results (empty when nothing was found)
 	 * 400: The query is empty or longer than 200 characters

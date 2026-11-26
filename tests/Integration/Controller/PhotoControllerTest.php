@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Tests\Integration\Controller;
+namespace OCA\Tripbook\Tests\Integration\Controller;
 
-use OCA\Viajes\Service\PhotoService;
-use OCA\Viajes\Sync\EntityWriter;
-use OCA\Viajes\Sync\Mutation;
+use OCA\Tripbook\Service\PhotoService;
+use OCA\Tripbook\Sync\EntityWriter;
+use OCA\Tripbook\Sync\Mutation;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 use OCP\IUserManager;
@@ -21,8 +21,8 @@ use PHPUnit\Framework\TestCase;
  * OCS status codes and the binary preview response.
  */
 final class PhotoControllerTest extends TestCase {
-	private const array TABLES = ['viajes_photos', 'viajes_places', 'viajes_travel', 'viajes_users'];
-	private const string BASE = '/ocs/v2.php/apps/viajes/api/v1/photos';
+	private const array TABLES = ['tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users'];
+	private const string BASE = '/ocs/v2.php/apps/tripbook/api/v1/photos';
 
 	/** @var resource|null */
 	private static $server = null;
@@ -191,7 +191,7 @@ final class PhotoControllerTest extends TestCase {
 			$this->assertSame(404, $this->request('GET', '/' . $id . '/preview')['status']);
 		}
 
-		$stored = Server::get(\OCA\Viajes\Db\PhotoRepository::class)->findOwned($this->userId, $photo);
+		$stored = Server::get(\OCA\Tripbook\Db\PhotoRepository::class)->findOwned($this->userId, $photo);
 		$this->assertNotNull($stored);
 		$this->assertNull($stored->fileId, 'rejected uploads store nothing');
 	}

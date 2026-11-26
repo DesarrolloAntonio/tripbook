@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Db;
+namespace OCA\Tripbook\Db;
 
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -16,7 +16,7 @@ use OCP\DB\QueryBuilder\IQueryBuilder;
 final class SyncClientRepository extends AssignedIdRepository {
 	public const string entityClass = SyncClient::class;
 
-	private const string TABLE = 'viajes_clients';
+	private const string TABLE = 'tripbook_clients';
 
 	public function find(string $clientId): ?SyncClient {
 		try {

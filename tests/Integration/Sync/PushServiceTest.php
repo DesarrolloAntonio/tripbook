@@ -2,19 +2,19 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Tests\Integration\Sync;
+namespace OCA\Tripbook\Tests\Integration\Sync;
 
-use OCA\Viajes\Db\PushResultStore;
-use OCA\Viajes\Db\SyncClientRepository;
-use OCA\Viajes\Exception\ClientForbidden;
-use OCA\Viajes\Exception\ValidationFailed;
-use OCA\Viajes\Sync\AfterCommit;
-use OCA\Viajes\Sync\EntityWriter;
-use OCA\Viajes\Sync\PushService;
-use OCA\Viajes\Sync\VersionClock;
+use OCA\Tripbook\Db\PushResultStore;
+use OCA\Tripbook\Db\SyncClientRepository;
+use OCA\Tripbook\Exception\ClientForbidden;
+use OCA\Tripbook\Exception\ValidationFailed;
+use OCA\Tripbook\Sync\AfterCommit;
+use OCA\Tripbook\Sync\EntityWriter;
+use OCA\Tripbook\Sync\PushService;
+use OCA\Tripbook\Sync\VersionClock;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
@@ -24,7 +24,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 final class PushServiceTest extends TestCase {
-	private const array TABLES = ['viajes_memberships', 'viajes_collections', 'viajes_photos', 'viajes_places', 'viajes_travel', 'viajes_users', 'viajes_clients', 'viajes_push_results'];
+	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users', 'tripbook_clients', 'tripbook_push_results'];
 
 	private IDBConnection $connection;
 	private PushService $push;
@@ -176,7 +176,7 @@ final class PushServiceTest extends TestCase {
 		$this->push->push($this->userId, $this->clientId, [self::mutation(1, 'place', self::uuid(), ['name' => 'A'])]);
 		// The stored result was purged (older than the retention).
 		$qb = $this->connection->getQueryBuilder();
-		$qb->delete('viajes_push_results')
+		$qb->delete('tripbook_push_results')
 			->where($qb->expr()->eq('client_id', $qb->createNamedParameter($this->clientId)))
 			->executeStatement();
 

@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\BackgroundJob;
+namespace OCA\Tripbook\BackgroundJob;
 
-use OCA\Viajes\Service\TravelService;
+use OCA\Tripbook\Service\TravelService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\QueuedJob;
 

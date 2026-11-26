@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Tests\Integration\Listener;
+namespace OCA\Tripbook\Tests\Integration\Listener;
 
-use OCA\Viajes\Listener\UserDeletedListener;
-use OCA\Viajes\Service\SettingsService;
-use OCA\Viajes\Sync\PushService;
+use OCA\Tripbook\Listener\UserDeletedListener;
+use OCA\Tripbook\Service\SettingsService;
+use OCA\Tripbook\Sync\PushService;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 use OCP\IUserManager;
@@ -68,7 +68,7 @@ final class UserDeletedListenerTest extends TestCase {
 		$this->assertSame(['applied', 'applied', 'applied', 'applied'], array_column($response['results'], 'status'));
 		Server::get(SettingsService::class)->update($userId, ['photoFolder' => 'Trips']);
 		$qb = $this->connection->getQueryBuilder();
-		$qb->insert('viajes_travel')
+		$qb->insert('tripbook_travel')
 			->values([
 				'place_id' => $qb->createNamedParameter($place),
 				'user_id' => $qb->createNamedParameter($userId),

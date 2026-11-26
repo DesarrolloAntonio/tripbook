@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Service;
+namespace OCA\Tripbook\Service;
 
-use OCA\Viajes\Db\Photo;
-use OCA\Viajes\Db\PhotoRepository;
-use OCA\Viajes\Exception\NotFound;
-use OCA\Viajes\Sync\PhotoCascade;
-use OCA\Viajes\Sync\RowStamper;
-use OCA\Viajes\Sync\VersionClock;
+use OCA\Tripbook\Db\Photo;
+use OCA\Tripbook\Db\PhotoRepository;
+use OCA\Tripbook\Exception\NotFound;
+use OCA\Tripbook\Sync\PhotoCascade;
+use OCA\Tripbook\Sync\RowStamper;
+use OCA\Tripbook\Sync\VersionClock;
 use OCP\Files\NotFoundException;
 use OCP\Files\SimpleFS\ISimpleFile;
 use OCP\IDBConnection;

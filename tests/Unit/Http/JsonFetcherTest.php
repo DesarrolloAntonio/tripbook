@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Tests\Unit\Http;
+namespace OCA\Tripbook\Tests\Unit\Http;
 
-use OCA\Viajes\Http\JsonFetcher;
+use OCA\Tripbook\Http\JsonFetcher;
 use OCP\App\IAppManager;
 use OCP\Http\Client\IClient;
 use OCP\Http\Client\IClientService;
@@ -47,7 +47,7 @@ final class JsonFetcherTest extends TestCase {
 			'http://10.0.0.5:5000/route',
 			$this->callback(static fn (array $options): bool => ($options['nextcloud']['allow_local_address'] ?? null) === true
 				&& $options['timeout'] === JsonFetcher::TIMEOUT_SECONDS
-				&& $options['headers']['User-Agent'] === 'Viajes-Nextcloud-App/1.0.0'),
+				&& $options['headers']['User-Agent'] === 'Tripbook-Nextcloud-App/1.0.0'),
 		)->willReturn($response);
 		$service = $this->createMock(IClientService::class);
 		$service->method('newClient')->willReturn($http);

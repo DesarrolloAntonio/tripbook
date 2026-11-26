@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes;
+namespace OCA\Tripbook;
 
 use OCP\Config\Lexicon\Entry;
 use OCP\Config\Lexicon\ILexicon;
@@ -13,7 +13,7 @@ use OCP\Config\Lexicon\Strictness;
 use OCP\Config\ValueType;
 
 /**
- * App config keys (admin settings, `occ config:app:set viajes <key> --value=...`).
+ * App config keys (admin settings, `occ config:app:set tripbook <key> --value=...`).
  *
  * @psalm-suppress UnusedClass registered in Application
  */

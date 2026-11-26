@@ -2,24 +2,24 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Tests\Integration\Db;
+namespace OCA\Tripbook\Tests\Integration\Db;
 
-use OCA\Viajes\Db\Collection;
-use OCA\Viajes\Db\CollectionRepository;
-use OCA\Viajes\Db\Membership;
-use OCA\Viajes\Db\MembershipRepository;
-use OCA\Viajes\Db\Photo;
-use OCA\Viajes\Db\PhotoRepository;
-use OCA\Viajes\Db\Place;
-use OCA\Viajes\Db\PlaceRepository;
-use OCA\Viajes\Db\SyncClient;
-use OCA\Viajes\Db\SyncClientRepository;
-use OCA\Viajes\Db\Travel;
-use OCA\Viajes\Db\TravelRepository;
-use OCA\Viajes\Db\UserStateRepository;
+use OCA\Tripbook\Db\Collection;
+use OCA\Tripbook\Db\CollectionRepository;
+use OCA\Tripbook\Db\Membership;
+use OCA\Tripbook\Db\MembershipRepository;
+use OCA\Tripbook\Db\Photo;
+use OCA\Tripbook\Db\PhotoRepository;
+use OCA\Tripbook\Db\Place;
+use OCA\Tripbook\Db\PlaceRepository;
+use OCA\Tripbook\Db\SyncClient;
+use OCA\Tripbook\Db\SyncClientRepository;
+use OCA\Tripbook\Db\Travel;
+use OCA\Tripbook\Db\TravelRepository;
+use OCA\Tripbook\Db\UserStateRepository;
 use OCP\IDBConnection;
 use OCP\Server;
 use PHPUnit\Framework\TestCase;
@@ -38,7 +38,7 @@ final class SchemaTest extends TestCase {
 
 	protected function tearDown(): void {
 		$db = Server::get(IDBConnection::class);
-		foreach (['viajes_places', 'viajes_collections', 'viajes_memberships', 'viajes_photos', 'viajes_travel', 'viajes_users', 'viajes_clients'] as $table) {
+		foreach (['tripbook_places', 'tripbook_collections', 'tripbook_memberships', 'tripbook_photos', 'tripbook_travel', 'tripbook_users', 'tripbook_clients'] as $table) {
 			$qb = $db->getQueryBuilder();
 			$qb->delete($table)
 				->where($qb->expr()->in('user_id', $qb->createNamedParameter([$this->userId, $this->otherUserId], \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)))
@@ -329,7 +329,7 @@ final class SchemaTest extends TestCase {
 		$this->assertNull($state->homeLat);
 		$this->assertNull($state->homeLon);
 		$this->assertNull($state->homeLabel);
-		$this->assertSame('Viajes', $state->photoFolder);
+		$this->assertSame('Tripbook', $state->photoFolder);
 		$this->assertSame(0, $state->settingsVersion);
 
 		$state->version = 12;

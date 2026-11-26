@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes;
+namespace OCA\Tripbook;
 
 /**
- * API shapes for psalm and the OpenAPI extractor (aliases must start with "Viajes").
+ * API shapes for psalm and the OpenAPI extractor (aliases must start with "Tripbook").
  *
  * Rows are Sync\Serializer output: every column by its camelCase name, dates as ISO 8601
  * UTC ("2026-11-25T10:00:00+00:00").
  *
- * @psalm-type ViajesSyncPlace = array{
+ * @psalm-type TripbookSyncPlace = array{
  *     id: string,
  *     version: int,
  *     deleted: bool,
@@ -33,7 +33,7 @@ namespace OCA\Viajes;
  *     coverPhotoId: ?string,
  * }
  *
- * @psalm-type ViajesSyncCollection = array{
+ * @psalm-type TripbookSyncCollection = array{
  *     id: string,
  *     version: int,
  *     deleted: bool,
@@ -43,7 +43,7 @@ namespace OCA\Viajes;
  *     description: ?string,
  * }
  *
- * @psalm-type ViajesSyncMembership = array{
+ * @psalm-type TripbookSyncMembership = array{
  *     id: string,
  *     version: int,
  *     deleted: bool,
@@ -53,7 +53,7 @@ namespace OCA\Viajes;
  *     collectionId: string,
  * }
  *
- * @psalm-type ViajesSyncPhoto = array{
+ * @psalm-type TripbookSyncPhoto = array{
  *     id: string,
  *     version: int,
  *     deleted: bool,
@@ -66,7 +66,7 @@ namespace OCA\Viajes;
  *     mime: ?string,
  * }
  *
- * @psalm-type ViajesSyncTravel = array{
+ * @psalm-type TripbookSyncTravel = array{
  *     placeId: string,
  *     durationS: ?int,
  *     distanceM: ?int,
@@ -74,23 +74,23 @@ namespace OCA\Viajes;
  *     version: int,
  * }
  *
- * @psalm-type ViajesSyncSettings = array{
+ * @psalm-type TripbookSyncSettings = array{
  *     home: ?array{lat: float, lon: float, label: ?string},
  *     photoFolder: string,
  *     version: int,
  * }
  *
- * @psalm-type ViajesSyncPullPage = array{
+ * @psalm-type TripbookSyncPullPage = array{
  *     cursor: int,
  *     hasMore: bool,
  *     reset: bool,
  *     changes: array{
- *         places: list<ViajesSyncPlace>,
- *         collections: list<ViajesSyncCollection>,
- *         memberships: list<ViajesSyncMembership>,
- *         photos: list<ViajesSyncPhoto>,
- *         travel: list<ViajesSyncTravel>,
- *         settings: ?ViajesSyncSettings,
+ *         places: list<TripbookSyncPlace>,
+ *         collections: list<TripbookSyncCollection>,
+ *         memberships: list<TripbookSyncMembership>,
+ *         photos: list<TripbookSyncPhoto>,
+ *         travel: list<TripbookSyncTravel>,
+ *         settings: ?TripbookSyncSettings,
  *     },
  *     deleted: array{
  *         places: list<string>,
@@ -100,7 +100,7 @@ namespace OCA\Viajes;
  *     },
  * }
  *
- * @psalm-type ViajesSyncMutation = array{
+ * @psalm-type TripbookSyncMutation = array{
  *     mutationId: int,
  *     type: string,
  *     id: string,
@@ -109,7 +109,7 @@ namespace OCA\Viajes;
  *     fields?: array<string, mixed>,
  * }
  *
- * @psalm-type ViajesSyncMutationResult = array{
+ * @psalm-type TripbookSyncMutationResult = array{
  *     mutationId: int,
  *     status: string,
  *     version: ?int,
@@ -119,23 +119,23 @@ namespace OCA\Viajes;
  *     replayed: bool,
  * }
  *
- * @psalm-type ViajesSyncPushResponse = array{
- *     results: list<ViajesSyncMutationResult>,
+ * @psalm-type TripbookSyncPushResponse = array{
+ *     results: list<TripbookSyncMutationResult>,
  *     lastMutationId: int,
  * }
  *
- * @psalm-type ViajesDeleted = array{
+ * @psalm-type TripbookDeleted = array{
  *     id: string,
  *     version: int,
  * }
  *
- * @psalm-type ViajesGeocodeResult = array{
+ * @psalm-type TripbookGeocodeResult = array{
  *     lat: float,
  *     lon: float,
  *     label: string,
  * }
  *
- * @psalm-type ViajesError = array{
+ * @psalm-type TripbookError = array{
  *     message: string,
  *     errors: array<string, string>,
  * }

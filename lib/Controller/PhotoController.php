@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Controller;
+namespace OCA\Tripbook\Controller;
 
-use OCA\Viajes\AppInfo\Application;
-use OCA\Viajes\Exception\NotFound;
-use OCA\Viajes\ResponseDefinitions;
-use OCA\Viajes\Service\PhotoFiles;
-use OCA\Viajes\Service\PhotoService;
+use OCA\Tripbook\AppInfo\Application;
+use OCA\Tripbook\Exception\NotFound;
+use OCA\Tripbook\ResponseDefinitions;
+use OCA\Tripbook\Service\PhotoFiles;
+use OCA\Tripbook\Service\PhotoService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -31,8 +31,8 @@ use OCP\IUserSession;
  * JSON nor form data, IRequest::$put is a stream of the body, and the OCS-APIRequest header
  * satisfies CSRF as for the other endpoints.
  *
- * @psalm-import-type ViajesSyncPhoto from ResponseDefinitions
- * @psalm-import-type ViajesError from ResponseDefinitions
+ * @psalm-import-type TripbookSyncPhoto from ResponseDefinitions
+ * @psalm-import-type TripbookError from ResponseDefinitions
  *
  * @psalm-suppress UnusedClass routed by the framework (#[ApiRoute])
  */
@@ -55,7 +55,7 @@ final class PhotoController extends OCSController {
 	 * uploads per 10 minutes and user (more gives 429).
 	 *
 	 * @param string $id Photo id
-	 * @return DataResponse<Http::STATUS_OK, ViajesSyncPhoto, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_REQUEST_ENTITY_TOO_LARGE|Http::STATUS_UNSUPPORTED_MEDIA_TYPE, ViajesError, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TripbookSyncPhoto, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_REQUEST_ENTITY_TOO_LARGE|Http::STATUS_UNSUPPORTED_MEDIA_TYPE, TripbookError, array{}>
 	 *
 	 * 200: Content stored; the photo row
 	 * 400: Empty body or no Content-Length (chunked uploads are not supported)
@@ -114,7 +114,7 @@ final class PhotoController extends OCSController {
 			}
 		}
 
-		/** @var ViajesSyncPhoto $data Serializer rows have the documented shape */
+		/** @var TripbookSyncPhoto $data Serializer rows have the documented shape */
 		$data = $this->photoService->toArray($photo);
 		return new DataResponse($data);
 	}
@@ -128,7 +128,7 @@ final class PhotoController extends OCSController {
 	 * @param string $id Photo id
 	 * @param int<1, 2048> $x Maximum width
 	 * @param int<1, 2048> $y Maximum height
-	 * @return FileDisplayResponse<Http::STATUS_OK, array{Content-Type: string}>|DataResponse<Http::STATUS_NOT_FOUND, ViajesError, array{}>
+	 * @return FileDisplayResponse<Http::STATUS_OK, array{Content-Type: string}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
 	 *
 	 * 200: The preview image
 	 * 404: Unknown, deleted or other user's photo, no content uploaded, file deleted in Files, or no preview available
@@ -146,12 +146,12 @@ final class PhotoController extends OCSController {
 		return new FileDisplayResponse($preview, Http::STATUS_OK, ['Content-Type' => $preview->getMimeType()]);
 	}
 
-	/** @return DataResponse<Http::STATUS_NOT_FOUND, ViajesError, array{}> */
+	/** @return DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}> */
 	private static function notFound(): DataResponse {
 		return self::error(Http::STATUS_NOT_FOUND, 'id', 'photo not found');
 	}
 
-	/** @return DataResponse<Http::STATUS_REQUEST_ENTITY_TOO_LARGE, ViajesError, array{}> */
+	/** @return DataResponse<Http::STATUS_REQUEST_ENTITY_TOO_LARGE, TripbookError, array{}> */
 	private static function tooLarge(): DataResponse {
 		return self::error(Http::STATUS_REQUEST_ENTITY_TOO_LARGE, 'body', 'must be at most ' . PhotoService::MAX_BYTES . ' bytes');
 	}
@@ -159,7 +159,7 @@ final class PhotoController extends OCSController {
 	/**
 	 * @template S of Http::STATUS_*
 	 * @param S $status
-	 * @return DataResponse<S, ViajesError, array{}>
+	 * @return DataResponse<S, TripbookError, array{}>
 	 */
 	private static function error(int $status, string $field, string $error): DataResponse {
 		return new DataResponse(['message' => $field . ' ' . $error, 'errors' => [$field => $error]], $status);

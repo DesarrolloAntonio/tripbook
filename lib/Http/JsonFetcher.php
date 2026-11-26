@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Http;
+namespace OCA\Tripbook\Http;
 
-use OCA\Viajes\AppInfo\Application;
+use OCA\Tripbook\AppInfo\Application;
 use OCP\App\IAppManager;
 use OCP\Http\Client\IClientService;
 use Psr\Log\LoggerInterface;
@@ -42,7 +42,7 @@ class JsonFetcher {
 				// admin can configure, and those services are often self-hosted on the local
 				// network. Users never choose the host, so this opens no SSRF path.
 				'nextcloud' => ['allow_local_address' => true],
-				'headers' => ['User-Agent' => 'Viajes-Nextcloud-App/' . $this->apps->getAppVersion(Application::APP_ID), ...$headers],
+				'headers' => ['User-Agent' => 'Tripbook-Nextcloud-App/' . $this->apps->getAppVersion(Application::APP_ID), ...$headers],
 			]);
 			if ($response->getStatusCode() !== 200) {
 				return null;

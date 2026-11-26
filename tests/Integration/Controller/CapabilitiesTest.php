@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Tests\Integration\Controller;
+namespace OCA\Tripbook\Tests\Integration\Controller;
 
 final class CapabilitiesTest extends OcsHttpTestCase {
 	public function testServerAdvertisesTheApiAndSyncVersions(): void {
@@ -13,7 +13,7 @@ final class CapabilitiesTest extends OcsHttpTestCase {
 		$this->assertSame(200, $response['status']);
 		$this->assertSame(
 			['apiVersion' => '1.0', 'syncProtocol' => 1],
-			$response['data']['capabilities']['viajes'] ?? null,
+			$response['data']['capabilities']['tripbook'] ?? null,
 		);
 	}
 }

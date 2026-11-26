@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Service;
+namespace OCA\Tripbook\Service;
 
-use OCA\Viajes\Db\Photo;
-use OCA\Viajes\Db\UserStateRepository;
-use OCA\Viajes\Sync\AfterCommit;
-use OCA\Viajes\Sync\Serializer;
+use OCA\Tripbook\Db\Photo;
+use OCA\Tripbook\Db\UserStateRepository;
+use OCA\Tripbook\Sync\AfterCommit;
+use OCA\Tripbook\Sync\Serializer;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
@@ -96,7 +96,7 @@ final class PhotoFiles {
 			$this->find($userId, $fileId)?->delete();
 		} catch (\Throwable $e) {
 			$this->logger->warning('Could not remove photo file {fileId} of {userId}: {message}', [
-				'app' => 'viajes',
+				'app' => 'tripbook',
 				'fileId' => $fileId,
 				'userId' => $userId,
 				'message' => $e->getMessage(),
@@ -137,7 +137,7 @@ final class PhotoFiles {
 
 	/** `<photo_folder>` in the user's Files, created with its .nomedia marker if missing. */
 	private function photoFolder(string $userId): Folder {
-		$path = $this->states->find($userId)?->photoFolder ?? 'Viajes';
+		$path = $this->states->find($userId)?->photoFolder ?? 'Tripbook';
 		$folder = self::ensureFolder($this->userFolder($userId), $path);
 		if (!$folder->nodeExists(self::NOMEDIA)) {
 			$folder->newFile(self::NOMEDIA);

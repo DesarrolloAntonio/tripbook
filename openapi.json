@@ -1,7 +1,7 @@
 {
     "openapi": "3.0.3",
     "info": {
-        "title": "viajes",
+        "title": "tripbook",
         "version": "0.0.1",
         "description": "Travel places library with an offline-first sync API",
         "license": {
@@ -23,10 +23,10 @@
             "Capabilities": {
                 "type": "object",
                 "required": [
-                    "viajes"
+                    "tripbook"
                 ],
                 "properties": {
-                    "viajes": {
+                    "tripbook": {
                         "type": "object",
                         "required": [
                             "apiVersion",
@@ -623,7 +623,7 @@
         }
     },
     "paths": {
-        "/ocs/v2.php/apps/viajes/api/v1/collections": {
+        "/ocs/v2.php/apps/tripbook/api/v1/collections": {
             "get": {
                 "operationId": "collection-index",
                 "summary": "List collections",
@@ -971,7 +971,7 @@
                 }
             }
         },
-        "/ocs/v2.php/apps/viajes/api/v1/collections/{id}": {
+        "/ocs/v2.php/apps/tripbook/api/v1/collections/{id}": {
             "get": {
                 "operationId": "collection-show",
                 "summary": "Get a collection",
@@ -1472,7 +1472,7 @@
                 }
             }
         },
-        "/ocs/v2.php/apps/viajes/api/v1/geocode": {
+        "/ocs/v2.php/apps/tripbook/api/v1/geocode": {
             "get": {
                 "operationId": "geocode-search",
                 "summary": "Search a place by name or address",
@@ -1634,7 +1634,7 @@
                 }
             }
         },
-        "/ocs/v2.php/apps/viajes/api/v1/memberships": {
+        "/ocs/v2.php/apps/tripbook/api/v1/memberships": {
             "get": {
                 "operationId": "membership-index",
                 "summary": "List memberships",
@@ -1992,7 +1992,7 @@
                 }
             }
         },
-        "/ocs/v2.php/apps/viajes/api/v1/memberships/{id}": {
+        "/ocs/v2.php/apps/tripbook/api/v1/memberships/{id}": {
             "get": {
                 "operationId": "membership-show",
                 "summary": "Get a membership",
@@ -2253,7 +2253,7 @@
                 }
             }
         },
-        "/ocs/v2.php/apps/viajes/api/v1/photos/{id}/content": {
+        "/ocs/v2.php/apps/tripbook/api/v1/photos/{id}/content": {
             "put": {
                 "operationId": "photo-upload-content",
                 "summary": "Upload the content of a photo",
@@ -2488,7 +2488,7 @@
                 }
             }
         },
-        "/ocs/v2.php/apps/viajes/api/v1/photos/{id}/preview": {
+        "/ocs/v2.php/apps/tripbook/api/v1/photos/{id}/preview": {
             "get": {
                 "operationId": "photo-preview",
                 "summary": "Get a preview of a photo",
@@ -2622,7 +2622,7 @@
                 }
             }
         },
-        "/ocs/v2.php/apps/viajes/api/v1/places": {
+        "/ocs/v2.php/apps/tripbook/api/v1/places": {
             "get": {
                 "operationId": "place-index",
                 "summary": "List places",
@@ -3010,7 +3010,7 @@
                 }
             }
         },
-        "/ocs/v2.php/apps/viajes/api/v1/places/{id}": {
+        "/ocs/v2.php/apps/tripbook/api/v1/places/{id}": {
             "get": {
                 "operationId": "place-show",
                 "summary": "Get a place",
@@ -3511,7 +3511,7 @@
                 }
             }
         },
-        "/ocs/v2.php/apps/viajes/api/v1/settings": {
+        "/ocs/v2.php/apps/tripbook/api/v1/settings": {
             "get": {
                 "operationId": "settings-show",
                 "summary": "Get the settings",
@@ -3719,7 +3719,7 @@
                 }
             }
         },
-        "/ocs/v2.php/apps/viajes/api/v1/sync/pull": {
+        "/ocs/v2.php/apps/tripbook/api/v1/sync/pull": {
             "get": {
                 "operationId": "sync-pull",
                 "summary": "Download the changes made after a cursor",
@@ -3862,7 +3862,7 @@
                 }
             }
         },
-        "/ocs/v2.php/apps/viajes/api/v1/sync/push": {
+        "/ocs/v2.php/apps/tripbook/api/v1/sync/push": {
             "post": {
                 "operationId": "sync-push",
                 "summary": "Upload local changes",

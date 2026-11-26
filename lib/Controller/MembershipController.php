@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Controller;
+namespace OCA\Tripbook\Controller;
 
-use OCA\Viajes\AppInfo\Application;
-use OCA\Viajes\Db\MembershipRepository;
-use OCA\Viajes\ResponseDefinitions;
-use OCA\Viajes\Service\RestEntities;
-use OCA\Viajes\Sync\EntityType;
-use OCA\Viajes\Sync\Serializer;
-use OCA\Viajes\Sync\Uuid;
+use OCA\Tripbook\AppInfo\Application;
+use OCA\Tripbook\Db\MembershipRepository;
+use OCA\Tripbook\ResponseDefinitions;
+use OCA\Tripbook\Service\RestEntities;
+use OCA\Tripbook\Sync\EntityType;
+use OCA\Tripbook\Sync\Serializer;
+use OCA\Tripbook\Sync\Uuid;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -27,9 +27,9 @@ use OCP\IRequest;
  *
  * Fields of the JSON body on create: placeId and collectionId (both required).
  *
- * @psalm-import-type ViajesSyncMembership from ResponseDefinitions
- * @psalm-import-type ViajesDeleted from ResponseDefinitions
- * @psalm-import-type ViajesError from ResponseDefinitions
+ * @psalm-import-type TripbookSyncMembership from ResponseDefinitions
+ * @psalm-import-type TripbookDeleted from ResponseDefinitions
+ * @psalm-import-type TripbookError from ResponseDefinitions
  *
  * @psalm-suppress UnusedClass routed by the framework (#[ApiRoute])
  */
@@ -52,7 +52,7 @@ final class MembershipController extends OCSController {
 	 * @param ?string $collectionId Only memberships in this collection
 	 * @param int<1, 500> $limit Page size
 	 * @param int<0, max> $offset Memberships to skip
-	 * @return DataResponse<Http::STATUS_OK, list<ViajesSyncMembership>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, ViajesError, array{}>
+	 * @return DataResponse<Http::STATUS_OK, list<TripbookSyncMembership>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, TripbookError, array{}>
 	 *
 	 * 200: The page of memberships
 	 * 400: A filter or paging parameter is invalid
@@ -69,7 +69,7 @@ final class MembershipController extends OCSController {
 		if ($errors !== []) {
 			return RestEntities::error(Http::STATUS_BAD_REQUEST, $errors);
 		}
-		/** @var list<ViajesSyncMembership> $rows Serializer rows have the documented shape */
+		/** @var list<TripbookSyncMembership> $rows Serializer rows have the documented shape */
 		$rows = array_map(Serializer::toArray(...), $this->memberships->search($this->rest->userId(), $placeId, $collectionId, $limit, $offset));
 		return new DataResponse($rows);
 	}
@@ -78,7 +78,7 @@ final class MembershipController extends OCSController {
 	 * Get a membership
 	 *
 	 * @param string $id Membership id
-	 * @return DataResponse<Http::STATUS_OK, ViajesSyncMembership, array{ETag: string}>|DataResponse<Http::STATUS_NOT_FOUND, ViajesError, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TripbookSyncMembership, array{ETag: string}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
 	 *
 	 * 200: The membership; `ETag` is its version
 	 * 404: Unknown, deleted or other user's membership
@@ -86,7 +86,7 @@ final class MembershipController extends OCSController {
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/memberships/{id}')]
 	public function show(string $id): DataResponse {
-		/** @var DataResponse<Http::STATUS_OK, ViajesSyncMembership, array{ETag: string}>|DataResponse<Http::STATUS_NOT_FOUND, ViajesError, array{}> */
+		/** @var DataResponse<Http::STATUS_OK, TripbookSyncMembership, array{ETag: string}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}> */
 		return $this->rest->show($this->memberships, $id);
 	}
 
@@ -95,7 +95,7 @@ final class MembershipController extends OCSController {
 	 *
 	 * The body is `placeId` and `collectionId`; `id` is optional (a lowercase UUID v7).
 	 *
-	 * @return DataResponse<Http::STATUS_CREATED|Http::STATUS_CONFLICT, ViajesSyncMembership, array{ETag: string}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, ViajesError, array{}>
+	 * @return DataResponse<Http::STATUS_CREATED|Http::STATUS_CONFLICT, TripbookSyncMembership, array{ETag: string}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, TripbookError, array{}>
 	 *
 	 * 201: Created; `ETag` is its version
 	 * 400: Invalid field or id; `errors` names the fields
@@ -105,7 +105,7 @@ final class MembershipController extends OCSController {
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/memberships')]
 	public function create(): DataResponse {
-		/** @var DataResponse<Http::STATUS_CREATED|Http::STATUS_CONFLICT, ViajesSyncMembership, array{ETag: string}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, ViajesError, array{}> */
+		/** @var DataResponse<Http::STATUS_CREATED|Http::STATUS_CONFLICT, TripbookSyncMembership, array{ETag: string}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, TripbookError, array{}> */
 		return $this->rest->create(EntityType::Membership->value, $this->memberships, $this->request);
 	}
 
@@ -113,7 +113,7 @@ final class MembershipController extends OCSController {
 	 * Remove a place from a collection
 	 *
 	 * @param string $id Membership id
-	 * @return DataResponse<Http::STATUS_OK, ViajesDeleted, array{}>|DataResponse<Http::STATUS_NOT_FOUND, ViajesError, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TripbookDeleted, array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
 	 *
 	 * 200: Deleted; `version` is the version of the deletion
 	 * 404: Unknown, already deleted or other user's membership
@@ -121,7 +121,7 @@ final class MembershipController extends OCSController {
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'DELETE', url: '/api/v1/memberships/{id}')]
 	public function destroy(string $id): DataResponse {
-		/** @var DataResponse<Http::STATUS_OK, ViajesDeleted, array{}>|DataResponse<Http::STATUS_NOT_FOUND, ViajesError, array{}> */
+		/** @var DataResponse<Http::STATUS_OK, TripbookDeleted, array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}> */
 		return $this->rest->delete(EntityType::Membership->value, $this->memberships, $id);
 	}
 }

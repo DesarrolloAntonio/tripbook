@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Listener;
+namespace OCA\Tripbook\Listener;
 
-use OCA\Viajes\Db\PushResultStore;
+use OCA\Tripbook\Db\PushResultStore;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
 use OCP\IDBConnection;
@@ -23,14 +23,14 @@ use OCP\User\Events\UserDeletedEvent;
 final class UserDeletedListener implements IEventListener {
 	/** Every table of the app; all have a user_id column. */
 	public const array TABLES = [
-		'viajes_memberships',
-		'viajes_photos',
-		'viajes_places',
-		'viajes_collections',
-		'viajes_travel',
+		'tripbook_memberships',
+		'tripbook_photos',
+		'tripbook_places',
+		'tripbook_collections',
+		'tripbook_travel',
 		PushResultStore::TABLE,
-		'viajes_clients',
-		'viajes_users',
+		'tripbook_clients',
+		'tripbook_users',
 	];
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */

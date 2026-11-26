@@ -2,28 +2,28 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Tests\Integration\Sync;
+namespace OCA\Tripbook\Tests\Integration\Sync;
 
-use OCA\Viajes\Db\Photo;
-use OCA\Viajes\Db\PhotoRepository;
-use OCA\Viajes\Db\Travel;
-use OCA\Viajes\Db\TravelRepository;
-use OCA\Viajes\Db\UserStateRepository;
-use OCA\Viajes\Sync\ApplyResult;
-use OCA\Viajes\Sync\EntityWriter;
-use OCA\Viajes\Sync\Mutation;
-use OCA\Viajes\Sync\PullService;
-use OCA\Viajes\Sync\VersionClock;
+use OCA\Tripbook\Db\Photo;
+use OCA\Tripbook\Db\PhotoRepository;
+use OCA\Tripbook\Db\Travel;
+use OCA\Tripbook\Db\TravelRepository;
+use OCA\Tripbook\Db\UserStateRepository;
+use OCA\Tripbook\Sync\ApplyResult;
+use OCA\Tripbook\Sync\EntityWriter;
+use OCA\Tripbook\Sync\Mutation;
+use OCA\Tripbook\Sync\PullService;
+use OCA\Tripbook\Sync\VersionClock;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 use OCP\Server;
 use PHPUnit\Framework\TestCase;
 
 final class PullServiceTest extends TestCase {
-	private const array TABLES = ['viajes_memberships', 'viajes_collections', 'viajes_photos', 'viajes_places', 'viajes_travel', 'viajes_users'];
+	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users'];
 
 	private IDBConnection $connection;
 	private EntityWriter $writer;
@@ -361,7 +361,7 @@ final class PullServiceTest extends TestCase {
 
 		$page = $this->pull->pull($this->userId, $cursor);
 		$this->assertSame([['placeId' => $p, 'durationS' => 3600, 'distanceM' => 90000, 'status' => 'ok', 'version' => $travelVersion]], $page['changes']['travel']);
-		$this->assertSame(['home' => ['lat' => 40.25, 'lon' => -3.75, 'label' => null], 'photoFolder' => 'Viajes', 'version' => $settingsVersion], $page['changes']['settings']);
+		$this->assertSame(['home' => ['lat' => 40.25, 'lon' => -3.75, 'label' => null], 'photoFolder' => 'Tripbook', 'version' => $settingsVersion], $page['changes']['settings']);
 		$this->assertSame($settingsVersion, $page['cursor']);
 
 		// Only the travel change is newer than the travel cursor: settings come again, travel not.
@@ -374,7 +374,7 @@ final class PullServiceTest extends TestCase {
 			$this->setSettings($version, null, null, null);
 		});
 		$page = $this->pull->pull($this->userId, $settingsVersion);
-		$this->assertSame(['home' => null, 'photoFolder' => 'Viajes', 'version' => $cleared], $page['changes']['settings']);
+		$this->assertSame(['home' => null, 'photoFolder' => 'Tripbook', 'version' => $cleared], $page['changes']['settings']);
 	}
 
 	public function testCursorBeforePurgeRequestsReset(): void {

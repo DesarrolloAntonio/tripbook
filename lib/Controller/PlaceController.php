@@ -2,20 +2,20 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Controller;
+namespace OCA\Tripbook\Controller;
 
-use OCA\Viajes\AppInfo\Application;
-use OCA\Viajes\Db\PlaceFilter;
-use OCA\Viajes\Db\PlaceRepository;
-use OCA\Viajes\ResponseDefinitions;
-use OCA\Viajes\Service\RestEntities;
-use OCA\Viajes\Sync\EntityType;
-use OCA\Viajes\Sync\Serializer;
-use OCA\Viajes\Sync\Uuid;
-use OCA\Viajes\Sync\Validator\PlaceValidator;
+use OCA\Tripbook\AppInfo\Application;
+use OCA\Tripbook\Db\PlaceFilter;
+use OCA\Tripbook\Db\PlaceRepository;
+use OCA\Tripbook\ResponseDefinitions;
+use OCA\Tripbook\Service\RestEntities;
+use OCA\Tripbook\Sync\EntityType;
+use OCA\Tripbook\Sync\Serializer;
+use OCA\Tripbook\Sync\Uuid;
+use OCA\Tripbook\Sync\Validator\PlaceValidator;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -33,9 +33,9 @@ use OCP\IRequest;
  * are sent as a JSON object body and are not listed in this spec because they are validated
  * by the server, not declared as parameters.
  *
- * @psalm-import-type ViajesSyncPlace from ResponseDefinitions
- * @psalm-import-type ViajesDeleted from ResponseDefinitions
- * @psalm-import-type ViajesError from ResponseDefinitions
+ * @psalm-import-type TripbookSyncPlace from ResponseDefinitions
+ * @psalm-import-type TripbookDeleted from ResponseDefinitions
+ * @psalm-import-type TripbookError from ResponseDefinitions
  *
  * @psalm-suppress UnusedClass routed by the framework (#[ApiRoute])
  */
@@ -61,7 +61,7 @@ final class PlaceController extends OCSController {
 	 * @param ?string $search Case-insensitive text found in the name, location text or description
 	 * @param int<1, 500> $limit Page size
 	 * @param int<0, max> $offset Places to skip
-	 * @return DataResponse<Http::STATUS_OK, list<ViajesSyncPlace>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, ViajesError, array{}>
+	 * @return DataResponse<Http::STATUS_OK, list<TripbookSyncPlace>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, TripbookError, array{}>
 	 *
 	 * 200: The page of places
 	 * 400: A filter or paging parameter is invalid
@@ -84,7 +84,7 @@ final class PlaceController extends OCSController {
 		}
 
 		$places = $this->places->search($this->rest->userId(), new PlaceFilter($category, $status, $collection, $tag, $search, $limit, $offset));
-		/** @var list<ViajesSyncPlace> $rows Serializer rows have the documented shape */
+		/** @var list<TripbookSyncPlace> $rows Serializer rows have the documented shape */
 		$rows = array_map(Serializer::toArray(...), $places);
 		return new DataResponse($rows);
 	}
@@ -93,7 +93,7 @@ final class PlaceController extends OCSController {
 	 * Get a place
 	 *
 	 * @param string $id Place id
-	 * @return DataResponse<Http::STATUS_OK, ViajesSyncPlace, array{ETag: string}>|DataResponse<Http::STATUS_NOT_FOUND, ViajesError, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TripbookSyncPlace, array{ETag: string}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
 	 *
 	 * 200: The place; `ETag` is its version
 	 * 404: Unknown, deleted or other user's place
@@ -101,7 +101,7 @@ final class PlaceController extends OCSController {
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/places/{id}')]
 	public function show(string $id): DataResponse {
-		/** @var DataResponse<Http::STATUS_OK, ViajesSyncPlace, array{ETag: string}>|DataResponse<Http::STATUS_NOT_FOUND, ViajesError, array{}> */
+		/** @var DataResponse<Http::STATUS_OK, TripbookSyncPlace, array{ETag: string}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}> */
 		return $this->rest->show($this->places, $id);
 	}
 
@@ -111,7 +111,7 @@ final class PlaceController extends OCSController {
 	 * The body is the place's fields; `id` is optional (a lowercase UUID v7), the server
 	 * generates one when missing.
 	 *
-	 * @return DataResponse<Http::STATUS_CREATED, ViajesSyncPlace, array{ETag: string}>|DataResponse<Http::STATUS_CONFLICT, ViajesSyncPlace, array{ETag: string}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, ViajesError, array{}>
+	 * @return DataResponse<Http::STATUS_CREATED, TripbookSyncPlace, array{ETag: string}>|DataResponse<Http::STATUS_CONFLICT, TripbookSyncPlace, array{ETag: string}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, TripbookError, array{}>
 	 *
 	 * 201: Created; `ETag` is its version
 	 * 400: Invalid field or id; `errors` names the fields
@@ -121,7 +121,7 @@ final class PlaceController extends OCSController {
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/places')]
 	public function create(): DataResponse {
-		/** @var DataResponse<Http::STATUS_CREATED, ViajesSyncPlace, array{ETag: string}>|DataResponse<Http::STATUS_CONFLICT, ViajesSyncPlace, array{ETag: string}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, ViajesError, array{}> */
+		/** @var DataResponse<Http::STATUS_CREATED, TripbookSyncPlace, array{ETag: string}>|DataResponse<Http::STATUS_CONFLICT, TripbookSyncPlace, array{ETag: string}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, TripbookError, array{}> */
 		return $this->rest->create(EntityType::Place->value, $this->places, $this->request);
 	}
 
@@ -133,7 +133,7 @@ final class PlaceController extends OCSController {
 	 * is applied and the response is 412 with the current place.
 	 *
 	 * @param string $id Place id
-	 * @return DataResponse<Http::STATUS_OK, ViajesSyncPlace, array{ETag: string}>|DataResponse<Http::STATUS_PRECONDITION_FAILED, ViajesSyncPlace, array{ETag: string}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_PRECONDITION_REQUIRED, ViajesError, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TripbookSyncPlace, array{ETag: string}>|DataResponse<Http::STATUS_PRECONDITION_FAILED, TripbookSyncPlace, array{ETag: string}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_PRECONDITION_REQUIRED, TripbookError, array{}>
 	 *
 	 * 200: Updated (or nothing to change); `ETag` is the version
 	 * 400: Invalid field, or `If-Match` is not a version number
@@ -145,7 +145,7 @@ final class PlaceController extends OCSController {
 	#[RequestHeader(name: 'if-match', description: 'Version of the place the update is based on, e.g. "3"')]
 	#[ApiRoute(verb: 'PUT', url: '/api/v1/places/{id}')]
 	public function update(string $id): DataResponse {
-		/** @var DataResponse<Http::STATUS_OK, ViajesSyncPlace, array{ETag: string}>|DataResponse<Http::STATUS_PRECONDITION_FAILED, ViajesSyncPlace, array{ETag: string}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_PRECONDITION_REQUIRED, ViajesError, array{}> */
+		/** @var DataResponse<Http::STATUS_OK, TripbookSyncPlace, array{ETag: string}>|DataResponse<Http::STATUS_PRECONDITION_FAILED, TripbookSyncPlace, array{ETag: string}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_PRECONDITION_REQUIRED, TripbookError, array{}> */
 		return $this->rest->update(EntityType::Place->value, $this->places, $this->request, $this->request->getHeader('if-match'), $id);
 	}
 
@@ -155,7 +155,7 @@ final class PlaceController extends OCSController {
 	 * Also deletes its photos and memberships. The place stays as a tombstone for sync.
 	 *
 	 * @param string $id Place id
-	 * @return DataResponse<Http::STATUS_OK, ViajesDeleted, array{}>|DataResponse<Http::STATUS_NOT_FOUND, ViajesError, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TripbookDeleted, array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
 	 *
 	 * 200: Deleted; `version` is the version of the deletion
 	 * 404: Unknown, already deleted or other user's place
@@ -163,7 +163,7 @@ final class PlaceController extends OCSController {
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'DELETE', url: '/api/v1/places/{id}')]
 	public function destroy(string $id): DataResponse {
-		/** @var DataResponse<Http::STATUS_OK, ViajesDeleted, array{}>|DataResponse<Http::STATUS_NOT_FOUND, ViajesError, array{}> */
+		/** @var DataResponse<Http::STATUS_OK, TripbookDeleted, array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}> */
 		return $this->rest->delete(EntityType::Place->value, $this->places, $id);
 	}
 }

@@ -1,8 +1,8 @@
 <!--
-  - SPDX-FileCopyrightText: 2026 Viajes contributors
+  - SPDX-FileCopyrightText: 2026 Tripbook contributors
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
-# Viajes sync protocol (v1)
+# Tripbook sync protocol (v1)
 
 This is the contract between the server app and offline-first clients (the Android app).
 The machine-readable description of the two endpoints is `openapi.json`; this document
@@ -10,7 +10,7 @@ explains the semantics.
 
 ## Basics
 
-- Base path: `/ocs/v2.php/apps/viajes/api/v1/sync`.
+- Base path: `/ocs/v2.php/apps/tripbook/api/v1/sync`.
 - Every request sends `OCS-APIRequest: true` and `Accept: application/json`, and
   authenticates with HTTP basic auth using an app password (Login Flow v2).
 - Responses use the OCS envelope; the payloads below are the content of `ocs.data`:
@@ -66,7 +66,7 @@ Response:
     }],
     "photos": [],
     "travel": [{"placeId": "019a7c1e-5b2d-7c3e-9f00-1a2b3c4d5e6f", "durationS": 3600, "distanceM": 90000, "status": "ok", "version": 6}],
-    "settings": {"home": {"lat": 40.25, "lon": -3.75, "label": null}, "photoFolder": "Viajes", "version": 7}
+    "settings": {"home": {"lat": 40.25, "lon": -3.75, "label": null}, "photoFolder": "Tripbook", "version": 7}
   },
   "deleted": {"places": ["019b0000-0000-7000-8000-000000000003"], "collections": [], "memberships": [], "photos": []}
 }
@@ -293,7 +293,7 @@ Highlights of the validation rules (shared by push and REST; a violation is
 
 A photo is a sync row (`type: "photo"`) plus, optionally, an image file stored in the
 user's Nextcloud Files. Rows go through push/pull like any entity; the image goes through
-two extra endpoints (same base `/ocs/v2.php/apps/viajes/api/v1`, same headers and auth).
+two extra endpoints (same base `/ocs/v2.php/apps/tripbook/api/v1`, same headers and auth).
 
 ### Photo rows
 
@@ -331,7 +331,7 @@ exist (push it first). Responses (OCS envelope, `ocs.data`):
 | `429` | More than 600 uploads in 10 minutes by the user (rate limit, generous enough for a first sync of a large library). Wait and retry with backoff. | Nextcloud's rate-limit response |
 
 The file is `<photoFolder>/<placeId>/<photoId>.<ext>` in the user's Files (`photoFolder`
-from settings, default `Viajes`; `ext` is `jpg`, `png`, `webp` or `heic`). Uploading again
+from settings, default `Tripbook`; `ext` is `jpg`, `png`, `webp` or `heic`). Uploading again
 is safe and replaces the content of the same file (same `fileId`); uploading with another
 type replaces the file (new `fileId`, the old file goes to the trash). Every upload gives
 the photo and its place a new version, so other devices refresh the image.
@@ -365,7 +365,7 @@ HEIC without a HEIC preview provider). Out-of-range `x`/`y`: `400` (empty body).
 
 For the web UI and scripts. It is not the sync channel: offline clients use pull and push
 above. REST and sync share one write path, so validation, ids and versions are identical;
-`ETag` is the entity's `version`. Base path `/ocs/v2.php/apps/viajes/api/v1`, same headers
+`ETag` is the entity's `version`. Base path `/ocs/v2.php/apps/tripbook/api/v1`, same headers
 and envelope as above. Bodies are JSON objects with the entity's camelCase fields (the
 fields of the rows above; `id`, `version`, `deleted`, `createdAt` and `updatedAt` in a body
 are ignored, any other unknown field is a `400`).
@@ -406,7 +406,7 @@ version whose sent fields were not touched meanwhile is not a conflict and succe
 
 ### Settings
 
-`GET /settings` returns `{"home": {"lat", "lon", "label"} | null, "photoFolder": "Viajes",
+`GET /settings` returns `{"home": {"lat", "lon", "label"} | null, "photoFolder": "Tripbook",
 "version": 0}`; `version` is the sync version of the last change (`0` if never changed), and
 the same object is sent in pulls. `PUT /settings` changes the keys present (`home`: an
 object or `null` to clear it; `photoFolder`) and leaves the others; `version` in the body is
@@ -431,7 +431,7 @@ geocoding service does not answer.
 
 ### Capabilities
 
-`GET /ocs/v2.php/cloud/capabilities` includes `"viajes": {"apiVersion": "1.0",
+`GET /ocs/v2.php/cloud/capabilities` includes `"tripbook": {"apiVersion": "1.0",
 "syncProtocol": 1}`. Check `syncProtocol` before syncing.
 
 ## Client guide

@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\BackgroundJob;
+namespace OCA\Tripbook\BackgroundJob;
 
-use OCA\Viajes\AppInfo\Application;
-use OCA\Viajes\ConfigLexicon;
-use OCA\Viajes\Db\PushResultStore;
+use OCA\Tripbook\AppInfo\Application;
+use OCA\Tripbook\ConfigLexicon;
+use OCA\Tripbook\Db\PushResultStore;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\TimedJob;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -30,7 +30,7 @@ use OCP\IDBConnection;
  */
 final class PurgeTombstones extends TimedJob {
 	/** Syncable tables that keep tombstones. */
-	private const array TABLES = ['viajes_places', 'viajes_collections', 'viajes_memberships', 'viajes_photos'];
+	private const array TABLES = ['tripbook_places', 'tripbook_collections', 'tripbook_memberships', 'tripbook_photos'];
 
 	/** A client unseen for this long loses its mutation record. */
 	public const int STALE_CLIENT_DAYS = 180;
@@ -96,7 +96,7 @@ final class PurgeTombstones extends TimedJob {
 			}
 			if ($maxVersion > 0) {
 				$qb = $this->connection->getQueryBuilder();
-				$qb->update('viajes_users')
+				$qb->update('tripbook_users')
 					->set('purged_version', $qb->createNamedParameter($maxVersion, IQueryBuilder::PARAM_INT))
 					->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
 					->andWhere($qb->expr()->lt('purged_version', $qb->createNamedParameter($maxVersion, IQueryBuilder::PARAM_INT)))
@@ -148,7 +148,7 @@ final class PurgeTombstones extends TimedJob {
 	private function removeStaleClients(\DateTimeImmutable $cutoff): void {
 		$qb = $this->connection->getQueryBuilder();
 		$qb->select('client_id')
-			->from('viajes_clients')
+			->from('tripbook_clients')
 			->where($qb->expr()->lt('last_seen', $qb->createNamedParameter($cutoff, IQueryBuilder::PARAM_DATETIME_IMMUTABLE)));
 		$result = $qb->executeQuery();
 		$clientIds = array_map(strval(...), $result->fetchFirstColumn());
@@ -161,7 +161,7 @@ final class PurgeTombstones extends TimedJob {
 		$this->pushResults->deleteForClients($clientIds);
 		foreach (array_chunk($clientIds, self::BATCH) as $chunk) {
 			$qb = $this->connection->getQueryBuilder();
-			$qb->delete('viajes_clients')
+			$qb->delete('tripbook_clients')
 				->where($qb->expr()->in('client_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_STR_ARRAY)))
 				->andWhere($qb->expr()->lt('last_seen', $qb->createNamedParameter($cutoff, IQueryBuilder::PARAM_DATETIME_IMMUTABLE)))
 				->executeStatement();

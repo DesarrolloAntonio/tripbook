@@ -2,26 +2,26 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Tests\Integration\Service;
+namespace OCA\Tripbook\Tests\Integration\Service;
 
-use OCA\Viajes\BackgroundJob\RecalculateTravel;
-use OCA\Viajes\BackgroundJob\RetryUnfinishedTravel;
-use OCA\Viajes\Db\PlaceRepository;
-use OCA\Viajes\Db\TravelRepository;
-use OCA\Viajes\Db\UserStateRepository;
-use OCA\Viajes\Http\OsrmClient;
-use OCA\Viajes\Service\SettingsService;
-use OCA\Viajes\Service\Sleeper;
-use OCA\Viajes\Service\TravelQueue;
-use OCA\Viajes\Service\TravelService;
-use OCA\Viajes\Sync\AfterCommit;
-use OCA\Viajes\Sync\EntityWriter;
-use OCA\Viajes\Sync\Mutation;
-use OCA\Viajes\Sync\PullService;
-use OCA\Viajes\Sync\VersionClock;
+use OCA\Tripbook\BackgroundJob\RecalculateTravel;
+use OCA\Tripbook\BackgroundJob\RetryUnfinishedTravel;
+use OCA\Tripbook\Db\PlaceRepository;
+use OCA\Tripbook\Db\TravelRepository;
+use OCA\Tripbook\Db\UserStateRepository;
+use OCA\Tripbook\Http\OsrmClient;
+use OCA\Tripbook\Service\SettingsService;
+use OCA\Tripbook\Service\Sleeper;
+use OCA\Tripbook\Service\TravelQueue;
+use OCA\Tripbook\Service\TravelService;
+use OCA\Tripbook\Sync\AfterCommit;
+use OCA\Tripbook\Sync\EntityWriter;
+use OCA\Tripbook\Sync\Mutation;
+use OCA\Tripbook\Sync\PullService;
+use OCA\Tripbook\Sync\VersionClock;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\IJobList;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -32,7 +32,7 @@ use PHPUnit\Framework\TestCase;
 
 /** Never touches the network: OsrmClient is a mock. */
 final class TravelServiceTest extends TestCase {
-	private const array TABLES = ['viajes_memberships', 'viajes_collections', 'viajes_photos', 'viajes_places', 'viajes_travel', 'viajes_users'];
+	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users'];
 	private const array HOME = ['lat' => 40.0, 'lon' => -3.0, 'label' => null];
 
 	private IDBConnection $connection;
@@ -254,7 +254,7 @@ final class TravelServiceTest extends TestCase {
 		try {
 			$this->settings->update($this->userId, ['home' => ['lat' => 'x', 'lon' => 1]]);
 			$this->fail('expected ValidationFailed');
-		} catch (\OCA\Viajes\Exception\ValidationFailed) {
+		} catch (\OCA\Tripbook\Exception\ValidationFailed) {
 		}
 		$this->assertFalse($this->hasJob(['userId' => $this->userId]));
 	}

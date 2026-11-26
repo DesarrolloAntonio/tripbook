@@ -2,23 +2,23 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Db;
+namespace OCA\Tripbook\Db;
 
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
 /**
- * Stored results of handled push mutations (table viajes_push_results), keyed by
+ * Stored results of handled push mutations (table tripbook_push_results), keyed by
  * (client_id, mutation_id). PushService writes a result in the transaction that records the
  * mutation and replays it when the client resends the mutation.
  *
  * @psalm-type StoredResult = array{status: string, version: ?int, reason: ?string, conflictFields: list<string>, server: ?array<string, mixed>}
  */
 final class PushResultStore {
-	public const string TABLE = 'viajes_push_results';
+	public const string TABLE = 'tripbook_push_results';
 
 	/** Results are kept this long, then purged by the PurgeTombstones job. */
 	public const int RETENTION_DAYS = 30;

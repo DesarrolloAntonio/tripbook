@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Service;
+namespace OCA\Tripbook\Service;
 
-use OCA\Viajes\Exception\UpstreamFailed;
-use OCA\Viajes\Http\NominatimClient;
+use OCA\Tripbook\Exception\UpstreamFailed;
+use OCA\Tripbook\Http\NominatimClient;
 use OCP\ICache;
 use OCP\ICacheFactory;
 
@@ -26,7 +26,7 @@ final class GeocodeService {
 		private readonly NominatimClient $nominatim,
 		ICacheFactory $cacheFactory,
 	) {
-		$this->cache = $cacheFactory->createDistributed('viajes_geocode');
+		$this->cache = $cacheFactory->createDistributed('tripbook_geocode');
 	}
 
 	/**

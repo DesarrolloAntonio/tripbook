@@ -2,19 +2,19 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Tests\Integration\Controller;
+namespace OCA\Tripbook\Tests\Integration\Controller;
 
-use OCA\Viajes\Sync\PullService;
+use OCA\Tripbook\Sync\PullService;
 use OCP\Server;
 
 final class SettingsControllerTest extends OcsHttpTestCase {
 	public function testDefaultsWithoutAnyWrite(): void {
 		$response = $this->request('GET', '/settings');
 		$this->assertSame(200, $response['status']);
-		$this->assertSame(['home' => null, 'photoFolder' => 'Viajes', 'version' => 0], $response['data']);
+		$this->assertSame(['home' => null, 'photoFolder' => 'Tripbook', 'version' => 0], $response['data']);
 	}
 
 	public function testSettingsChangeBumpsSettingsVersion(): void {
@@ -24,7 +24,7 @@ final class SettingsControllerTest extends OcsHttpTestCase {
 		$first = $this->request('PUT', '/settings', ['home' => ['lat' => 40.4, 'lon' => -3.7, 'label' => 'Home']]);
 		$this->assertSame(200, $first['status'], json_encode($first['data']));
 		$this->assertSame(['lat' => 40.4, 'lon' => -3.7, 'label' => 'Home'], $first['data']['home']);
-		$this->assertSame('Viajes', $first['data']['photoFolder']);
+		$this->assertSame('Tripbook', $first['data']['photoFolder']);
 		$this->assertGreaterThan($place['data']['version'], $first['data']['version'], 'settings use the shared version clock');
 		$this->assertSame($first['data'], $this->request('GET', '/settings')['data']);
 
@@ -61,7 +61,7 @@ final class SettingsControllerTest extends OcsHttpTestCase {
 
 	public function testSettingsAreIsolatedPerUser(): void {
 		$this->request('PUT', '/settings', ['photoFolder' => 'Mine']);
-		$this->assertSame('Viajes', $this->request('GET', '/settings', null, [], $this->otherUserId)['data']['photoFolder']);
+		$this->assertSame('Tripbook', $this->request('GET', '/settings', null, [], $this->otherUserId)['data']['photoFolder']);
 	}
 
 	/** @return array<string, array{array<string, mixed>, string}> */
@@ -75,7 +75,7 @@ final class SettingsControllerTest extends OcsHttpTestCase {
 			'label not string' => [['home' => ['lat' => 0, 'lon' => 0, 'label' => 5]], 'home.label'],
 			'home not object' => [['home' => 'here'], 'home'],
 			'home unknown key' => [['home' => ['lat' => 0, 'lon' => 0, 'zoom' => 3]], 'home.zoom'],
-			'folder absolute' => [['photoFolder' => '/Viajes'], 'photoFolder'],
+			'folder absolute' => [['photoFolder' => '/Tripbook'], 'photoFolder'],
 			'folder parent' => [['photoFolder' => 'a/../b'], 'photoFolder'],
 			'folder dotdot' => [['photoFolder' => '..'], 'photoFolder'],
 			'folder empty' => [['photoFolder' => ''], 'photoFolder'],

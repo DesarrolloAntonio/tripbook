@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Service;
+namespace OCA\Tripbook\Service;
 
-use OCA\Viajes\Db\UserState;
-use OCA\Viajes\Db\UserStateRepository;
-use OCA\Viajes\Exception\ValidationFailed;
-use OCA\Viajes\ResponseDefinitions;
-use OCA\Viajes\Sync\AfterCommit;
-use OCA\Viajes\Sync\Validator\PlaceValidator;
-use OCA\Viajes\Sync\VersionClock;
+use OCA\Tripbook\Db\UserState;
+use OCA\Tripbook\Db\UserStateRepository;
+use OCA\Tripbook\Exception\ValidationFailed;
+use OCA\Tripbook\ResponseDefinitions;
+use OCA\Tripbook\Sync\AfterCommit;
+use OCA\Tripbook\Sync\Validator\PlaceValidator;
+use OCA\Tripbook\Sync\VersionClock;
 use OCP\IDBConnection;
 
 /**
@@ -27,7 +27,7 @@ use OCP\IDBConnection;
  * the user's places, after the commit. Changing the photo folder does not move existing photo files; only photos uploaded
  * afterwards go to the new folder.
  *
- * @psalm-import-type ViajesSyncSettings from ResponseDefinitions
+ * @psalm-import-type TripbookSyncSettings from ResponseDefinitions
  */
 final class SettingsService {
 	public const int MAX_LENGTH = 255;
@@ -43,10 +43,10 @@ final class SettingsService {
 	}
 
 	/**
-	 * The user's settings; the defaults (no home, folder "Viajes", version 0) for a user who
+	 * The user's settings; the defaults (no home, folder "Tripbook", version 0) for a user who
 	 * never changed them. Reading creates nothing.
 	 *
-	 * @return ViajesSyncSettings
+	 * @return TripbookSyncSettings
 	 */
 	public function get(string $userId): array {
 		return self::toArray($this->states->find($userId) ?? new UserState());
@@ -57,7 +57,7 @@ final class SettingsService {
 	 * absent keys stay as they are. Returns the settings after the change.
 	 *
 	 * @param array<string, mixed> $changes
-	 * @return ViajesSyncSettings
+	 * @return TripbookSyncSettings
 	 * @throws ValidationFailed nothing is changed
 	 */
 	public function update(string $userId, array $changes): array {
@@ -206,7 +206,7 @@ final class SettingsService {
 		return $value;
 	}
 
-	/** @return ViajesSyncSettings */
+	/** @return TripbookSyncSettings */
 	private static function toArray(UserState $state): array {
 		$home = $state->homeLat !== null && $state->homeLon !== null
 			? ['lat' => $state->homeLat, 'lon' => $state->homeLon, 'label' => $state->homeLabel]

@@ -1,15 +1,15 @@
 {
-	"name": "viajes/viajes",
+	"name": "tripbook/tripbook",
 	"description": "Travel places library with an offline-first sync API",
 	"license": "AGPL-3.0-or-later",
 	"authors": [
 		{
-			"name": "Viajes contributors"
+			"name": "Tripbook contributors"
 		}
 	],
 	"autoload": {
 		"psr-4": {
-			"OCA\\Viajes\\": "lib/"
+			"OCA\\Tripbook\\": "lib/"
 		}
 	},
 	"scripts": {

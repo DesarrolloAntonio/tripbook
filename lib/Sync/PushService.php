@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Sync;
+namespace OCA\Tripbook\Sync;
 
-use OCA\Viajes\Db\PushResultStore;
-use OCA\Viajes\Db\SyncClient;
-use OCA\Viajes\Db\SyncClientRepository;
-use OCA\Viajes\Exception\ClientForbidden;
-use OCA\Viajes\Exception\ValidationFailed;
+use OCA\Tripbook\Db\PushResultStore;
+use OCA\Tripbook\Db\SyncClient;
+use OCA\Tripbook\Db\SyncClientRepository;
+use OCA\Tripbook\Exception\ClientForbidden;
+use OCA\Tripbook\Exception\ValidationFailed;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\DB\Exception;
 use OCP\IDBConnection;
@@ -112,7 +112,7 @@ final class PushService {
 				}
 				$this->afterCommit->discardSince($mark);
 				$this->logger->error('Sync push of client {clientId} stopped at mutation {mutationId}: {message}', [
-					'app' => 'viajes',
+					'app' => 'tripbook',
 					'clientId' => $clientId,
 					'mutationId' => $mutationId,
 					'message' => $e->getMessage(),

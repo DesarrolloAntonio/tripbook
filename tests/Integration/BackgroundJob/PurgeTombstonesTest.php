@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Tests\Integration\BackgroundJob;
+namespace OCA\Tripbook\Tests\Integration\BackgroundJob;
 
-use OCA\Viajes\BackgroundJob\PurgeTombstones;
-use OCA\Viajes\Db\PushResultStore;
-use OCA\Viajes\Db\UserStateRepository;
-use OCA\Viajes\Sync\ApplyResult;
-use OCA\Viajes\Sync\EntityWriter;
-use OCA\Viajes\Sync\Mutation;
-use OCA\Viajes\Sync\PullService;
+use OCA\Tripbook\BackgroundJob\PurgeTombstones;
+use OCA\Tripbook\Db\PushResultStore;
+use OCA\Tripbook\Db\UserStateRepository;
+use OCA\Tripbook\Sync\ApplyResult;
+use OCA\Tripbook\Sync\EntityWriter;
+use OCA\Tripbook\Sync\Mutation;
+use OCA\Tripbook\Sync\PullService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\IJobList;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -23,7 +23,7 @@ use OCP\Server;
 use PHPUnit\Framework\TestCase;
 
 final class PurgeTombstonesTest extends TestCase {
-	private const array TABLES = ['viajes_memberships', 'viajes_collections', 'viajes_photos', 'viajes_places', 'viajes_travel', 'viajes_users', 'viajes_clients', 'viajes_push_results'];
+	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users', 'tripbook_clients', 'tripbook_push_results'];
 	private const int NOW = 1_800_000_000;
 	private const int DAY = 86400;
 
@@ -110,7 +110,7 @@ final class PurgeTombstonesTest extends TestCase {
 	private function client(string $suffix, string $userId, int $daysAgo): string {
 		$id = substr($this->clientPrefix . '-' . $suffix, 0, 36);
 		$qb = $this->connection->getQueryBuilder();
-		$qb->insert('viajes_clients')
+		$qb->insert('tripbook_clients')
 			->values([
 				'client_id' => $qb->createNamedParameter($id),
 				'user_id' => $qb->createNamedParameter($userId),
@@ -131,19 +131,19 @@ final class PurgeTombstonesTest extends TestCase {
 		$this->delete($this->userId, 'place', $recentPlace);
 		$this->delete($this->userId, 'collection', $oldCollection);
 		$this->delete($this->otherUserId, 'place', $otherUserPlace);
-		$this->age('viajes_places', $oldPlace, 91);
-		$this->age('viajes_places', $recentPlace, 89);
-		$this->age('viajes_collections', $oldCollection, 200);
-		$this->age('viajes_places', $livePlace, 500);
-		$this->age('viajes_places', $otherUserPlace, 91);
+		$this->age('tripbook_places', $oldPlace, 91);
+		$this->age('tripbook_places', $recentPlace, 89);
+		$this->age('tripbook_collections', $oldCollection, 200);
+		$this->age('tripbook_places', $livePlace, 500);
+		$this->age('tripbook_places', $otherUserPlace, 91);
 
 		$this->runJob();
 
-		$this->assertFalse($this->exists('viajes_places', $oldPlace));
-		$this->assertFalse($this->exists('viajes_collections', $oldCollection));
-		$this->assertTrue($this->exists('viajes_places', $recentPlace));
-		$this->assertTrue($this->exists('viajes_places', $livePlace), 'live rows are never purged, however old');
-		$this->assertFalse($this->exists('viajes_places', $otherUserPlace));
+		$this->assertFalse($this->exists('tripbook_places', $oldPlace));
+		$this->assertFalse($this->exists('tripbook_collections', $oldCollection));
+		$this->assertTrue($this->exists('tripbook_places', $recentPlace));
+		$this->assertTrue($this->exists('tripbook_places', $livePlace), 'live rows are never purged, however old');
+		$this->assertFalse($this->exists('tripbook_places', $otherUserPlace));
 	}
 
 	public function testPurgesMembershipTombstones(): void {
@@ -151,12 +151,12 @@ final class PurgeTombstonesTest extends TestCase {
 		$collection = $this->upsert($this->userId, 'collection', ['name' => 'C']);
 		$membership = $this->upsert($this->userId, 'membership', ['placeId' => $place, 'collectionId' => $collection]);
 		$this->delete($this->userId, 'membership', $membership);
-		$this->age('viajes_memberships', $membership, 100);
+		$this->age('tripbook_memberships', $membership, 100);
 
 		$this->runJob();
 
-		$this->assertFalse($this->exists('viajes_memberships', $membership));
-		$this->assertTrue($this->exists('viajes_places', $place));
+		$this->assertFalse($this->exists('tripbook_memberships', $membership));
+		$this->assertTrue($this->exists('tripbook_places', $place));
 	}
 
 	public function testSetsPurgedVersionSoOldCursorsReset(): void {
@@ -166,7 +166,7 @@ final class PurgeTombstonesTest extends TestCase {
 		$cursor = $pull->pull($this->userId, 0)['cursor'];
 		$this->assertGreaterThan(0, $cursor);
 		$deletedVersion = $this->delete($this->userId, 'place', $old);
-		$this->age('viajes_places', $old, 120);
+		$this->age('tripbook_places', $old, 120);
 
 		$this->runJob();
 
@@ -186,16 +186,16 @@ final class PurgeTombstonesTest extends TestCase {
 		$old = $this->upsert($this->userId, 'place', ['name' => 'Old']);
 		$this->upsert($this->otherUserId, 'place', ['name' => 'Live']);
 		$this->delete($this->userId, 'place', $old);
-		$this->age('viajes_places', $old, 100);
+		$this->age('tripbook_places', $old, 100);
 		$qb = $this->connection->getQueryBuilder();
-		$qb->update('viajes_users')
+		$qb->update('tripbook_users')
 			->set('purged_version', $qb->createNamedParameter(1000, IQueryBuilder::PARAM_INT))
 			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($this->userId)))
 			->executeStatement();
 
 		$this->runJob();
 
-		$this->assertFalse($this->exists('viajes_places', $old));
+		$this->assertFalse($this->exists('tripbook_places', $old));
 		$this->assertSame(1000, $this->purgedVersion($this->userId));
 		$this->assertSame(0, $this->purgedVersion($this->otherUserId));
 	}
@@ -204,9 +204,9 @@ final class PurgeTombstonesTest extends TestCase {
 		$place = $this->upsert($this->userId, 'place', ['name' => 'Gone']);
 		$seen = Server::get(PullService::class)->pull($this->userId, 0)['cursor'];
 		$this->delete($this->userId, 'place', $place);
-		$this->age('viajes_places', $place, 120);
+		$this->age('tripbook_places', $place, 120);
 		$this->runJob();
-		$this->assertFalse($this->exists('viajes_places', $place));
+		$this->assertFalse($this->exists('tripbook_places', $place));
 
 		// A device that was offline since before the delete edits the place.
 		$result = $this->writer->apply($this->userId, new Mutation('place', $place, 'upsert', $seen, ['name' => 'Back']));
@@ -214,7 +214,7 @@ final class PurgeTombstonesTest extends TestCase {
 		$this->assertSame(ApplyResult::REJECTED, $result->status);
 		$this->assertSame(ApplyResult::REASON_DELETED, $result->reason);
 		$this->assertNull($result->server);
-		$this->assertFalse($this->exists('viajes_places', $place));
+		$this->assertFalse($this->exists('tripbook_places', $place));
 	}
 
 	public function testRemovesStaleClients(): void {
@@ -224,7 +224,7 @@ final class PurgeTombstonesTest extends TestCase {
 		$this->runJob();
 
 		$qb = $this->connection->getQueryBuilder();
-		$result = $qb->select('client_id')->from('viajes_clients')
+		$result = $qb->select('client_id')->from('tripbook_clients')
 			->where($qb->expr()->in('client_id', $qb->createNamedParameter([$stale, $fresh], IQueryBuilder::PARAM_STR_ARRAY)))
 			->executeQuery();
 		$left = $result->fetchFirstColumn();

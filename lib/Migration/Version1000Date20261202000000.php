@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Migration;
+namespace OCA\Tripbook\Migration;
 
 use Closure;
 use OCP\DB\ISchemaWrapper;
@@ -22,22 +22,22 @@ use OCP\Migration\SimpleMigrationStep;
  *
  * @psalm-suppress UnusedClass discovered by the migration service
  */
-#[DropIndex(table: 'viajes_memberships', type: IndexType::UNIQUE, description: 'Live pairs are kept unique by the entity writer')]
-#[AddIndex(table: 'viajes_memberships', type: IndexType::INDEX, description: 'Pair lookup')]
+#[DropIndex(table: 'tripbook_memberships', type: IndexType::UNIQUE, description: 'Live pairs are kept unique by the entity writer')]
+#[AddIndex(table: 'tripbook_memberships', type: IndexType::INDEX, description: 'Pair lookup')]
 class Version1000Date20261202000000 extends SimpleMigrationStep {
 	#[\Override]
 	public function changeSchema(IOutput $output, Closure $schemaClosure, array $options): ?ISchemaWrapper {
 		$schema = $schemaClosure();
-		if (!$schema->hasTable('viajes_memberships')) {
+		if (!$schema->hasTable('tripbook_memberships')) {
 			return null;
 		}
-		$table = $schema->getTable('viajes_memberships');
-		if (!$table->hasIndex('viajes_membs_pair')) {
+		$table = $schema->getTable('tripbook_memberships');
+		if (!$table->hasIndex('tripbook_membs_pair')) {
 			return null;
 		}
 
-		$table->dropIndex('viajes_membs_pair');
-		$table->addIndex(['user_id', 'place_id', 'collection_id'], 'viajes_membs_lookup');
+		$table->dropIndex('tripbook_membs_pair');
+		$table->addIndex(['user_id', 'place_id', 'collection_id'], 'tripbook_membs_lookup');
 		return $schema;
 	}
 }

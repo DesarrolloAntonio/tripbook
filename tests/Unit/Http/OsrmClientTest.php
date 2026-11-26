@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Tests\Unit\Http;
+namespace OCA\Tripbook\Tests\Unit\Http;
 
-use OCA\Viajes\Http\JsonFetcher;
-use OCA\Viajes\Http\OsrmClient;
+use OCA\Tripbook\Http\JsonFetcher;
+use OCA\Tripbook\Http\OsrmClient;
 use OCP\App\IAppManager;
 use OCP\Http\Client\IClient;
 use OCP\Http\Client\IClientService;
@@ -22,9 +22,9 @@ final class OsrmClientTest extends TestCase {
 		$service = $this->createMock(IClientService::class);
 		$service->method('newClient')->willReturn($http);
 		$apps = $this->createMock(IAppManager::class);
-		$apps->method('getAppVersion')->with('viajes')->willReturn('1.2.3');
+		$apps->method('getAppVersion')->with('tripbook')->willReturn('1.2.3');
 		$config = $this->createMock(IAppConfig::class);
-		$config->method('getValueString')->with('viajes', 'osrm_url')->willReturn($configured);
+		$config->method('getValueString')->with('tripbook', 'osrm_url')->willReturn($configured);
 		return new OsrmClient(new JsonFetcher($service, $apps, new NullLogger()), $config);
 	}
 
@@ -41,7 +41,7 @@ final class OsrmClientTest extends TestCase {
 			->with(
 				'https://osrm.example.org/route/v1/driving/-3.75,40.25;-4.1,41.5?overview=false',
 				$this->callback(static fn (array $options): bool => $options['timeout'] === 10
-					&& $options['headers']['User-Agent'] === 'Viajes-Nextcloud-App/1.2.3'),
+					&& $options['headers']['User-Agent'] === 'Tripbook-Nextcloud-App/1.2.3'),
 			)
 			->willReturn($this->response(200, '{"code":"Ok","routes":[{"duration":5400.4,"distance":120345.6}]}'));
 

@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 Viajes contributors
+# SPDX-FileCopyrightText: 2026 Tripbook contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 name: PHPUnit MySQL
@@ -49,7 +49,7 @@ jobs:
       - name: Checkout app
         uses: actions/checkout@v4
         with:
-          path: apps/viajes
+          path: apps/tripbook
           persist-credentials: false
 
       - name: Set up php ${{ matrix.php-versions }}
@@ -64,24 +64,24 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install app dependencies
-        working-directory: apps/viajes
+        working-directory: apps/tripbook
         run: composer i
 
       - name: Set up Nextcloud
         run: |
           mkdir -p data
           php occ maintenance:install --verbose --database=mysql --database-name=nextcloud --database-host=127.0.0.1 --database-port=4444 --database-user=root --database-pass=rootpassword --admin-user admin --admin-pass admin
-          php occ app:enable --force viajes
+          php occ app:enable --force tripbook
 
       - name: Unit tests
-        working-directory: apps/viajes
+        working-directory: apps/tripbook
         env:
           NEXTCLOUD_ROOT: ${{ github.workspace }}
           COMPOSER_PROCESS_TIMEOUT: 0
         run: composer run test:unit
 
       - name: Integration tests
-        working-directory: apps/viajes
+        working-directory: apps/tripbook
         env:
           NEXTCLOUD_ROOT: ${{ github.workspace }}
           COMPOSER_PROCESS_TIMEOUT: 0

@@ -1,8 +1,8 @@
 <!--
-  - SPDX-FileCopyrightText: 2026 Viajes contributors
+  - SPDX-FileCopyrightText: 2026 Tripbook contributors
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
-# Viajes
+# Tripbook
 
 A Nextcloud app (working name) to keep a personal library of travel places:
 places, collections, photos and travel times, with an offline-first sync API
@@ -15,7 +15,7 @@ This repository contains the server side (there is no web interface yet):
 - **Places and collections**: places with name, Markdown description,
   coordinates, category, status, rating, links and tags, grouped in collections.
 - **Photos**: photo rows synced like any entity, image files stored in the
-  user's Nextcloud Files (`Viajes/` by default, hidden from the Photos and
+  user's Nextcloud Files (`Tripbook/` by default, hidden from the Photos and
   Memories timelines) with Nextcloud previews.
 - **Travel times**: drive time and distance from the user's home to each place,
   computed in background jobs with [OSRM](https://project-osrm.org/).
@@ -24,14 +24,14 @@ This repository contains the server side (there is no web interface yet):
 - **Sync API** for offline-first clients (pull/push with per-field conflict
   detection, idempotent resends, tombstones) and a **REST API** for scripts
   and a future web UI. Both are OCS endpoints under
-  `/ocs/v2.php/apps/viajes/api/v1`; see [`docs/sync-protocol.md`](docs/sync-protocol.md)
+  `/ocs/v2.php/apps/tripbook/api/v1`; see [`docs/sync-protocol.md`](docs/sync-protocol.md)
   and [`openapi.json`](openapi.json).
 - Daily cleanup of old tombstones, push results and stale sync clients; all
   of a user's data is removed when the user is deleted.
 
 ## Configuration
 
-Admin settings (app config, e.g. `occ config:app:set viajes osrm_url --value=...`):
+Admin settings (app config, e.g. `occ config:app:set tripbook osrm_url --value=...`):
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -50,7 +50,7 @@ user's browser or phone directly):
 - **Nominatim** (geocoding) receives the **search text** the user types and the
   user's language (`Accept-Language`).
 
-Requests carry the User-Agent `Viajes-Nextcloud-App/<version>` and no user
+Requests carry the User-Agent `Tripbook-Nextcloud-App/<version>` and no user
 name or other identifier, but the services see the server's IP address and can
 log what they receive. The defaults are the public OpenStreetMap community
 instances, which have their own usage policies and are not meant for heavy
@@ -69,7 +69,7 @@ bash scripts/dev-setup.sh
 The script is idempotent. It installs PHP 8.3 (from packages.sury.org) and
 composer, clones Nextcloud `stable35` into `~/nc35`, installs it with SQLite
 (`admin` / `admin`, development only), links this repository as
-`~/nc35/apps/viajes`, runs `composer install` and enables the app.
+`~/nc35/apps/tripbook`, runs `composer install` and enables the app.
 
 To look at the app in a browser instead, copy `.env.example` to `.env`, edit it
 and run `docker compose -f compose.dev.yaml up -d`.

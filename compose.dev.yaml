@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 Viajes contributors
+# SPDX-FileCopyrightText: 2026 Tripbook contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # Throwaway Nextcloud 35 to look at the app in a browser.
@@ -6,7 +6,7 @@
 #
 #   cp .env.example .env   # then edit
 #   docker compose -f compose.dev.yaml up -d
-#   docker compose -f compose.dev.yaml exec -u www-data nextcloud php occ app:enable viajes
+#   docker compose -f compose.dev.yaml exec -u www-data nextcloud php occ app:enable tripbook
 services:
   nextcloud:
     image: nextcloud:35-apache
@@ -19,7 +19,7 @@ services:
       NEXTCLOUD_TRUSTED_DOMAINS: ${NEXTCLOUD_TRUSTED_DOMAINS:?set in .env}
     volumes:
       - nextcloud:/var/www/html
-      - ./:/var/www/html/custom_apps/viajes:ro
+      - ./:/var/www/html/custom_apps/tripbook:ro
 
 volumes:
   nextcloud:

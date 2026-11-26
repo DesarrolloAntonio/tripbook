@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Db;
+namespace OCA\Tripbook\Db;
 
 use OCP\AppFramework\ORM\Attribute\Column;
 use OCP\AppFramework\ORM\Attribute\Entity;
@@ -15,7 +15,7 @@ use OCP\DB\Schema\ColumnType;
 /**
  * @psalm-suppress MissingConstructor, PossiblyUnusedProperty hydrated by the ORM
  */
-#[Entity(name: 'viajes_users')]
+#[Entity(name: 'tripbook_users')]
 final class UserState {
 	#[Id]
 	#[Column(name: 'user_id', type: ColumnType::String, length: 64)]
@@ -38,8 +38,8 @@ final class UserState {
 	#[Column(name: 'home_label', type: ColumnType::String, length: 255, nullable: true)]
 	public ?string $homeLabel = null;
 
-	#[Column(name: 'photo_folder', type: ColumnType::String, length: 255, default: 'Viajes')]
-	public string $photoFolder = 'Viajes';
+	#[Column(name: 'photo_folder', type: ColumnType::String, length: 255, default: 'Tripbook')]
+	public string $photoFolder = 'Tripbook';
 
 	#[Column(name: 'settings_version', type: ColumnType::Bigint)]
 	public int $settingsVersion = 0;

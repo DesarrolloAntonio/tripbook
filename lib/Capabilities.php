@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes;
+namespace OCA\Tripbook;
 
 use OCP\Capabilities\ICapability;
 
@@ -20,10 +20,10 @@ final class Capabilities implements ICapability {
 	public const int SYNC_PROTOCOL = 1;
 
 	/**
-	 * @return array{viajes: array{apiVersion: string, syncProtocol: int}}
+	 * @return array{tripbook: array{apiVersion: string, syncProtocol: int}}
 	 */
 	#[\Override]
 	public function getCapabilities(): array {
-		return ['viajes' => ['apiVersion' => self::API_VERSION, 'syncProtocol' => self::SYNC_PROTOCOL]];
+		return ['tripbook' => ['apiVersion' => self::API_VERSION, 'syncProtocol' => self::SYNC_PROTOCOL]];
 	}
 }

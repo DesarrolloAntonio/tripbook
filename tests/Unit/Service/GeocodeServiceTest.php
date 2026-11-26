@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Tests\Unit\Service;
+namespace OCA\Tripbook\Tests\Unit\Service;
 
-use OCA\Viajes\Exception\UpstreamFailed;
-use OCA\Viajes\Http\JsonFetcher;
-use OCA\Viajes\Http\NominatimClient;
-use OCA\Viajes\Service\GeocodeService;
+use OCA\Tripbook\Exception\UpstreamFailed;
+use OCA\Tripbook\Http\JsonFetcher;
+use OCA\Tripbook\Http\NominatimClient;
+use OCA\Tripbook\Service\GeocodeService;
 use OCP\App\IAppManager;
 use OCP\Http\Client\IClient;
 use OCP\Http\Client\IClientService;

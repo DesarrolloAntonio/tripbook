@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Db;
+namespace OCA\Tripbook\Db;
 
 use OCP\AppFramework\ORM\Attribute\Column;
 use OCP\AppFramework\ORM\Attribute\Entity;
@@ -14,7 +14,7 @@ use OCP\DB\Schema\ColumnType;
 /**
  * @psalm-suppress MissingConstructor, PossiblyUnusedProperty hydrated by the ORM
  */
-#[Entity(name: 'viajes_collections')]
+#[Entity(name: 'tripbook_collections')]
 final class Collection {
 	use SyncColumns;
 

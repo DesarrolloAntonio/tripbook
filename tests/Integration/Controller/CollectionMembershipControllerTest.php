@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Tests\Integration\Controller;
+namespace OCA\Tripbook\Tests\Integration\Controller;
 
-use OCA\Viajes\Sync\Uuid;
+use OCA\Tripbook\Sync\Uuid;
 
 final class CollectionMembershipControllerTest extends OcsHttpTestCase {
 	public function testCollectionCrudAndConflict(): void {

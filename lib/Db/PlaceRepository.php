@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Db;
+namespace OCA\Tripbook\Db;
 
 use OCP\DB\QueryBuilder\IQueryBuilder;
 
@@ -41,7 +41,7 @@ final class PlaceRepository extends SyncRepository {
 		}
 		if ($filter->collectionId !== null) {
 			// At most one live membership per pair, so the join does not duplicate places.
-			$qb->innerJoin('p', 'viajes_memberships', 'm', $qb->expr()->andX(
+			$qb->innerJoin('p', 'tripbook_memberships', 'm', $qb->expr()->andX(
 				$qb->expr()->eq('m.place_id', 'p.id'),
 				$qb->expr()->eq('m.user_id', 'p.user_id'),
 				$qb->expr()->eq('m.collection_id', $qb->createNamedParameter($filter->collectionId)),

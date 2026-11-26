@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Controller;
+namespace OCA\Tripbook\Controller;
 
-use OCA\Viajes\AppInfo\Application;
-use OCA\Viajes\Exception\ClientForbidden;
-use OCA\Viajes\Exception\ValidationFailed;
-use OCA\Viajes\ResponseDefinitions;
-use OCA\Viajes\Sync\PullService;
-use OCA\Viajes\Sync\PushService;
+use OCA\Tripbook\AppInfo\Application;
+use OCA\Tripbook\Exception\ClientForbidden;
+use OCA\Tripbook\Exception\ValidationFailed;
+use OCA\Tripbook\ResponseDefinitions;
+use OCA\Tripbook\Sync\PullService;
+use OCA\Tripbook\Sync\PushService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -24,10 +24,10 @@ use OCP\IUserSession;
 /**
  * Offline-first sync endpoints. Protocol: docs/sync-protocol.md.
  *
- * @psalm-import-type ViajesSyncPullPage from ResponseDefinitions
- * @psalm-import-type ViajesSyncMutation from ResponseDefinitions
- * @psalm-import-type ViajesSyncPushResponse from ResponseDefinitions
- * @psalm-import-type ViajesError from ResponseDefinitions
+ * @psalm-import-type TripbookSyncPullPage from ResponseDefinitions
+ * @psalm-import-type TripbookSyncMutation from ResponseDefinitions
+ * @psalm-import-type TripbookSyncPushResponse from ResponseDefinitions
+ * @psalm-import-type TripbookError from ResponseDefinitions
  *
  * @psalm-suppress UnusedClass routed by the framework (#[ApiRoute])
  */
@@ -51,7 +51,7 @@ final class SyncController extends OCSController {
 	 *
 	 * @param int<0, max> $cursor Last cursor the client fully applied; 0 downloads everything
 	 * @param int<1, 1000> $limit Rows per page before the last version is completed
-	 * @return DataResponse<Http::STATUS_OK, ViajesSyncPullPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, ViajesError, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TripbookSyncPullPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, TripbookError, array{}>
 	 *
 	 * 200: A page of changes, or a reset request
 	 * 400: cursor or limit is not an integer in range
@@ -77,7 +77,7 @@ final class SyncController extends OCSController {
 			return self::badRequest($errors);
 		}
 
-		/** @var ViajesSyncPullPage $page Serializer rows have the documented shapes */
+		/** @var TripbookSyncPullPage $page Serializer rows have the documented shapes */
 		$page = $this->pullService->pull($this->userId(), $cursor, $limit);
 		return new DataResponse($page);
 	}
@@ -92,8 +92,8 @@ final class SyncController extends OCSController {
 	 * after `lastMutationId` if the response holds fewer results than mutations sent.
 	 *
 	 * @param string $clientId UUID v7 of this installation, generated once and kept on the device
-	 * @param list<ViajesSyncMutation> $mutations At most 200, with strictly increasing mutationId
-	 * @return DataResponse<Http::STATUS_OK, ViajesSyncPushResponse, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN, ViajesError, array{}>
+	 * @param list<TripbookSyncMutation> $mutations At most 200, with strictly increasing mutationId
+	 * @return DataResponse<Http::STATUS_OK, TripbookSyncPushResponse, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN, TripbookError, array{}>
 	 *
 	 * 200: One result per handled mutation, in order
 	 * 400: Malformed request; nothing was applied
@@ -113,7 +113,7 @@ final class SyncController extends OCSController {
 
 	/**
 	 * @param array<string, string> $errors
-	 * @return DataResponse<Http::STATUS_BAD_REQUEST, ViajesError, array{}>
+	 * @return DataResponse<Http::STATUS_BAD_REQUEST, TripbookError, array{}>
 	 */
 	private static function badRequest(array $errors): DataResponse {
 		$message = implode('; ', array_map(static fn (string $field, string $error): string => $field . ' ' . $error, array_keys($errors), $errors));

@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Tests\Integration\Controller;
+namespace OCA\Tripbook\Tests\Integration\Controller;
 
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
@@ -20,8 +20,8 @@ use PHPUnit\Framework\TestCase;
  * users per test and removes them and their rows afterwards.
  */
 abstract class OcsHttpTestCase extends TestCase {
-	private const array TABLES = ['viajes_memberships', 'viajes_collections', 'viajes_photos', 'viajes_places', 'viajes_travel', 'viajes_users', 'viajes_clients', 'viajes_push_results'];
-	protected const string BASE = '/ocs/v2.php/apps/viajes/api/v1';
+	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users', 'tripbook_clients', 'tripbook_push_results'];
+	protected const string BASE = '/ocs/v2.php/apps/tripbook/api/v1';
 
 	/** @var resource|null */
 	private static $server = null;

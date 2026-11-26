@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Tests\Integration\Sync;
+namespace OCA\Tripbook\Tests\Integration\Sync;
 
-use OCA\Viajes\Db\PhotoRepository;
-use OCA\Viajes\Db\PlaceRepository;
-use OCA\Viajes\Sync\AfterCommit;
-use OCA\Viajes\Sync\EntityWriter;
-use OCA\Viajes\Sync\Mutation;
+use OCA\Tripbook\Db\PhotoRepository;
+use OCA\Tripbook\Db\PlaceRepository;
+use OCA\Tripbook\Sync\AfterCommit;
+use OCA\Tripbook\Sync\EntityWriter;
+use OCA\Tripbook\Sync\Mutation;
 use OCP\IDBConnection;
 use OCP\Server;
 use PHPUnit\Framework\TestCase;
@@ -32,7 +32,7 @@ final class EntityWriterCommitFailureTest extends TestCase {
 			$this->connection->rollBack();
 		}
 		$this->afterCommit->discardSince(0);
-		foreach (['viajes_photos', 'viajes_places', 'viajes_users'] as $table) {
+		foreach (['tripbook_photos', 'tripbook_places', 'tripbook_users'] as $table) {
 			$qb = $this->connection->getQueryBuilder();
 			$qb->delete($table)->where($qb->expr()->eq('user_id', $qb->createNamedParameter($this->userId)))->executeStatement();
 		}

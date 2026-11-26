@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Sync;
+namespace OCA\Tripbook\Sync;
 
 use OCP\DB\Exception;
 use OCP\IDBConnection;
@@ -47,7 +47,7 @@ final class VersionClock {
 	public function current(string $userId): int {
 		$qb = $this->connection->getQueryBuilder();
 		$result = $qb->select('version')
-			->from('viajes_users')
+			->from('tripbook_users')
 			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
 			->executeQuery();
 		/** @var false|int|numeric-string $value */
@@ -58,7 +58,7 @@ final class VersionClock {
 
 	private function increment(string $userId): int {
 		$qb = $this->connection->getQueryBuilder();
-		return $qb->update('viajes_users')
+		return $qb->update('tripbook_users')
 			->set('version', $qb->createFunction('version + 1'))
 			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
 			->executeStatement();
@@ -73,7 +73,7 @@ final class VersionClock {
 	private function createRow(string $userId): void {
 		$qb = $this->connection->getQueryBuilder();
 		try {
-			$qb->insert('viajes_users')
+			$qb->insert('tripbook_users')
 				->values([
 					'user_id' => $qb->createNamedParameter($userId),
 					'version' => $qb->createNamedParameter(1),

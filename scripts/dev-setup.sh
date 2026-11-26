@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# SPDX-FileCopyrightText: 2026 Viajes contributors
+# SPDX-FileCopyrightText: 2026 Tripbook contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # Idempotent development environment setup: PHP 8.3, composer and a throwaway
-# Nextcloud 35 (SQLite) in ~/nc35 with this repository linked as apps/viajes.
+# Nextcloud 35 (SQLite) in ~/nc35 with this repository linked as apps/tripbook.
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -58,7 +58,7 @@ install_nextcloud() {
 }
 
 link_app() {
-	local target="$NC_DIR/apps/viajes"
+	local target="$NC_DIR/apps/tripbook"
 	if [ -L "$target" ] && [ "$(readlink -f "$target")" = "$REPO_DIR" ]; then
 		return
 	fi
@@ -74,5 +74,5 @@ install_composer
 install_nextcloud
 link_app
 (cd "$REPO_DIR" && composer install --no-interaction)
-(cd "$NC_DIR" && php occ app:enable viajes)
+(cd "$NC_DIR" && php occ app:enable tripbook)
 php "$NC_DIR/occ" status

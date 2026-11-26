@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Service;
+namespace OCA\Tripbook\Service;
 
-use OCA\Viajes\Db\Place;
-use OCA\Viajes\Db\PlaceRepository;
-use OCA\Viajes\Db\Travel;
-use OCA\Viajes\Db\TravelRepository;
-use OCA\Viajes\Db\UserStateRepository;
-use OCA\Viajes\Http\OsrmClient;
-use OCA\Viajes\Sync\VersionClock;
+use OCA\Tripbook\Db\Place;
+use OCA\Tripbook\Db\PlaceRepository;
+use OCA\Tripbook\Db\Travel;
+use OCA\Tripbook\Db\TravelRepository;
+use OCA\Tripbook\Db\UserStateRepository;
+use OCA\Tripbook\Http\OsrmClient;
+use OCA\Tripbook\Sync\VersionClock;
 use OCP\IDBConnection;
 
 /**

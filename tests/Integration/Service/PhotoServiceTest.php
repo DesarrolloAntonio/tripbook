@@ -2,21 +2,21 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Tests\Integration\Service;
+namespace OCA\Tripbook\Tests\Integration\Service;
 
-use OCA\Viajes\Db\PhotoRepository;
-use OCA\Viajes\Db\PlaceRepository;
-use OCA\Viajes\Exception\NotFound;
-use OCA\Viajes\Service\PhotoService;
-use OCA\Viajes\Sync\AfterCommit;
-use OCA\Viajes\Sync\ApplyResult;
-use OCA\Viajes\Sync\EntityWriter;
-use OCA\Viajes\Sync\Mutation;
-use OCA\Viajes\Sync\PullService;
-use OCA\Viajes\Sync\VersionClock;
+use OCA\Tripbook\Db\PhotoRepository;
+use OCA\Tripbook\Db\PlaceRepository;
+use OCA\Tripbook\Exception\NotFound;
+use OCA\Tripbook\Service\PhotoService;
+use OCA\Tripbook\Sync\AfterCommit;
+use OCA\Tripbook\Sync\ApplyResult;
+use OCA\Tripbook\Sync\EntityWriter;
+use OCA\Tripbook\Sync\Mutation;
+use OCA\Tripbook\Sync\PullService;
+use OCA\Tripbook\Sync\VersionClock;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\Files\File;
 use OCP\Files\Folder;
@@ -27,7 +27,7 @@ use OCP\Server;
 use PHPUnit\Framework\TestCase;
 
 final class PhotoServiceTest extends TestCase {
-	private const array TABLES = ['viajes_memberships', 'viajes_collections', 'viajes_photos', 'viajes_places', 'viajes_travel', 'viajes_users'];
+	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users'];
 
 	private IDBConnection $connection;
 	private EntityWriter $writer;
@@ -157,12 +157,12 @@ final class PhotoServiceTest extends TestCase {
 		$this->assertSame('image/png', $photo->mime);
 		$this->assertGreaterThan($before->version, $photo->version);
 
-		$file = $this->userFolder()->get('Viajes/' . $placeId . '/' . $photoId . '.png');
+		$file = $this->userFolder()->get('Tripbook/' . $placeId . '/' . $photoId . '.png');
 		$this->assertInstanceOf(File::class, $file);
 		$this->assertSame($photo->fileId, $file->getId());
 		$this->assertSame($bytes, $file->getContent());
 
-		$nomedia = $this->userFolder()->get('Viajes/.nomedia');
+		$nomedia = $this->userFolder()->get('Tripbook/.nomedia');
 		$this->assertInstanceOf(File::class, $nomedia);
 		$this->assertSame(0, $nomedia->getSize(), 'Photos only honours an empty .nomedia');
 
@@ -189,7 +189,7 @@ final class PhotoServiceTest extends TestCase {
 
 		$this->assertSame($first->fileId, $second->fileId, 'same file, new content');
 		$this->assertGreaterThan($first->version, $second->version);
-		$folder = $this->userFolder()->get('Viajes/' . $placeId);
+		$folder = $this->userFolder()->get('Tripbook/' . $placeId);
 		$this->assertInstanceOf(Folder::class, $folder);
 		$this->assertCount(1, $folder->getDirectoryListing());
 		$file = $folder->get($photoId . '.png');
@@ -227,7 +227,7 @@ final class PhotoServiceTest extends TestCase {
 		$other = $this->photos->findOwned($this->otherUserId, $otherPhoto);
 		$this->assertNotNull($other);
 		$this->assertNull($other->fileId);
-		$this->assertFalse($this->userFolder()->nodeExists('Viajes/' . $otherPhoto . '.png'));
+		$this->assertFalse($this->userFolder()->nodeExists('Tripbook/' . $otherPhoto . '.png'));
 	}
 
 	public function testCoverMustBelongToSamePlace(): void {

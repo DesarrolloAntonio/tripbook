@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Tests\Unit\Sync;
+namespace OCA\Tripbook\Tests\Unit\Sync;
 
-use OCA\Viajes\Exception\ValidationFailed;
-use OCA\Viajes\Sync\Validator\CollectionValidator;
+use OCA\Tripbook\Exception\ValidationFailed;
+use OCA\Tripbook\Sync\Validator\CollectionValidator;
 use PHPUnit\Framework\TestCase;
 
 final class CollectionValidatorTest extends TestCase {

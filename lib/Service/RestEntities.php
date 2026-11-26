@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Service;
+namespace OCA\Tripbook\Service;
 
-use OCA\Viajes\Db\SyncRepository;
-use OCA\Viajes\ResponseDefinitions;
-use OCA\Viajes\Sync\ApplyResult;
-use OCA\Viajes\Sync\EntityWriter;
-use OCA\Viajes\Sync\Mutation;
-use OCA\Viajes\Sync\Serializer;
-use OCA\Viajes\Sync\Uuid;
+use OCA\Tripbook\Db\SyncRepository;
+use OCA\Tripbook\ResponseDefinitions;
+use OCA\Tripbook\Sync\ApplyResult;
+use OCA\Tripbook\Sync\EntityWriter;
+use OCA\Tripbook\Sync\Mutation;
+use OCA\Tripbook\Sync\Serializer;
+use OCA\Tripbook\Sync\Uuid;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IRequest;
@@ -35,7 +35,7 @@ use OCP\IUserSession;
  * Request bodies are read with getParams() because the fields are the entity's (validated
  * by its validator), not fixed method parameters.
  *
- * @psalm-import-type ViajesError from ResponseDefinitions
+ * @psalm-import-type TripbookError from ResponseDefinitions
  */
 final class RestEntities {
 	/** Keys of getParams() that are never entity fields: framework, route and read-only columns. */
@@ -195,7 +195,7 @@ final class RestEntities {
 		return new DataResponse($data, $status, ['ETag' => '"' . (is_int($version) ? $version : 0) . '"']);
 	}
 
-	/** @return DataResponse<Http::STATUS_NOT_FOUND, ViajesError, array{}> */
+	/** @return DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}> */
 	public static function notFound(): DataResponse {
 		return self::error(Http::STATUS_NOT_FOUND, ['id' => 'not found']);
 	}
@@ -204,7 +204,7 @@ final class RestEntities {
 	 * @template S of Http::STATUS_*
 	 * @param S $status
 	 * @param array<string, string> $errors
-	 * @return DataResponse<S, ViajesError, array{}>
+	 * @return DataResponse<S, TripbookError, array{}>
 	 */
 	public static function error(int $status, array $errors): DataResponse {
 		$message = implode('; ', array_map(static fn (string $field, string $error): string => $field . ' ' . $error, array_keys($errors), $errors));

@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Tests\Unit\Sync;
+namespace OCA\Tripbook\Tests\Unit\Sync;
 
-use OCA\Viajes\Sync\Uuid;
+use OCA\Tripbook\Sync\Uuid;
 use PHPUnit\Framework\TestCase;
 
 final class UuidTest extends TestCase {

@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Tests\Integration\Sync;
+namespace OCA\Tripbook\Tests\Integration\Sync;
 
-use OCA\Viajes\Db\CollectionRepository;
-use OCA\Viajes\Db\MembershipRepository;
-use OCA\Viajes\Db\PlaceRepository;
-use OCA\Viajes\Sync\ApplyResult;
-use OCA\Viajes\Sync\EntityWriter;
-use OCA\Viajes\Sync\Mutation;
+use OCA\Tripbook\Db\CollectionRepository;
+use OCA\Tripbook\Db\MembershipRepository;
+use OCA\Tripbook\Db\PlaceRepository;
+use OCA\Tripbook\Sync\ApplyResult;
+use OCA\Tripbook\Sync\EntityWriter;
+use OCA\Tripbook\Sync\Mutation;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 use OCP\Server;
@@ -38,7 +38,7 @@ final class EntityWriterCollectionTest extends TestCase {
 		while ($this->connection->inTransaction()) {
 			$this->connection->rollBack();
 		}
-		foreach (['viajes_memberships', 'viajes_collections', 'viajes_places', 'viajes_users'] as $table) {
+		foreach (['tripbook_memberships', 'tripbook_collections', 'tripbook_places', 'tripbook_users'] as $table) {
 			$qb = $this->connection->getQueryBuilder();
 			$qb->delete($table)
 				->where($qb->expr()->in('user_id', $qb->createNamedParameter([$this->userId, $this->otherUserId], IQueryBuilder::PARAM_STR_ARRAY)))

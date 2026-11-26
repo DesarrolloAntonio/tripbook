@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Viajes\Tests\Integration;
+namespace OCA\Tripbook\Tests\Integration;
 
-use OCA\Viajes\AppInfo\Application;
+use OCA\Tripbook\AppInfo\Application;
 use OCP\App\IAppManager;
 use OCP\Server;
 use PHPUnit\Framework\TestCase;
