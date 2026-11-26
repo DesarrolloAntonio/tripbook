@@ -154,9 +154,9 @@ final class PlaceValidator implements EntityValidator {
 			|| preg_match('/[\s\p{Z}\p{Cc}\\\\]/u', $value) === 1) {
 			throw new \DomainException($error);
 		}
-		$parts = parse_url($value) ?: [];
-		$scheme = strtolower($parts['scheme'] ?? '');
-		$host = $parts['host'] ?? '';
+		$parts = parse_url($value);
+		$scheme = $parts === false ? '' : strtolower($parts['scheme'] ?? '');
+		$host = $parts === false ? '' : ($parts['host'] ?? '');
 		if (!in_array($scheme, ['http', 'https'], true)
 			|| !str_starts_with(strtolower($value), $scheme . '://')
 			|| preg_match('/^(?:\[[0-9A-Fa-f:.]+\]|[^\/?#@\[\]<>"]+)$/u', $host) !== 1) {
