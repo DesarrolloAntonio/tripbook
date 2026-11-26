@@ -6,6 +6,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import MapCanvas from '../../../src/components/MapCanvas.vue'
+import { addCategoryIcons } from '../../../src/utils/categoryIcons.ts'
 import { CLUSTER_LAYER, HOME_SOURCE, PLACES_SOURCE, POINT_LAYER } from '../../../src/utils/mapLayers.ts'
 import { aSummary } from '../fixtures.ts'
 
@@ -22,6 +23,8 @@ const fake = vi.hoisted(() => ({
 		remove: () => void
 	}>,
 }))
+
+vi.mock('../../../src/utils/categoryIcons.ts', () => ({ addCategoryIcons: vi.fn() }))
 
 vi.mock('maplibre-gl/dist/maplibre-gl-worker.mjs?url', () => ({ default: '/worker.mjs' }))
 
@@ -101,6 +104,12 @@ describe('MapCanvas', () => {
 
 		const data = currentMap().sources.get(PLACES_SOURCE)?.data as { features: Array<{ properties: { id: string } }> }
 		expect(data.features.map((feature) => feature.properties.id)).toEqual(['with'])
+	})
+
+	it('registers the category icons in the marker text color', async () => {
+		await mountCanvas()
+
+		expect(addCategoryIcons).toHaveBeenCalledWith(currentMap(), expect.stringMatching(/^#/))
 	})
 
 	it('shows the home as its own source', async () => {

@@ -22,18 +22,34 @@ export function placeFilterOf(route: Pick<RouteLocationNormalizedLoaded, 'name' 
 	return parsePlaceQuery(query)
 }
 
-/** Keeps the places store on the route's filter: a changed filter reloads the first page. */
-export function useRoutePlaceQuery(): void {
+/** The grid lists pages of places; the map lists every match. */
+export type PlaceListScope = 'grid' | 'map'
+
+/** Keeps the places store on the route's filter: a changed filter reloads the list of `scope`. */
+export function useRoutePlaceQuery(scope: PlaceListScope = 'grid'): void {
 	const route = useRoute()
 	const places = usePlacesStore()
 
+	function isLoadedFor(filter: PlaceFilter): boolean {
+		return scope === 'map' ? places.isMapLoadedFor(filter) : places.loaded && samePlaceQuery(filter, places.query)
+	}
+
+	async function load(filter: PlaceFilter): Promise<void> {
+		if (scope === 'map') {
+			await places.loadAllForMap(filter)
+		} else {
+			places.setQuery(filter)
+			await places.loadPage(true)
+		}
+	}
+
+	// The filter is a new object whenever the URL changes (also when the map pans): reload only for another filter.
 	watch(() => placeFilterOf(route), async (filter) => {
-		if (places.loaded && samePlaceQuery(filter, places.query)) {
+		if (isLoadedFor(filter)) {
 			return
 		}
-		places.setQuery(filter)
 		try {
-			await places.loadPage(true)
+			await load(filter)
 		} catch (error) {
 			reportError(t('tripbook', 'Could not load the places'), error)
 		}

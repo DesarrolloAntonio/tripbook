@@ -10,13 +10,13 @@ import { aSummary } from '../fixtures.ts'
 describe('placesToGeoJson', () => {
 	it('keeps only the places with coordinates, as longitude/latitude points', () => {
 		const collection = placesToGeoJson([
-			aSummary({ id: 'a', latitude: 48.8, longitude: 2.3, status: 'visited' }),
+			aSummary({ id: 'a', latitude: 48.8, longitude: 2.3, status: 'visited', category: 'hotel' }),
 			aSummary({ id: 'b', latitude: null, longitude: null }),
 			aSummary({ id: 'c', latitude: 40, longitude: null }),
 		])
 
 		expect(collection.features).toEqual([
-			{ type: 'Feature', geometry: { type: 'Point', coordinates: [2.3, 48.8] }, properties: { id: 'a', status: 'visited' } },
+			{ type: 'Feature', geometry: { type: 'Point', coordinates: [2.3, 48.8] }, properties: { id: 'a', status: 'visited', category: 'hotel' } },
 		])
 	})
 

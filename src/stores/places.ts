@@ -8,11 +8,15 @@ import type { Place, PlaceFields, PlaceSummary, PlaceTravel } from '../api/types
 
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
+import { fetchUpTo } from '../api/paging.ts'
 import { createPlace, deletePlace, getPlace, listPlaces, updatePlace } from '../api/places.ts'
-import { toRouteQuery } from '../models/placeQuery.ts'
+import { samePlaceQuery, toRouteQuery } from '../models/placeQuery.ts'
 import { useStatsStore } from './stats.ts'
 
 export const PLACES_PAGE_SIZE = 200
+
+/** The map draws at most this many places; beyond it the view says so. */
+export const MAX_MAP_PLACES = 2000
 
 /** The server recalculates the drive time when the coordinates moved; until then it is pending. */
 const PENDING_TRAVEL: PlaceTravel = { durationS: null, distanceM: null, status: 'pending' }
@@ -22,7 +26,11 @@ function travelAfterUpdate(before: PlaceSummary, after: Place): PlaceTravel | nu
 	return moved ? PENDING_TRAVEL : before.travel
 }
 
-/** The listed places (grid and map) for the current query, plus full places cached by id. */
+/**
+ * The places of the grid (`items`, lazily paged for `query`) and of the map (`mapItems`: every
+ * match of one filter, up to MAX_MAP_PLACES), plus full places cached by id. Edits and
+ * removals keep both lists in sync.
+ */
 export const usePlacesStore = defineStore('places', () => {
 	const query = ref<PlaceFilter>({})
 	// shallowRef: hundreds of summaries are replaced, never mutated in place.
@@ -31,6 +39,10 @@ export const usePlacesStore = defineStore('places', () => {
 	const loading = ref(false)
 	const loaded = ref(false)
 	const hasMore = ref(true)
+	const mapItems = shallowRef<PlaceSummary[]>([])
+	const mapTruncated = ref(false)
+	// The filter `mapItems` was loaded for; null before the first map load.
+	const mapQuery = shallowRef<PlaceFilter | null>(null)
 	const byId = ref<Record<string, Place>>({})
 	// Each reset starts a new generation; pages of an older one are dropped.
 	let generation = 0
@@ -41,28 +53,20 @@ export const usePlacesStore = defineStore('places', () => {
 		query.value = filter
 	}
 
-	/**
-	 * Loads the next page, or the first one when `reset` (dropping what was listed). A request
-	 * superseded by a newer reset is dropped, its failure included: nobody waits for it anymore.
-	 */
-	async function loadPage(reset: boolean): Promise<void> {
-		if (reset) {
+	/** Starts a request; it stays current until a newer reset or map load supersedes it. */
+	function trackRequest(supersede: boolean): () => boolean {
+		if (supersede) {
 			generation++
-		} else if (loading.value || !hasMore.value) {
-			return
 		}
 		const requested = generation
-		const isCurrent = () => requested === generation
-		const offset = reset ? 0 : items.value.length
+		return () => requested === generation
+	}
+
+	/** Runs `work` while `loading`; a superseded request resolves silently, its failure included. */
+	async function settle(isCurrent: () => boolean, work: () => Promise<void>): Promise<void> {
 		loading.value = true
 		try {
-			const page = await listPlaces(query.value, PLACES_PAGE_SIZE, offset)
-			if (isCurrent()) {
-				items.value = reset ? page.items : [...items.value, ...page.items]
-				hiddenNoTravel.value = page.hiddenNoTravel
-				hasMore.value = page.items.length === PLACES_PAGE_SIZE
-				loaded.value = true
-			}
+			await work()
 		} catch (error) {
 			if (isCurrent()) {
 				throw error
@@ -72,6 +76,47 @@ export const usePlacesStore = defineStore('places', () => {
 				loading.value = false
 			}
 		}
+	}
+
+	/** Loads the next page, or the first one when `reset` (dropping what was listed). */
+	async function loadPage(reset: boolean): Promise<void> {
+		if (!reset && (loading.value || !hasMore.value)) {
+			return
+		}
+		const isCurrent = trackRequest(reset)
+		const offset = reset ? 0 : items.value.length
+		await settle(isCurrent, async () => {
+			const page = await listPlaces(query.value, PLACES_PAGE_SIZE, offset)
+			if (isCurrent()) {
+				items.value = reset ? page.items : [...items.value, ...page.items]
+				hiddenNoTravel.value = page.hiddenNoTravel
+				hasMore.value = page.items.length === PLACES_PAGE_SIZE
+				loaded.value = true
+			}
+		})
+	}
+
+	/** Loads every place matching `filter` for the map, instead of the grid's pages. */
+	async function loadAllForMap(filter: PlaceFilter): Promise<void> {
+		const isCurrent = trackRequest(true)
+		await settle(isCurrent, async () => {
+			let hidden = 0
+			const result = await fetchUpTo(async (limit, offset) => {
+				const page = await listPlaces(filter, limit, offset)
+				hidden = page.hiddenNoTravel
+				return page.items
+			}, MAX_MAP_PLACES)
+			if (isCurrent()) {
+				mapItems.value = result.items
+				mapTruncated.value = result.truncated
+				hiddenNoTravel.value = hidden
+				mapQuery.value = filter
+			}
+		})
+	}
+
+	function isMapLoadedFor(filter: PlaceFilter): boolean {
+		return mapQuery.value !== null && samePlaceQuery(filter, mapQuery.value)
 	}
 
 	async function fetchOne(id: string): Promise<Place> {
@@ -91,7 +136,7 @@ export const usePlacesStore = defineStore('places', () => {
 	async function update(id: string, fields: Partial<PlaceFields>, version: number): Promise<Place> {
 		const updated = await updatePlace(id, fields, version)
 		remember(updated)
-		items.value = items.value.map((item) => item.id === id ? { ...updated, travel: travelAfterUpdate(item, updated) } : item)
+		patchLists((list) => list.map((item) => item.id === id ? { ...updated, travel: travelAfterUpdate(item, updated) } : item))
 		void useStatsStore().reload()
 		return updated
 	}
@@ -99,8 +144,13 @@ export const usePlacesStore = defineStore('places', () => {
 	async function remove(id: string): Promise<void> {
 		await deletePlace(id)
 		forget(id)
-		items.value = items.value.filter((item) => item.id !== id)
+		patchLists((list) => list.filter((item) => item.id !== id))
 		void useStatsStore().reload()
+	}
+
+	function patchLists(patch: (list: PlaceSummary[]) => PlaceSummary[]): void {
+		items.value = patch(items.value)
+		mapItems.value = patch(mapItems.value)
 	}
 
 	function remember(place: Place): void {
@@ -113,5 +163,5 @@ export const usePlacesStore = defineStore('places', () => {
 		byId.value = others
 	}
 
-	return { query, items, hiddenNoTravel, loading, loaded, hasMore, byId, routeQuery, setQuery, loadPage, fetchOne, create, update, remove }
+	return { query, items, hiddenNoTravel, loading, loaded, hasMore, mapItems, mapTruncated, byId, routeQuery, setQuery, loadPage, loadAllForMap, isMapLoadedFor, fetchOne, create, update, remove }
 })

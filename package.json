@@ -25,6 +25,7 @@
 		"npm": "^11.3.0 || ^12.0.0"
 	},
 	"dependencies": {
+		"@mdi/js": "^7.4.47",
 		"@nextcloud/axios": "^2.6.0",
 		"@nextcloud/dialogs": "^8.0.0",
 		"@nextcloud/initial-state": "^3.0.0",

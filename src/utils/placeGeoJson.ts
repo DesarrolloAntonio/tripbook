@@ -4,11 +4,12 @@
  */
 
 import type { Feature, FeatureCollection, Point } from 'geojson'
-import type { PlaceStatus, PlaceSummary } from '../api/types.ts'
+import type { Category, PlaceStatus, PlaceSummary } from '../api/types.ts'
 
 export interface PlaceFeatureProperties {
 	id: string
 	status: PlaceStatus
+	category: Category
 }
 
 export type PlaceFeature = Feature<Point, PlaceFeatureProperties>
@@ -18,7 +19,7 @@ export type Bounds = [number, number, number, number]
 
 type LocatedPlace = PlaceSummary & { latitude: number, longitude: number }
 
-function hasCoordinates(place: PlaceSummary): place is LocatedPlace {
+export function hasCoordinates(place: PlaceSummary): place is LocatedPlace {
 	return place.latitude !== null && place.longitude !== null
 }
 
@@ -27,7 +28,7 @@ function toFeature(place: LocatedPlace): PlaceFeature {
 		type: 'Feature',
 		// GeoJSON order is longitude, latitude.
 		geometry: { type: 'Point', coordinates: [place.longitude, place.latitude] },
-		properties: { id: place.id, status: place.status },
+		properties: { id: place.id, status: place.status, category: place.category },
 	}
 }
 

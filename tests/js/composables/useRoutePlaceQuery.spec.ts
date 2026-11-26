@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import type { PlaceListScope } from '../../../src/composables/useRoutePlaceQuery.ts'
+
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,17 +18,19 @@ import { summaries } from '../fixtures.ts'
 
 vi.mock('../../../src/api/places.ts')
 
-const Host = defineComponent({
-	setup() {
-		useRoutePlaceQuery()
-		return () => null
-	},
-})
+function hostFor(scope: PlaceListScope) {
+	return defineComponent({
+		setup() {
+			useRoutePlaceQuery(scope)
+			return () => null
+		},
+	})
+}
 
-async function mountAt(path: string) {
+async function mountAt(path: string, scope: PlaceListScope = 'grid') {
 	const router = createRouter({ history: createMemoryHistory(), routes })
 	await router.push(path)
-	mount(Host, { global: { plugins: [router] } })
+	mount(hostFor(scope), { global: { plugins: [router] } })
 	await flushPromises()
 	return router
 }
@@ -69,5 +73,41 @@ describe('useRoutePlaceQuery', () => {
 		await mountAt('/collection/c1?status=planned')
 
 		expect(usePlacesStore().query).toEqual({ status: 'planned', collection: 'c1' })
+	})
+
+	describe('for the map', () => {
+		it('loads every place of the filter into the map list', async () => {
+			await mountAt('/map?status=visited', 'map')
+
+			expect(listPlaces).toHaveBeenCalledWith({ status: 'visited' }, expect.any(Number), 0)
+			expect(usePlacesStore().mapItems).toHaveLength(2)
+		})
+
+		it('does not reload when only the position changes', async () => {
+			const router = await mountAt('/map?status=visited', 'map')
+
+			await router.replace({ query: { status: 'visited', lat: '40', lon: '-3', z: '5' } })
+			await flushPromises()
+
+			expect(listPlaces).toHaveBeenCalledOnce()
+		})
+
+		it('reloads when the filter changes', async () => {
+			const router = await mountAt('/map', 'map')
+
+			await router.push('/map?category=hotel')
+			await flushPromises()
+
+			expect(listPlaces).toHaveBeenCalledTimes(2)
+		})
+
+		it('loads again after the grid loaded the same filter', async () => {
+			const router = await mountAt('/')
+			await router.push('/map')
+			mount(hostFor('map'), { global: { plugins: [router] } })
+			await flushPromises()
+
+			expect(usePlacesStore().mapItems).toHaveLength(2)
+		})
 	})
 })

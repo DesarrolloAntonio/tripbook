@@ -4,7 +4,9 @@
 -->
 
 <script setup lang="ts">
-import { n, t } from '@nextcloud/l10n'
+import type { PlaceFilter } from '../api/places.ts'
+
+import { t } from '@nextcloud/l10n'
 import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
@@ -12,23 +14,25 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import ActiveFilterChips from '../components/ActiveFilterChips.vue'
 import FiltersBar from '../components/FiltersBar.vue'
 import MapCanvas from '../components/MapCanvas.vue'
-import { MAX_MAP_PLACES, useMapPlaces } from '../composables/useMapPlaces.ts'
 import { useMapPosition } from '../composables/useMapPosition.ts'
 import { usePlaceFilterEditing } from '../composables/usePlaceFilterEditing.ts'
+import { useRoutePlaceQuery } from '../composables/useRoutePlaceQuery.ts'
 import { toRouteQuery, withoutFilter } from '../models/placeQuery.ts'
 import { reportError } from '../reportError.ts'
 import { RouteName } from '../routeNames.ts'
+import { MAX_MAP_PLACES, usePlacesStore } from '../stores/places.ts'
 import { useSettingsStore } from '../stores/settings.ts'
-import { placesBounds } from '../utils/placeGeoJson.ts'
+import { hasCoordinates } from '../utils/placeGeoJson.ts'
 
 const router = useRouter()
+const places = usePlacesStore()
 const settings = useSettingsStore()
-const { filter, collectionFixed, apply } = usePlaceFilterEditing()
-const { places, truncated, hiddenNoTravel, loaded } = useMapPlaces(filter)
-const { initial, remember } = useMapPosition()
+const { filter, collectionFixed } = usePlaceFilterEditing()
+const { initial, remember, withPosition } = useMapPosition()
+useRoutePlaceQuery('map')
 
 const home = computed(() => settings.settings?.home ?? undefined)
-const nothingToShow = computed(() => loaded.value && placesBounds(places.value) === null)
+const nothingToShow = computed(() => places.isMapLoadedFor(filter.value) && !places.mapItems.some(hasCoordinates))
 
 onMounted(async () => {
 	try {
@@ -37,6 +41,11 @@ onMounted(async () => {
 		reportError(t('tripbook', 'Could not load the settings'), error)
 	}
 })
+
+/** Filtering must not move the map: the position stays in the URL. */
+function applyFilter(changed: PlaceFilter): Promise<unknown> {
+	return router.push({ query: withPosition(toRouteQuery(changed)) })
+}
 
 function openPlace(id: string): Promise<unknown> {
 	return router.push({ name: RouteName.Place, params: { id }, query: toRouteQuery(filter.value) })
@@ -49,12 +58,12 @@ function openPlace(id: string): Promise<unknown> {
 			<FiltersBar
 				:filter="filter"
 				:homeSet="settings.homeSet"
-				:hiddenNoTravel="hiddenNoTravel"
+				:hiddenNoTravel="places.hiddenNoTravel"
 				:collectionFixed="collectionFixed"
-				@update:filter="apply" />
-			<ActiveFilterChips :filter="filter" @remove="apply(withoutFilter(filter, $event))" />
-			<NcNoteCard v-if="truncated" type="info">
-				{{ n('tripbook', 'Showing the first %n place; narrow the filters to see the rest.', 'Showing the first %n places; narrow the filters to see the rest.', MAX_MAP_PLACES) }}
+				@update:filter="applyFilter" />
+			<ActiveFilterChips :filter="filter" @remove="applyFilter(withoutFilter(filter, $event))" />
+			<NcNoteCard v-if="places.mapTruncated" type="info">
+				{{ t('tripbook', 'Showing the first {count} places; narrow the filters to see the rest.', { count: MAX_MAP_PLACES }) }}
 			</NcNoteCard>
 			<NcNoteCard v-if="nothingToShow" type="info">
 				{{ t('tripbook', 'No place with coordinates matches your filters.') }}
@@ -63,7 +72,7 @@ function openPlace(id: string): Promise<unknown> {
 				class="map-view__map"
 				role="region"
 				:aria-label="t('tripbook', 'Map of places')"
-				:places="places"
+				:places="places.mapItems"
 				:home="home"
 				:styleUrl="settings.config.mapStyleUrl"
 				:initialPosition="initial"

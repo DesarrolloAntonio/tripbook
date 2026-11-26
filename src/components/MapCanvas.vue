@@ -10,6 +10,7 @@ import type { MapPosition } from '../models/mapPosition.ts'
 
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { logger } from '../logger.ts'
+import { addCategoryIcons } from '../utils/categoryIcons.ts'
 import { readMapColors } from '../utils/mapColors.ts'
 import { CLUSTER_LAYER, CLUSTER_OPTIONS, HOME_SOURCE, mapLayers, PLACES_SOURCE, POINT_LAYER } from '../utils/mapLayers.ts'
 import { placesBounds, placesToGeoJson, pointToGeoJson } from '../utils/placeGeoJson.ts'
@@ -65,8 +66,7 @@ onBeforeUnmount(() => {
 	map?.remove()
 })
 
-watch(() => props.places, showData)
-watch(() => props.home, showData)
+watch(() => [props.places, props.home], showData)
 
 function onStyleLoaded(): void {
 	if (map === undefined) {
@@ -75,6 +75,7 @@ function onStyleLoaded(): void {
 	map.addSource(PLACES_SOURCE, { type: 'geojson', data: placesToGeoJson(props.places), ...CLUSTER_OPTIONS })
 	map.addSource(HOME_SOURCE, { type: 'geojson', data: pointToGeoJson(props.home) })
 	const colors = readMapColors(getComputedStyle(container.value ?? document.body))
+	addCategoryIcons(map, colors.onMarker)
 	mapLayers(colors).forEach((layer) => map?.addLayer(layer))
 
 	map.on('click', CLUSTER_LAYER, zoomIntoCluster)

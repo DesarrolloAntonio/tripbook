@@ -12,7 +12,13 @@ export const HOME_SOURCE = 'home'
 
 export const CLUSTER_LAYER = 'place-clusters'
 
+export const CLUSTER_COUNT_LAYER = 'place-cluster-counts'
+
 export const POINT_LAYER = 'place-points'
+
+export const POINT_ICON_LAYER = 'place-icons'
+
+export const HOME_LAYER = 'home-marker'
 
 /** Clustering as the spec asks: 50 px radius, no clusters beyond zoom 12. */
 export const CLUSTER_OPTIONS = { cluster: true, clusterRadius: 50, clusterMaxZoom: 12 } as const
@@ -20,9 +26,10 @@ export const CLUSTER_OPTIONS = { cluster: true, clusterRadius: 50, clusterMaxZoo
 /** A glyph set that the default style (OpenFreeMap) provides. */
 const LABEL_FONT = ['Noto Sans Regular']
 
-const POINT_RADIUS = 8
+const POINT_RADIUS = 11
 
-const HOME_RADIUS = 10
+/** Larger than a place, so the home stands out. */
+const HOME_RADIUS = 14
 
 const MARKER_OUTLINE_WIDTH = 2
 
@@ -45,7 +52,7 @@ export function mapLayers(colors: MapColors): AddLayerObject[] {
 			},
 		},
 		{
-			id: `${CLUSTER_LAYER}-count`,
+			id: CLUSTER_COUNT_LAYER,
 			type: 'symbol',
 			source: PLACES_SOURCE,
 			filter: ['has', 'point_count'],
@@ -65,7 +72,15 @@ export function mapLayers(colors: MapColors): AddLayerObject[] {
 			},
 		},
 		{
-			id: 'home-marker',
+			id: POINT_ICON_LAYER,
+			type: 'symbol',
+			source: PLACES_SOURCE,
+			filter: ['!', ['has', 'point_count']],
+			// The images are registered by category name (addCategoryIcons).
+			layout: { 'icon-image': ['get', 'category'], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+		},
+		{
+			id: HOME_LAYER,
 			type: 'circle',
 			source: HOME_SOURCE,
 			paint: {
