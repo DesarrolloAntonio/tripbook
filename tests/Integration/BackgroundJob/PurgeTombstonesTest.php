@@ -8,6 +8,8 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Tests\Integration\BackgroundJob;
 
 use OCA\Tripbook\BackgroundJob\PurgeTombstones;
+use OCA\Tripbook\Db\AutofillRequest;
+use OCA\Tripbook\Db\AutofillRequestRepository;
 use OCA\Tripbook\Db\PushResultStore;
 use OCA\Tripbook\Db\UserStateRepository;
 use OCA\Tripbook\Sync\ApplyResult;
@@ -23,7 +25,7 @@ use OCP\Server;
 use PHPUnit\Framework\TestCase;
 
 final class PurgeTombstonesTest extends TestCase {
-	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users', 'tripbook_clients', 'tripbook_push_results'];
+	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users', 'tripbook_clients', 'tripbook_push_results', 'tripbook_autofill'];
 	private const int NOW = 1_800_000_000;
 	private const int DAY = 86400;
 
@@ -103,6 +105,7 @@ final class PurgeTombstonesTest extends TestCase {
 			$this->connection,
 			Server::get(IAppConfig::class),
 			Server::get(PushResultStore::class),
+			Server::get(AutofillRequestRepository::class),
 		);
 		$job->start(Server::get(IJobList::class));
 	}
@@ -258,5 +261,27 @@ final class PurgeTombstonesTest extends TestCase {
 
 		$this->assertSame([2], $this->storedResults($fresh));
 		$this->assertSame([], $this->storedResults($stale));
+	}
+
+	private function autofillRequest(int $secondsAgo): string {
+		$request = new AutofillRequest();
+		$request->id = $this->uuid();
+		$request->userId = $this->userId;
+		$request->query = 'tower';
+		$request->lang = 'en';
+		$request->createdAt = new \DateTimeImmutable('@' . (self::NOW - $secondsAgo));
+		Server::get(AutofillRequestRepository::class)->insert($request);
+		return $request->id;
+	}
+
+	public function testPurgesAutofillDraftsOlderThanTheirLifetime(): void {
+		$old = $this->autofillRequest(AutofillRequest::LIFETIME_SECONDS + 1);
+		$fresh = $this->autofillRequest(AutofillRequest::LIFETIME_SECONDS - 60);
+
+		$this->runJob();
+
+		$repository = Server::get(AutofillRequestRepository::class);
+		$this->assertNull($repository->findOwned($this->userId, $old));
+		$this->assertNotNull($repository->findOwned($this->userId, $fresh));
 	}
 }

@@ -9,6 +9,8 @@ namespace OCA\Tripbook\BackgroundJob;
 
 use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\ConfigLexicon;
+use OCA\Tripbook\Db\AutofillRequest;
+use OCA\Tripbook\Db\AutofillRequestRepository;
 use OCA\Tripbook\Db\PushResultStore;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\TimedJob;
@@ -18,7 +20,8 @@ use OCP\IDBConnection;
 
 /**
  * Daily: physically deletes tombstones older than `tombstone_days`, stored push results older
- * than 30 days, and sync clients that have not been seen for 180 days (with their results).
+ * than 30 days, sync clients that have not been seen for 180 days (with their results), and
+ * autofill drafts older than a day.
  *
  * Per user, in ONE transaction: the old tombstones are deleted and `purged_version` is raised
  * to the highest version among them (never lowered). PullService relies on this atomicity:
@@ -46,6 +49,7 @@ final class PurgeTombstones extends TimedJob {
 		private readonly IDBConnection $connection,
 		private readonly IAppConfig $config,
 		private readonly PushResultStore $pushResults,
+		private readonly AutofillRequestRepository $autofillRequests,
 	) {
 		parent::__construct($clock);
 		$this->setInterval(24 * 3600);
@@ -65,6 +69,7 @@ final class PurgeTombstones extends TimedJob {
 
 		$this->pushResults->deleteOlderThan(new \DateTimeImmutable('@' . ($now - PushResultStore::RETENTION_DAYS * self::DAY)));
 		$this->removeStaleClients(new \DateTimeImmutable('@' . ($now - self::STALE_CLIENT_DAYS * self::DAY)));
+		$this->autofillRequests->deleteCreatedBefore(new \DateTimeImmutable('@' . ($now - AutofillRequest::LIFETIME_SECONDS)));
 	}
 
 	/** @return list<string> */

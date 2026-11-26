@@ -9,7 +9,9 @@ namespace OCA\Tripbook\Controller;
 
 use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\Exception\NotFound;
+use OCA\Tripbook\Exception\TooLarge;
 use OCA\Tripbook\ResponseDefinitions;
+use OCA\Tripbook\Service\BoundedStream;
 use OCA\Tripbook\Service\PhotoFiles;
 use OCA\Tripbook\Service\PhotoService;
 use OCP\AppFramework\Http;
@@ -25,7 +27,8 @@ use OCP\IUserSession;
 
 /**
  * Photo content. Photo rows themselves are created, edited and deleted through sync push
- * (type "photo") or PhotoCrudController; see docs/sync-protocol.md.
+ * (type "photo") or PhotoCrudController (which also imports from Commons); see
+ * docs/sync-protocol.md.
  *
  * An OCSController works for the raw-body upload: for a PUT whose Content-Type is neither
  * JSON nor form data, IRequest::$put is a stream of the body, and the OCS-APIRequest header
@@ -89,20 +92,15 @@ final class PhotoController extends OCSController {
 		if (!is_resource($body)) {
 			return self::error(Http::STATUS_BAD_REQUEST, 'body', 'must be the image content');
 		}
-		// Copy at most one byte over the limit: the declared length is not trusted.
-		$content = fopen('php://temp', 'w+b');
-		if ($content === false) {
-			throw new \RuntimeException('Could not open a temporary stream');
+		try {
+			$content = BoundedStream::copy($body, PhotoService::MAX_BYTES);
+		} catch (TooLarge) {
+			return self::tooLarge();
 		}
 		try {
-			$size = stream_copy_to_stream($body, $content, PhotoService::MAX_BYTES + 1);
-			if ($size === false || $size === 0) {
+			if (BoundedStream::size($content) === 0) {
 				return self::error(Http::STATUS_BAD_REQUEST, 'body', 'must be the image content');
 			}
-			if ($size > PhotoService::MAX_BYTES) {
-				return self::tooLarge();
-			}
-			rewind($content);
 			$photo = $this->photoService->storeContent($userId, $id, $mime, $content);
 		} catch (NotFound) {
 			return self::notFound();

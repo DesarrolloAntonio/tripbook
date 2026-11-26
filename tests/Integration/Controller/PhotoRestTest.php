@@ -175,4 +175,33 @@ final class PhotoRestTest extends OcsHttpTestCase {
 		$this->assertSame(200, $push['status'], json_encode($push['data']));
 		$this->assertSame('Pushed', $this->request('GET', '/places/' . $place . '/photos')['data'][0]['attribution']);
 	}
+
+	/** Only rejections: an accepted import would download from Wikimedia (CommonsImporterTest covers it). */
+	public function testImportRejectsUrlsOutsideWikimedia(): void {
+		$place = $this->createPlace();
+
+		$response = $this->request('POST', '/places/' . $place . '/photos/import', [
+			'fullUrl' => 'http://127.0.0.1/private.jpg',
+			'pageUrl' => 'https://commons.wikimedia.org/wiki/File:Lake.jpg',
+			'author' => 'Jane Doe',
+			'license' => 'CC BY-SA 4.0',
+		]);
+
+		$this->assertSame(400, $response['status']);
+		$this->assertArrayHasKey('fullUrl', $response['data']['errors']);
+		$this->assertSame([], $this->listedIds($place));
+	}
+
+	public function testImportIntoAnotherUsersPlaceIsNotFound(): void {
+		$place = $this->createPlace($this->otherUserId);
+
+		$response = $this->request('POST', '/places/' . $place . '/photos/import', [
+			'fullUrl' => 'https://upload.wikimedia.org/wikipedia/commons/a/a8/Lake.jpg',
+			'pageUrl' => 'https://commons.wikimedia.org/wiki/File:Lake.jpg',
+			'author' => 'Jane Doe',
+			'license' => 'CC BY-SA 4.0',
+		]);
+
+		$this->assertSame(404, $response['status']);
+	}
 }

@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Tests\Integration\Listener;
 
+use OCA\Tripbook\Db\AutofillRequest;
+use OCA\Tripbook\Db\AutofillRequestRepository;
 use OCA\Tripbook\Listener\UserDeletedListener;
 use OCA\Tripbook\Service\SettingsService;
 use OCA\Tripbook\Sync\PushService;
@@ -67,6 +69,13 @@ final class UserDeletedListenerTest extends TestCase {
 		]);
 		$this->assertSame(['applied', 'applied', 'applied', 'applied'], array_column($response['results'], 'status'));
 		Server::get(SettingsService::class)->update($userId, ['photoFolder' => 'Trips']);
+		$autofill = new AutofillRequest();
+		$autofill->id = self::uuid();
+		$autofill->userId = $userId;
+		$autofill->query = 'tower';
+		$autofill->lang = 'en';
+		$autofill->createdAt = new \DateTimeImmutable();
+		Server::get(AutofillRequestRepository::class)->insert($autofill);
 		$qb = $this->connection->getQueryBuilder();
 		$qb->insert('tripbook_travel')
 			->values([

@@ -9,8 +9,6 @@ namespace OCA\Tripbook\Autofill;
 
 /**
  * Turns the Wikidata "instance of" ids of a place into a Tripbook category.
- *
- * @psalm-suppress UnusedClass used by the autofill service
  */
 final class CategoryMapper {
 	public const string DEFAULT_CATEGORY = 'general';

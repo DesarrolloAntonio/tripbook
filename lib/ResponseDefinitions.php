@@ -177,6 +177,43 @@ namespace OCA\Tripbook;
  *     label: string,
  * }
  *
+ * @psalm-type TripbookPhotoSuggestion = array{
+ *     thumbUrl: string,
+ *     fullUrl: string,
+ *     pageUrl: string,
+ *     author: string,
+ *     license: string,
+ *     licenseUrl: string,
+ * }
+ *
+ * @psalm-type TripbookAutofillDraft = array{
+ *     name: string,
+ *     latitude: ?float,
+ *     longitude: ?float,
+ *     locationText: ?string,
+ *     category: string,
+ *     description: ?string,
+ *     tags: list<string>,
+ *     link: ?string,
+ *     photoSuggestions: list<TripbookPhotoSuggestion>,
+ *     fieldSources: array<string, 'osm'|'wikipedia'|'wikidata'|'ai'>,
+ * }
+ *
+ * @psalm-type TripbookAutofillSource = array{
+ *     kind: 'osm'|'wikipedia'|'wikidata'|'ai'|'commons',
+ *     url: ?string,
+ * }
+ *
+ * @psalm-type TripbookAutofill = array{
+ *     status: 'running'|'done'|'failed',
+ *     draft: ?TripbookAutofillDraft,
+ *     sources: list<TripbookAutofillSource>,
+ * }
+ *
+ * @psalm-type TripbookAutofillStarted = array{
+ *     id: string,
+ * }
+ *
  * @psalm-type TripbookError = array{
  *     message: string,
  *     errors: array<string, string>,

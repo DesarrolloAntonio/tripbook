@@ -25,6 +25,7 @@ final class PlaceValidator implements EntityValidator {
 	public const int MAX_TAGS = 50;
 	public const int MAX_TAG_LENGTH = 64;
 	public const int MAX_DESCRIPTION_LENGTH = 100_000;
+	public const int MAX_LOCATION_TEXT_LENGTH = 255;
 	/** Decimals kept of a coordinate (about 1 cm). */
 	public const int COORDINATE_DECIMALS = 7;
 
@@ -39,21 +40,7 @@ final class PlaceValidator implements EntityValidator {
 		/** @psalm-suppress MixedAssignment */
 		foreach ($fields as $field => $value) {
 			try {
-				$normalized[$field] = match ($field) {
-					'name' => $this->name($value),
-					'description' => $this->optionalString($value, self::MAX_DESCRIPTION_LENGTH),
-					'locationText' => $this->optionalString($value, 255),
-					'latitude' => $this->coordinate($value, 90.0),
-					'longitude' => $this->coordinate($value, 180.0),
-					'category' => $this->oneOf($value, self::CATEGORIES),
-					'status' => $this->oneOf($value, self::STATUSES),
-					'rating' => $this->rating($value),
-					'link', 'sourceUrl' => UrlField::validate($value),
-					'tags' => $this->tags($value),
-					// Pure check only; PlaceGuard checks that the photo is a live photo of this place.
-					'coverPhotoId' => $value === null || (is_string($value) && Uuid::isV7($value)) ? $value : throw new \DomainException('must be null or a photo id'),
-					default => throw new \DomainException('unknown field'),
-				};
+				$normalized[$field] = $this->normalize($field, $value);
 			} catch (\DomainException $e) {
 				$errors[$field] = $e->getMessage();
 			}
@@ -77,6 +64,27 @@ final class PlaceValidator implements EntityValidator {
 		return $normalized;
 	}
 
+	/**
+	 * The fields that are valid on their own, normalized; invalid and unknown ones are left out.
+	 * Unlike validate(), nothing is required and coupled fields are not checked: for drafts
+	 * built from sources we do not control (autofill), which keep whatever is usable.
+	 *
+	 * @param array<string, mixed> $fields
+	 * @return array<string, mixed>
+	 */
+	public function validFields(array $fields): array {
+		$valid = [];
+		/** @psalm-suppress MixedAssignment */
+		foreach ($fields as $field => $value) {
+			try {
+				$valid[$field] = $this->normalize($field, $value);
+			} catch (\DomainException) {
+				// Left out of the draft: that is the purpose of this method.
+			}
+		}
+		return $valid;
+	}
+
 	#[\Override]
 	public function defaults(): array {
 		return ['category' => 'general', 'status' => 'planned', 'tags' => []];
@@ -85,6 +93,28 @@ final class PlaceValidator implements EntityValidator {
 	#[\Override]
 	public function coupledFields(): array {
 		return [['latitude', 'longitude']];
+	}
+
+	/**
+	 * @return string|float|int|list<string>|null
+	 * @throws \DomainException when the value is not valid for the field, or the field is unknown
+	 */
+	private function normalize(string $field, mixed $value): string|float|int|array|null {
+		return match ($field) {
+			'name' => $this->name($value),
+			'description' => $this->optionalString($value, self::MAX_DESCRIPTION_LENGTH),
+			'locationText' => $this->optionalString($value, self::MAX_LOCATION_TEXT_LENGTH),
+			'latitude' => $this->coordinate($value, 90.0),
+			'longitude' => $this->coordinate($value, 180.0),
+			'category' => $this->oneOf($value, self::CATEGORIES),
+			'status' => $this->oneOf($value, self::STATUSES),
+			'rating' => $this->rating($value),
+			'link', 'sourceUrl' => UrlField::validate($value),
+			'tags' => $this->tags($value),
+			// Pure check only; PlaceGuard checks that the photo is a live photo of this place.
+			'coverPhotoId' => $value === null || (is_string($value) && Uuid::isV7($value)) ? $value : throw new \DomainException('must be null or a photo id'),
+			default => throw new \DomainException('unknown field'),
+		};
 	}
 
 	private function string(mixed $value): string {

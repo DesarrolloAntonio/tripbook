@@ -274,4 +274,11 @@ final class PlaceValidatorTest extends TestCase {
 		$errors = $this->errors(['rating' => 9, 'status' => 'nope']);
 		$this->assertEqualsCanonicalizing(['name', 'rating', 'status'], array_keys($errors));
 	}
+
+	public function testValidFieldsKeepsOnlyTheValidOnes(): void {
+		$this->assertSame(
+			['category' => 'hotel', 'latitude' => 40.1234568, 'link' => null],
+			$this->validator->validFields(['category' => 'hotel', 'status' => 'nope', 'latitude' => 40.12345678, 'link' => null, 'tags' => 'x', 'unknown' => 1]),
+		);
+	}
 }

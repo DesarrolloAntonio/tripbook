@@ -15,8 +15,6 @@ use OCP\IAppConfig;
 /**
  * Finds a place on Wikipedia (search, then page summary) and enriches it with its Wikidata item.
  * Every failure gives null: autofill then simply has no facts.
- *
- * @psalm-suppress UnusedClass used by the autofill service
  */
 class WikiClient {
 	public const string SEARCH_URL = 'https://%s.wikipedia.org/w/rest.php/v1/search/page';
@@ -25,8 +23,9 @@ class WikiClient {
 	public const int SEARCH_LIMIT = 5;
 	public const float NEARBY_RADIUS_KM = 25.0;
 
-	private const string LANGUAGE_PATTERN = '/^[a-z]{2,3}(-[a-z]+)?$/';
-	private const string WIKIDATA_ID_PATTERN = '/^Q\d+$/';
+	// Both end up in URLs: \z, as $ would also accept a trailing newline.
+	private const string LANGUAGE_PATTERN = '/^[a-z]{2,3}(-[a-z]+)?\z/';
+	private const string WIKIDATA_ID_PATTERN = '/^Q\d+\z/';
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
@@ -106,6 +105,7 @@ class WikiClient {
 			summary: $page->summary,
 			lang: $lang,
 			pageUrl: $page->url,
+			wikidataId: $entity === null ? null : $page->wikidataId,
 			website: $entity?->website,
 			lat: $entity?->lat ?? $page->lat,
 			lon: $entity?->lon ?? $page->lon,

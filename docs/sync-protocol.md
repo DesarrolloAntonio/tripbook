@@ -386,6 +386,8 @@ are ignored, any other unknown field is a `400`).
 | `GET /places/{place}/photos` | `200` list | Live photos of the place ordered by `position`, then id. `404` for an unknown, deleted or foreign place. |
 | `POST /places/{place}/photos` | `201` + `ETag` | Like `POST /places`; the place is the one of the URL (a different `placeId` in the body is `400`). `404` for an unknown, deleted or foreign place. The image is uploaded afterwards ([Upload](#upload-put-photosidcontent)). |
 | `PUT /photos/{id}`, `DELETE /photos/{id}` | as places | Same `If-Match` rules; `placeId` is immutable (`400` when a different one is sent). Deleting trashes the image file. |
+| `POST /places/{place}/photos/import` | `201` + `ETag` | See [Commons import](#commons-import-post-placesplacephotosimport). |
+| `POST /autofill`, `GET /autofill/{id}` | `202`, `200` | See [Autofill](#autofill-post-autofill). |
 | `GET /settings`, `PUT /settings` | `200` | See [Settings](#settings). |
 
 Lists exclude tombstones and take `limit` (1..500, default 200) and `offset` (>= 0). With
@@ -435,6 +437,77 @@ returns up to 5 results, best first: `[{"lat": 40.4168, "lon": -3.7038, "label":
 (empty list when nothing was found). Labels use the user's language. `q` must have 1 to 200
 characters, else `400`; more than 30 requests per minute and user give `429`; `502` when the
 geocoding service does not answer.
+
+### Autofill: `POST /autofill`
+
+Drafts a place from its name ("Fill in from the web"). Nothing is saved: the client shows
+the draft in its form and the user saves it as usual.
+
+`POST /autofill` with `{"query": "Eiffel Tower", "lang": "fr"}` answers `202`
+`{"id": "<draft id>"}`. `query` must have 1 to 200 characters; `lang` (optional, default the
+user's Nextcloud language) is a language code or locale (`de`, `de_DE`), of which the
+primary language is used. The draft is made by a background job: Nominatim locates the
+place, Wikipedia and Wikidata (in that language, else the admin's fallback language) give
+the facts, Wikimedia Commons up to 10 photo suggestions and, when the admin enabled it and
+a text generation provider is installed, the instance's AI writes category, description,
+tags and location text from those facts only. Every value passes the place validation
+(the AI's must also contain no HTML; at most 8 AI tags); invalid parts are left out. The
+same query (ignoring case and spacing) and language within a day returns the id of the
+finished draft. `400` for an invalid query or language, `409` with `errors.autofill`
+`"disabled"` when the admin disabled the autofill, `429` after 20 requests in 10 minutes.
+
+Poll `GET /autofill/{id}` (every 1-2 s) until `status` is not `"running"`; `404` for an
+unknown, foreign or expired (older than a day) id:
+
+```json
+{
+  "status": "done",
+  "draft": {
+    "name": "Eiffel Tower",
+    "latitude": 48.8584,
+    "longitude": 2.2945,
+    "locationText": "Paris, Île-de-France",
+    "category": "place",
+    "description": "The Eiffel Tower is a wrought-iron lattice tower in Paris.",
+    "tags": ["tower", "views"],
+    "link": "https://www.toureiffel.paris/",
+    "photoSuggestions": [{"thumbUrl": "https://upload.wikimedia.org/…/400px-Tower.jpg",
+      "fullUrl": "https://upload.wikimedia.org/…/Tower.jpg",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Tower.jpg",
+      "author": "Jane Doe", "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"}],
+    "fieldSources": {"name": "wikipedia", "latitude": "osm", "longitude": "osm",
+      "locationText": "ai", "description": "wikipedia", "category": "wikidata",
+      "link": "wikidata", "tags": "ai"}
+  },
+  "sources": [
+    {"kind": "osm", "url": "https://www.openstreetmap.org/?mlat=48.8584&mlon=2.2945#map=17/48.8584/2.2945"},
+    {"kind": "wikipedia", "url": "https://en.wikipedia.org/wiki/Eiffel_Tower"},
+    {"kind": "wikidata", "url": "https://www.wikidata.org/wiki/Q243"},
+    {"kind": "commons", "url": "https://commons.wikimedia.org/wiki/Category:Eiffel_Tower"},
+    {"kind": "ai", "url": null}
+  ]
+}
+```
+
+While running, `draft` is `null` and `sources` `[]`. `"failed"` (with `draft` `null`) means
+that neither Nominatim nor Wikipedia found the place, or the job broke. `fieldSources` names
+the origin (`osm`, `wikipedia`, `wikidata`, `ai`) of each field that was filled; fields
+without an entry keep their defaults (`category` `"general"`, `tags` `[]`, the others
+`null`). `sources` lists the pages used, in that order; the AI has no URL.
+
+### Commons import: `POST /places/{place}/photos/import`
+
+Adds a photo suggestion of the autofill to a saved place: the body is
+`{"fullUrl", "pageUrl", "author", "license"}` of the suggestion. The server downloads
+`fullUrl`, which must be an https URL on `upload.wikimedia.org` (no other host, port or
+credentials; redirects are not followed), and stores it as the place's last photo with
+`attribution` `"{author}, {license}"` (`"{license}"` when the author is empty) and
+`sourceUrl` = `pageUrl`. `201` with the photo (content included) and its `ETag`. `400` for
+another host, an empty license, an invalid `pageUrl`, or content that is not a JPEG, PNG,
+WebP or HEIC image (checked on the bytes); `404` for an unknown, deleted or foreign place;
+`413` above 25 MB (declared or actual); `502` when Wikimedia does not deliver the file;
+`429` after 100 imports in 10 minutes.
 
 ### Capabilities
 

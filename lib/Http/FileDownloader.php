@@ -1,0 +1,65 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Tripbook\Http;
+
+use OCA\Tripbook\Exception\TooLarge;
+use OCA\Tripbook\Exception\UpstreamFailed;
+use OCA\Tripbook\Service\BoundedStream;
+use OCP\App\IAppManager;
+use OCP\Http\Client\IClientService;
+
+/**
+ * Downloads a file from a public host into a temporary stream, with a size limit.
+ *
+ * The caller vets the URL's host. Local addresses stay blocked and redirects are not followed,
+ * so the request cannot be steered to another host.
+ */
+final class FileDownloader {
+	public const int TIMEOUT_SECONDS = 30;
+
+	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
+	public function __construct(
+		private readonly IClientService $clients,
+		private readonly IAppManager $apps,
+	) {
+	}
+
+	/**
+	 * @return resource the content, rewound; the caller closes it
+	 * @throws TooLarge when the file is larger than $maxBytes (declared or actual)
+	 * @throws UpstreamFailed when the host does not answer 200 with a body
+	 */
+	public function download(string $url, int $maxBytes) {
+		try {
+			$response = $this->clients->newClient()->get($url, [
+				'stream' => true,
+				'timeout' => self::TIMEOUT_SECONDS,
+				'allow_redirects' => false,
+				'nextcloud' => ['allow_local_address' => false],
+				'headers' => ['User-Agent' => UserAgent::of($this->apps)],
+			]);
+		} catch (\Throwable $e) {
+			throw new UpstreamFailed('The download failed: ' . $e::class, 0, $e);
+		}
+		$body = $response->getBody();
+		try {
+			if ($response->getStatusCode() !== 200 || !is_resource($body)) {
+				throw new UpstreamFailed('The download answered HTTP ' . $response->getStatusCode());
+			}
+			$declared = $response->getHeader('Content-Length');
+			if (is_numeric($declared) && (int)$declared > $maxBytes) {
+				throw new TooLarge('Declared ' . $declared . ' bytes, more than ' . $maxBytes);
+			}
+			return BoundedStream::copy($body, $maxBytes);
+		} finally {
+			if (is_resource($body)) {
+				fclose($body);
+			}
+		}
+	}
+}

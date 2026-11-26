@@ -1,0 +1,321 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Tripbook\Tests\Integration\Autofill;
+
+use OCA\Tripbook\AppInfo\Application;
+use OCA\Tripbook\Autofill\AiDrafter;
+use OCA\Tripbook\Autofill\AutofillAvailability;
+use OCA\Tripbook\Autofill\AutofillPipeline;
+use OCA\Tripbook\Autofill\AutofillService;
+use OCA\Tripbook\Autofill\CategoryMapper;
+use OCA\Tripbook\Autofill\CommonsClient;
+use OCA\Tripbook\Autofill\Facts;
+use OCA\Tripbook\Autofill\WikiClient;
+use OCA\Tripbook\BackgroundJob\RunAutofill;
+use OCA\Tripbook\ConfigLexicon;
+use OCA\Tripbook\Controller\AutofillController;
+use OCA\Tripbook\Db\AutofillRequestRepository;
+use OCA\Tripbook\Http\NominatimClient;
+use OCA\Tripbook\Service\GeocodeService;
+use OCA\Tripbook\Service\RestEntities;
+use OCA\Tripbook\Sync\EntityWriter;
+use OCA\Tripbook\Sync\Validator\PlaceValidator;
+use OCP\AppFramework\Http\DataResponse;
+use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\BackgroundJob\IJobList;
+use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\IAppConfig;
+use OCP\ICacheFactory;
+use OCP\IDBConnection;
+use OCP\IRequest;
+use OCP\IUser;
+use OCP\IUserSession;
+use OCP\L10N\IFactory;
+use OCP\Server;
+use OCP\TaskProcessing\IManager as ITaskProcessingManager;
+use OCP\TaskProcessing\Task;
+use OCP\TaskProcessing\TaskTypes\TextToText;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+
+/**
+ * POST, the background job and GET, wired by hand: Nominatim, Wikipedia, Commons and the AI
+ * are mocks, so nothing leaves the machine. The job list is a mock that records the queued
+ * job, which the test then runs itself.
+ */
+final class AutofillFlowTest extends TestCase {
+	private const array LOCATION = ['lat' => 48.8584, 'lon' => 2.2945, 'label' => 'Eiffel Tower, Paris, France'];
+	private const array SUGGESTION = [
+		'thumbUrl' => 'https://upload.wikimedia.org/thumb/tower.jpg',
+		'fullUrl' => 'https://upload.wikimedia.org/tower.jpg',
+		'pageUrl' => 'https://commons.wikimedia.org/wiki/File:Tower.jpg',
+		'author' => 'Jane Doe',
+		'license' => 'CC BY-SA 4.0',
+		'licenseUrl' => 'https://creativecommons.org/licenses/by-sa/4.0',
+	];
+
+	private IAppConfig $config;
+	private NominatimClient&MockObject $nominatim;
+	private WikiClient&MockObject $wiki;
+	private CommonsClient&MockObject $commons;
+	private ITaskProcessingManager&MockObject $taskProcessing;
+	private IJobList&MockObject $jobs;
+	private AutofillService $service;
+	/** @var list<mixed> arguments of the queued RunAutofill jobs */
+	private array $queued = [];
+	/** @var list<array{lat: float, lon: float, label: string}> what Nominatim answers */
+	private array $locations = [self::LOCATION];
+	private string $userId;
+	private string $otherUserId;
+	private string $query;
+
+	protected function setUp(): void {
+		$this->config = Server::get(IAppConfig::class);
+		$this->nominatim = $this->createMock(NominatimClient::class);
+		$this->wiki = $this->createMock(WikiClient::class);
+		$this->commons = $this->createMock(CommonsClient::class);
+		$this->taskProcessing = $this->createMock(ITaskProcessingManager::class);
+		$this->jobs = $this->createMock(IJobList::class);
+		$this->jobs->method('add')->willReturnCallback(function (string $class, mixed $argument): void {
+			$this->assertSame(RunAutofill::class, $class);
+			$this->queued[] = $argument;
+		});
+
+		$validator = new PlaceValidator();
+		$availability = new AutofillAvailability($this->config, $this->taskProcessing);
+		$this->service = new AutofillService(
+			Server::get(AutofillRequestRepository::class),
+			new AutofillPipeline(
+				new GeocodeService($this->nominatim, Server::get(ICacheFactory::class)),
+				$this->wiki,
+				$this->commons,
+				new CategoryMapper(),
+				$validator,
+				new AiDrafter($this->taskProcessing, $validator, new NullLogger()),
+				$availability,
+			),
+			$this->jobs,
+			Server::get(ITimeFactory::class),
+			new NullLogger(),
+		);
+
+		$suffix = bin2hex(random_bytes(6));
+		$this->userId = 'autofill-' . $suffix;
+		$this->otherUserId = 'autofill-other-' . $suffix;
+		// Unique per test: the geocoding cache is shared and outlives the test.
+		$this->query = 'eiffel tower ' . $suffix;
+		$this->nominatim->method('search')->willReturnCallback(fn (): array => $this->locations);
+		$this->commons->method('suggest')->willReturn([self::SUGGESTION]);
+	}
+
+	protected function tearDown(): void {
+		$this->config->deleteKey(Application::APP_ID, ConfigLexicon::AUTOFILL_ENABLED);
+		$connection = Server::get(IDBConnection::class);
+		$qb = $connection->getQueryBuilder();
+		$qb->delete(AutofillRequestRepository::TABLE)
+			->where($qb->expr()->in('user_id', $qb->createNamedParameter([$this->userId, $this->otherUserId], IQueryBuilder::PARAM_STR_ARRAY)))
+			->executeStatement();
+	}
+
+	private function controller(?string $userId = null): AutofillController {
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn($userId ?? $this->userId);
+		$session = $this->createMock(IUserSession::class);
+		$session->method('getUser')->willReturn($user);
+		return new AutofillController(
+			Server::get(IRequest::class),
+			$this->service,
+			new AutofillAvailability($this->config, $this->taskProcessing),
+			new RestEntities($session, Server::get(EntityWriter::class)),
+			Server::get(IFactory::class),
+		);
+	}
+
+	private static function facts(): Facts {
+		return new Facts(
+			title: 'Eiffel Tower',
+			summary: 'The Eiffel Tower is a wrought-iron lattice tower in Paris.',
+			lang: 'en',
+			pageUrl: 'https://en.wikipedia.org/wiki/Eiffel_Tower',
+			wikidataId: 'Q243',
+			website: 'https://www.toureiffel.paris/',
+			lat: 48.85826,
+			lon: 2.2945,
+			instanceOf: ['Q570116'],
+			commonsCategory: 'Eiffel Tower',
+			mainImage: 'Tour Eiffel.jpg',
+		);
+	}
+
+	private function withAi(bool $available): void {
+		$this->taskProcessing->method('getAvailableTaskTypeIds')->willReturn($available ? [TextToText::ID] : []);
+	}
+
+	/** POSTs the query and returns the id of the draft. */
+	private function start(string $query, ?string $lang = 'en'): string {
+		$response = $this->controller()->create($query, $lang);
+		$this->assertSame(202, $response->getStatus(), json_encode($response->getData()));
+		/** @var array{id: string} $data */
+		$data = $response->getData();
+		return $data['id'];
+	}
+
+	private function runQueuedJobs(): void {
+		foreach ($this->queued as $argument) {
+			$job = new RunAutofill(Server::get(ITimeFactory::class), $this->service);
+			$job->setArgument($argument);
+			$job->start($this->jobs);
+		}
+		$this->queued = [];
+	}
+
+	/** @return array{status: string, draft: ?array<string, mixed>, sources: list<array{kind: string, url: ?string}>} */
+	private function fetch(string $id): array {
+		$response = $this->controller()->show($id);
+		$this->assertSame(200, $response->getStatus());
+		/** @var array{status: string, draft: ?array<string, mixed>, sources: list<array{kind: string, url: ?string}>} */
+		return json_decode((string)json_encode($response->getData()), true);
+	}
+
+	public function testDraftWithoutAi(): void {
+		$this->withAi(false);
+		$this->wiki->expects($this->once())->method('lookup')->with($this->query, 'en', 48.8584, 2.2945)->willReturn(self::facts());
+		$this->taskProcessing->expects($this->never())->method('runTask');
+
+		$id = $this->start($this->query);
+		$this->assertSame(['status' => 'running', 'draft' => null, 'sources' => []], $this->fetch($id));
+		$this->runQueuedJobs();
+		$result = $this->fetch($id);
+
+		$this->assertSame('done', $result['status']);
+		$this->assertSame([
+			'name' => 'Eiffel Tower',
+			'latitude' => 48.8584,
+			'longitude' => 2.2945,
+			'locationText' => 'Eiffel Tower, Paris, France',
+			'category' => 'place',
+			'description' => 'The Eiffel Tower is a wrought-iron lattice tower in Paris.',
+			'tags' => [],
+			'link' => 'https://www.toureiffel.paris/',
+			'photoSuggestions' => [self::SUGGESTION],
+			'fieldSources' => [
+				'name' => 'wikipedia',
+				'latitude' => 'osm',
+				'longitude' => 'osm',
+				'locationText' => 'osm',
+				'description' => 'wikipedia',
+				'category' => 'wikidata',
+				'link' => 'wikidata',
+			],
+		], $result['draft']);
+		$this->assertSame([
+			['kind' => 'osm', 'url' => 'https://www.openstreetmap.org/?mlat=48.8584&mlon=2.2945#map=17/48.8584/2.2945'],
+			['kind' => 'wikipedia', 'url' => 'https://en.wikipedia.org/wiki/Eiffel_Tower'],
+			['kind' => 'wikidata', 'url' => 'https://www.wikidata.org/wiki/Q243'],
+			['kind' => 'commons', 'url' => 'https://commons.wikimedia.org/wiki/Category:Eiffel_Tower'],
+		], $result['sources']);
+	}
+
+	public function testDraftWithAiMergesAndMarksSources(): void {
+		$this->withAi(true);
+		$this->wiki->method('lookup')->willReturn(self::facts());
+		$this->taskProcessing->expects($this->once())->method('runTask')->willReturnCallback(static function (Task $task): Task {
+			$task->setStatus(Task::STATUS_SUCCESSFUL);
+			$task->setOutput(['output' => '{"category": "museum", "description": "An iron **tower**.", "tags": ["Iron", "views"], "locationText": "Paris, Île-de-France"}']);
+			return $task;
+		});
+
+		$id = $this->start($this->query);
+		$this->runQueuedJobs();
+		$result = $this->fetch($id);
+
+		$draft = $result['draft'];
+		$this->assertNotNull($draft);
+		$this->assertSame('place', $draft['category'], 'an invalid AI category keeps the Wikidata one');
+		$this->assertSame('An iron **tower**.', $draft['description']);
+		$this->assertSame(['iron', 'views'], $draft['tags']);
+		$this->assertSame('Paris, Île-de-France', $draft['locationText']);
+		$this->assertSame('Eiffel Tower', $draft['name']);
+		$this->assertSame(['name' => 'wikipedia', 'latitude' => 'osm', 'longitude' => 'osm', 'locationText' => 'ai', 'description' => 'ai', 'category' => 'wikidata', 'link' => 'wikidata', 'tags' => 'ai'], $draft['fieldSources']);
+		$this->assertContains(['kind' => 'ai', 'url' => null], $result['sources']);
+	}
+
+	public function testAiFailureKeepsBaseDraft(): void {
+		$this->withAi(true);
+		$this->wiki->method('lookup')->willReturn(self::facts());
+		$this->taskProcessing->method('runTask')->willThrowException(new \RuntimeException('provider down'));
+
+		$id = $this->start($this->query);
+		$this->runQueuedJobs();
+		$result = $this->fetch($id);
+
+		$this->assertSame('done', $result['status']);
+		$this->assertNotNull($result['draft']);
+		$this->assertSame('The Eiffel Tower is a wrought-iron lattice tower in Paris.', $result['draft']['description']);
+		$this->assertNotContains('ai', $result['draft']['fieldSources']);
+		$this->assertNotContains('ai', array_column($result['sources'], 'kind'));
+	}
+
+	public function testNothingFoundFails(): void {
+		$this->withAi(false);
+		$this->locations = [];
+		$this->wiki->method('lookup')->willReturn(null);
+
+		$id = $this->start($this->query);
+		$this->runQueuedJobs();
+
+		$this->assertSame(['status' => 'failed', 'draft' => null, 'sources' => []], $this->fetch($id));
+	}
+
+	public function testDisabledReturns409(): void {
+		$this->config->setValueBool(Application::APP_ID, ConfigLexicon::AUTOFILL_ENABLED, false);
+
+		$response = $this->controller()->create($this->query, 'en');
+
+		$this->assertSame(409, $response->getStatus());
+		$this->assertSame(['autofill' => 'disabled'], self::errorsOf($response));
+		$this->assertSame([], $this->queued);
+	}
+
+	public function testInvalidInputReturns400(): void {
+		$this->assertSame(['query' => 'must have 1 to 200 characters'], self::errorsOf($this->controller()->create('   ', 'en')));
+		$this->assertSame(['query' => 'must have 1 to 200 characters'], self::errorsOf($this->controller()->create(str_repeat('a', 201), 'en')));
+		$this->assertSame(['lang' => 'must be a language code such as "en" or "de_DE"'], self::errorsOf($this->controller()->create('tower', 'evil.example.org/#')));
+		$this->assertSame([], $this->queued);
+	}
+
+	public function testCachedQueryReusesDraft(): void {
+		$this->withAi(false);
+		$this->wiki->expects($this->exactly(2))->method('lookup')->willReturn(self::facts());
+
+		$first = $this->start($this->query);
+		$this->runQueuedJobs();
+
+		$this->assertSame($first, $this->start('  ' . str_replace(' ', "  \t", mb_strtoupper($this->query)) . ' '));
+		$this->assertSame([], $this->queued, 'no second job for a cached draft');
+		$this->assertNotSame($first, $this->start($this->query, 'fr'), 'another language is another draft');
+		$this->runQueuedJobs();
+	}
+
+	public function testForeignIdIs404(): void {
+		$this->withAi(false);
+		$this->wiki->method('lookup')->willReturn(self::facts());
+		$id = $this->start($this->query);
+
+		$this->assertSame(404, $this->controller($this->otherUserId)->show($id)->getStatus());
+		$this->assertSame(404, $this->controller()->show('not-an-id')->getStatus());
+	}
+
+	/** @return array<string, string> */
+	private static function errorsOf(DataResponse $response): array {
+		/** @var array{errors: array<string, string>} $data */
+		$data = $response->getData();
+		return $data['errors'];
+	}
+}

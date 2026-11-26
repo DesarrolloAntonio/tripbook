@@ -61,7 +61,7 @@ class JsonFetcher {
 			$response = $this->clients->newClient()->get($url, [
 				'timeout' => self::TIMEOUT_SECONDS,
 				'nextcloud' => ['allow_local_address' => $allowLocalAddress],
-				'headers' => ['User-Agent' => 'Tripbook-Nextcloud-App/' . $this->apps->getAppVersion(Application::APP_ID), ...$headers],
+				'headers' => ['User-Agent' => UserAgent::of($this->apps), ...$headers],
 			]);
 			if ($response->getStatusCode() !== 200) {
 				return null;

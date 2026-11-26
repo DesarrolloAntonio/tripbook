@@ -44,6 +44,7 @@ final class WikiClientTest extends TestCase {
 		$this->assertStringStartsWith('La tour Eiffel est', $facts->summary);
 		$this->assertSame('fr', $facts->lang);
 		$this->assertSame('https://fr.wikipedia.org/wiki/Tour_Eiffel', $facts->pageUrl);
+		$this->assertSame('Q243', $facts->wikidataId);
 		$this->assertSame('https://www.toureiffel.paris/', $facts->website);
 		$this->assertSame(48.85826, $facts->lat);
 		$this->assertSame(2.2945, $facts->lon);
@@ -59,6 +60,7 @@ final class WikiClientTest extends TestCase {
 		$this->assertSame('en', $facts->lang);
 		$this->assertSame('Eiffel Tower (Paris, Texas)', $facts->title, 'without coordinates the first search result wins');
 		$this->assertNull($facts->website, 'a failing Wikidata call still leaves the Wikipedia facts');
+		$this->assertNull($facts->wikidataId, 'no Wikidata facts, no Wikidata source');
 	}
 
 	public function testPrefersNearbyResult(): void {
@@ -84,5 +86,6 @@ final class WikiClientTest extends TestCase {
 		$fetcher->expects($this->never())->method('getFromPublicService');
 
 		$this->assertNull($this->client($fetcher, 'en.evil.example.org/#')->lookup('Eiffel Tower', 'evil.example.org/#', null, null));
+		$this->assertNull($this->client($fetcher, "en\n")->lookup('Eiffel Tower', "fr\n", null, null));
 	}
 }

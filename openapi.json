@@ -20,6 +20,141 @@
             }
         },
         "schemas": {
+            "Autofill": {
+                "type": "object",
+                "required": [
+                    "status",
+                    "draft",
+                    "sources"
+                ],
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "running",
+                            "done",
+                            "failed"
+                        ]
+                    },
+                    "draft": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/AutofillDraft"
+                            }
+                        ]
+                    },
+                    "sources": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AutofillSource"
+                        }
+                    }
+                }
+            },
+            "AutofillDraft": {
+                "type": "object",
+                "required": [
+                    "name",
+                    "latitude",
+                    "longitude",
+                    "locationText",
+                    "category",
+                    "description",
+                    "tags",
+                    "link",
+                    "photoSuggestions",
+                    "fieldSources"
+                ],
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "latitude": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "longitude": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "locationText": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "category": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "tags": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "link": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "photoSuggestions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PhotoSuggestion"
+                        }
+                    },
+                    "fieldSources": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string",
+                            "enum": [
+                                "osm",
+                                "wikipedia",
+                                "wikidata",
+                                "ai"
+                            ]
+                        }
+                    }
+                }
+            },
+            "AutofillSource": {
+                "type": "object",
+                "required": [
+                    "kind",
+                    "url"
+                ],
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "osm",
+                            "wikipedia",
+                            "wikidata",
+                            "ai",
+                            "commons"
+                        ]
+                    },
+                    "url": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                }
+            },
+            "AutofillStarted": {
+                "type": "object",
+                "required": [
+                    "id"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    }
+                }
+            },
             "Capabilities": {
                 "type": "object",
                 "required": [
@@ -119,6 +254,37 @@
                         "type": "string"
                     },
                     "itemsperpage": {
+                        "type": "string"
+                    }
+                }
+            },
+            "PhotoSuggestion": {
+                "type": "object",
+                "required": [
+                    "thumbUrl",
+                    "fullUrl",
+                    "pageUrl",
+                    "author",
+                    "license",
+                    "licenseUrl"
+                ],
+                "properties": {
+                    "thumbUrl": {
+                        "type": "string"
+                    },
+                    "fullUrl": {
+                        "type": "string"
+                    },
+                    "pageUrl": {
+                        "type": "string"
+                    },
+                    "author": {
+                        "type": "string"
+                    },
+                    "license": {
+                        "type": "string"
+                    },
+                    "licenseUrl": {
                         "type": "string"
                     }
                 }
@@ -809,6 +975,308 @@
         }
     },
     "paths": {
+        "/ocs/v2.php/apps/tripbook/api/v1/autofill": {
+            "post": {
+                "operationId": "autofill-create",
+                "summary": "Start drafting a place from its name",
+                "description": "The draft is made in the background; poll `GET /autofill/{id}`. The same search (ignoring case and spacing) in the same language within a day gives the finished draft again. At most 20 requests per 10 minutes and user.",
+                "tags": [
+                    "autofill"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "query": {
+                                        "type": "string",
+                                        "default": "",
+                                        "description": "Name of the place, optionally with its town: 1 to 200 characters"
+                                    },
+                                    "lang": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Language of the texts, e.g. \"de\" or \"de_DE\"; default the user's language"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Drafting started (or a recent draft is reused); `id` is the draft to poll",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/AutofillStarted"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The query is empty or too long, or the language is not a language code",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Error"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The administrator disabled the autofill (`errors.autofill` is \"disabled\")",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Error"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/tripbook/api/v1/autofill/{id}": {
+            "get": {
+                "operationId": "autofill-show",
+                "summary": "Get a place draft",
+                "description": "While `status` is \"running\", `draft` is null and `sources` empty; \"failed\" means that nothing was found or a service broke. `fieldSources` names where each filled field came from; `sources` lists the pages used (the AI has no URL).",
+                "tags": [
+                    "autofill"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Draft id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The draft and its status",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Autofill"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown, expired or other user's draft",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Error"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/ocs/v2.php/apps/tripbook/api/v1/collections": {
             "get": {
                 "operationId": "collection-index",
@@ -3141,6 +3609,264 @@
                 }
             }
         },
+        "/ocs/v2.php/apps/tripbook/api/v1/places/{place}/photos/import": {
+            "post": {
+                "operationId": "photo_crud-import",
+                "summary": "Import a photo from Wikimedia Commons",
+                "description": "The server downloads the image (a photo suggestion of the autofill) and adds it as the place's last photo, with `attribution` \"{author}, {license}\" (the license alone without an author) and `sourceUrl` the Commons page. At most 100 imports per 10 minutes and user.",
+                "tags": [
+                    "photo_crud"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "fullUrl": {
+                                        "type": "string",
+                                        "default": "",
+                                        "description": "The image file: an https URL on upload.wikimedia.org"
+                                    },
+                                    "pageUrl": {
+                                        "type": "string",
+                                        "default": "",
+                                        "description": "The file's page on Commons"
+                                    },
+                                    "author": {
+                                        "type": "string",
+                                        "default": "",
+                                        "description": "Who to credit; may be empty"
+                                    },
+                                    "license": {
+                                        "type": "string",
+                                        "default": "",
+                                        "description": "License name, e.g. \"CC BY-SA 4.0\""
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "place",
+                        "in": "path",
+                        "description": "Place id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Imported; the photo with its content, `ETag` is its version",
+                        "headers": {
+                            "ETag": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/SyncPhoto"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The URL is not on upload.wikimedia.org, no license, an invalid page URL, or the file is not a JPEG, PNG, WebP or HEIC image",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Error"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown, deleted or other user's place",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Error"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "The file is larger than 25 MB",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Error"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Wikimedia did not deliver the file",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Error"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/ocs/v2.php/apps/tripbook/api/v1/photos/{id}": {
             "put": {
                 "operationId": "photo_crud-update",
@@ -5167,6 +5893,10 @@
     },
     "tags": [
         {
+            "name": "autofill",
+            "description": "\"Fill in from the web\": drafts a place from its name with OpenStreetMap, Wikipedia, Wikidata, Wikimedia Commons and, when the admin set it up, the instance's AI. Nothing is saved as a place: clients show the draft in their form."
+        },
+        {
             "name": "collection",
             "description": "REST API for collections (e.g. provinces). Same semantics as the places API. Writable fields: name (required on create) and description, sent as a JSON object body."
         },
@@ -5180,11 +5910,11 @@
         },
         {
             "name": "photo",
-            "description": "Photo content. Photo rows themselves are created, edited and deleted through sync push (type \"photo\") or PhotoCrudController; see docs/sync-protocol.md. An OCSController works for the raw-body upload: for a PUT whose Content-Type is neither JSON nor form data, IRequest::$put is a stream of the body, and the OCS-APIRequest header satisfies CSRF as for the other endpoints."
+            "description": "Photo content. Photo rows themselves are created, edited and deleted through sync push (type \"photo\") or PhotoCrudController (which also imports from Commons); see docs/sync-protocol.md. An OCSController works for the raw-body upload: for a PUT whose Content-Type is neither JSON nor form data, IRequest::$put is a stream of the body, and the OCS-APIRequest header satisfies CSRF as for the other endpoints."
         },
         {
             "name": "photo_crud",
-            "description": "REST API for photo rows (the image itself: PhotoController). Same semantics as the places API; a photo belongs to the place of the URL. Writable fields: position, caption, attribution and sourceUrl, sent as a JSON object body. `placeId` is the one of the URL on create and cannot change afterwards."
+            "description": "REST API for photo rows (the image itself: PhotoController). Same semantics as the places API; a photo belongs to the place of the URL. Writable fields: position, caption, attribution and sourceUrl, sent as a JSON object body. `placeId` is the one of the URL on create and cannot change afterwards. Photos suggested by the autofill are imported with their content in one call."
         },
         {
             "name": "place",

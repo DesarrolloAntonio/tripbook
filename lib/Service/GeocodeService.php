@@ -34,7 +34,7 @@ final class GeocodeService {
 	 * @throws UpstreamFailed
 	 */
 	public function search(string $query, ?string $language = null): array {
-		$normalized = trim((string)preg_replace('/\s+/u', ' ', mb_strtolower(trim($query))));
+		$normalized = SearchText::normalize($query);
 		$key = hash('sha256', ($language ?? '') . "\n" . $normalized);
 
 		/** @var mixed $cached */

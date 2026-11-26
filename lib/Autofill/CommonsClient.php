@@ -8,13 +8,13 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Autofill;
 
 use OCA\Tripbook\Http\JsonFetcher;
+use OCA\Tripbook\ResponseDefinitions;
 
 /**
  * Suggests freely licensed photos of a place from Wikimedia Commons, with what is needed to
  * credit their authors. Every failure gives no suggestions.
  *
- * @psalm-suppress UnusedClass used by the autofill service
- * @psalm-type Suggestion = array{thumbUrl: string, fullUrl: string, pageUrl: string, author: string, license: string, licenseUrl: string}
+ * @psalm-import-type TripbookPhotoSuggestion from ResponseDefinitions
  */
 class CommonsClient {
 	public const string API_URL = 'https://commons.wikimedia.org/w/api.php';
@@ -33,7 +33,7 @@ class CommonsClient {
 	/**
 	 * @param string|null $mainImage Commons file name (Wikidata P18), listed first
 	 * @param string|null $category Commons category name (Wikidata P373)
-	 * @return list<Suggestion>
+	 * @return list<TripbookPhotoSuggestion>
 	 */
 	public function suggest(?string $mainImage, ?string $category, int $limit = self::DEFAULT_LIMIT): array {
 		$pages = [];
@@ -77,7 +77,7 @@ class CommonsClient {
 
 	/**
 	 * @param array<array-key, mixed> $page
-	 * @return Suggestion|null null when the file is not hosted on Wikimedia or has no known license
+	 * @return TripbookPhotoSuggestion|null null when the file is not hosted on Wikimedia or has no known license
 	 */
 	private static function suggestionFrom(array $page): ?array {
 		$info = JsonNode::children($page, 'imageinfo')[0] ?? [];

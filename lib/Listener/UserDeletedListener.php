@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Listener;
 
+use OCA\Tripbook\Db\AutofillRequestRepository;
 use OCA\Tripbook\Db\PushResultStore;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
@@ -30,6 +31,7 @@ final class UserDeletedListener implements IEventListener {
 		'tripbook_travel',
 		PushResultStore::TABLE,
 		'tripbook_clients',
+		AutofillRequestRepository::TABLE,
 		'tripbook_users',
 	];
 
