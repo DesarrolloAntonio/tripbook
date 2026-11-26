@@ -133,6 +133,11 @@ final class EntityWriter {
 	private function upsert(EntityBinding $binding, string $userId, Mutation $mutation, int $version, bool $abortOnConflict): array {
 		$current = $binding->repository->findOwned($userId, $mutation->id);
 		if ($current === null) {
+			// A base version means the client saw a server row with this id. It is gone, so it
+			// was deleted and its tombstone purged: never resurrect it. Creates send null.
+			if ($mutation->baseVersion !== null) {
+				return [ApplyResult::rejected(ApplyResult::REASON_DELETED), false];
+			}
 			return $this->create($binding, $userId, $mutation, $version);
 		}
 		if ($current->deleted) {

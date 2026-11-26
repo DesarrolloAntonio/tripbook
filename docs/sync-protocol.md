@@ -165,7 +165,10 @@ Request body (JSON):
   - `id`: the entity id (lowercase UUID v7).
   - `op`: `upsert` (create or update) or `delete`.
   - `baseVersion`: the row version the client's edit was based on (from the last pull or
-    push result), or `null` for a create. Ignored on create. May be omitted (= `null`).
+    push result), or `null` for a create. May be omitted (= `null`). **Creates must send
+    `null`**: an upsert with a non-null `baseVersion` for an id the server does not have is
+    `rejected`/`deleted` (the client saw a server row that no longer exists: it was deleted
+    and its tombstone purged), never created.
   - `fields`: JSON object with the fields to set (camelCase API names). Only the fields
     present are written; may be omitted (= `{}`); ignored for `delete`.
 
@@ -207,6 +210,7 @@ Each result has:
 | `rejected` / `invalid_id` | `id` is not a lowercase UUID v7. | `null` |
 | `rejected` / `not_found` | Delete of an unknown id; an id that belongs to another user (indistinguishable from unknown); a membership whose place or collection is unknown or deleted; a new photo whose place is unknown or deleted. | `null` |
 | `rejected` / `deleted` | Upsert of a deleted row. Deleted rows are never resurrected. | the tombstone |
+| `rejected` / `deleted` | Upsert with a non-null `baseVersion` of an id the server does not have (a tombstone already purged, see [Retention](#retention)). | `null` |
 | `rejected` / `duplicate` | A membership for a (place, collection) pair that already has a live membership under another id. | the existing membership |
 
 `placeId` and `collectionId` of a membership cannot change (`validation`); remove the

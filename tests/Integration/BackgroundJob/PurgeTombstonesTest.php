@@ -198,6 +198,23 @@ final class PurgeTombstonesTest extends TestCase {
 		$this->assertSame(0, $this->purgedVersion($this->otherUserId));
 	}
 
+	public function testPurgedTombstoneIsNotResurrectedByAStaleEdit(): void {
+		$place = $this->upsert($this->userId, 'place', ['name' => 'Gone']);
+		$seen = Server::get(PullService::class)->pull($this->userId, 0)['cursor'];
+		$this->delete($this->userId, 'place', $place);
+		$this->age('viajes_places', $place, 120);
+		$this->runJob();
+		$this->assertFalse($this->exists('viajes_places', $place));
+
+		// A device that was offline since before the delete edits the place.
+		$result = $this->writer->apply($this->userId, new Mutation('place', $place, 'upsert', $seen, ['name' => 'Back']));
+
+		$this->assertSame(ApplyResult::REJECTED, $result->status);
+		$this->assertSame(ApplyResult::REASON_DELETED, $result->reason);
+		$this->assertNull($result->server);
+		$this->assertFalse($this->exists('viajes_places', $place));
+	}
+
 	public function testRemovesStaleClients(): void {
 		$stale = $this->client('stale', $this->userId, 181);
 		$fresh = $this->client('fresh', $this->userId, 179);

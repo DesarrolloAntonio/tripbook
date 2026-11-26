@@ -84,7 +84,7 @@ final class EntityWriterPlaceTest extends TestCase {
 
 	public function testCreateStampsVersionAndFieldVersions(): void {
 		$id = $this->uuid();
-		$result = $this->upsert($id, ['name' => '  Castle ', 'tags' => ['medieval'], 'latitude' => 41.5, 'longitude' => -3.25], 99);
+		$result = $this->upsert($id, ['name' => '  Castle ', 'tags' => ['medieval'], 'latitude' => 41.5, 'longitude' => -3.25]);
 
 		$this->assertSame('applied', $result->status);
 		$this->assertSame(1, $result->version);
@@ -224,16 +224,36 @@ final class EntityWriterPlaceTest extends TestCase {
 		$this->assertSame(2, $this->clock->current($this->userId));
 	}
 
+	public function testUpsertWithBaseVersionOnMissingRowIsDeleted(): void {
+		// The client saw a server version of a row that no longer exists (tombstone purged).
+		$id = $this->uuid();
+		$result = $this->upsert($id, ['name' => 'Back'], 3);
+		$this->assertSame('rejected', $result->status);
+		$this->assertSame('deleted', $result->reason);
+		$this->assertNull($result->server);
+		$this->assertNull($result->version);
+		$this->assertNull($this->places->findOwned($this->userId, $id));
+		$this->assertSame(0, $this->clock->current($this->userId));
+
+		// A create (base version null) still creates.
+		$this->assertSame('applied', $this->upsert($id, ['name' => 'New'])->status);
+	}
+
 	public function testOtherUsersIdLooksNotFound(): void {
 		$id = $this->uuid();
 		$this->upsert($id, ['name' => 'Mine'], null, $this->otherUserId);
 
-		foreach ([$this->upsert($id, ['name' => 'Stolen'], 1), $this->delete($id)] as $result) {
+		foreach ([$this->upsert($id, ['name' => 'Stolen']), $this->delete($id)] as $result) {
 			$this->assertSame('rejected', $result->status);
 			$this->assertSame('not_found', $result->reason);
 			$this->assertNull($result->server);
 			$this->assertNull($result->version);
 		}
+		// With a base version it looks like a purged tombstone, exactly as for an unknown id.
+		$withBase = $this->upsert($id, ['name' => 'Stolen'], 1);
+		$this->assertSame('rejected', $withBase->status);
+		$this->assertSame('deleted', $withBase->reason);
+		$this->assertNull($withBase->server);
 		$other = $this->load($id, $this->otherUserId);
 		$this->assertSame('Mine', $other->name);
 		$this->assertFalse($other->deleted);
