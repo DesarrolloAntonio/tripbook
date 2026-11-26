@@ -123,6 +123,11 @@ namespace OCA\Viajes;
  *     lastMutationId: int,
  * }
  *
+ * @psalm-type ViajesDeleted = array{
+ *     id: string,
+ *     version: int,
+ * }
+ *
  * @psalm-type ViajesError = array{
  *     message: string,
  *     errors: array<string, string>,

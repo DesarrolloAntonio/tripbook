@@ -33,4 +33,19 @@ final class UuidTest extends TestCase {
 			$this->assertFalse(Uuid::isV7($bad), var_export($bad, true));
 		}
 	}
+
+	public function testGeneratesValidTimeOrderedV7(): void {
+		$ids = [];
+		foreach ([1_700_000_000_000, 1_700_000_000_001, 1_800_000_000_000] as $milliseconds) {
+			$id = Uuid::v7($milliseconds);
+			$this->assertTrue(Uuid::isV7($id), $id);
+			$ids[] = $id;
+		}
+		$this->assertSame('018bcfe5-6800', substr($ids[0], 0, 8) . '-' . substr($ids[0], 9, 4));
+		$sorted = $ids;
+		sort($sorted);
+		$this->assertSame($ids, $sorted, 'ids sort by creation time');
+		$this->assertNotSame(Uuid::v7(5), Uuid::v7(5), 'the rest is random');
+		$this->assertTrue(Uuid::isV7(Uuid::v7()));
+	}
 }

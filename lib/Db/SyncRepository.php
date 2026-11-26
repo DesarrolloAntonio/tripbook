@@ -104,4 +104,21 @@ abstract class SyncRepository extends AssignedIdRepository {
 		}
 		return $byId;
 	}
+
+	/**
+	 * Rows of the user with the given ids, in the order of $ids (ids that vanished are skipped).
+	 *
+	 * @param list<string> $ids
+	 * @return list<T>
+	 */
+	protected function findInOrder(string $userId, array $ids): array {
+		$byId = $this->findOwnedByIds($userId, $ids);
+		$ordered = [];
+		foreach ($ids as $id) {
+			if (isset($byId[$id])) {
+				$ordered[] = $byId[$id];
+			}
+		}
+		return $ordered;
+	}
 }

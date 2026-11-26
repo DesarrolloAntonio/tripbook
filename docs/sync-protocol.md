@@ -281,6 +281,67 @@ HEIC without a HEIC preview provider). Out-of-range `x`/`y`: `400` (empty body).
 - `fileId: null` on a live photo means "no image on the server": upload it if the device
   still has it, otherwise show a placeholder.
 
+## REST API
+
+For the web UI and scripts. It is not the sync channel: offline clients use pull and push
+above. REST and sync share one write path, so validation, ids and versions are identical;
+`ETag` is the entity's `version`. Base path `/ocs/v2.php/apps/viajes/api/v1`, same headers
+and envelope as above. Bodies are JSON objects with the entity's camelCase fields (the
+fields of the rows above; `id`, `version`, `deleted`, `createdAt` and `updatedAt` in a body
+are ignored, any other unknown field is a `400`).
+
+| Method and path | Success | Notes |
+|---|---|---|
+| `GET /places` | `200` list | Filters `category`, `status`, `collection` (id; live memberships only), `tag` (exact, case-insensitive), `search` (case-insensitive text in name, locationText or description; `%` and `_` are literal). Ordered by name. |
+| `GET /places/{id}` | `200` + `ETag` | |
+| `POST /places` | `201` + `ETag` | `id` optional (UUID v7); the server generates one when missing. |
+| `PUT /places/{id}` | `200` + `ETag` | Partial update: only the fields sent change. Requires `If-Match`. |
+| `DELETE /places/{id}` | `200` `{id, version}` | Cascades like a sync delete (photos, memberships). |
+| `GET/POST /collections`, `GET/PUT/DELETE /collections/{id}` | as places | List filter: `search` (name, description). |
+| `GET/POST /memberships`, `GET/DELETE /memberships/{id}` | as places | No `PUT`: memberships are immutable (`405`). List filters: `placeId`, `collectionId`. Ordered by creation. |
+| `GET /settings`, `PUT /settings` | `200` | See [Settings](#settings). |
+
+Lists exclude tombstones and take `limit` (1..500, default 200) and `offset` (>= 0). With
+the `tag` filter the database filters everything else and the tag is matched afterwards, so
+pages still hold `limit` matching places and `offset` counts matches.
+
+**Conditional writes.** `PUT` needs `If-Match` with the version the client last read:
+`"<int>"` (quoted, as sent back in `ETag`) or a bare `<int>`. Anything else (`*`, weak
+`W/"3"`, lists, non-numbers) is `400`; a missing header is `428`. REST never merges
+partially: if any sent field holds a different value that the server changed after that
+version, nothing is applied and the response is `412` with the current entity as the body
+and its `ETag`. Re-read, reapply the edit, and send again with the new version. A stale
+version whose sent fields were not touched meanwhile is not a conflict and succeeds.
+
+**Status codes.** Tombstones are gone in REST.
+
+| HTTP | When |
+|---|---|
+| `400` | Validation (`errors` names the fields), invalid id, malformed `If-Match`, invalid filter or paging value. |
+| `404` | Unknown id, deleted entity, another user's entity (indistinguishable), a membership whose place or collection does not exist. |
+| `405` | `PUT` on a membership. |
+| `409` | `POST` with an id that already exists, or a membership for a pair that is already live: the body is the existing entity. |
+| `412` | Stale `If-Match` that conflicts: the body is the current entity. |
+| `428` | `PUT` without `If-Match`. |
+
+### Settings
+
+`GET /settings` returns `{"home": {"lat", "lon", "label"} | null, "photoFolder": "Viajes",
+"version": 0}`; `version` is the sync version of the last change (`0` if never changed), and
+the same object is sent in pulls. `PUT /settings` changes the keys present (`home`: an
+object or `null` to clear it; `photoFolder`) and leaves the others; `version` in the body is
+ignored. Rules: `lat` -90..90, `lon` -180..180 (numbers), `label` null or at most 255
+characters; `photoFolder` a relative path of at most 255 characters whose `/`-separated
+segments are not empty, `.` or `..` (so no leading or trailing `/`). A change takes a new
+version of the user's clock; a request that changes nothing does not. Changing
+`photoFolder` does not move existing photo files: they stay where they are (photo rows keep
+pointing to them by file id) and only later uploads go to the new folder.
+
+### Capabilities
+
+`GET /ocs/v2.php/cloud/capabilities` includes `"viajes": {"apiVersion": "1.0",
+"syncProtocol": 1}`. Check `syncProtocol` before syncing.
+
 ## Client guide
 
 - **Room is the source of truth.** The UI reads and writes only the local database. Sync

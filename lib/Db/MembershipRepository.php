@@ -7,10 +7,10 @@ declare(strict_types=1);
 
 namespace OCA\Viajes\Db;
 
+use OCP\DB\QueryBuilder\IQueryBuilder;
+
 /**
  * @template-extends SyncRepository<Membership>
- *
- * @psalm-suppress UnusedClass used by later tasks
  */
 final class MembershipRepository extends SyncRepository {
 	public const string entityClass = Membership::class;
@@ -40,5 +40,32 @@ final class MembershipRepository extends SyncRepository {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The user's live memberships, optionally of one place and/or collection, ordered by id
+	 * (UUID v7: creation order), one page.
+	 *
+	 * @return list<Membership>
+	 */
+	public function search(string $userId, ?string $placeId, ?string $collectionId, int $limit, int $offset): array {
+		$qb = $this->connection->getQueryBuilder();
+		$qb->select('id')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('deleted', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)))
+			->orderBy('id', 'ASC')
+			->setFirstResult($offset)
+			->setMaxResults($limit);
+		if ($placeId !== null) {
+			$qb->andWhere($qb->expr()->eq('place_id', $qb->createNamedParameter($placeId)));
+		}
+		if ($collectionId !== null) {
+			$qb->andWhere($qb->expr()->eq('collection_id', $qb->createNamedParameter($collectionId)));
+		}
+		$result = $qb->executeQuery();
+		$ids = array_map(strval(...), $result->fetchFirstColumn());
+		$result->closeCursor();
+		return $this->findInOrder($userId, $ids);
 	}
 }
