@@ -16,6 +16,7 @@ use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\RequestHeader;
+use OCP\AppFramework\Http\Attribute\UserRateLimit;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\Http\FileDisplayResponse;
 use OCP\AppFramework\OCSController;
@@ -50,7 +51,8 @@ final class PhotoController extends OCSController {
 	 *
 	 * The raw request body is the image (at most 25 MB) and Content-Type its type (the body is
 	 * not described in this spec: the extractor has no raw-body request type). Uploading
-	 * again replaces the content. The photo and its place get a new version.
+	 * again replaces the content. The photo and its place get a new version. At most 600
+	 * uploads per 10 minutes and user (more gives 429).
 	 *
 	 * @param string $id Photo id
 	 * @return DataResponse<Http::STATUS_OK, ViajesSyncPhoto, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_REQUEST_ENTITY_TOO_LARGE|Http::STATUS_UNSUPPORTED_MEDIA_TYPE, ViajesError, array{}>
@@ -62,6 +64,7 @@ final class PhotoController extends OCSController {
 	 * 415: Content-Type is not image/jpeg, image/png, image/webp or image/heic
 	 */
 	#[NoAdminRequired]
+	#[UserRateLimit(limit: 600, period: 600)]
 	#[RequestHeader(name: 'content-type', description: 'Type of the image: image/jpeg, image/png, image/webp or image/heic')]
 	#[RequestHeader(name: 'content-length', description: 'Size of the body in bytes, at most 26214400')]
 	#[ApiRoute(verb: 'PUT', url: '/api/v1/photos/{id}/content')]

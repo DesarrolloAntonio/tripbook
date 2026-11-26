@@ -326,6 +326,7 @@ exist (push it first). Responses (OCS envelope, `ocs.data`):
 | `404` | Unknown, deleted or another user's photo. | `{"message", "errors"}` |
 | `413` | Body larger than 25 MB (26214400 bytes). | `{"message", "errors"}` |
 | `415` | `Content-Type` not `image/jpeg`, `image/png`, `image/webp` or `image/heic`. | `{"message", "errors"}` |
+| `429` | More than 600 uploads in 10 minutes by the user (rate limit, generous enough for a first sync of a large library). Wait and retry with backoff. | Nextcloud's rate-limit response |
 
 The file is `<photoFolder>/<placeId>/<photoId>.<ext>` in the user's Files (`photoFolder`
 from settings, default `Viajes`; `ext` is `jpg`, `png`, `webp` or `heic`). Uploading again

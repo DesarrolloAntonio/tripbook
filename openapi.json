@@ -2257,7 +2257,7 @@
             "put": {
                 "operationId": "photo-upload-content",
                 "summary": "Upload the content of a photo",
-                "description": "The raw request body is the image (at most 25 MB) and Content-Type its type (the body is not described in this spec: the extractor has no raw-body request type). Uploading again replaces the content. The photo and its place get a new version.",
+                "description": "The raw request body is the image (at most 25 MB) and Content-Type its type (the body is not described in this spec: the extractor has no raw-body request type). Uploading again replaces the content. The photo and its place get a new version. At most 600 uploads per 10 minutes and user (more gives 429).",
                 "tags": [
                     "photo"
                 ],
