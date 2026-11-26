@@ -48,6 +48,8 @@ final class PushServiceTest extends TestCase {
 		while ($this->connection->inTransaction()) {
 			$this->connection->rollBack();
 		}
+		// Pending after-commit work must not leak into the next test.
+		Server::get(AfterCommit::class)->discardSince(0);
 		foreach (self::TABLES as $table) {
 			$qb = $this->connection->getQueryBuilder();
 			$qb->delete($table)

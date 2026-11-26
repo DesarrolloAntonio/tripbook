@@ -60,6 +60,8 @@ final class PhotoServiceTest extends TestCase {
 		while ($this->connection->inTransaction()) {
 			$this->connection->rollBack();
 		}
+		// Pending after-commit work must not leak into the next test.
+		Server::get(AfterCommit::class)->discardSince(0);
 		$users = Server::get(IUserManager::class);
 		foreach ([$this->userId, $this->otherUserId] as $uid) {
 			$users->get($uid)?->delete();

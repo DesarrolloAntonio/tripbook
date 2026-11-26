@@ -108,7 +108,20 @@ final class EntityWriter {
 			$this->afterCommit->discardSince($mark);
 			return $result;
 		}
-		$this->connection->commit();
+		try {
+			$this->connection->commit();
+		} catch (\Throwable $e) {
+			// Nothing was committed: the queued file work (e.g. trashing photo files) must not run.
+			try {
+				if ($this->connection->inTransaction()) {
+					$this->connection->rollBack();
+				}
+			} catch (\Throwable) {
+				// The commit error is the one to report.
+			}
+			$this->afterCommit->discardSince($mark);
+			throw $e;
+		}
 		if (!$this->connection->inTransaction()) {
 			$this->afterCommit->run();
 		}
