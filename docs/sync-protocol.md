@@ -274,6 +274,15 @@ Conflicts are detected per field:
 | `403` | The `clientId` belongs to another user. |
 | `200` with fewer results than mutations | An unexpected server error stopped the batch. The results cover the mutations handled so far, `lastMutationId` is accurate; resend the rest. |
 
+## Place and collection fields
+
+Highlights of the validation rules (shared by push and REST; a violation is
+`rejected`/`validation` naming the field):
+
+| Field | Rules |
+|---|---|
+| `link`, `sourceUrl` | `null` or an absolute `http`/`https` URL with a host, at most 2048 bytes, without whitespace, control characters or backslashes. UTF-8 is allowed in the path, query and fragment, and in the host (IDN, e.g. `https://es.wikipedia.org/wiki/Peñíscola`). Stored exactly as sent (not punycode- or percent-encoded). |
+
 ## Photos
 
 A photo is a sync row (`type: "photo"`) plus, optionally, an image file stored in the

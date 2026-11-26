@@ -168,6 +168,50 @@ final class PlaceValidatorTest extends TestCase {
 		}
 	}
 
+	/** @return array<string, array{string}> */
+	public static function unicodeUrls(): array {
+		return [
+			'UTF-8 path' => ['https://es.wikipedia.org/wiki/Peñíscola'],
+			'UTF-8 query and fragment' => ['https://example.org/search?q=café&lang=fr#été'],
+			'IDN host' => ['https://münchen.example/stadt'],
+			'punycode host' => ['https://xn--mnchen-3ya.example/'],
+			'port and percent-encoding' => ['http://example.org:8080/a%20b?x=1'],
+			'IPv6 host' => ['http://[2001:db8::1]/'],
+		];
+	}
+
+	#[DataProvider('unicodeUrls')]
+	public function testUnicodeUrlsAreAcceptedAndStoredAsSent(string $url): void {
+		$this->assertSame($url, $this->validator->validate(['name' => 'x', 'link' => $url], null)['link']);
+	}
+
+	/** @return array<string, array{string}> */
+	public static function badUrls(): array {
+		return [
+			'javascript' => ['javascript:alert(1)'],
+			'data' => ['data:text/html,hi'],
+			'missing host' => ['https:///path'],
+			'scheme only' => ['https://'],
+			'no slashes' => ['http:example.org'],
+			'relative' => ['//example.org/x'],
+			'space in path' => ['https://example.org/a b'],
+			'space in host' => ['https://exa mple.org/'],
+			'leading space' => [' https://example.org/'],
+			'newline' => ["https://example.org/\nx"],
+			'tab' => ["https://example.org/\tx"],
+			'no-break space' => ["https://example.org/a\u{00A0}b"],
+			'control character' => ["https://example.org/\x01"],
+			'invalid UTF-8' => ["https://example.org/\xC3"],
+			'backslash in host' => ['https://evil.example\\@good.example/'],
+			'too many bytes' => ['https://example.org/' . str_repeat('ñ', 1015)],
+		];
+	}
+
+	#[DataProvider('badUrls')]
+	public function testBadUrlsAreRejected(string $url): void {
+		$this->assertArrayHasKey('sourceUrl', $this->errors(['name' => 'x', 'sourceUrl' => $url]));
+	}
+
 	public function testTagsMustBeListOfStrings(): void {
 		$this->assertSame([], $this->validator->validate(['name' => 'x', 'tags' => []], null)['tags']);
 		foreach ([null, 'rural', ['a' => 'rural'], [1], [['x']]] as $bad) {

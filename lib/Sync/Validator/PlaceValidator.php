@@ -138,14 +138,29 @@ final class PlaceValidator implements EntityValidator {
 		return $value;
 	}
 
+	/**
+	 * An absolute http(s) URL with a host, stored as sent. Unlike FILTER_VALIDATE_URL (ASCII
+	 * only), UTF-8 is accepted in the path, query and fragment and in the host (IDN), since
+	 * that is what users copy from a browser's address bar.
+	 */
 	private function url(mixed $value): ?string {
 		if ($value === null) {
 			return null;
 		}
-		if (!is_string($value) || strlen($value) > self::MAX_URL_LENGTH
-			|| filter_var($value, FILTER_VALIDATE_URL) === false
-			|| !in_array(strtolower((string)parse_url($value, PHP_URL_SCHEME)), ['http', 'https'], true)) {
-			throw new \DomainException('must be null or an http(s) URL of at most ' . self::MAX_URL_LENGTH . ' characters');
+		$error = 'must be null or an http(s) URL of at most ' . self::MAX_URL_LENGTH . ' bytes';
+		if (!is_string($value) || strlen($value) > self::MAX_URL_LENGTH || !mb_check_encoding($value, 'UTF-8')
+			// No whitespace or control characters anywhere (ASCII or Unicode), and no backslash:
+			// browsers read it as "/", parse_url() does not, so the two would see different hosts.
+			|| preg_match('/[\s\p{Z}\p{Cc}\\\\]/u', $value) === 1) {
+			throw new \DomainException($error);
+		}
+		$parts = parse_url($value) ?: [];
+		$scheme = strtolower($parts['scheme'] ?? '');
+		$host = $parts['host'] ?? '';
+		if (!in_array($scheme, ['http', 'https'], true)
+			|| !str_starts_with(strtolower($value), $scheme . '://')
+			|| preg_match('/^(?:\[[0-9A-Fa-f:.]+\]|[^\/?#@\[\]<>"]+)$/u', $host) !== 1) {
+			throw new \DomainException($error);
 		}
 		return $value;
 	}
