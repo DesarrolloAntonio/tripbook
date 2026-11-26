@@ -136,7 +136,7 @@ final class PlaceValidatorTest extends TestCase {
 		foreach (['general', 'place', 'hotel', 'tour', 'route'] as $category) {
 			$this->assertSame($category, $this->validator->validate(['name' => 'x', 'category' => $category], null)['category']);
 		}
-		$this->assertArrayHasKey('category', $this->errors(['name' => 'x', 'category' => 'lugares']));
+		$this->assertArrayHasKey('category', $this->errors(['name' => 'x', 'category' => 'places']));
 		$this->assertArrayHasKey('category', $this->errors(['name' => 'x', 'category' => null]));
 	}
 
@@ -144,7 +144,7 @@ final class PlaceValidatorTest extends TestCase {
 		foreach (['planned', 'visited'] as $status) {
 			$this->assertSame($status, $this->validator->validate(['name' => 'x', 'status' => $status], null)['status']);
 		}
-		$this->assertArrayHasKey('status', $this->errors(['name' => 'x', 'status' => 'visitado']));
+		$this->assertArrayHasKey('status', $this->errors(['name' => 'x', 'status' => 'done']));
 		$this->assertArrayHasKey('status', $this->errors(['name' => 'x', 'status' => null]));
 	}
 

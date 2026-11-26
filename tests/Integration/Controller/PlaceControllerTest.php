@@ -152,7 +152,7 @@ final class PlaceControllerTest extends OcsHttpTestCase {
 		$this->assertSame(201, $collection['status']);
 		$other = $this->request('POST', '/collections', ['name' => 'Sur']);
 
-		$hotel = $this->createPlace(['name' => 'Hotel Rural', 'category' => 'hotel', 'tags' => ['Jacuzzi', 'rural'], 'locationText' => 'Pedraza', 'description' => 'Spa 100% privado']);
+		$hotel = $this->createPlace(['name' => 'Mountain Lodge', 'category' => 'hotel', 'tags' => ['Sauna', 'cabin'], 'locationText' => 'Alpine Valley', 'description' => 'Spa 100% included']);
 		$lago = $this->createPlace(['name' => 'Lago Azul', 'category' => 'place', 'status' => 'visited', 'tags' => ['agua'], 'description' => 'baño_libre']);
 		$this->createPlace(['name' => 'Cañón', 'category' => 'place', 'locationText' => 'Burgos']);
 		$gone = $this->createPlace(['name' => 'Hotel Borrado', 'category' => 'hotel']);
@@ -163,19 +163,19 @@ final class PlaceControllerTest extends OcsHttpTestCase {
 		$dead = $this->request('POST', '/memberships', ['placeId' => $lago['id'], 'collectionId' => $collection['data']['id']]);
 		$this->assertSame(200, $this->request('DELETE', '/memberships/' . $dead['data']['id'])['status']);
 
-		$this->assertSame(['Cañón', 'Hotel Rural', 'Lago Azul'], $this->names(), 'ordered by name, no tombstones');
-		$this->assertSame(['Hotel Rural'], $this->names('?category=hotel'));
+		$this->assertSame(['Cañón', 'Lago Azul', 'Mountain Lodge'], $this->names(), 'ordered by name, no tombstones');
+		$this->assertSame(['Mountain Lodge'], $this->names('?category=hotel'));
 		$this->assertSame(['Lago Azul'], $this->names('?status=visited'));
-		$this->assertSame(['Hotel Rural'], $this->names('?collection=' . $collection['data']['id']), 'live memberships only');
+		$this->assertSame(['Mountain Lodge'], $this->names('?collection=' . $collection['data']['id']), 'live memberships only');
 		$this->assertSame(['Lago Azul'], $this->names('?collection=' . $other['data']['id']));
-		$this->assertSame(['Hotel Rural'], $this->names('?tag=JACUZZI'), 'tag: exact, case-insensitive');
-		$this->assertSame([], $this->names('?tag=jacu'));
-		$this->assertSame(['Hotel Rural', 'Lago Azul'], $this->names('?search=L'), 'name, case-insensitive');
-		$this->assertSame(['Hotel Rural'], $this->names('?search=pedRAZA'), 'locationText');
-		$this->assertSame(['Hotel Rural'], $this->names('?search=spa'), 'description');
-		$this->assertSame(['Hotel Rural'], $this->names('?search=' . rawurlencode('100%')), '% is literal');
+		$this->assertSame(['Mountain Lodge'], $this->names('?tag=SAUNA'), 'tag: exact, case-insensitive');
+		$this->assertSame([], $this->names('?tag=sau'));
+		$this->assertSame(['Lago Azul', 'Mountain Lodge'], $this->names('?search=L'), 'name, case-insensitive');
+		$this->assertSame(['Mountain Lodge'], $this->names('?search=alPINE'), 'locationText');
+		$this->assertSame(['Mountain Lodge'], $this->names('?search=spa'), 'description');
+		$this->assertSame(['Mountain Lodge'], $this->names('?search=' . rawurlencode('100%')), '% is literal');
 		$this->assertSame(['Lago Azul'], $this->names('?search=' . rawurlencode('o_l')), '_ is literal');
-		$this->assertSame(['Hotel Rural'], $this->names('?search=' . rawurlencode('%')), '% alone matches only the literal %');
+		$this->assertSame(['Mountain Lodge'], $this->names('?search=' . rawurlencode('%')), '% alone matches only the literal %');
 		$this->assertSame(['Lago Azul'], $this->names('?category=place&status=visited&tag=agua&search=azul'), 'filters combine');
 		$this->assertSame([], $this->names('?category=hotel&status=visited'));
 	}
