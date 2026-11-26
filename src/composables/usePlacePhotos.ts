@@ -19,14 +19,13 @@ export function usePlacePhotos(placeId: Ref<string>) {
 
 	watch(placeId, () => {
 		photos.value = []
-		return refresh()
+		return load()
 	}, { immediate: true })
 
-	/** Reloads the photos and the place: every photo write gives the place a new version. */
-	async function refresh(): Promise<void> {
+	async function load(): Promise<void> {
 		const id = placeId.value
 		try {
-			const [fetched] = await Promise.all([listPhotos(id), places.refresh(id)])
+			const fetched = await listPhotos(id)
 			// The sidebar may have moved on to another place meanwhile.
 			if (id === placeId.value) {
 				photos.value = fetched
@@ -34,6 +33,11 @@ export function usePlacePhotos(placeId: Ref<string>) {
 		} catch (error) {
 			reportError(t('tripbook', 'Could not load the photos'), error)
 		}
+	}
+
+	/** Reloads the photos and the place: every photo write gives the place a new version. */
+	async function refresh(): Promise<void> {
+		await Promise.all([load(), places.refresh(placeId.value).catch((error: unknown) => reportError(t('tripbook', 'Could not load the place'), error))])
 	}
 
 	/** Runs a photo write, then shows what the server has (also after a failure such as a 412). */

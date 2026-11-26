@@ -7,10 +7,11 @@ import type { MaybeRefOrGetter } from 'vue'
 import type { Photo } from '../api/types.ts'
 
 import { showError } from '@nextcloud/dialogs'
+import { t } from '@nextcloud/l10n'
 import { reactive, ref, toValue } from 'vue'
 import { createPhoto, deletePhoto, listPhotos, uploadPhotoContent } from '../api/photos.ts'
 import { logger } from '../logger.ts'
-import { rejectionOf, uploadFailureMessage } from '../models/photoFile.ts'
+import { mimeTypeOf, rejectionOf, uploadFailureMessage } from '../models/photoFile.ts'
 import { reportError } from '../reportError.ts'
 
 /** A file being uploaded; `progress` is the sent share between 0 and 1. */
@@ -23,9 +24,11 @@ export interface Upload {
  * Uploads image files into a place, one after the other, appended to its photos.
  *
  * Without a `placeId` (a place not saved yet) files wait in `pending` until `flush` is given
- * the id. `onUploaded` runs after each batch, so the caller can reload what it shows.
+ * the id. `flush` clears `pending` (a file that then fails is dropped, with an error toast); if
+ * it is never called, `pending` stays. `onUploaded` runs after each batch, so the caller can
+ * reload what it shows.
  */
-export function usePhotoUpload(placeId?: MaybeRefOrGetter<string | undefined>, onUploaded: () => void = () => {}) {
+export function usePhotoUpload(placeId?: MaybeRefOrGetter<string | undefined>, onUploaded: () => Promise<void> = () => Promise.resolve()) {
 	const pending = ref<File[]>([])
 	const uploads = ref<Upload[]>([])
 	// Batches run in turn so that their positions follow each other.
@@ -58,26 +61,21 @@ export function usePhotoUpload(placeId?: MaybeRefOrGetter<string | undefined>, o
 	}
 
 	function uploadBatch(id: string, files: File[]): Promise<void> {
-		lastBatch = lastBatch.then(() => uploadInTurn(id, files))
+		lastBatch = lastBatch.then(() => uploadInTurn(id, files)).catch((error: unknown) => {
+			reportError(t('tripbook', 'Could not upload the photos'), error)
+		})
 		return lastBatch
 	}
 
 	async function uploadInTurn(id: string, files: File[]): Promise<void> {
-		const [first] = files
-		if (first === undefined) {
+		if (files.length === 0) {
 			return
 		}
-		let position: number
-		try {
-			position = (await listPhotos(id)).length
-		} catch (error) {
-			reportError(uploadFailureMessage(first, error), error)
-			return
-		}
+		let position = (await listPhotos(id)).length
 		for (const file of files) {
 			await uploadOne(id, file, position++)
 		}
-		onUploaded()
+		await onUploaded()
 	}
 
 	async function uploadOne(id: string, file: File, position: number): Promise<void> {
@@ -97,7 +95,7 @@ export function usePhotoUpload(placeId?: MaybeRefOrGetter<string | undefined>, o
 	async function createWithContent(id: string, file: File, position: number, onProgress: (fraction: number) => void): Promise<void> {
 		const photo = await createPhoto(id, { position })
 		try {
-			await uploadPhotoContent(photo.id, file, onProgress)
+			await uploadPhotoContent(photo.id, file, mimeTypeOf(file), onProgress)
 		} catch (error) {
 			await discard(photo)
 			throw error

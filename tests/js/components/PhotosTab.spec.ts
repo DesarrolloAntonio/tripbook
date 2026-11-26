@@ -95,6 +95,22 @@ describe('PhotosTab', () => {
 		expect(getPlace).toHaveBeenCalledWith('place-1')
 	})
 
+	it('fetches the place only after a write, not when it opens', async () => {
+		await mountTab()
+
+		expect(getPlace).not.toHaveBeenCalled()
+	})
+
+	it('does nothing when a photo is dropped where it already is', async () => {
+		const wrapper = await mountTab()
+		const [first] = wrapper.findAll('li')
+
+		await first?.trigger('dragstart')
+		await first?.trigger('drop')
+
+		expect(updatePhoto).not.toHaveBeenCalled()
+	})
+
 	it('asks to make a photo the cover', async () => {
 		const wrapper = await mountTab()
 
@@ -112,6 +128,18 @@ describe('PhotosTab', () => {
 		await flushPromises()
 
 		expect(updatePhoto).toHaveBeenCalledWith('b', { caption: 'At sunset' }, 5)
+	})
+
+	it('saves a caption once when Enter is followed by the blur', async () => {
+		const wrapper = await mountTab()
+		const field = wrapper.findAll('input[type="text"]')[1]
+
+		await field?.setValue('At sunset')
+		await field?.trigger('keydown.enter')
+		await field?.trigger('blur')
+		await flushPromises()
+
+		expect(updatePhoto).toHaveBeenCalledOnce()
 	})
 
 	it('does not save a caption that was not edited', async () => {
@@ -157,6 +185,6 @@ describe('PhotosTab', () => {
 		await flushPromises()
 
 		expect(createPhoto).toHaveBeenCalledWith('place-1', { position: 0 })
-		expect(uploadPhotoContent).toHaveBeenCalledWith('new', file, expect.any(Function))
+		expect(uploadPhotoContent).toHaveBeenCalledWith('new', file, 'image/png', expect.any(Function))
 	})
 })

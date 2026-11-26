@@ -57,14 +57,14 @@ describe('usePhotoUpload', () => {
 			calls.push('content')
 			return Promise.resolve(aPhoto({ id: 'new-photo' }))
 		})
-		const onUploaded = vi.fn()
+		const onUploaded = vi.fn(() => Promise.resolve())
 		const file = anImage()
 		const { enqueue } = usePhotoUpload('place-1', onUploaded)
 
 		await enqueue([file])
 
 		expect(calls).toEqual(['create', 'content'])
-		expect(uploadPhotoContent).toHaveBeenCalledWith('new-photo', file, expect.any(Function))
+		expect(uploadPhotoContent).toHaveBeenCalledWith('new-photo', file, 'image/png', expect.any(Function))
 		expect(onUploaded).toHaveBeenCalledOnce()
 	})
 
@@ -80,7 +80,7 @@ describe('usePhotoUpload', () => {
 
 	it('shows the upload while it runs and the sent share', async () => {
 		let reportProgress: (fraction: number) => void = () => {}
-		vi.mocked(uploadPhotoContent).mockImplementation((_id, _file, onProgress) => {
+		vi.mocked(uploadPhotoContent).mockImplementation((_id, _file, _mime, onProgress) => {
 			reportProgress = onProgress
 			return new Promise(() => {})
 		})
@@ -95,7 +95,7 @@ describe('usePhotoUpload', () => {
 
 	it('removes the photo row and tells why when the server refuses the content', async () => {
 		vi.mocked(uploadPhotoContent).mockRejectedValue(new ApiError(413))
-		const onUploaded = vi.fn()
+		const onUploaded = vi.fn(() => Promise.resolve())
 		const { enqueue, uploads } = usePhotoUpload('place-1', onUploaded)
 
 		await enqueue([anImage('big.png')])
@@ -104,6 +104,38 @@ describe('usePhotoUpload', () => {
 		expect(showError).toHaveBeenCalledWith('“big.png” is larger than 25 MB')
 		expect(uploads.value).toEqual([])
 		expect(onUploaded).toHaveBeenCalledOnce()
+	})
+
+	it('takes the type of a file the browser left untyped from its extension', async () => {
+		const heic = new File(['pixels'], 'IMG_0001.HEIC', { type: '' })
+		const { enqueue } = usePhotoUpload('place-1')
+
+		await enqueue([heic])
+
+		expect(uploadPhotoContent).toHaveBeenCalledWith('new-photo', heic, 'image/heic', expect.any(Function))
+	})
+
+	it('keeps later batches running after a batch failed', async () => {
+		vi.mocked(listPhotos).mockRejectedValueOnce(new ApiError(500))
+		const { enqueue } = usePhotoUpload('place-1')
+
+		await enqueue([anImage('one.png')])
+		await enqueue([anImage('two.png')])
+
+		expect(showError).toHaveBeenCalledWith('Could not upload the photos')
+		expect(createPhoto).toHaveBeenCalledOnce()
+	})
+
+	it('waits for the caller to reload after a batch', async () => {
+		let reloaded = false
+		const { enqueue } = usePhotoUpload('place-1', async () => {
+			await Promise.resolve()
+			reloaded = true
+		})
+
+		await enqueue([anImage()])
+
+		expect(reloaded).toBe(true)
 	})
 
 	it('keeps files without a place pending until flushed with its id', async () => {
@@ -118,7 +150,7 @@ describe('usePhotoUpload', () => {
 		await flush('place-9')
 
 		expect(createPhoto).toHaveBeenCalledWith('place-9', { position: 0 })
-		expect(uploadPhotoContent).toHaveBeenCalledWith('new-photo', file, expect.any(Function))
+		expect(uploadPhotoContent).toHaveBeenCalledWith('new-photo', file, 'image/png', expect.any(Function))
 		expect(pending.value).toEqual([])
 	})
 })

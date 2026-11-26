@@ -7,7 +7,6 @@ import type { Ref } from 'vue'
 import type { Photo } from '../api/types.ts'
 
 import { t } from '@nextcloud/l10n'
-import { ref } from 'vue'
 import { updatePhoto } from '../api/photos.ts'
 
 /**
@@ -15,13 +14,16 @@ import { updatePhoto } from '../api/photos.ts'
  * gallery's way of running a photo write (it reloads the photos afterwards).
  */
 export function usePhotoReorder(photos: Ref<Photo[]>, write: (failureMessage: string, change: () => Promise<unknown>) => Promise<void>) {
-	const dragged = ref<Photo>()
+	let dragged: Photo | undefined
 
 	/** Gives the photos the positions 0..n of their new order; only those whose position changed are written. */
 	function moveTo(photo: Photo, index: number): Promise<void> {
 		const order = photos.value.filter((candidate) => candidate.id !== photo.id)
 		order.splice(index, 0, photo)
 		const moved = order.flatMap((candidate, position) => candidate.position === position ? [] : [{ candidate, position }])
+		if (moved.length === 0) {
+			return Promise.resolve()
+		}
 		return write(t('tripbook', 'Could not reorder the photos'), async () => {
 			// One after the other: each photo write stamps the place.
 			for (const { candidate, position } of moved) {
@@ -35,20 +37,22 @@ export function usePhotoReorder(photos: Ref<Photo[]>, write: (failureMessage: st
 		return target < 0 || target >= photos.value.length ? Promise.resolve() : moveTo(photo, target)
 	}
 
-	function startDrag(photo: Photo): void {
-		dragged.value = photo
+	function startDrag(event: DragEvent, photo: Photo): void {
+		// Firefox only starts a drag that carries data.
+		event.dataTransfer?.setData('text/plain', photo.id)
+		dragged = photo
 	}
 
 	function endDrag(): void {
-		dragged.value = undefined
+		dragged = undefined
 	}
 
 	/** Puts the dragged photo where `target` is. */
 	function dropOn(target: Photo): Promise<void> {
-		const photo = dragged.value
+		const photo = dragged
 		endDrag()
 		return photo === undefined || photo === target ? Promise.resolve() : moveTo(photo, photos.value.indexOf(target))
 	}
 
-	return { dragged, moveBy, startDrag, endDrag, dropOn }
+	return { moveBy, startDrag, endDrag, dropOn }
 }

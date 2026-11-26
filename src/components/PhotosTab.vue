@@ -51,13 +51,8 @@ function pickFiles(): void {
 }
 
 function dropFiles(event: DragEvent): void {
+	// A dragged photo carries no files.
 	void enqueue(event.dataTransfer?.files ?? [])
-}
-
-function dragPhoto(event: DragEvent, photo: Photo): void {
-	// Firefox only starts a drag that carries data.
-	event.dataTransfer?.setData('text/plain', photo.id)
-	startDrag(photo)
 }
 </script>
 
@@ -89,8 +84,7 @@ function dragPhoto(event: DragEvent, photo: Photo): void {
 			<li
 				v-for="(photo, index) in photos"
 				:key="photo.id"
-				draggable="true"
-				@dragstart="dragPhoto($event, photo)"
+				@dragstart="startDrag($event, photo)"
 				@dragend="endDrag"
 				@dragover.prevent
 				@drop.prevent="dropOn(photo)">

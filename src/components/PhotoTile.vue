@@ -34,13 +34,17 @@ const emit = defineEmits<{
 const THUMBNAIL_SIZE = 256
 
 const caption = ref(props.photo.caption ?? '')
+// The caption last sent: the photo only shows it after the save and reload, and Enter is followed by a blur.
+const committed = ref(caption.value)
 watch(() => props.photo.caption, (saved) => {
 	caption.value = saved ?? ''
+	committed.value = caption.value
 })
 
 /** Saves the caption when it was edited (on leaving the field or Enter). */
 function commitCaption(): void {
-	if (caption.value !== (props.photo.caption ?? '')) {
+	if (caption.value !== committed.value) {
+		committed.value = caption.value
 		emit('update:caption', caption.value)
 	}
 }
@@ -53,7 +57,7 @@ function commitCaption(): void {
 			:src="photoPreviewUrl(photo.id, THUMBNAIL_SIZE, THUMBNAIL_SIZE)"
 			:alt="photo.caption ?? ''"
 			loading="lazy"
-			draggable="false">
+			draggable="true">
 		<span v-if="isCover" class="photo-tile__cover-badge">{{ t('tripbook', 'Cover') }}</span>
 		<NcActions class="photo-tile__actions" :aria-label="t('tripbook', 'Photo actions')">
 			<NcActionButton v-if="!isCover" @click="emit('setCover')">
