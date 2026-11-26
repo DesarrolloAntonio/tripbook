@@ -26,17 +26,17 @@ final class TagCounts {
 	 * @return list<array{tag: string, count: int}>
 	 */
 	public function forUser(string $userId): array {
-		/** @var array<string, array<string, int>> $usesBySpelling uses of each spelling, by lowercased tag */
-		$usesBySpelling = [];
+		/** @var array<string, non-empty-list<string>> $spellingsByTag one spelling per place using the tag, by lowercased tag */
+		$spellingsByTag = [];
 		foreach ($this->places->findTagLists($userId) as $tags) {
 			foreach (self::distinctIgnoringCase($tags) as $key => $spelling) {
-				$usesBySpelling[$key][$spelling] = ($usesBySpelling[$key][$spelling] ?? 0) + 1;
+				$spellingsByTag[$key][] = $spelling;
 			}
 		}
 
 		$counts = [];
-		foreach ($usesBySpelling as $uses) {
-			$counts[] = ['tag' => self::mostFrequentSpelling($uses), 'count' => array_sum($uses)];
+		foreach ($spellingsByTag as $spellings) {
+			$counts[] = ['tag' => self::mostFrequentSpelling($spellings), 'count' => count($spellings)];
 		}
 		usort($counts, self::byCountThenName(...));
 		return $counts;
@@ -57,12 +57,13 @@ final class TagCounts {
 	}
 
 	/**
-	 * On a tie the spelling that sorts last wins (lowercase before capitals).
+	 * On a tie the spelling that sorts last wins: tags are mostly lowercase, so prefer that form.
+	 * Spellings stay array values: numeric-string keys such as "2024" would turn into ints.
 	 *
-	 * @param array<string, int> $uses uses by spelling, not empty
+	 * @param non-empty-list<string> $spellings one entry per use
 	 */
-	private static function mostFrequentSpelling(array $uses): string {
-		$spellings = array_keys($uses);
+	private static function mostFrequentSpelling(array $spellings): string {
+		$uses = array_count_values($spellings);
 		usort($spellings, static fn (string $a, string $b): int => [$uses[$b], $b] <=> [$uses[$a], $a]);
 		return $spellings[0];
 	}

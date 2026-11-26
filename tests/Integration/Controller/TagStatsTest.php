@@ -40,6 +40,16 @@ final class TagStatsTest extends OcsHttpTestCase {
 		$this->assertSame([['tag' => 'Rural', 'count' => 3]], $this->request('GET', '/tags')['data']);
 	}
 
+	public function testNumericTagsAreListedAsStrings(): void {
+		$this->createPlace('A', ['tags' => ['2024', '3', 'lake']]);
+		$this->createPlace('B', ['tags' => ['2024', 'lake']]);
+
+		$this->assertSame(
+			[['tag' => '2024', 'count' => 2], ['tag' => 'lake', 'count' => 2], ['tag' => '3', 'count' => 1]],
+			$this->request('GET', '/tags')['data'],
+		);
+	}
+
 	public function testTagsOrderByCountThenName(): void {
 		$this->createPlace('A', ['tags' => ['b', 'a', 'c']]);
 		$this->createPlace('B', ['tags' => ['c']]);
