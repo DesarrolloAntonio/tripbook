@@ -11,6 +11,7 @@ use OCA\Viajes\Db\UserState;
 use OCA\Viajes\Db\UserStateRepository;
 use OCA\Viajes\Exception\ValidationFailed;
 use OCA\Viajes\ResponseDefinitions;
+use OCA\Viajes\Sync\AfterCommit;
 use OCA\Viajes\Sync\VersionClock;
 use OCP\IDBConnection;
 
@@ -21,7 +22,8 @@ use OCP\IDBConnection;
  * version of the user's clock and stores it as `settings_version`, which is how pull knows
  * to send the settings again. A request that changes nothing takes no version.
  *
- * Changing the photo folder does not move existing photo files; only photos uploaded
+ * A change of the home (set, moved, cleared) queues a recalculation of the travel time of all
+ * the user's places, after the commit. Changing the photo folder does not move existing photo files; only photos uploaded
  * afterwards go to the new folder.
  *
  * @psalm-import-type ViajesSyncSettings from ResponseDefinitions
@@ -34,6 +36,8 @@ final class SettingsService {
 		private readonly IDBConnection $connection,
 		private readonly UserStateRepository $states,
 		private readonly VersionClock $clock,
+		private readonly AfterCommit $afterCommit,
+		private readonly TravelQueue $travelQueue,
 	) {
 	}
 
@@ -63,11 +67,13 @@ final class SettingsService {
 
 		// Like EntityWriter: take the version first (its row lock serializes this user's
 		// writers), read after it, and give the version back when nothing changes.
+		$mark = $this->afterCommit->mark();
 		$this->connection->beginTransaction();
 		try {
 			$version = $this->clock->next($userId);
 			$state = $this->states->getOrCreate($userId);
 			$changed = false;
+			$homeChanged = false;
 			if (array_key_exists('home', $valid)) {
 				$home = $valid['home'];
 				$lat = $home['lat'] ?? null;
@@ -75,7 +81,7 @@ final class SettingsService {
 				$label = $home['label'] ?? null;
 				if ($state->homeLat !== $lat || $state->homeLon !== $lon || $state->homeLabel !== $label) {
 					[$state->homeLat, $state->homeLon, $state->homeLabel] = [$lat, $lon, $label];
-					$changed = true;
+					$changed = $homeChanged = true;
 				}
 			}
 			if (isset($valid['photoFolder']) && $state->photoFolder !== $valid['photoFolder']) {
@@ -85,18 +91,27 @@ final class SettingsService {
 
 			if (!$changed) {
 				$this->connection->rollBack();
+				$this->afterCommit->discardSince($mark);
 				return $this->get($userId);
 			}
 			$state->settingsVersion = $version;
 			$this->states->update($state);
+			if ($homeChanged) {
+				$userId = $state->userId;
+				$this->afterCommit->defer(fn () => $this->travelQueue->enqueueUser($userId));
+			}
 			$this->connection->commit();
-			return self::toArray($state);
 		} catch (\Throwable $e) {
 			if ($this->connection->inTransaction()) {
 				$this->connection->rollBack();
 			}
+			$this->afterCommit->discardSince($mark);
 			throw $e;
 		}
+		if (!$this->connection->inTransaction()) {
+			$this->afterCommit->run();
+		}
+		return self::toArray($state);
 	}
 
 	/**

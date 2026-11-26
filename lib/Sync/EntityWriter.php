@@ -37,7 +37,7 @@ use OCP\IDBConnection;
  * validator, factory, delete cascades, guard, write hooks); this class only knows the
  * generic sync columns.
  *
- * Side effects outside the database (files) are never done inside the transaction:
+ * Side effects outside the database (files, background jobs) are never done inside the transaction:
  * cascades defer them to AfterCommit, which this class runs after committing when its
  * transaction is the outermost one, and discards when it rolls back. A caller that wraps
  * apply() in its own transaction must do the same after its commit/rollback.
@@ -65,9 +65,10 @@ final class EntityWriter {
 		PhotoValidator $photoValidator,
 		PhotoGuard $photoGuard,
 		PhotoCascade $photoCascade,
+		TravelHook $travelHook,
 	) {
 		$this->bindings = [
-			EntityType::Place->value => new EntityBinding($places, $placeValidator, static fn (): Place => new Place(), [$membershipCascade, $photoCascade], $placeGuard),
+			EntityType::Place->value => new EntityBinding($places, $placeValidator, static fn (): Place => new Place(), [$membershipCascade, $photoCascade, $travelHook], $placeGuard, [$travelHook]),
 			EntityType::Collection->value => new EntityBinding($collections, $collectionValidator, static fn (): Collection => new Collection(), [$membershipCascade]),
 			EntityType::Membership->value => new EntityBinding($memberships, $membershipValidator, static fn (): Membership => new Membership(), [], $membershipGuard),
 			EntityType::Photo->value => new EntityBinding($photos, $photoValidator, static fn (): Photo => new Photo(), [$photoCascade], $photoGuard, [$photoCascade]),
@@ -172,7 +173,7 @@ final class EntityWriter {
 		$this->stamper->stamp($current, $version, $changed);
 		$binding->update($current);
 		foreach ($binding->writeHooks as $hook) {
-			$hook->afterWrite($userId, $current, $version);
+			$hook->afterWrite($userId, $current, $version, $changed);
 		}
 		$server = Serializer::toArray($current);
 		return [$conflicts === []
@@ -215,7 +216,7 @@ final class EntityWriter {
 			throw $e;
 		}
 		foreach ($binding->writeHooks as $hook) {
-			$hook->afterWrite($userId, $entity, $version);
+			$hook->afterWrite($userId, $entity, $version, array_keys($fields));
 		}
 		return [ApplyResult::applied($version, Serializer::toArray($entity)), true];
 	}

@@ -128,6 +128,12 @@ namespace OCA\Viajes;
  *     version: int,
  * }
  *
+ * @psalm-type ViajesGeocodeResult = array{
+ *     lat: float,
+ *     lon: float,
+ *     label: string,
+ * }
+ *
  * @psalm-type ViajesError = array{
  *     message: string,
  *     errors: array<string, string>,

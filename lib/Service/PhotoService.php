@@ -76,7 +76,7 @@ final class PhotoService {
 			$photo->mime = $mime;
 			$this->stamper->stamp($photo, $version, ['fileId', 'mime']);
 			$this->photos->update($photo);
-			$this->cascade->afterWrite($userId, $photo, $version);
+			$this->cascade->afterWrite($userId, $photo, $version, ['fileId', 'mime']);
 			$this->connection->commit();
 		} catch (\Throwable $e) {
 			$this->connection->rollBack();

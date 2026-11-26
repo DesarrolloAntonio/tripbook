@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace OCA\Viajes\AppInfo;
 
 use OCA\Viajes\Capabilities;
+use OCA\Viajes\ConfigLexicon;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IBootstrap;
@@ -25,6 +26,7 @@ class Application extends App implements IBootstrap {
 	}
 
 	public function register(IRegistrationContext $context): void {
+		$context->registerConfigLexicon(ConfigLexicon::class);
 		$context->registerCapability(Capabilities::class);
 	}
 

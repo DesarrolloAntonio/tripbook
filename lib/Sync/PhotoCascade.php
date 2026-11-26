@@ -37,7 +37,7 @@ final class PhotoCascade implements DeleteCascade, WriteHook {
 	}
 
 	#[\Override]
-	public function afterWrite(string $userId, Place|Collection|Membership|Photo $row, int $version): void {
+	public function afterWrite(string $userId, Place|Collection|Membership|Photo $row, int $version, array $changed): void {
 		if ($row instanceof Photo) {
 			$this->stampPlace($userId, $row->placeId, $version, null);
 		}

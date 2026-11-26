@@ -20,6 +20,14 @@ use OCP\DB\Schema\ColumnType;
  */
 #[Entity(name: 'viajes_travel')]
 final class Travel {
+	public const string OK = 'ok';
+	public const string PENDING = 'pending';
+	public const string FAILED = 'failed';
+	/** No travel: no home, or the place has no coordinates or was deleted. */
+	public const string NONE = 'none';
+	/** Statuses that the daily retry picks up. */
+	public const array UNFINISHED = [self::FAILED, self::PENDING];
+
 	#[Id]
 	#[Column(name: 'place_id', type: ColumnType::String, length: 36)]
 	public string $placeId;
@@ -34,7 +42,7 @@ final class Travel {
 	#[Column(name: 'distance_m', type: ColumnType::Integer, nullable: true)]
 	public ?int $distanceM = null;
 
-	/** ok | pending | failed */
+	/** ok | pending | failed | none */
 	#[Column(name: 'status', type: ColumnType::String, length: 16)]
 	public string $status = 'pending';
 

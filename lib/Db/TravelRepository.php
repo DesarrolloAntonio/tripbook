@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace OCA\Viajes\Db;
 
 use OCP\AppFramework\ORM\Repository;
+use OCP\DB\QueryBuilder\IQueryBuilder;
 
 /**
  * @template-extends Repository<Travel>
@@ -42,5 +43,30 @@ final class TravelRepository extends Repository {
 			}
 		}
 		return $byPlace;
+	}
+
+	/** @return list<string> ids of the users with travel rows in status failed or pending */
+	public function findUserIdsWithUnfinished(): array {
+		$qb = $this->connection->getQueryBuilder();
+		$qb->selectDistinct('user_id')
+			->from($this->getTableName())
+			->where($qb->expr()->in('status', $qb->createNamedParameter(Travel::UNFINISHED, IQueryBuilder::PARAM_STR_ARRAY)));
+		$result = $qb->executeQuery();
+		$userIds = array_map(strval(...), $result->fetchFirstColumn());
+		$result->closeCursor();
+		return $userIds;
+	}
+
+	/** @return list<string> ids of the user's places whose travel failed or never finished */
+	public function findUnfinishedPlaceIds(string $userId): array {
+		$qb = $this->connection->getQueryBuilder();
+		$qb->select('place_id')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->in('status', $qb->createNamedParameter(Travel::UNFINISHED, IQueryBuilder::PARAM_STR_ARRAY)));
+		$result = $qb->executeQuery();
+		$placeIds = array_map(strval(...), $result->fetchFirstColumn());
+		$result->closeCursor();
+		return $placeIds;
 	}
 }

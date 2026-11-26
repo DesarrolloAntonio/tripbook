@@ -1,0 +1,88 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Viajes\Tests\Unit\Service;
+
+use OCA\Viajes\Exception\UpstreamFailed;
+use OCA\Viajes\Http\JsonFetcher;
+use OCA\Viajes\Http\NominatimClient;
+use OCA\Viajes\Service\GeocodeService;
+use OCP\App\IAppManager;
+use OCP\Http\Client\IClient;
+use OCP\Http\Client\IClientService;
+use OCP\Http\Client\IResponse;
+use OCP\IAppConfig;
+use OCP\ICache;
+use OCP\ICacheFactory;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+
+final class GeocodeServiceTest extends TestCase {
+	private const string BODY = '[{"lat":"40.4168","lon":"-3.7038","display_name":"Madrid, Spain","other":1},{"lat":"x","lon":"1","display_name":"bad"}]';
+
+	/** @var array<string, mixed> */
+	private array $stored = [];
+	/** @var list<int> */
+	private array $ttls = [];
+
+	private function service(IClient $http): GeocodeService {
+		$cache = $this->createMock(ICache::class);
+		$cache->method('get')->willReturnCallback(fn (string $key): mixed => $this->stored[$key] ?? null);
+		$cache->method('set')->willReturnCallback(function (string $key, mixed $value, int $ttl = 0): bool {
+			$this->stored[$key] = $value;
+			$this->ttls[] = $ttl;
+			return true;
+		});
+		$factory = $this->createMock(ICacheFactory::class);
+		$factory->method('createDistributed')->willReturn($cache);
+		$service = $this->createMock(IClientService::class);
+		$service->method('newClient')->willReturn($http);
+		$apps = $this->createMock(IAppManager::class);
+		$apps->method('getAppVersion')->willReturn('1.0.0');
+		$config = $this->createMock(IAppConfig::class);
+		$config->method('getValueString')->willReturn('https://nominatim.example.org');
+		$nominatim = new NominatimClient(new JsonFetcher($service, $apps, new NullLogger()), $config);
+		return new GeocodeService($nominatim, $factory);
+	}
+
+	private function response(string $body): IResponse {
+		$response = $this->createMock(IResponse::class);
+		$response->method('getStatusCode')->willReturn(200);
+		$response->method('getBody')->willReturn($body);
+		return $response;
+	}
+
+	public function testCachesNormalizedQuery(): void {
+		$http = $this->createMock(IClient::class);
+		$http->expects($this->once())->method('get')
+			->with(
+				'https://nominatim.example.org/search?q=madrid+centro&format=jsonv2&limit=5',
+				$this->callback(static fn (array $o): bool => $o['headers']['Accept-Language'] === 'es'),
+			)
+			->willReturn($this->response(self::BODY));
+		$service = $this->service($http);
+
+		$expected = [['lat' => 40.4168, 'lon' => -3.7038, 'label' => 'Madrid, Spain']];
+		$this->assertSame($expected, $service->search('Madrid Centro', 'es'));
+		$this->assertSame($expected, $service->search("  madrid \t  CENTRO ", 'es'));
+		$this->assertSame([30 * 24 * 3600], $this->ttls);
+	}
+
+	public function testFailureIsNotCached(): void {
+		$http = $this->createMock(IClient::class);
+		$http->expects($this->exactly(2))->method('get')->willThrowException(new \RuntimeException('down'));
+		$service = $this->service($http);
+		for ($i = 0; $i < 2; $i++) {
+			try {
+				$service->search('Madrid');
+				$this->fail('expected UpstreamFailed');
+			} catch (UpstreamFailed) {
+			}
+		}
+		$this->assertSame([], $this->stored);
+	}
+}

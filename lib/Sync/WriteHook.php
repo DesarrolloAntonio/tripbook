@@ -19,5 +19,6 @@ use OCA\Viajes\Db\Place;
  * DeleteCascade: every extra row changed is stamped with $version through RowStamper.
  */
 interface WriteHook {
-	public function afterWrite(string $userId, Place|Collection|Membership|Photo $row, int $version): void;
+	/** @param list<string> $changed names of the fields that were set (all submitted fields on create) */
+	public function afterWrite(string $userId, Place|Collection|Membership|Photo $row, int $version, array $changed): void;
 }

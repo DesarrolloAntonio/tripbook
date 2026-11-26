@@ -1,0 +1,328 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Viajes contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Viajes\Tests\Integration\Service;
+
+use OCA\Viajes\BackgroundJob\RecalculateTravel;
+use OCA\Viajes\BackgroundJob\RetryUnfinishedTravel;
+use OCA\Viajes\Db\PlaceRepository;
+use OCA\Viajes\Db\TravelRepository;
+use OCA\Viajes\Db\UserStateRepository;
+use OCA\Viajes\Http\OsrmClient;
+use OCA\Viajes\Service\SettingsService;
+use OCA\Viajes\Service\Sleeper;
+use OCA\Viajes\Service\TravelQueue;
+use OCA\Viajes\Service\TravelService;
+use OCA\Viajes\Sync\AfterCommit;
+use OCA\Viajes\Sync\EntityWriter;
+use OCA\Viajes\Sync\Mutation;
+use OCA\Viajes\Sync\PullService;
+use OCA\Viajes\Sync\VersionClock;
+use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\BackgroundJob\IJobList;
+use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\IDBConnection;
+use OCP\Server;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
+
+/** Never touches the network: OsrmClient is a mock. */
+final class TravelServiceTest extends TestCase {
+	private const array TABLES = ['viajes_memberships', 'viajes_collections', 'viajes_photos', 'viajes_places', 'viajes_travel', 'viajes_users'];
+	private const array HOME = ['lat' => 40.0, 'lon' => -3.0, 'label' => null];
+
+	private IDBConnection $connection;
+	private EntityWriter $writer;
+	private SettingsService $settings;
+	private TravelRepository $travel;
+	private IJobList $jobs;
+	private OsrmClient&MockObject $osrm;
+	private Sleeper&MockObject $sleeper;
+	private TravelService $service;
+	private string $userId;
+	private string $otherUserId;
+
+	protected function setUp(): void {
+		$this->connection = Server::get(IDBConnection::class);
+		$this->writer = Server::get(EntityWriter::class);
+		$this->settings = Server::get(SettingsService::class);
+		$this->travel = Server::get(TravelRepository::class);
+		$this->jobs = Server::get(IJobList::class);
+		$this->osrm = $this->createMock(OsrmClient::class);
+		$this->sleeper = $this->createMock(Sleeper::class);
+		$this->service = new TravelService(
+			$this->connection,
+			Server::get(VersionClock::class),
+			$this->travel,
+			Server::get(PlaceRepository::class),
+			Server::get(UserStateRepository::class),
+			$this->osrm,
+			$this->sleeper,
+		);
+		$suffix = bin2hex(random_bytes(6));
+		$this->userId = 'trav-' . $suffix;
+		$this->otherUserId = 'trav-other-' . $suffix;
+	}
+
+	protected function tearDown(): void {
+		while ($this->connection->inTransaction()) {
+			$this->connection->rollBack();
+		}
+		Server::get(AfterCommit::class)->discardSince(0);
+		foreach ([$this->userId, $this->otherUserId] as $uid) {
+			foreach ($this->jobs->getJobsIterator(RecalculateTravel::class, null, 0) as $job) {
+				/** @var array<string, mixed> $argument */
+				$argument = $job->getArgument();
+				if (($argument['userId'] ?? null) === $uid) {
+					$this->jobs->remove($job, $argument);
+				}
+			}
+		}
+		foreach (self::TABLES as $table) {
+			$qb = $this->connection->getQueryBuilder();
+			$qb->delete($table)
+				->where($qb->expr()->in('user_id', $qb->createNamedParameter([$this->userId, $this->otherUserId], IQueryBuilder::PARAM_STR_ARRAY)))
+				->executeStatement();
+		}
+	}
+
+	private function uuid(): string {
+		$hex = bin2hex(random_bytes(16));
+		$hex[12] = '7';
+		$hex[16] = dechex(8 | (hexdec($hex[16]) & 3));
+		return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
+	}
+
+	/** @param array<string, mixed> $extra */
+	private function place(array $extra = [], ?string $userId = null): string {
+		$id = $this->uuid();
+		$result = $this->writer->apply($userId ?? $this->userId, new Mutation('place', $id, 'upsert', null, ['name' => 'P', ...$extra]));
+		$this->assertSame('applied', $result->status);
+		return $id;
+	}
+
+	private function located(): string {
+		return $this->place(['latitude' => 41.0, 'longitude' => -4.0]);
+	}
+
+	private function setHome(): void {
+		$this->settings->update($this->userId, ['home' => self::HOME]);
+	}
+
+	/** @return array{status: string, durationS: ?int, distanceM: ?int, version: int}|null */
+	private function row(string $placeId): ?array {
+		$travel = $this->travel->findByPlaceIds($this->userId, [$placeId])[$placeId] ?? null;
+		return $travel === null ? null : ['status' => $travel->status, 'durationS' => $travel->durationS, 'distanceM' => $travel->distanceM, 'version' => $travel->version];
+	}
+
+	private function hasJob(array $argument): bool {
+		return $this->jobs->has(RecalculateTravel::class, $argument);
+	}
+
+	public function testRefreshStoresRouteFromHomeAndStampsVersion(): void {
+		$this->setHome();
+		$placeId = $this->located();
+		$seenWhileRouting = null;
+		$this->osrm->expects($this->once())->method('route')->with(40.0, -3.0, 41.0, -4.0)
+			->willReturnCallback(function () use ($placeId, &$seenWhileRouting): array {
+				$seenWhileRouting = [$this->row($placeId), $this->connection->inTransaction()];
+				return ['durationS' => 3600, 'distanceM' => 90000];
+			});
+		$before = Server::get(VersionClock::class)->current($this->userId);
+
+		$this->service->refresh($this->userId, $placeId);
+
+		$row = $this->row($placeId);
+		$this->assertNotNull($row);
+		$this->assertSame(['ok', 3600, 90000], [$row['status'], $row['durationS'], $row['distanceM']]);
+		$this->assertGreaterThan($before, $row['version']);
+		$this->assertSame($row['version'], Server::get(VersionClock::class)->current($this->userId));
+		// The pending state was visible before the network call, which ran outside any transaction.
+		$this->assertNotNull($seenWhileRouting);
+		$this->assertSame('pending', $seenWhileRouting[0]['status'] ?? null);
+		$this->assertFalse($seenWhileRouting[1]);
+		// It comes out in pull.
+		$page = Server::get(PullService::class)->pull($this->userId, $before);
+		$this->assertSame([$placeId], array_column($page['changes']['travel'], 'placeId'));
+	}
+
+	public function testNoHomeMarksTravelNoneAndKeepsRow(): void {
+		$this->setHome();
+		$placeId = $this->located();
+		$this->osrm->method('route')->willReturn(['durationS' => 60, 'distanceM' => 1000]);
+		$this->service->refresh($this->userId, $placeId);
+		$okVersion = $this->row($placeId)['version'] ?? 0;
+
+		$this->settings->update($this->userId, ['home' => null]);
+		$this->service->refresh($this->userId, $placeId);
+
+		$row = $this->row($placeId);
+		$this->assertNotNull($row, 'the row is never deleted');
+		$this->assertSame(['none', null, null], [$row['status'], $row['durationS'], $row['distanceM']]);
+		$this->assertGreaterThan($okVersion, $row['version']);
+
+		// Refreshing again changes nothing, so it takes no version.
+		$this->service->refresh($this->userId, $placeId);
+		$this->assertSame($row['version'], $this->row($placeId)['version'] ?? 0);
+	}
+
+	public function testPlaceWithoutCoordinatesAndDeletedPlaceAreNone(): void {
+		$this->setHome();
+		$this->osrm->expects($this->never())->method('route');
+		$bare = $this->place();
+		$this->service->refresh($this->userId, $bare);
+		$this->assertSame('none', $this->row($bare)['status'] ?? null);
+
+		$gone = $this->located();
+		$this->writer->apply($this->userId, new Mutation('place', $gone, 'delete', null, []));
+		$this->service->refresh($this->userId, $gone);
+		$this->assertSame('none', $this->row($gone)['status'] ?? null);
+
+		// An id that never existed (or belongs to someone else) gets no row.
+		$foreign = $this->place(['latitude' => 1.0, 'longitude' => 1.0], $this->otherUserId);
+		$this->service->refresh($this->userId, $foreign);
+		$this->assertNull($this->row($foreign));
+		$this->service->refresh($this->userId, $this->uuid());
+	}
+
+	public function testFailureMarksFailed(): void {
+		$this->setHome();
+		$placeId = $this->located();
+		$this->osrm->method('route')->willReturn(null);
+
+		$this->service->refresh($this->userId, $placeId);
+
+		$row = $this->row($placeId);
+		$this->assertNotNull($row);
+		$this->assertSame(['failed', null, null], [$row['status'], $row['durationS'], $row['distanceM']]);
+	}
+
+	public function testRefreshAllPausesBetweenRequestsOnly(): void {
+		$this->setHome();
+		$a = $this->located();
+		$b = $this->located();
+		$bare = $this->place();
+		$c = $this->located();
+		$this->osrm->expects($this->exactly(3))->method('route')->willReturn(['durationS' => 1, 'distanceM' => 2]);
+		$this->sleeper->expects($this->exactly(2))->method('pause')->with(1);
+
+		$this->service->refreshAll($this->userId);
+
+		foreach ([$a, $b, $c] as $id) {
+			$this->assertSame('ok', $this->row($id)['status'] ?? null);
+		}
+		$this->assertSame('none', $this->row($bare)['status'] ?? null);
+	}
+
+	public function testRefreshAllWithoutHomeMarksEverythingNoneWithoutNetwork(): void {
+		$a = $this->located();
+		$this->osrm->expects($this->never())->method('route');
+		$this->sleeper->expects($this->never())->method('pause');
+		$this->service->refreshAll($this->userId);
+		$this->assertSame('none', $this->row($a)['status'] ?? null);
+	}
+
+	public function testHomeChangeRequeuesAllPlaces(): void {
+		$this->located();
+		$this->assertFalse($this->hasJob(['userId' => $this->userId]));
+
+		$this->settings->update($this->userId, ['home' => self::HOME]);
+		$this->assertTrue($this->hasJob(['userId' => $this->userId]), 'set');
+		$this->jobs->remove(RecalculateTravel::class, ['userId' => $this->userId]);
+
+		$this->settings->update($this->userId, ['home' => self::HOME, 'photoFolder' => 'Other']);
+		$this->assertFalse($this->hasJob(['userId' => $this->userId]), 'same home: nothing to recompute');
+
+		$this->settings->update($this->userId, ['home' => ['lat' => 41.0, 'lon' => -3.0]]);
+		$this->assertTrue($this->hasJob(['userId' => $this->userId]), 'changed');
+		$this->jobs->remove(RecalculateTravel::class, ['userId' => $this->userId]);
+
+		$this->settings->update($this->userId, ['home' => null]);
+		$this->assertTrue($this->hasJob(['userId' => $this->userId]), 'cleared');
+		$this->jobs->remove(RecalculateTravel::class, ['userId' => $this->userId]);
+
+		$this->settings->update($this->userId, ['photoFolder' => 'Photos']);
+		$this->assertFalse($this->hasJob(['userId' => $this->userId]), 'folder only');
+	}
+
+	public function testRejectedSettingsEnqueueNothing(): void {
+		try {
+			$this->settings->update($this->userId, ['home' => ['lat' => 'x', 'lon' => 1]]);
+			$this->fail('expected ValidationFailed');
+		} catch (\OCA\Viajes\Exception\ValidationFailed) {
+		}
+		$this->assertFalse($this->hasJob(['userId' => $this->userId]));
+	}
+
+	public function testWriterEnqueuesJobOnlyWhenCoordinatesChangeOrPlaceIsDeleted(): void {
+		$bare = $this->place();
+		$this->assertFalse($this->hasJob(['userId' => $this->userId, 'placeId' => $bare]), 'created without coordinates');
+
+		$located = $this->located();
+		$this->assertTrue($this->hasJob(['userId' => $this->userId, 'placeId' => $located]), 'created with coordinates');
+		$this->jobs->remove(RecalculateTravel::class, ['userId' => $this->userId, 'placeId' => $located]);
+
+		$seen = Server::get(VersionClock::class)->current($this->userId);
+		$rename = $this->writer->apply($this->userId, new Mutation('place', $located, 'upsert', $seen, ['name' => 'Renamed']));
+		$this->assertSame('applied', $rename->status);
+		$this->assertFalse($this->hasJob(['userId' => $this->userId, 'placeId' => $located]), 'rename');
+
+		$seen = Server::get(VersionClock::class)->current($this->userId);
+		$move = $this->writer->apply($this->userId, new Mutation('place', $located, 'upsert', $seen, ['latitude' => 42.0, 'longitude' => -4.5]));
+		$this->assertSame('applied', $move->status);
+		$this->assertTrue($this->hasJob(['userId' => $this->userId, 'placeId' => $located]), 'moved');
+		$this->jobs->remove(RecalculateTravel::class, ['userId' => $this->userId, 'placeId' => $located]);
+
+		$this->writer->apply($this->userId, new Mutation('place', $located, 'delete', null, []));
+		$this->assertTrue($this->hasJob(['userId' => $this->userId, 'placeId' => $located]), 'deleted');
+	}
+
+	public function testRolledBackWriteEnqueuesNothing(): void {
+		$id = $this->uuid();
+		$result = $this->writer->apply($this->userId, new Mutation('place', $id, 'upsert', null, ['name' => 'X', 'latitude' => 91.0, 'longitude' => 0.0]));
+		$this->assertNotSame('applied', $result->status);
+		$this->assertFalse($this->hasJob(['userId' => $this->userId, 'placeId' => $id]));
+	}
+
+	public function testRecalculateJobRunsRefreshForOnePlaceOrAll(): void {
+		$this->setHome();
+		$a = $this->located();
+		$b = $this->located();
+		$this->osrm->method('route')->willReturn(['durationS' => 5, 'distanceM' => 6]);
+		$job = new RecalculateTravel(Server::get(ITimeFactory::class), $this->service);
+
+		$job->setArgument(['userId' => $this->userId, 'placeId' => $a]);
+		$job->start($this->jobs);
+		$this->assertSame('ok', $this->row($a)['status'] ?? null);
+		$this->assertNull($this->row($b));
+
+		$job->setArgument(['userId' => $this->userId]);
+		$job->start($this->jobs);
+		$this->assertSame('ok', $this->row($b)['status'] ?? null);
+	}
+
+	public function testRetryJobRequeuesUsersWithFailedRows(): void {
+		$this->setHome();
+		$placeId = $this->located();
+		$this->osrm->method('route')->willReturn(null);
+		$this->service->refresh($this->userId, $placeId);
+		$this->jobs->remove(RecalculateTravel::class, ['userId' => $this->userId, 'placeId' => $placeId]);
+
+		$retry = new RetryUnfinishedTravel(Server::get(ITimeFactory::class), $this->travel, Server::get(TravelQueue::class));
+		$retry->start($this->jobs);
+		$this->assertTrue($this->hasJob(['userId' => $this->userId, 'unfinishedOnly' => true]));
+
+		// Running it retries only the failed rows and succeeds now.
+		$osrm = $this->createMock(OsrmClient::class);
+		$osrm->method('route')->willReturn(['durationS' => 7, 'distanceM' => 8]);
+		$service = new TravelService($this->connection, Server::get(VersionClock::class), $this->travel, Server::get(PlaceRepository::class), Server::get(UserStateRepository::class), $osrm, $this->sleeper);
+		$job = new RecalculateTravel(Server::get(ITimeFactory::class), $service);
+		$job->setArgument(['userId' => $this->userId, 'unfinishedOnly' => true]);
+		$job->start($this->jobs);
+		$this->assertSame('ok', $this->row($placeId)['status'] ?? null);
+	}
+}

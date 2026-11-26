@@ -100,11 +100,25 @@ client wipes its synced state (keeping its outbox) and pulls again from cursor `
 
 ### Travel rows
 
-- `travel` rows hold the travel time from the user's home to a place (`durationS`,
-  `distanceM`, `status`). They are computed by the server and are read-only.
-- Travel rows are **never deleted**. "No travel" (no home set, place without coordinates)
-  is a row with `durationS: null`, `distanceM: null` and `status: "none"` (introduced in a
-  later server version; until then such rows simply stop changing).
+- `travel` rows hold the drive time from the user's home to a place. They are computed by the
+  server (OSRM) and are read-only: `{placeId, durationS, distanceM, status, version}`.
+- `status`:
+
+  | `status` | `durationS`, `distanceM` | Meaning |
+  |---|---|---|
+  | `ok` | seconds and metres (integers) | Computed. |
+  | `pending` | `null` | A calculation is under way; a later pull brings the result. |
+  | `failed` | `null` | The routing service did not answer; the server retries daily. |
+  | `none` | `null` | No travel: no home is set, the place has no coordinates, or it was deleted. |
+
+- Travel rows are **never deleted**; "no travel" is a row with `status: "none"` and null
+  values. Every change of a row (including `pending`) takes a new `version`, so it comes out
+  in pull like any other change. A place that never had coordinates may have no row at all:
+  treat a missing row like `none`.
+- The server recalculates a place's travel after its coordinates changed (or it was deleted),
+  and all places after the home changed (set, moved or cleared). The calculation runs in a
+  background job shortly after the change, one request per second at most, so rows arrive in
+  later pulls, not in the response of the push that caused them.
 - Clients ignore travel rows whose `placeId` they do not have, or have deleted.
 
 ## Push: `POST /push`
@@ -336,6 +350,17 @@ segments are not empty, `.` or `..` (so no leading or trailing `/`). A change ta
 version of the user's clock; a request that changes nothing does not. Changing
 `photoFolder` does not move existing photo files: they stay where they are (photo rows keep
 pointing to them by file id) and only later uploads go to the new folder.
+
+A change of `home` (set, moved or cleared) also queues the recalculation of the travel time
+of all the user's places (see [Travel rows](#travel-rows)).
+
+### Geocoding: `GET /geocode?q=<text>`
+
+Searches a place by name or address (Nominatim, through the server, cached for 30 days) and
+returns up to 5 results, best first: `[{"lat": 40.4168, "lon": -3.7038, "label": "Madrid, ..."}]`
+(empty list when nothing was found). Labels use the user's language. `q` must have 1 to 200
+characters, else `400`; more than 30 requests per minute and user give `429`; `502` when the
+geocoding service does not answer.
 
 ### Capabilities
 
