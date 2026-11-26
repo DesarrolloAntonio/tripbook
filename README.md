@@ -8,8 +8,57 @@ A Nextcloud app (working name) to keep a personal library of travel places:
 places, collections, photos and travel times, with an offline-first sync API
 for mobile clients. Requires Nextcloud 35.
 
-The project is at an early stage: this repository currently contains the app
-skeleton and development environment.
+## What it does
+
+This repository contains the server side (there is no web interface yet):
+
+- **Places and collections**: places with name, Markdown description,
+  coordinates, category, status, rating, links and tags, grouped in collections.
+- **Photos**: photo rows synced like any entity, image files stored in the
+  user's Nextcloud Files (`Viajes/` by default, hidden from the Photos and
+  Memories timelines) with Nextcloud previews.
+- **Travel times**: drive time and distance from the user's home to each place,
+  computed in background jobs with [OSRM](https://project-osrm.org/).
+- **Geocoding**: place search by name or address through
+  [Nominatim](https://nominatim.org/), cached for 30 days.
+- **Sync API** for offline-first clients (pull/push with per-field conflict
+  detection, idempotent resends, tombstones) and a **REST API** for scripts
+  and a future web UI. Both are OCS endpoints under
+  `/ocs/v2.php/apps/viajes/api/v1`; see [`docs/sync-protocol.md`](docs/sync-protocol.md)
+  and [`openapi.json`](openapi.json).
+- Daily cleanup of old tombstones, push results and stale sync clients; all
+  of a user's data is removed when the user is deleted.
+
+## Configuration
+
+Admin settings (app config, e.g. `occ config:app:set viajes osrm_url --value=...`):
+
+| Key | Default | Meaning |
+|---|---|---|
+| `osrm_url` | `https://router.project-osrm.org` | Base URL of the OSRM routing service. |
+| `nominatim_url` | `https://nominatim.openstreetmap.org` | Base URL of the Nominatim geocoding service. |
+| `tombstone_days` | `90` | Days a deleted row is kept so that clients learn about the deletion. |
+
+## Privacy
+
+The app sends data to two external services, from the server (never from the
+user's browser or phone directly):
+
+- **OSRM** (travel times) receives the **coordinates of the user's home and of
+  each place** with coordinates, whenever a place's coordinates or the home
+  change.
+- **Nominatim** (geocoding) receives the **search text** the user types and the
+  user's language (`Accept-Language`).
+
+Requests carry the User-Agent `Viajes-Nextcloud-App/<version>` and no user
+name or other identifier, but the services see the server's IP address and can
+log what they receive. The defaults are the public OpenStreetMap community
+instances, which have their own usage policies and are not meant for heavy
+use. Both URLs are admin-configurable, and **self-hosting OSRM and Nominatim is
+recommended** for privacy (and required for large instances); local network
+addresses are allowed for these two settings. The server logs failed requests
+without the URL, so coordinates and search texts do not end up in the
+Nextcloud log.
 
 ## Development setup
 
@@ -28,9 +77,11 @@ and run `docker compose -f compose.dev.yaml up -d`.
 ## Tests and checks
 
 ```bash
+composer test:unit          # PHPUnit unit tests (tests/Unit)
 composer test:integration   # PHPUnit inside the Nextcloud in ~/nc35
 composer psalm              # static analysis (level 1)
 composer cs:check           # coding standard
+composer openapi            # regenerate openapi.json
 ```
 
 `tests/bootstrap.php` finds Nextcloud through `NEXTCLOUD_ROOT` (default `~/nc35`).
