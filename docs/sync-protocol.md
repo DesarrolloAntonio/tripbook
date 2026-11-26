@@ -108,8 +108,9 @@ than `tombstone_days` may get `reset: true`**: it can no longer be told what was
 it must re-sync from `0`. Syncing at least once within `tombstone_days` avoids the reset.
 Photo files are not touched by the purge (they were trashed when the photo was deleted).
 
-Sync clients not seen (no push) for **180 days** are forgotten, including their last
-`mutationId`. A client that comes back after that is treated as new: it should start with a
+Stored push results (see [Resent mutations](#resent-mutations)) are deleted after 30
+days. Sync clients not seen (no push) for **180 days** are forgotten, including their last
+`mutationId` and their stored results. A client that comes back after that is treated as new: it should start with a
 new `clientId` and a `mutationId` sequence from 1, because the server no longer knows which
 of its old mutations were already applied.
 
@@ -196,6 +197,7 @@ Each result has:
 | `reason` | `null`, or one of the reason codes below. |
 | `conflictFields` | Fields of the mutation that were **not** applied because of a conflict. |
 | `server` | The row as stored after the mutation (same shape as in pulls, tombstones included), `{"errors": {...}}` for `validation`, or `null`. |
+| `replayed` | `false` when the mutation was handled by this request; `true` when it had been handled before (a resent mutation, see below) and the result is a replay. |
 
 `lastMutationId` is the highest `mutationId` the server has recorded for this client.
 
@@ -204,7 +206,7 @@ Each result has:
 | status / reason | When | `server` |
 |---|---|---|
 | `applied` / `null` | Written, or nothing to change (an identical upsert does not consume a version; `version` is the current one). Deleting an already deleted row is `applied` with the tombstone's version. | the row |
-| `applied` / `already_applied` | `mutationId <= lastMutationId` of this client: it was handled before (a resent batch). Nothing is touched. | `null` |
+| `applied` / `already_applied` | `mutationId <= lastMutationId` of this client, handled more than 30 days ago (its stored result was purged; see [Resent mutations](#resent-mutations)). Nothing is touched. `replayed: true`. | `null` |
 | `conflict` / `null` | Some submitted fields conflicted (see below); the others were applied. | the row after applying the rest |
 | `rejected` / `validation` | Invalid fields, unknown `type`. Nothing written. | `{"errors": {"field": "message"}}` |
 | `rejected` / `invalid_id` | `id` is not a lowercase UUID v7. | `null` |
@@ -218,7 +220,20 @@ membership and add a new one instead. Deleting a place or a collection deletes i
 memberships with the same version.
 
 Every handled mutation is recorded, whatever its status: a rejected or conflicting
-mutation is **not** retried by resending it (it would be answered `already_applied`).
+mutation is **not** retried by resending it (the resend only replays the same result).
+
+### Resent mutations
+
+A mutation with `mutationId <= lastMutationId` of its client was handled before (typically
+the client lost the response and resends the batch). It is **never applied again**. The
+server stores the result of every handled mutation for **30 days** and answers a resend
+with that **original result** (`status`, `version`, `reason`, `conflictFields`, `server`
+exactly as first returned, so a lost `conflict`, `duplicate` or `validation` is not lost)
+plus `replayed: true`. `server` is the row as it was then, not the current row: the next
+pull brings any later change. When the stored result is gone (handled more than 30 days
+ago, or the client was forgotten, see [Retention](#retention)), the answer is `applied` /
+`already_applied` with `version: null` and `server: null`, also with `replayed: true`: the
+client cannot learn the outcome any more and must re-read the entity from the next pull.
 
 ### Conflicts
 
@@ -399,8 +414,8 @@ geocoding service does not answer.
 - **mutationId.** Keep one persisted, monotonically increasing counter per `clientId`.
   Assign a `mutationId` to an outbox entry when it is first put in a batch, and store it
   with the entry before sending. The server only remembers the highest `mutationId` it
-  recorded and answers every id at or below it with `already_applied` **without applying
-  it**, so the order in which ids reach the server is what keeps mutations from being lost.
+  recorded and answers every id at or below it with a replay of its stored result
+  **without applying it**, so the order in which ids reach the server is what keeps mutations from being lost.
 - **Ordering rule (never break it).**
   - Never send a `mutationId` higher than an already-sent-but-unacknowledged one, unless
     that one comes before it in the same batch.
@@ -410,8 +425,9 @@ geocoding service does not answer.
   - After a response, an entry is acknowledged when its `mutationId <= lastMutationId`;
     handle its result and remove it from the outbox. Entries above `lastMutationId` (no
     response at all, or fewer results than sent) stay unacknowledged and must be sent first
-    in the next push, with the same ids. The server answers `already_applied` for any of
-    them it did handle.
+    in the next push, with the same ids. For any of them it did handle, the server answers
+    with the original result and `replayed: true`: handle it like a fresh one (or, for
+    `already_applied`, re-read the entity from the next pull).
 - **Ordered by entity.** Mutations of one entity are sent in the order they were made, and
   a membership is sent after (or in the same batch as) the creation of its place and
   collection. Only an entity **waiting for conflict resolution** holds back its later

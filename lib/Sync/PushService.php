@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Viajes\Sync;
 
+use OCA\Viajes\Db\PushResultStore;
 use OCA\Viajes\Db\SyncClient;
 use OCA\Viajes\Db\SyncClientRepository;
 use OCA\Viajes\Exception\ClientForbidden;
@@ -21,14 +22,15 @@ use Psr\Log\LoggerInterface;
  *
  * Idempotency: every client (installation) has a clientId and numbers its mutations with a
  * strictly increasing mutationId. The server keeps the last mutationId it recorded per
- * client; a mutation at or below it was already handled and is answered with
- * applied/already_applied without touching anything. Each mutation runs in its own
- * transaction together with the update of last_mutation_id, so "applied" and "recorded"
- * commit (or roll back) together. A rejected or conflicting mutation is recorded too: the
- * client must not resend it.
+ * client; a mutation at or below it was already handled and is not applied again: the
+ * response replays the result stored when it was handled (flagged `replayed`), or
+ * applied/already_applied once that stored result was purged (after 30 days). Each mutation
+ * runs in its own transaction together with the update of last_mutation_id and the stored
+ * result, so "applied" and "recorded" commit (or roll back) together. A rejected or
+ * conflicting mutation is recorded too: the client must not resend it as a retry.
  *
  * @psalm-type PushMutation = array{mutationId: int, type: string, id: string, op: string, baseVersion: ?int, fields: array<string, mixed>}
- * @psalm-type PushResult = array{mutationId: int, status: string, version: ?int, reason: ?string, conflictFields: list<string>, server: ?array<string, mixed>}
+ * @psalm-type PushResult = array{mutationId: int, status: string, version: ?int, reason: ?string, conflictFields: list<string>, server: ?array<string, mixed>, replayed: bool}
  * @psalm-type PushResponse = array{results: list<PushResult>, lastMutationId: int}
  */
 final class PushService {
@@ -43,6 +45,7 @@ final class PushService {
 		private readonly ITimeFactory $timeFactory,
 		private readonly LoggerInterface $logger,
 		private readonly AfterCommit $afterCommit,
+		private readonly PushResultStore $results,
 	) {
 	}
 
@@ -75,8 +78,11 @@ final class PushService {
 				$recorded = $this->clients->lockLastMutationId($clientId);
 				$last = max($last, $recorded);
 				if ($mutationId <= $recorded) {
+					$stored = $this->results->find($clientId, $mutationId);
 					$this->connection->commit();
-					$results[] = self::alreadyApplied($mutationId);
+					$results[] = $stored === null
+						? self::alreadyApplied($mutationId)
+						: ['mutationId' => $mutationId, ...$stored, 'replayed' => true];
 					continue;
 				}
 
@@ -89,7 +95,16 @@ final class PushService {
 					$mutation['baseVersion'],
 					$mutation['fields'],
 				));
-				$this->clients->recordMutation($clientId, $mutationId, $this->now());
+				$stored = [
+					'status' => $result->status,
+					'version' => $result->version,
+					'reason' => $result->reason,
+					'conflictFields' => $result->conflictFields,
+					'server' => $result->server,
+				];
+				$now = $this->now();
+				$this->results->save($clientId, $mutationId, $userId, $stored, $now);
+				$this->clients->recordMutation($clientId, $mutationId, $now);
 				$this->connection->commit();
 			} catch (\Throwable $e) {
 				if ($this->connection->inTransaction()) {
@@ -109,20 +124,17 @@ final class PushService {
 			// Outside the transaction: file work deferred by cascades (e.g. trashing photo files).
 			$this->afterCommit->run();
 			$last = $mutationId;
-			$results[] = [
-				'mutationId' => $mutationId,
-				'status' => $result->status,
-				'version' => $result->version,
-				'reason' => $result->reason,
-				'conflictFields' => $result->conflictFields,
-				'server' => $result->server,
-			];
+			$results[] = ['mutationId' => $mutationId, ...$stored, 'replayed' => false];
 		}
 
 		return ['results' => $results, 'lastMutationId' => $last];
 	}
 
-	/** @return PushResult */
+	/**
+	 * Replay of a handled mutation whose stored result was purged.
+	 *
+	 * @return PushResult
+	 */
 	private static function alreadyApplied(int $mutationId): array {
 		return [
 			'mutationId' => $mutationId,
@@ -131,6 +143,7 @@ final class PushService {
 			'reason' => self::REASON_ALREADY_APPLIED,
 			'conflictFields' => [],
 			'server' => null,
+			'replayed' => true,
 		];
 	}
 

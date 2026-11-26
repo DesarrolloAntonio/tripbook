@@ -9,6 +9,7 @@ namespace OCA\Viajes\BackgroundJob;
 
 use OCA\Viajes\AppInfo\Application;
 use OCA\Viajes\ConfigLexicon;
+use OCA\Viajes\Db\PushResultStore;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\TimedJob;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -16,8 +17,8 @@ use OCP\IAppConfig;
 use OCP\IDBConnection;
 
 /**
- * Daily: physically deletes tombstones older than `tombstone_days` and sync clients that
- * have not been seen for 180 days.
+ * Daily: physically deletes tombstones older than `tombstone_days`, stored push results older
+ * than 30 days, and sync clients that have not been seen for 180 days (with their results).
  *
  * Per user, in ONE transaction: the old tombstones are deleted and `purged_version` is raised
  * to the highest version among them (never lowered). PullService relies on this atomicity:
@@ -44,6 +45,7 @@ final class PurgeTombstones extends TimedJob {
 		private readonly ITimeFactory $clock,
 		private readonly IDBConnection $connection,
 		private readonly IAppConfig $config,
+		private readonly PushResultStore $pushResults,
 	) {
 		parent::__construct($clock);
 		$this->setInterval(24 * 3600);
@@ -61,6 +63,7 @@ final class PurgeTombstones extends TimedJob {
 			$this->purgeUser($userId, $cutoff);
 		}
 
+		$this->pushResults->deleteOlderThan(new \DateTimeImmutable('@' . ($now - PushResultStore::RETENTION_DAYS * self::DAY)));
 		$this->removeStaleClients(new \DateTimeImmutable('@' . ($now - self::STALE_CLIENT_DAYS * self::DAY)));
 	}
 
@@ -144,8 +147,24 @@ final class PurgeTombstones extends TimedJob {
 
 	private function removeStaleClients(\DateTimeImmutable $cutoff): void {
 		$qb = $this->connection->getQueryBuilder();
-		$qb->delete('viajes_clients')
-			->where($qb->expr()->lt('last_seen', $qb->createNamedParameter($cutoff, IQueryBuilder::PARAM_DATETIME_IMMUTABLE)))
-			->executeStatement();
+		$qb->select('client_id')
+			->from('viajes_clients')
+			->where($qb->expr()->lt('last_seen', $qb->createNamedParameter($cutoff, IQueryBuilder::PARAM_DATETIME_IMMUTABLE)));
+		$result = $qb->executeQuery();
+		$clientIds = array_map(strval(...), $result->fetchFirstColumn());
+		$result->closeCursor();
+		if ($clientIds === []) {
+			return;
+		}
+
+		// Results first: a client row must never be gone while its results remain.
+		$this->pushResults->deleteForClients($clientIds);
+		foreach (array_chunk($clientIds, self::BATCH) as $chunk) {
+			$qb = $this->connection->getQueryBuilder();
+			$qb->delete('viajes_clients')
+				->where($qb->expr()->in('client_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_STR_ARRAY)))
+				->andWhere($qb->expr()->lt('last_seen', $qb->createNamedParameter($cutoff, IQueryBuilder::PARAM_DATETIME_IMMUTABLE)))
+				->executeStatement();
+		}
 	}
 }

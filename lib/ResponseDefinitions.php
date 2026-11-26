@@ -116,6 +116,7 @@ namespace OCA\Viajes;
  *     reason: ?string,
  *     conflictFields: list<string>,
  *     server: ?array<string, mixed>,
+ *     replayed: bool,
  * }
  *
  * @psalm-type ViajesSyncPushResponse = array{

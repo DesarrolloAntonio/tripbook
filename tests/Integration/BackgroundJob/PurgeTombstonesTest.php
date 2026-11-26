@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace OCA\Viajes\Tests\Integration\BackgroundJob;
 
 use OCA\Viajes\BackgroundJob\PurgeTombstones;
+use OCA\Viajes\Db\PushResultStore;
 use OCA\Viajes\Db\UserStateRepository;
 use OCA\Viajes\Sync\ApplyResult;
 use OCA\Viajes\Sync\EntityWriter;
@@ -22,7 +23,7 @@ use OCP\Server;
 use PHPUnit\Framework\TestCase;
 
 final class PurgeTombstonesTest extends TestCase {
-	private const array TABLES = ['viajes_memberships', 'viajes_collections', 'viajes_photos', 'viajes_places', 'viajes_travel', 'viajes_users', 'viajes_clients'];
+	private const array TABLES = ['viajes_memberships', 'viajes_collections', 'viajes_photos', 'viajes_places', 'viajes_travel', 'viajes_users', 'viajes_clients', 'viajes_push_results'];
 	private const int NOW = 1_800_000_000;
 	private const int DAY = 86400;
 
@@ -101,6 +102,7 @@ final class PurgeTombstonesTest extends TestCase {
 			$time,
 			$this->connection,
 			Server::get(IAppConfig::class),
+			Server::get(PushResultStore::class),
 		);
 		$job->start(Server::get(IJobList::class));
 	}
@@ -228,5 +230,33 @@ final class PurgeTombstonesTest extends TestCase {
 		$left = $result->fetchFirstColumn();
 		$result->closeCursor();
 		$this->assertSame([$fresh], $left);
+	}
+
+	/** @return list<int> mutation ids with a stored result for the client */
+	private function storedResults(string $clientId): array {
+		$qb = $this->connection->getQueryBuilder();
+		$result = $qb->select('mutation_id')->from(PushResultStore::TABLE)
+			->where($qb->expr()->eq('client_id', $qb->createNamedParameter($clientId)))
+			->orderBy('mutation_id')
+			->executeQuery();
+		$ids = array_map(intval(...), $result->fetchFirstColumn());
+		$result->closeCursor();
+		return $ids;
+	}
+
+	public function testPurgesPushResultsOlderThanThirtyDaysAndThoseOfStaleClients(): void {
+		$store = Server::get(PushResultStore::class);
+		$result = ['status' => 'applied', 'version' => 1, 'reason' => null, 'conflictFields' => [], 'server' => null];
+		$fresh = $this->client('fresh', $this->userId, 1);
+		$store->save($fresh, 1, $this->userId, $result, new \DateTimeImmutable('@' . (self::NOW - 31 * self::DAY)));
+		$store->save($fresh, 2, $this->userId, $result, new \DateTimeImmutable('@' . (self::NOW - 29 * self::DAY)));
+		$stale = $this->client('stale', $this->userId, 181);
+		// Not old by itself (clock skew, manual edits): removed with its client.
+		$store->save($stale, 1, $this->userId, $result, new \DateTimeImmutable('@' . (self::NOW - self::DAY)));
+
+		$this->runJob();
+
+		$this->assertSame([2], $this->storedResults($fresh));
+		$this->assertSame([], $this->storedResults($stale));
 	}
 }

@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Viajes\Tests\Integration\Sync;
 
+use OCA\Viajes\Db\PushResultStore;
 use OCA\Viajes\Db\SyncClientRepository;
 use OCA\Viajes\Exception\ClientForbidden;
 use OCA\Viajes\Exception\ValidationFailed;
@@ -23,7 +24,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 final class PushServiceTest extends TestCase {
-	private const array TABLES = ['viajes_memberships', 'viajes_collections', 'viajes_photos', 'viajes_places', 'viajes_travel', 'viajes_users', 'viajes_clients'];
+	private const array TABLES = ['viajes_memberships', 'viajes_collections', 'viajes_photos', 'viajes_places', 'viajes_travel', 'viajes_users', 'viajes_clients', 'viajes_push_results'];
 
 	private IDBConnection $connection;
 	private PushService $push;
@@ -125,16 +126,71 @@ final class PushServiceTest extends TestCase {
 		// The user's version moved once per mutation, not twice.
 		$this->assertSame(3, $this->clock->current($this->userId));
 		$this->assertSame(3, $second['lastMutationId']);
+		// The original results are replayed, flagged.
 		foreach ($second['results'] as $i => $result) {
-			$this->assertSame([
-				'mutationId' => $i + 1,
-				'status' => 'applied',
-				'version' => null,
-				'reason' => 'already_applied',
-				'conflictFields' => [],
-				'server' => null,
-			], $result);
+			$this->assertTrue($result['replayed']);
+			$this->assertFalse($first['results'][$i]['replayed']);
+			$result['replayed'] = false;
+			$this->assertSame($first['results'][$i], $result);
 		}
+	}
+
+	public function testLostResponseReplaysTheOriginalConflictDuplicateAndValidation(): void {
+		$place = self::uuid();
+		$collection = self::uuid();
+		$setup = $this->push->push($this->userId, self::uuid(), [
+			self::mutation(1, 'place', $place, ['name' => 'Server']),
+			self::mutation(2, 'collection', $collection, ['name' => 'C']),
+			self::mutation(3, 'membership', self::uuid(), ['placeId' => $place, 'collectionId' => $collection]),
+			self::mutation(4, 'place', $place, ['name' => 'Server 2'], 'upsert', 1),
+		]);
+		$this->assertSame(4, $setup['lastMutationId']);
+
+		$batch = [
+			self::mutation(1, 'place', $place, ['name' => 'Phone', 'rating' => 3], 'upsert', 1),
+			self::mutation(2, 'membership', self::uuid(), ['placeId' => $place, 'collectionId' => $collection]),
+			self::mutation(3, 'place', self::uuid(), ['name' => '']),
+		];
+		$first = $this->push->push($this->userId, $this->clientId, $batch);
+		$this->assertSame(['conflict', 'rejected', 'rejected'], array_column($first['results'], 'status'));
+		$this->assertSame([null, 'duplicate', 'validation'], array_column($first['results'], 'reason'));
+		$version = $this->clock->current($this->userId);
+
+		// The response was lost: the client resends the same batch.
+		$again = $this->push->push($this->userId, $this->clientId, $batch);
+
+		$this->assertSame($version, $this->clock->current($this->userId), 'nothing applied twice');
+		$this->assertSame(3, $again['lastMutationId']);
+		foreach ($first['results'] as $i => $original) {
+			$replay = $again['results'][$i];
+			$this->assertTrue($replay['replayed']);
+			$replay['replayed'] = false;
+			$this->assertSame($original, $replay);
+		}
+		$this->assertSame(['name'], $again['results'][0]['conflictFields']);
+		$this->assertSame('Server 2', $again['results'][0]['server']['name'] ?? null);
+		$this->assertArrayHasKey('name', $again['results'][2]['server']['errors'] ?? []);
+	}
+
+	public function testReplayWithoutStoredResultFallsBackToAlreadyApplied(): void {
+		$this->push->push($this->userId, $this->clientId, [self::mutation(1, 'place', self::uuid(), ['name' => 'A'])]);
+		// The stored result was purged (older than the retention).
+		$qb = $this->connection->getQueryBuilder();
+		$qb->delete('viajes_push_results')
+			->where($qb->expr()->eq('client_id', $qb->createNamedParameter($this->clientId)))
+			->executeStatement();
+
+		$replay = $this->push->push($this->userId, $this->clientId, [self::mutation(1, 'place', self::uuid(), ['name' => 'A'])]);
+
+		$this->assertSame([[
+			'mutationId' => 1,
+			'status' => 'applied',
+			'version' => null,
+			'reason' => 'already_applied',
+			'conflictFields' => [],
+			'server' => null,
+			'replayed' => true,
+		]], $replay['results']);
 	}
 
 	public function testPartiallyAppliedBatchResumesAfterTheLastRecordedMutation(): void {
@@ -147,8 +203,8 @@ final class PushServiceTest extends TestCase {
 			self::mutation(2, 'place', $b, ['name' => 'B']),
 		]);
 
-		$this->assertSame(['already_applied', null], array_column($response['results'], 'reason'));
-		$this->assertSame(2, $response['results'][1]['version']);
+		$this->assertSame([true, false], array_column($response['results'], 'replayed'));
+		$this->assertSame([1, 2], array_column($response['results'], 'version'));
 		$this->assertSame(2, $response['lastMutationId']);
 		$this->assertSame(2, $this->clock->current($this->userId));
 	}
@@ -203,9 +259,11 @@ final class PushServiceTest extends TestCase {
 		// Rejections consume no version.
 		$this->assertSame(0, $this->clock->current($this->userId));
 
-		// A rejected mutation is not retried: replaying it reports already_applied.
-		$replay = $this->push->push($this->userId, $this->clientId, [self::mutation(1, 'place', self::uuid(), ['name' => $tooLong])]);
-		$this->assertSame('already_applied', $replay['results'][0]['reason']);
+		// A rejected mutation is not retried: resending it replays the original rejection.
+		$replay = $this->push->push($this->userId, $this->clientId, [self::mutation(1, 'place', self::uuid(), ['name' => 'fixed'])]);
+		$this->assertSame('validation', $replay['results'][0]['reason']);
+		$this->assertTrue($replay['results'][0]['replayed']);
+		$this->assertSame(0, $this->clock->current($this->userId));
 	}
 
 	public function testConflictIsReportedWithServerStateAndRecorded(): void {
@@ -358,6 +416,7 @@ final class PushServiceTest extends TestCase {
 			$time ?? Server::get(ITimeFactory::class),
 			$logger ?? Server::get(LoggerInterface::class),
 			Server::get(AfterCommit::class),
+			Server::get(PushResultStore::class),
 		);
 	}
 }

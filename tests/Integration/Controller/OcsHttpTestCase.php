@@ -20,7 +20,7 @@ use PHPUnit\Framework\TestCase;
  * users per test and removes them and their rows afterwards.
  */
 abstract class OcsHttpTestCase extends TestCase {
-	private const array TABLES = ['viajes_memberships', 'viajes_collections', 'viajes_photos', 'viajes_places', 'viajes_travel', 'viajes_users', 'viajes_clients'];
+	private const array TABLES = ['viajes_memberships', 'viajes_collections', 'viajes_photos', 'viajes_places', 'viajes_travel', 'viajes_users', 'viajes_clients', 'viajes_push_results'];
 	protected const string BASE = '/ocs/v2.php/apps/viajes/api/v1';
 
 	/** @var resource|null */

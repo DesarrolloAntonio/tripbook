@@ -21,7 +21,7 @@ use PHPUnit\Framework\TestCase;
  * the test process.
  */
 final class SyncControllerTest extends TestCase {
-	private const array TABLES = ['viajes_memberships', 'viajes_collections', 'viajes_photos', 'viajes_places', 'viajes_travel', 'viajes_users', 'viajes_clients'];
+	private const array TABLES = ['viajes_memberships', 'viajes_collections', 'viajes_photos', 'viajes_places', 'viajes_travel', 'viajes_users', 'viajes_clients', 'viajes_push_results'];
 	private const string BASE = '/ocs/v2.php/apps/viajes/api/v1/sync';
 
 	/** @var resource|null */
@@ -191,7 +191,8 @@ final class SyncControllerTest extends TestCase {
 		$this->assertSame(200, $replay['status']);
 		/** @var array{results: list<array<string, mixed>>, lastMutationId: int} $replayData */
 		$replayData = $replay['data'];
-		$this->assertSame(['already_applied', 'already_applied', 'already_applied'], array_column($replayData['results'], 'reason'));
+		$this->assertSame([true, true, true], array_column($replayData['results'], 'replayed'));
+		$this->assertSame([1, 2, 3], array_column($replayData['results'], 'version'), 'the original results');
 		$this->assertSame(3, $replayData['lastMutationId']);
 
 		// Delete the place: the membership goes with it, at the same version.
