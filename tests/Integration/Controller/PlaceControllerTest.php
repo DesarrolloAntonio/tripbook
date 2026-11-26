@@ -121,6 +121,14 @@ final class PlaceControllerTest extends OcsHttpTestCase {
 		$this->assertSame(404, $this->request('GET', '/places/not-an-id')['status']);
 	}
 
+	public function testPostWithTombstoneIdIs404(): void {
+		$id = self::uuid();
+		$this->createPlace(['id' => $id, 'name' => 'A']);
+		$this->assertSame(200, $this->request('DELETE', '/places/' . $id)['status']);
+		$this->assertSame(404, $this->request('POST', '/places', ['id' => $id, 'name' => 'B'])['status']);
+		$this->assertSame(404, $this->request('GET', '/places/' . $id)['status'], 'still a tombstone');
+	}
+
 	public function testReadOnlyFieldsInTheBodyAreIgnored(): void {
 		$place = $this->createPlace(['name' => 'Lago']);
 		$response = $this->request('PUT', '/places/' . $place['id'], $place, ['If-Match: "' . $place['version'] . '"']);

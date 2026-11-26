@@ -85,4 +85,16 @@ final class CollectionMembershipControllerTest extends OcsHttpTestCase {
 		$this->request('DELETE', '/places/' . $place['id']);
 		$this->assertCount(0, $this->request('GET', '/memberships')['data']);
 	}
+
+	public function testPostWithTombstoneIdIs404(): void {
+		$place = $this->request('POST', '/places', ['name' => 'Lago'])['data'];
+		$collection = $this->request('POST', '/collections', ['name' => 'Norte'])['data'];
+		$membershipId = self::uuid();
+		$this->assertSame(201, $this->request('POST', '/memberships', ['id' => $membershipId, 'placeId' => $place['id'], 'collectionId' => $collection['id']])['status']);
+		$this->assertSame(200, $this->request('DELETE', '/memberships/' . $membershipId)['status']);
+		$this->assertSame(404, $this->request('POST', '/memberships', ['id' => $membershipId, 'placeId' => $place['id'], 'collectionId' => $collection['id']])['status']);
+
+		$this->assertSame(200, $this->request('DELETE', '/collections/' . $collection['id'])['status']);
+		$this->assertSame(404, $this->request('POST', '/collections', ['id' => $collection['id'], 'name' => 'Otra'])['status']);
+	}
 }

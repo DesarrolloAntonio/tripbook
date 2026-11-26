@@ -82,7 +82,8 @@ final class RestEntities {
 		// makes this POST an update of a row the same user just created).
 		$existing = Uuid::isV7($id) ? $repository->findOwned($userId, $id) : null;
 		if ($existing !== null) {
-			return self::entity(Http::STATUS_CONFLICT, Serializer::toArray($existing));
+			// A tombstone is gone in REST: the id is not reusable and is not revealed as a conflict.
+			return self::isDeleted($existing) ? self::notFound() : self::entity(Http::STATUS_CONFLICT, Serializer::toArray($existing));
 		}
 		return $this->respond($this->writer->apply($userId, new Mutation($type, $id, Mutation::UPSERT, null, $fields), true), Http::STATUS_CREATED);
 	}
