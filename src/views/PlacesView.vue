@@ -5,39 +5,52 @@
 
 <script setup lang="ts">
 import { t } from '@nextcloud/l10n'
+import { computed } from 'vue'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
-import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
-import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
-import AllPlacesIcon from 'vue-material-design-icons/MapMarkerMultipleOutline.vue'
+import ActiveFilterChips from '../components/ActiveFilterChips.vue'
+import EmptyState from '../components/EmptyState.vue'
+import FiltersBar from '../components/FiltersBar.vue'
+import PlacesGrid from '../components/PlacesGrid.vue'
+import { usePlaceFilterEditing } from '../composables/usePlaceFilterEditing.ts'
 import { useRoutePlaceQuery } from '../composables/useRoutePlaceQuery.ts'
+import { activeFilterKeys, withoutFilter } from '../models/placeQuery.ts'
+import { reportError } from '../reportError.ts'
 import { usePlacesStore } from '../stores/places.ts'
+import { useSettingsStore } from '../stores/settings.ts'
 
 const places = usePlacesStore()
+const settings = useSettingsStore()
+const { filter, collectionFixed, apply, clear } = usePlaceFilterEditing()
 useRoutePlaceQuery()
+
+const isEmpty = computed(() => places.loaded && places.items.length === 0)
+const isFiltered = computed(() => activeFilterKeys(filter.value).length > 0)
+
+async function loadMore(): Promise<void> {
+	try {
+		await places.loadPage(false)
+	} catch (error) {
+		reportError(t('tripbook', 'Could not load more places'), error)
+	}
+}
 </script>
 
 <template>
 	<NcAppContent :pageHeading="t('tripbook', 'Places')">
-		<NcLoadingIcon v-if="!places.loaded" :size="64" class="places__loading" />
-		<NcEmptyContent v-else-if="places.items.length === 0" :name="t('tripbook', 'No places')">
-			<template #icon>
-				<AllPlacesIcon />
-			</template>
-		</NcEmptyContent>
-		<ul v-else class="places__list">
-			<li v-for="place in places.items" :key="place.id">
-				{{ place.name }}
-			</li>
-		</ul>
+		<FiltersBar
+			:filter="filter"
+			:homeSet="settings.homeSet"
+			:hiddenNoTravel="places.hiddenNoTravel"
+			:collectionFixed="collectionFixed"
+			@update:filter="apply" />
+		<ActiveFilterChips :filter="filter" @remove="apply(withoutFilter(filter, $event))" />
+		<EmptyState v-if="isEmpty" :filtered="isFiltered" @clearFilters="clear" />
+		<PlacesGrid
+			v-else
+			:places="places.items"
+			:homeSet="settings.homeSet"
+			:loading="places.loading"
+			:hasMore="places.hasMore"
+			@reachEnd="loadMore" />
 	</NcAppContent>
 </template>
-
-<style scoped lang="scss">
-.places__loading {
-	margin-top: calc(var(--default-grid-baseline) * 16);
-}
-
-.places__list {
-	padding: calc(var(--default-grid-baseline) * 4);
-}
-</style>

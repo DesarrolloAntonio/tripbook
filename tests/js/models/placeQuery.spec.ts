@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { parsePlaceQuery, samePlaceQuery, toRouteQuery } from '../../../src/models/placeQuery.ts'
+import { activeFilterKeys, parsePlaceQuery, samePlaceQuery, toRouteQuery, withoutFilter } from '../../../src/models/placeQuery.ts'
 
 describe('placeQuery', () => {
 	it('parses every filter', () => {
@@ -49,6 +49,15 @@ describe('placeQuery', () => {
 
 	it('omits unset filters from the URL', () => {
 		expect(toRouteQuery({ status: 'planned' })).toEqual({ status: 'planned' })
+	})
+
+	it('lists the active filters but not the sort', () => {
+		expect(activeFilterKeys({ sort: 'rating', order: 'desc', tag: 'spa', minRating: 3 })).toEqual(['minRating', 'tag'])
+		expect(activeFilterKeys({ sort: 'name' })).toEqual([])
+	})
+
+	it('removes a filter and keeps the rest', () => {
+		expect(withoutFilter({ tag: 'spa', sort: 'name' }, 'tag')).toEqual({ sort: 'name' })
 	})
 
 	it('compares queries by value', () => {

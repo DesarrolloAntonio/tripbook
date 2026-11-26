@@ -1,0 +1,62 @@
+<!--
+  - SPDX-FileCopyrightText: 2026 Tripbook contributors
+  - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+
+<script setup lang="ts">
+import type { PlaceSummary } from '../api/types.ts'
+
+import { t } from '@nextcloud/l10n'
+import { ref } from 'vue'
+import PlaceCard from './PlaceCard.vue'
+import PlaceCardSkeleton from './PlaceCardSkeleton.vue'
+import { useIntersection } from '../composables/useIntersection.ts'
+
+defineProps<{
+	places: PlaceSummary[]
+	homeSet: boolean
+	loading: boolean
+	/** Whether more pages follow; the end of the grid then asks for them. */
+	hasMore: boolean
+}>()
+
+const emit = defineEmits<{
+	reachEnd: []
+}>()
+
+const SKELETON_COUNT = 6
+
+const end = ref<HTMLElement | null>(null)
+useIntersection(end, () => emit('reachEnd'))
+</script>
+
+<template>
+	<div>
+		<ul class="places-grid" :aria-busy="loading" :aria-label="t('tripbook', 'Places')">
+			<li v-for="place in places" :key="place.id">
+				<PlaceCard :place="place" :homeSet="homeSet" />
+			</li>
+			<template v-if="loading">
+				<li v-for="index in SKELETON_COUNT" :key="`skeleton-${index}`">
+					<PlaceCardSkeleton />
+				</li>
+			</template>
+		</ul>
+		<div v-if="hasMore" ref="end" class="places-grid__end" />
+	</div>
+</template>
+
+<style scoped lang="scss">
+.places-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(calc(var(--default-grid-baseline) * 60), 1fr));
+	gap: calc(var(--default-grid-baseline) * 4);
+	margin: 0;
+	padding: calc(var(--default-grid-baseline) * 4);
+	list-style: none;
+}
+
+.places-grid__end {
+	height: 1px;
+}
+</style>

@@ -20,6 +20,19 @@ type QueryValue = LocationQuery[string] | undefined
 /** The URL query is a flat string map with these keys; `maxDrive` is in seconds. */
 export type PlaceRouteQuery = Partial<Record<'search' | 'category' | 'status' | 'tag' | 'collection' | 'minRating' | 'maxDrive' | 'sort' | 'order', string>>
 
+/** The filters (as opposed to the sort), in the order they are shown as chips. */
+export const FILTER_KEYS = ['search', 'category', 'status', 'minRating', 'tag', 'collection', 'maxDriveSeconds'] as const
+
+export type FilterKey = typeof FILTER_KEYS[number]
+
+export function activeFilterKeys(filter: PlaceFilter): FilterKey[] {
+	return FILTER_KEYS.filter((key) => filter[key] !== undefined)
+}
+
+export function withoutFilter(filter: PlaceFilter, key: FilterKey): PlaceFilter {
+	return { ...filter, [key]: undefined }
+}
+
 export function parsePlaceQuery(query: LocationQuery): PlaceFilter {
 	return withoutUnset({
 		search: text(query.search),

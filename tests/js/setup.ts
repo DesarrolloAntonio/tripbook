@@ -15,3 +15,10 @@ vi.stubGlobal('ResizeObserver', class {
 	unobserve(): void {}
 	disconnect(): void {}
 })
+
+// jsdom lacks IntersectionObserver, which the infinite scroll uses.
+vi.stubGlobal('IntersectionObserver', class {
+	observe(): void {}
+	unobserve(): void {}
+	disconnect(): void {}
+})
