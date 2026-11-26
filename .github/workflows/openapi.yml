@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: 2026 Viajes contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: OpenAPI
+
+on: pull_request
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openapi-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  openapi:
+    runs-on: ubuntu-latest
+
+    name: openapi.json is up to date
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up php 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: ctype, curl, dom, fileinfo, iconv, intl, json, libxml, mbstring, openssl, simplexml, xmlreader, xmlwriter, zip, zlib
+          coverage: none
+          ini-file: development
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install dependencies
+        run: composer i
+
+      - name: Regenerate openapi.json
+        run: composer run openapi
+
+      - name: Fail if openapi.json changed
+        run: |
+          if ! git diff --exit-code openapi.json; then
+            echo 'openapi.json is out of date, run "composer run openapi" and commit the result'
+            exit 1
+          fi

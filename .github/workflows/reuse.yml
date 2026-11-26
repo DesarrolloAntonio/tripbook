@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Viajes contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: REUSE Compliance
+
+on: pull_request
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reuse-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  reuse-compliance-check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: REUSE Compliance Check
+        uses: fsfe/reuse-action@v5
