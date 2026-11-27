@@ -11,6 +11,8 @@ use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\Exception\ClientForbidden;
 use OCA\Tripbook\Exception\ValidationFailed;
 use OCA\Tripbook\ResponseDefinitions;
+use OCA\Tripbook\Service\CurrentUser;
+use OCA\Tripbook\Service\RestEntities;
 use OCA\Tripbook\Sync\PullService;
 use OCA\Tripbook\Sync\PushService;
 use OCP\AppFramework\Http;
@@ -19,7 +21,6 @@ use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\OCSController;
 use OCP\IRequest;
-use OCP\IUserSession;
 
 /**
  * Offline-first sync endpoints. Protocol: docs/sync-protocol.md.
@@ -35,7 +36,7 @@ final class SyncController extends OCSController {
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		IRequest $request,
-		private readonly IUserSession $userSession,
+		private readonly CurrentUser $currentUser,
 		private readonly PullService $pullService,
 		private readonly PushService $pushService,
 	) {
@@ -74,11 +75,11 @@ final class SyncController extends OCSController {
 			}
 		}
 		if ($errors !== []) {
-			return self::badRequest($errors);
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, $errors);
 		}
 
 		/** @var TripbookSyncPullPage $page Serializer rows have the documented shapes */
-		$page = $this->pullService->pull($this->userId(), $cursor, $limit);
+		$page = $this->pullService->pull($this->currentUser->id(), $cursor, $limit);
 		return new DataResponse($page);
 	}
 
@@ -103,29 +104,11 @@ final class SyncController extends OCSController {
 	#[ApiRoute(verb: 'POST', url: '/api/v1/sync/push')]
 	public function push(string $clientId = '', array $mutations = []): DataResponse {
 		try {
-			return new DataResponse($this->pushService->push($this->userId(), $clientId, $mutations));
+			return new DataResponse($this->pushService->push($this->currentUser->id(), $clientId, $mutations));
 		} catch (ValidationFailed $e) {
-			return self::badRequest($e->errors);
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, $e->errors);
 		} catch (ClientForbidden) {
-			return new DataResponse(['message' => 'This clientId belongs to another user', 'errors' => ['clientId' => 'belongs to another user']], Http::STATUS_FORBIDDEN);
+			return RestEntities::error(Http::STATUS_FORBIDDEN, ['clientId' => 'belongs to another user']);
 		}
-	}
-
-	/**
-	 * @param array<string, string> $errors
-	 * @return DataResponse<Http::STATUS_BAD_REQUEST, TripbookError, array{}>
-	 */
-	private static function badRequest(array $errors): DataResponse {
-		$message = implode('; ', array_map(static fn (string $field, string $error): string => $field . ' ' . $error, array_keys($errors), $errors));
-		return new DataResponse(['message' => $message, 'errors' => $errors], Http::STATUS_BAD_REQUEST);
-	}
-
-	/** #[NoAdminRequired] without #[PublicPage]: the framework only calls us for a logged-in user. */
-	private function userId(): string {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			throw new \LogicException('No user in session');
-		}
-		return $user->getUID();
 	}
 }

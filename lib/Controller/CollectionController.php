@@ -10,6 +10,7 @@ namespace OCA\Tripbook\Controller;
 use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\Db\CollectionRepository;
 use OCA\Tripbook\ResponseDefinitions;
+use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\RestEntities;
 use OCA\Tripbook\Sync\EntityType;
 use OCA\Tripbook\Sync\Serializer;
@@ -37,6 +38,7 @@ final class CollectionController extends OCSController {
 	public function __construct(
 		IRequest $request,
 		private readonly RestEntities $rest,
+		private readonly CurrentUser $currentUser,
 		private readonly CollectionRepository $collections,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -63,7 +65,7 @@ final class CollectionController extends OCSController {
 			return RestEntities::error(Http::STATUS_BAD_REQUEST, $errors);
 		}
 		/** @var list<TripbookSyncCollection> $rows Serializer rows have the documented shape */
-		$rows = array_map(Serializer::toArray(...), $this->collections->search($this->rest->userId(), $search, $limit, $offset));
+		$rows = array_map(Serializer::toArray(...), $this->collections->search($this->currentUser->id(), $search, $limit, $offset));
 		return new DataResponse($rows);
 	}
 

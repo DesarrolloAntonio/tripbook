@@ -17,7 +17,6 @@ use OCA\Tripbook\Sync\Uuid;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IRequest;
-use OCP\IUserSession;
 
 /**
  * Shared REST behaviour of the entity controllers (a service, not a base class: the OpenAPI
@@ -45,7 +44,7 @@ final class RestEntities {
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
-		private readonly IUserSession $userSession,
+		private readonly CurrentUser $currentUser,
 		private readonly EntityWriter $writer,
 	) {
 	}
@@ -56,7 +55,7 @@ final class RestEntities {
 	 * @return DataResponse<Http::STATUS_*, array<string, mixed>, array<string, string>>
 	 */
 	public function show(SyncRepository $repository, string $id): DataResponse {
-		$row = $repository->findOwned($this->userId(), $id);
+		$row = $repository->findOwned($this->currentUser->id(), $id);
 		return $row === null || self::isDeleted($row)
 			? self::notFound()
 			: self::entity(Http::STATUS_OK, Serializer::toArray($row));
@@ -69,7 +68,7 @@ final class RestEntities {
 	 * @return DataResponse<Http::STATUS_*, array<string, mixed>, array<string, string>>
 	 */
 	public function create(string $type, SyncRepository $repository, IRequest $request, array $fixedFields = []): DataResponse {
-		$userId = $this->userId();
+		$userId = $this->currentUser->id();
 		$fields = [...$this->fields($request), ...$fixedFields];
 		/** @var mixed $given */
 		$given = $request->getParams()['id'] ?? null;
@@ -96,7 +95,7 @@ final class RestEntities {
 	 * @return DataResponse<Http::STATUS_*, array<string, mixed>, array<string, string>>
 	 */
 	public function update(string $type, SyncRepository $repository, IRequest $request, string $ifMatch, string $id): DataResponse {
-		$userId = $this->userId();
+		$userId = $this->currentUser->id();
 		$current = $repository->findOwned($userId, $id);
 		if ($current === null || self::isDeleted($current)) {
 			return self::notFound();
@@ -120,7 +119,7 @@ final class RestEntities {
 	 * @return DataResponse<Http::STATUS_*, array<string, mixed>, array<string, string>>
 	 */
 	public function delete(string $type, SyncRepository $repository, string $id): DataResponse {
-		$userId = $this->userId();
+		$userId = $this->currentUser->id();
 		$current = $repository->findOwned($userId, $id);
 		if ($current === null || self::isDeleted($current)) {
 			return self::notFound();
@@ -235,14 +234,5 @@ final class RestEntities {
 	/** @psalm-suppress MixedPropertyFetch every syncable entity has a deleted flag */
 	private static function isDeleted(object $row): bool {
 		return (bool)$row->deleted;
-	}
-
-	/** #[NoAdminRequired] without #[PublicPage]: the framework only calls us for a logged-in user. */
-	public function userId(): string {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			throw new \LogicException('No user in session');
-		}
-		return $user->getUID();
 	}
 }

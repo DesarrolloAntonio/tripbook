@@ -16,6 +16,7 @@ use OCA\Tripbook\Exception\UpstreamFailed;
 use OCA\Tripbook\Exception\ValidationFailed;
 use OCA\Tripbook\ResponseDefinitions;
 use OCA\Tripbook\Service\CommonsImporter;
+use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\PhotoService;
 use OCA\Tripbook\Service\RestEntities;
 use OCA\Tripbook\Sync\EntityType;
@@ -48,6 +49,7 @@ final class PhotoCrudController extends OCSController {
 	public function __construct(
 		IRequest $request,
 		private readonly RestEntities $rest,
+		private readonly CurrentUser $currentUser,
 		private readonly PhotoRepository $photos,
 		private readonly PlaceRepository $places,
 		private readonly CommonsImporter $importer,
@@ -70,7 +72,7 @@ final class PhotoCrudController extends OCSController {
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/places/{place}/photos')]
 	public function index(string $place): DataResponse {
-		$userId = $this->rest->userId();
+		$userId = $this->currentUser->id();
 		$row = $this->places->findOwned($userId, $place);
 		if ($row === null || $row->deleted) {
 			return RestEntities::notFound();
@@ -132,7 +134,7 @@ final class PhotoCrudController extends OCSController {
 	#[ApiRoute(verb: 'POST', url: '/api/v1/places/{place}/photos/import')]
 	public function import(string $place, string $fullUrl = '', string $pageUrl = '', string $author = '', string $license = ''): DataResponse {
 		try {
-			$photo = $this->importer->import($this->rest->userId(), $place, ['fullUrl' => $fullUrl, 'pageUrl' => $pageUrl, 'author' => $author, 'license' => $license]);
+			$photo = $this->importer->import($this->currentUser->id(), $place, ['fullUrl' => $fullUrl, 'pageUrl' => $pageUrl, 'author' => $author, 'license' => $license]);
 		} catch (ValidationFailed $e) {
 			return RestEntities::error(Http::STATUS_BAD_REQUEST, $e->errors);
 		} catch (NotFound) {

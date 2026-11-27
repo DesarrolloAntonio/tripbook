@@ -12,8 +12,10 @@ use OCA\Tripbook\Exception\NotFound;
 use OCA\Tripbook\Exception\TooLarge;
 use OCA\Tripbook\ResponseDefinitions;
 use OCA\Tripbook\Service\BoundedStream;
+use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\PhotoFiles;
 use OCA\Tripbook\Service\PhotoService;
+use OCA\Tripbook\Service\RestEntities;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -24,7 +26,6 @@ use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\Http\FileDisplayResponse;
 use OCP\AppFramework\OCSController;
 use OCP\IRequest;
-use OCP\IUserSession;
 
 /**
  * Photo content. Photo rows themselves are created, edited and deleted through sync push
@@ -44,7 +45,7 @@ final class PhotoController extends OCSController {
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		IRequest $request,
-		private readonly IUserSession $userSession,
+		private readonly CurrentUser $currentUser,
 		private readonly PhotoService $photoService,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -75,13 +76,13 @@ final class PhotoController extends OCSController {
 	public function uploadContent(string $id): DataResponse {
 		$mime = strtolower(trim(explode(';', $this->request->getHeader('content-type'))[0]));
 		if (!isset(PhotoFiles::EXTENSIONS[$mime])) {
-			return self::error(Http::STATUS_UNSUPPORTED_MEDIA_TYPE, 'Content-Type', 'must be one of ' . implode(', ', array_keys(PhotoFiles::EXTENSIONS)));
+			return RestEntities::error(Http::STATUS_UNSUPPORTED_MEDIA_TYPE, ['Content-Type' => 'must be one of ' . implode(', ', array_keys(PhotoFiles::EXTENSIONS))]);
 		}
 		$length = $this->request->getHeader('content-length');
 		if ($length !== '' && (int)$length > PhotoService::MAX_BYTES) {
 			return self::tooLarge();
 		}
-		$userId = $this->userId();
+		$userId = $this->currentUser->id();
 		try {
 			$this->photoService->find($userId, $id);
 		} catch (NotFound) {
@@ -91,7 +92,7 @@ final class PhotoController extends OCSController {
 		/** @psalm-suppress NoInterfaceProperties IRequest documents it: @property-read array|resource $put */
 		$body = $this->request->put;
 		if (!is_resource($body)) {
-			return self::error(Http::STATUS_BAD_REQUEST, 'body', 'must be the image content');
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, ['body' => 'must be the image content']);
 		}
 		try {
 			$content = BoundedStream::copy($body, PhotoService::MAX_BYTES);
@@ -100,7 +101,7 @@ final class PhotoController extends OCSController {
 		}
 		try {
 			if (BoundedStream::size($content) === 0) {
-				return self::error(Http::STATUS_BAD_REQUEST, 'body', 'must be the image content');
+				return RestEntities::error(Http::STATUS_BAD_REQUEST, ['body' => 'must be the image content']);
 			}
 			$photo = $this->photoService->storeContent($userId, $id, $mime, $content);
 		} catch (NotFound) {
@@ -141,7 +142,7 @@ final class PhotoController extends OCSController {
 		// Defaults are literals (= PhotoService::DEFAULT_PREVIEW_SIZE): the OpenAPI extractor does
 		// not resolve class constants. The framework enforces the documented ranges (400).
 		try {
-			$preview = $this->photoService->preview($this->userId(), $id, $x, $y);
+			$preview = $this->photoService->preview($this->currentUser->id(), $id, $x, $y);
 		} catch (NotFound) {
 			return self::notFound();
 		}
@@ -150,29 +151,12 @@ final class PhotoController extends OCSController {
 
 	/** @return DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}> */
 	private static function notFound(): DataResponse {
-		return self::error(Http::STATUS_NOT_FOUND, 'id', 'photo not found');
+		return RestEntities::error(Http::STATUS_NOT_FOUND, ['id' => 'photo not found']);
 	}
 
 	/** @return DataResponse<Http::STATUS_REQUEST_ENTITY_TOO_LARGE, TripbookError, array{}> */
 	private static function tooLarge(): DataResponse {
-		return self::error(Http::STATUS_REQUEST_ENTITY_TOO_LARGE, 'body', 'must be at most ' . PhotoService::MAX_BYTES . ' bytes');
+		return RestEntities::error(Http::STATUS_REQUEST_ENTITY_TOO_LARGE, ['body' => 'must be at most ' . PhotoService::MAX_BYTES . ' bytes']);
 	}
 
-	/**
-	 * @template S of Http::STATUS_*
-	 * @param S $status
-	 * @return DataResponse<S, TripbookError, array{}>
-	 */
-	private static function error(int $status, string $field, string $error): DataResponse {
-		return new DataResponse(['message' => $field . ' ' . $error, 'errors' => [$field => $error]], $status);
-	}
-
-	/** #[NoAdminRequired] without #[PublicPage]: the framework only calls us for a logged-in user. */
-	private function userId(): string {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			throw new \LogicException('No user in session');
-		}
-		return $user->getUID();
-	}
 }

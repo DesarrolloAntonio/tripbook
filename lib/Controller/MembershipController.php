@@ -10,6 +10,7 @@ namespace OCA\Tripbook\Controller;
 use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\Db\MembershipRepository;
 use OCA\Tripbook\ResponseDefinitions;
+use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\RestEntities;
 use OCA\Tripbook\Sync\EntityType;
 use OCA\Tripbook\Sync\Serializer;
@@ -38,6 +39,7 @@ final class MembershipController extends OCSController {
 	public function __construct(
 		IRequest $request,
 		private readonly RestEntities $rest,
+		private readonly CurrentUser $currentUser,
 		private readonly MembershipRepository $memberships,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -70,7 +72,7 @@ final class MembershipController extends OCSController {
 			return RestEntities::error(Http::STATUS_BAD_REQUEST, $errors);
 		}
 		/** @var list<TripbookSyncMembership> $rows Serializer rows have the documented shape */
-		$rows = array_map(Serializer::toArray(...), $this->memberships->search($this->rest->userId(), $placeId, $collectionId, $limit, $offset));
+		$rows = array_map(Serializer::toArray(...), $this->memberships->search($this->currentUser->id(), $placeId, $collectionId, $limit, $offset));
 		return new DataResponse($rows);
 	}
 

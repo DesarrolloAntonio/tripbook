@@ -22,9 +22,8 @@ use OCA\Tripbook\Controller\AutofillController;
 use OCA\Tripbook\Db\AutofillRequestRepository;
 use OCA\Tripbook\Http\NominatimClient;
 use OCA\Tripbook\Listener\AutofillTaskListener;
+use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\GeocodeService;
-use OCA\Tripbook\Service\RestEntities;
-use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\Validator\PlaceValidator;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -149,7 +148,7 @@ final class AutofillFlowTest extends TestCase {
 			Server::get(IRequest::class),
 			$this->service,
 			new AutofillAvailability($this->config, $this->taskProcessing),
-			new RestEntities($session, Server::get(EntityWriter::class)),
+			new CurrentUser($session),
 			Server::get(IFactory::class),
 		);
 	}

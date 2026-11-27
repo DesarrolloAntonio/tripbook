@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Controller;
 
 use OCA\Tripbook\AppInfo\Application;
+use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\MapCsp;
 use OCA\Tripbook\Service\PageConfig;
 use OCP\AppFramework\Controller;
@@ -18,7 +19,6 @@ use OCP\AppFramework\Http\Attribute\OpenAPI;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\IRequest;
-use OCP\IUserSession;
 
 /**
  * The single-page web interface; the front end router decides what each URL shows.
@@ -30,7 +30,7 @@ final class PageController extends Controller {
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		IRequest $request,
-		private readonly IUserSession $userSession,
+		private readonly CurrentUser $currentUser,
 		private readonly IInitialState $initialState,
 		private readonly PageConfig $pageConfig,
 		private readonly MapCsp $mapCsp,
@@ -51,19 +51,10 @@ final class PageController extends Controller {
 	#[FrontpageRoute(verb: 'GET', url: '/collection/{collectionId}/place/{id}', postfix: 'collection_place')]
 	#[FrontpageRoute(verb: 'GET', url: '/collection/{collectionId}/place/{id}/edit', postfix: 'collection_place_edit')]
 	public function index(): TemplateResponse {
-		$this->initialState->provideInitialState('config', $this->pageConfig->forUser($this->userId()));
+		$this->initialState->provideInitialState('config', $this->pageConfig->forUser($this->currentUser->id()));
 
 		$response = new TemplateResponse(Application::APP_ID, 'main');
 		$response->setContentSecurityPolicy($this->mapCsp->build());
 		return $response;
-	}
-
-	/** #[NoAdminRequired] without #[PublicPage]: the framework only calls us for a logged-in user. */
-	private function userId(): string {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			throw new \LogicException('No user in session');
-		}
-		return $user->getUID();
 	}
 }

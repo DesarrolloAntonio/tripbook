@@ -9,6 +9,7 @@ namespace OCA\Tripbook\Autofill;
 
 use OCA\Tripbook\Http\JsonFetcher;
 use OCA\Tripbook\ResponseDefinitions;
+use OCA\Tripbook\Sync\Validator\UrlField;
 
 /**
  * Suggests freely licensed photos of a place from Wikimedia Commons, with what is needed to
@@ -21,7 +22,8 @@ class CommonsClient {
 	public const int DEFAULT_LIMIT = 10;
 	public const int THUMBNAIL_WIDTH = 400;
 
-	private const string IMAGE_HOST = 'upload.wikimedia.org';
+	/** Where Commons serves its files; the only host photos are imported from. */
+	public const string IMAGE_HOST = 'upload.wikimedia.org';
 	private const string PAGE_HOST = 'commons.wikimedia.org';
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
@@ -94,13 +96,9 @@ class CommonsClient {
 			'pageUrl' => $pageUrl,
 			'author' => self::metadataText($info, 'Artist'),
 			'license' => $license,
-			'licenseUrl' => self::webUrlOrEmpty(self::metadataText($info, 'LicenseUrl')),
+			// Contributor-editable and shown as a link: only a valid web URL may pass.
+			'licenseUrl' => UrlField::validOrNull(self::metadataText($info, 'LicenseUrl')) ?? '',
 		];
-	}
-
-	/** The license URL is contributor-editable and ends up in a link: only web URLs may pass. */
-	private static function webUrlOrEmpty(string $url): string {
-		return in_array(parse_url($url, PHP_URL_SCHEME), ['http', 'https'], true) ? $url : '';
 	}
 
 	/**

@@ -7,6 +7,9 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Db;
 
+use OCA\Tripbook\Sync\Uuid;
+use OCA\Tripbook\Sync\Validator\PlaceValidator;
+
 /**
  * Criteria of PlaceRepository::search(); null means "do not filter".
  */
@@ -39,6 +42,33 @@ final readonly class PlaceFilter {
 		public int $limit = 200,
 		public int $offset = 0,
 	) {
+	}
+
+	/** @return array<string, string> the invalid criteria, by query parameter name */
+	public function errors(): array {
+		$errors = [];
+		if ($this->category !== null && !in_array($this->category, PlaceValidator::CATEGORIES, true)) {
+			$errors['category'] = 'must be one of: ' . implode(', ', PlaceValidator::CATEGORIES);
+		}
+		if ($this->status !== null && !in_array($this->status, PlaceValidator::STATUSES, true)) {
+			$errors['status'] = 'must be one of: ' . implode(', ', PlaceValidator::STATUSES);
+		}
+		if ($this->collectionId !== null && !Uuid::isV7($this->collectionId)) {
+			$errors['collection'] = 'must be a lowercase UUID v7';
+		}
+		if ($this->minRating !== null && ($this->minRating < PlaceValidator::MIN_RATING || $this->minRating > PlaceValidator::MAX_RATING)) {
+			$errors['minRating'] = 'must be ' . PlaceValidator::MIN_RATING . ' to ' . PlaceValidator::MAX_RATING;
+		}
+		if ($this->maxDriveSeconds !== null && $this->maxDriveSeconds < 0) {
+			$errors['maxDriveSeconds'] = 'must not be negative';
+		}
+		if (!in_array($this->sort, self::SORTS, true)) {
+			$errors['sort'] = 'must be one of: ' . implode(', ', self::SORTS);
+		}
+		if (!in_array($this->order, self::ORDERS, true)) {
+			$errors['order'] = 'must be one of: ' . implode(', ', self::ORDERS);
+		}
+		return $errors;
 	}
 
 	/** The order used when the client names none: newest and best first, nearest first. */

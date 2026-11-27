@@ -11,6 +11,7 @@ use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\Exception\UpstreamFailed;
 use OCA\Tripbook\ResponseDefinitions;
 use OCA\Tripbook\Service\GeocodeService;
+use OCA\Tripbook\Service\RestEntities;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -61,7 +62,7 @@ final class GeocodeController extends OCSController {
 		$q = trim($q);
 		if ($q === '' || mb_strlen($q) > self::MAX_QUERY_LENGTH) {
 			$rule = 'must have 1 to ' . self::MAX_QUERY_LENGTH . ' characters';
-			return new DataResponse(['message' => 'q ' . $rule, 'errors' => ['q' => $rule]], Http::STATUS_BAD_REQUEST);
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, ['q' => $rule]);
 		}
 		try {
 			return new DataResponse($this->geocode->search($q, $this->l10nFactory->findLanguage()));

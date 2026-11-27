@@ -41,4 +41,13 @@ final class UrlField {
 		}
 		return $value;
 	}
+
+	/** The value when it is such a URL, else null. */
+	public static function validOrNull(mixed $value): ?string {
+		try {
+			return self::validate($value);
+		} catch (\DomainException) {
+			return null;
+		}
+	}
 }

@@ -9,7 +9,7 @@ namespace OCA\Tripbook\Controller;
 
 use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\ResponseDefinitions;
-use OCA\Tripbook\Service\RestEntities;
+use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\TagCounts;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
@@ -29,7 +29,7 @@ final class TagController extends OCSController {
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		IRequest $request,
-		private readonly RestEntities $rest,
+		private readonly CurrentUser $currentUser,
 		private readonly TagCounts $tags,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -48,6 +48,6 @@ final class TagController extends OCSController {
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/tags')]
 	public function index(): DataResponse {
-		return new DataResponse($this->tags->forUser($this->rest->userId()));
+		return new DataResponse($this->tags->forUser($this->currentUser->id()));
 	}
 }

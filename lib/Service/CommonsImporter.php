@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Service;
 
+use OCA\Tripbook\Autofill\CommonsClient;
 use OCA\Tripbook\Db\Photo;
 use OCA\Tripbook\Db\PhotoRepository;
 use OCA\Tripbook\Db\PlaceRepository;
@@ -34,7 +35,6 @@ use OCA\Tripbook\Sync\Validator\UrlField;
  * @psalm-type CommonsPhoto = array{fullUrl: string, pageUrl: string, author: string, license: string}
  */
 final class CommonsImporter {
-	public const string HOST = 'upload.wikimedia.org';
 
 	/** URL parts an image URL may have: no credentials, port or fragment. */
 	private const array URL_PARTS = ['scheme', 'host', 'path', 'query'];
@@ -88,7 +88,7 @@ final class CommonsImporter {
 	 */
 	private function photoFields(string $placeId, array $suggestion): array {
 		if (!self::isImageUrl($suggestion['fullUrl'])) {
-			throw new ValidationFailed(['fullUrl' => 'must be an https URL on ' . self::HOST]);
+			throw new ValidationFailed(['fullUrl' => 'must be an https URL on ' . CommonsClient::IMAGE_HOST]);
 		}
 		$license = trim($suggestion['license']);
 		if ($license === '') {
@@ -103,15 +103,13 @@ final class CommonsImporter {
 	}
 
 	private static function isImageUrl(string $url): bool {
-		try {
-			UrlField::validate($url);
-		} catch (\DomainException) {
+		if (UrlField::validOrNull($url) === null) {
 			return false;
 		}
 		$parts = parse_url($url);
 		return is_array($parts)
 			&& ($parts['scheme'] ?? null) === 'https'
-			&& ($parts['host'] ?? null) === self::HOST
+			&& ($parts['host'] ?? null) === CommonsClient::IMAGE_HOST
 			&& array_diff_key($parts, array_flip(self::URL_PARTS)) === [];
 	}
 

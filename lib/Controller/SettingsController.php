@@ -10,6 +10,8 @@ namespace OCA\Tripbook\Controller;
 use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\Exception\ValidationFailed;
 use OCA\Tripbook\ResponseDefinitions;
+use OCA\Tripbook\Service\CurrentUser;
+use OCA\Tripbook\Service\RestEntities;
 use OCA\Tripbook\Service\SettingsService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
@@ -17,7 +19,6 @@ use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\OCSController;
 use OCP\IRequest;
-use OCP\IUserSession;
 
 /**
  * The user's settings: home point and photo folder.
@@ -34,7 +35,7 @@ final class SettingsController extends OCSController {
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		IRequest $request,
-		private readonly IUserSession $userSession,
+		private readonly CurrentUser $currentUser,
 		private readonly SettingsService $settings,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -52,7 +53,7 @@ final class SettingsController extends OCSController {
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/settings')]
 	public function show(): DataResponse {
-		return new DataResponse($this->settings->get($this->userId()));
+		return new DataResponse($this->settings->get($this->currentUser->id()));
 	}
 
 	/**
@@ -80,19 +81,9 @@ final class SettingsController extends OCSController {
 			}
 		}
 		try {
-			return new DataResponse($this->settings->update($this->userId(), $changes));
+			return new DataResponse($this->settings->update($this->currentUser->id(), $changes));
 		} catch (ValidationFailed $e) {
-			$message = implode('; ', array_map(static fn (string $field, string $error): string => $field . ' ' . $error, array_keys($e->errors), $e->errors));
-			return new DataResponse(['message' => $message, 'errors' => $e->errors], Http::STATUS_BAD_REQUEST);
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, $e->errors);
 		}
-	}
-
-	/** #[NoAdminRequired] without #[PublicPage]: the framework only calls us for a logged-in user. */
-	private function userId(): string {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			throw new \LogicException('No user in session');
-		}
-		return $user->getUID();
 	}
 }

@@ -9,8 +9,8 @@ namespace OCA\Tripbook\Controller;
 
 use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\ResponseDefinitions;
+use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\PlaceStatistics;
-use OCA\Tripbook\Service\RestEntities;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -29,7 +29,7 @@ final class StatsController extends OCSController {
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		IRequest $request,
-		private readonly RestEntities $rest,
+		private readonly CurrentUser $currentUser,
 		private readonly PlaceStatistics $statistics,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -48,7 +48,7 @@ final class StatsController extends OCSController {
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/stats')]
 	public function show(): DataResponse {
-		$stats = $this->statistics->forUser($this->rest->userId());
+		$stats = $this->statistics->forUser($this->currentUser->id());
 		// json_encode() turns an empty PHP array into [] but the spec says object.
 		/** @var TripbookStats $data the maps are objects on the wire, as documented */
 		$data = [

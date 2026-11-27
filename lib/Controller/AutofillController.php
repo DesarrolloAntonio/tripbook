@@ -14,6 +14,7 @@ use OCA\Tripbook\Autofill\LanguageCode;
 use OCA\Tripbook\Db\AutofillRequest;
 use OCA\Tripbook\Exception\NotFound;
 use OCA\Tripbook\ResponseDefinitions;
+use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\RestEntities;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
@@ -43,7 +44,7 @@ final class AutofillController extends OCSController {
 		IRequest $request,
 		private readonly AutofillService $autofill,
 		private readonly AutofillAvailability $availability,
-		private readonly RestEntities $rest,
+		private readonly CurrentUser $currentUser,
 		private readonly IFactory $l10nFactory,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -79,7 +80,7 @@ final class AutofillController extends OCSController {
 		if ($language === null) {
 			return RestEntities::error(Http::STATUS_BAD_REQUEST, ['lang' => 'must be a language code such as "en" or "de_DE"']);
 		}
-		return new DataResponse(['id' => $this->autofill->start($this->rest->userId(), $query, $language)], Http::STATUS_ACCEPTED);
+		return new DataResponse(['id' => $this->autofill->start($this->currentUser->id(), $query, $language)], Http::STATUS_ACCEPTED);
 	}
 
 	/**
@@ -99,7 +100,7 @@ final class AutofillController extends OCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/v1/autofill/{id}')]
 	public function show(string $id): DataResponse {
 		try {
-			$request = $this->autofill->find($this->rest->userId(), $id);
+			$request = $this->autofill->find($this->currentUser->id(), $id);
 		} catch (NotFound) {
 			return RestEntities::notFound();
 		}

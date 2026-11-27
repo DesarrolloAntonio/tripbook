@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Service;
 
 use OCA\Tripbook\AppInfo\Application;
+use OCA\Tripbook\Autofill\CommonsClient;
 use OCA\Tripbook\ConfigLexicon;
 use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\IAppConfig;
@@ -18,8 +19,6 @@ use OCP\IAppConfig;
  * Wikimedia Commons photos offered as suggestions.
  */
 final class MapCsp {
-	private const string COMMONS_IMAGE_HOST = 'upload.wikimedia.org';
-
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		private readonly IAppConfig $config,
@@ -33,7 +32,7 @@ final class MapCsp {
 			$policy->addAllowedImageDomain($host);
 			$policy->addAllowedFontDomain($host);
 		}
-		$policy->addAllowedImageDomain(self::COMMONS_IMAGE_HOST);
+		$policy->addAllowedImageDomain(CommonsClient::IMAGE_HOST);
 		// MapLibre runs its rendering worker from a file of the app (dist/).
 		$policy->addAllowedWorkerSrcDomain("'self'");
 		return $policy;

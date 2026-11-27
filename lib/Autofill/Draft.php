@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Autofill;
 
 use OCA\Tripbook\ResponseDefinitions;
+use OCA\Tripbook\Sync\Validator\UrlField;
 
 /**
  * A place draft being assembled from several sources: the place fields, where each came from,
@@ -81,10 +82,11 @@ final class Draft {
 	 * Lists a page the draft is based on.
 	 *
 	 * @param self::OSM|self::WIKIPEDIA|self::WIKIDATA|self::AI|self::COMMONS $kind
-	 * @param string|null $url null for the AI, which has no page
+	 * @param string|null $url null for the AI, which has no page; a URL that is not a valid web
+	 *                         URL (it comes from the web and is shown as a link) is left out too
 	 */
 	public function cite(string $kind, ?string $url): void {
-		$this->sources[] = ['kind' => $kind, 'url' => $url];
+		$this->sources[] = ['kind' => $kind, 'url' => UrlField::validOrNull($url)];
 	}
 
 	/**
