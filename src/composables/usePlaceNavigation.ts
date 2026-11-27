@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import type { RouteLocationRaw } from 'vue-router'
 import type { RouteName } from '../routeNames.ts'
 
 import { useRoute, useRouter } from 'vue-router'
@@ -11,21 +12,28 @@ import { useUiStore } from '../stores/ui.ts'
 
 /**
  * Moves between the list, the sidebar of a place and the place form over the current view
- * (grid or map), keeping its query: the filters and the map position stay.
+ * (grid, map or collection), keeping its query: the filters and the map position stay.
  */
 export function usePlaceNavigation() {
 	const route = useRoute()
 	const router = useRouter()
 	const ui = useUiStore()
 
-	function go(name: RouteName, params: Record<string, string> = {}): Promise<unknown> {
-		return router.push({ name, params, query: route.query })
+	function locationOf(name: RouteName, params: Record<string, string> = {}): RouteLocationRaw {
+		const scope = ui.collectionId === null ? {} : { collectionId: ui.collectionId }
+		return { name, params: { ...scope, ...params }, query: route.query }
+	}
+
+	/** Where the sidebar of a place opens (also the link of its card). */
+	function placeLocation(id: string): RouteLocationRaw {
+		return locationOf(VIEW_ROUTES[ui.view].place, { id })
 	}
 
 	return {
-		showList: () => go(VIEW_ROUTES[ui.view].list),
-		showPlace: (id: string) => go(VIEW_ROUTES[ui.view].place, { id }),
-		createPlace: () => go(VIEW_ROUTES[ui.view].newPlace),
-		editPlace: (id: string) => go(VIEW_ROUTES[ui.view].editPlace, { id }),
+		placeLocation,
+		showList: () => router.push(locationOf(VIEW_ROUTES[ui.view].list)),
+		showPlace: (id: string) => router.push(placeLocation(id)),
+		createPlace: () => router.push(locationOf(VIEW_ROUTES[ui.view].newPlace)),
+		editPlace: (id: string) => router.push(locationOf(VIEW_ROUTES[ui.view].editPlace, { id })),
 	}
 }

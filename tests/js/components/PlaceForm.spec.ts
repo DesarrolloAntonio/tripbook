@@ -21,6 +21,7 @@ import { GEOCODE_DEBOUNCE_MS } from '../../../src/composables/useGeocodeSearch.t
 import { RouteName } from '../../../src/routeNames.ts'
 import { routes } from '../../../src/router.ts'
 import { useCollectionsStore } from '../../../src/stores/collections.ts'
+import { useUiStore } from '../../../src/stores/ui.ts'
 import { aCollection, aPhoto, aPlace } from '../fixtures.ts'
 
 vi.mock('@nextcloud/dialogs')
@@ -37,6 +38,9 @@ const CONFIG: PageConfig = {
 	aiAvailable: false,
 	homeSet: false,
 	donationUrl: 'https://example.org/donate',
+	repositoryUrl: 'https://example.org/repo',
+	documentationUrl: 'https://example.org/docs',
+	version: '1.2.3',
 }
 
 function provideInitialState(key: string, value: unknown): void {
@@ -51,6 +55,7 @@ function provideInitialState(key: string, value: unknown): void {
 async function mountForm(url: string) {
 	const router = createRouter({ history: createMemoryHistory(), routes })
 	await router.push(url)
+	useUiStore().followRoute(router.currentRoute.value)
 	const id = router.currentRoute.value.params.id
 	const wrapper = mount(PlaceFormModal, {
 		props: { placeId: typeof id === 'string' ? id : null },
@@ -129,6 +134,28 @@ describe('PlaceForm', () => {
 		await submit(wrapper)
 
 		expect(createPlace).toHaveBeenCalledWith(expect.objectContaining({ name: 'Eiffel tower' }))
+	})
+
+	it('shows the names of similar places as they are written', async () => {
+		vi.mocked(listPlaces).mockResolvedValue({ items: [{ ...aPlace({ id: 'tower', name: 'Cafe & <Bar>' }), travel: null }], hiddenNoTravel: 0 })
+		const { wrapper } = await mountForm('/place/new')
+
+		await typeName(wrapper, 'Cafe & <Bar>')
+		await vi.waitFor(() => expect(wrapper.text()).toContain('Similar places nearby: Cafe & <Bar>'))
+	})
+
+	it('starts a new place in the collection it is created from', async () => {
+		useCollectionsStore().items = [aCollection({ id: 'c1', name: 'Capitals' })]
+		vi.mocked(createPlace).mockResolvedValue(aPlace({ id: 'new-place' }))
+		vi.mocked(createMembership).mockResolvedValue({ id: 'm1', version: 1, deleted: false, createdAt: '', updatedAt: '', placeId: 'new-place', collectionId: 'c1' })
+		const { wrapper, router } = await mountForm('/collection/c1/place/new')
+
+		await typeName(wrapper, 'Louvre')
+		await submit(wrapper)
+
+		expect(createMembership).toHaveBeenCalledWith('new-place', 'c1')
+		expect(router.currentRoute.value.name).toBe(RouteName.CollectionPlace)
+		expect(router.currentRoute.value.params).toEqual({ collectionId: 'c1', id: 'new-place' })
 	})
 
 	it('shows a validation error of the API under its field', async () => {

@@ -22,6 +22,10 @@ final class AppInfoTest extends TestCase {
 		$this->assertSame(Application::DONATION_URL, (string)$this->info()->donation);
 	}
 
+	public function testRepositoryUrlMatchesTheBugTrackerOfTheApp(): void {
+		$this->assertSame(Application::REPOSITORY_URL . '/issues', (string)$this->info()->bugs);
+	}
+
 	public function testNavigationEntryOpensThePageRoute(): void {
 		$this->assertSame('tripbook.page.index', (string)$this->info()->navigations->navigation->route);
 	}

@@ -22,6 +22,9 @@ use OCP\User\Events\UserDeletedEvent;
  */
 class Application extends App implements IBootstrap {
 	public const string APP_ID = 'tripbook';
+	/** The project's repository; its issues page is the `<bugs>` of info.xml. */
+	public const string REPOSITORY_URL = 'https://github.com/tripbook-app/tripbook';
+	public const string DOCUMENTATION_URL = self::REPOSITORY_URL . '#readme';
 	/** Where users can support the project; shown in the app and in the app store listing (info.xml). */
 	public const string DONATION_URL = 'https://github.com/sponsors/OWNER';
 

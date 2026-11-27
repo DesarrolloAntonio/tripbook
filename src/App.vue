@@ -29,6 +29,15 @@ const PlaceFormModal = defineAsyncComponent({
 	},
 })
 
+// Only needed once the settings are opened; it brings the map picker with it.
+const SettingsDialog = defineAsyncComponent({
+	loader: () => import('./components/SettingsDialog.vue'),
+	onError: (error, _retry, fail) => {
+		reportError(t('tripbook', 'Could not load the settings'), error)
+		fail()
+	},
+})
+
 const ui = useUiStore()
 </script>
 
@@ -41,5 +50,6 @@ const ui = useUiStore()
 			v-if="ui.placeForm"
 			:key="ui.placeForm.placeId ?? 'new'"
 			:placeId="ui.placeForm.placeId" />
+		<SettingsDialog v-if="ui.settingsOpen" />
 	</NcContent>
 </template>

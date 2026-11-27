@@ -12,10 +12,13 @@ import { membershipChanges } from '../models/membershipChanges.ts'
 import { reportError } from '../reportError.ts'
 import { useStatsStore } from '../stores/stats.ts'
 
-/** The collections chosen in the place form; saved as memberships once the place is saved. */
-export function useMembershipDraft() {
+/**
+ * The collections chosen in the place form (`preselectedIds` at the start); saved as memberships
+ * once the place is saved.
+ */
+export function useMembershipDraft(preselectedIds: string[] = []) {
 	const current = shallowRef<Membership[]>([])
-	const selectedIds = ref<string[]>([])
+	const selectedIds = ref<string[]>(preselectedIds)
 	/** False when the current memberships are unknown: saving a selection then would guess. */
 	const editable = ref(true)
 

@@ -75,6 +75,16 @@ describe('useRoutePlaceQuery', () => {
 		expect(usePlacesStore().query).toEqual({ status: 'planned', collection: 'c1' })
 	})
 
+	it('keeps the collection while one of its places is open', async () => {
+		const router = await mountAt('/collection/c1?status=planned')
+
+		await router.push('/collection/c1/place/p1?status=planned')
+		await flushPromises()
+
+		expect(listPlaces).toHaveBeenCalledOnce()
+		expect(usePlacesStore().query).toEqual({ status: 'planned', collection: 'c1' })
+	})
+
 	describe('for the map', () => {
 		it('loads every place of the filter into the map list', async () => {
 			await mountAt('/map?status=visited', 'map')

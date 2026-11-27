@@ -26,7 +26,11 @@ export const routes: RouteRecordRaw[] = [
 	{ path: '/place/new', name: RouteName.NewPlace, component: PlacesView },
 	{ path: '/place/:id/edit', name: RouteName.EditPlace, component: PlacesView },
 	{ path: '/place/:id', name: RouteName.Place, component: PlacesView },
-	{ path: '/collection/:id', name: RouteName.Collection, component: PlacesView },
+	// A collection is the grid filtered by it; its places open over it like those of the grid.
+	{ path: '/collection/:collectionId', name: RouteName.Collection, component: PlacesView },
+	{ path: '/collection/:collectionId/place/new', name: RouteName.CollectionNewPlace, component: PlacesView },
+	{ path: '/collection/:collectionId/place/:id/edit', name: RouteName.CollectionEditPlace, component: PlacesView },
+	{ path: '/collection/:collectionId/place/:id', name: RouteName.CollectionPlace, component: PlacesView },
 	{ path: '/:unknown(.*)*', redirect: { name: RouteName.Places } },
 ]
 

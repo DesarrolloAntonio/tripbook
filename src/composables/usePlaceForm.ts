@@ -31,7 +31,8 @@ export function usePlaceForm(placeId: string | null) {
 	const places = usePlacesStore()
 	const ui = useUiStore()
 	const navigation = usePlaceNavigation()
-	const memberships = useMembershipDraft()
+	// A new place created from a collection starts in it.
+	const memberships = useMembershipDraft(placeId === null && ui.collectionId !== null ? [ui.collectionId] : [])
 	const draft = ref<PlaceDraft>(emptyDraft())
 	const edit = usePlaceConflict(draft)
 	// Every photo write stamps the place with a new version: the edit moves onto it.

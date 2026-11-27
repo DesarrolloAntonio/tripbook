@@ -13,15 +13,20 @@ import { reportError } from '../reportError.ts'
 import { useCollectionsStore } from '../stores/collections.ts'
 import { useStatsStore } from '../stores/stats.ts'
 
-/** The collections a place belongs to, and adding it to / removing it from one. */
-export function usePlaceMemberships(placeId: Ref<string>) {
+/**
+ * The collections a place belongs to, and adding it to / removing it from one. They load at once
+ * (and again whenever the place changes), or only on `load()` when `lazy`: a grid of cards
+ * should not ask for the collections of every place.
+ */
+export function usePlaceMemberships(placeId: Ref<string>, { lazy = false } = {}) {
 	const collections = useCollectionsStore()
 	const memberships = ref<Membership[]>([])
 
 	const joined = computed(() => memberships.value.flatMap((membership) => collections.find(membership.collectionId) ?? []))
 	const joinable = computed(() => collections.sorted.filter((collection) => !joined.value.includes(collection)))
 
-	watch(placeId, async (id) => {
+	async function load(): Promise<void> {
+		const id = placeId.value
 		memberships.value = []
 		try {
 			const loaded = await listMemberships({ placeId: id })
@@ -32,7 +37,18 @@ export function usePlaceMemberships(placeId: Ref<string>) {
 		} catch (error) {
 			reportError(t('tripbook', 'Could not load the collections of the place'), error)
 		}
-	}, { immediate: true })
+	}
+
+	watch(placeId, load, { immediate: !lazy })
+
+	function isJoined(collectionId: string): boolean {
+		return memberships.value.some((membership) => membership.collectionId === collectionId)
+	}
+
+	/** Puts the place into the collection or takes it out. */
+	function setJoined(collectionId: string, joined: boolean): Promise<void> {
+		return joined ? join(collectionId) : leave(collectionId)
+	}
 
 	async function join(collectionId: string): Promise<void> {
 		try {
@@ -58,5 +74,5 @@ export function usePlaceMemberships(placeId: Ref<string>) {
 		}
 	}
 
-	return { joined, joinable, join, leave }
+	return { joined, joinable, load, isJoined, setJoined, join, leave }
 }

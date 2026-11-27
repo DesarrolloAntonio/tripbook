@@ -14,6 +14,7 @@ import { fetchUpTo } from '../api/paging.ts'
 import { createPlace, deletePlace, getPlace, listPlaces, updatePlace } from '../api/places.ts'
 import { samePlaceQuery, toRouteQuery } from '../models/placeQuery.ts'
 import { useStatsStore } from './stats.ts'
+import { useTagsStore } from './tags.ts'
 
 export const PLACES_PAGE_SIZE = 200
 
@@ -151,7 +152,7 @@ export const usePlacesStore = defineStore('places', () => {
 	async function create(place: NewPlace): Promise<Place> {
 		const created = await createPlace(place)
 		remember(created)
-		void useStatsStore().reload()
+		refreshAfterWrite()
 		return created
 	}
 
@@ -163,7 +164,7 @@ export const usePlacesStore = defineStore('places', () => {
 		try {
 			const updated = await updatePlace(id, fields, version)
 			replace(updated)
-			void useStatsStore().reload()
+			refreshAfterWrite()
 			return updated
 		} catch (error) {
 			const latest = conflictingEntity<Place>(error, id)
@@ -178,7 +179,13 @@ export const usePlacesStore = defineStore('places', () => {
 		await deletePlace(id)
 		forget(id)
 		patchLists((list) => list.filter((item) => item.id !== id))
+		refreshAfterWrite()
+	}
+
+	/** A write changes the navigation counters and may add or drop tags. */
+	function refreshAfterWrite(): void {
 		void useStatsStore().reload()
+		void useTagsStore().reload()
 	}
 
 	function replace(place: Place): void {

@@ -20,6 +20,9 @@ const CONFIG: PageConfig = {
 	aiAvailable: false,
 	homeSet: true,
 	donationUrl: 'https://example.org/donate',
+	repositoryUrl: 'https://example.org/repo',
+	documentationUrl: 'https://example.org/docs',
+	version: '1.2.3',
 }
 
 function settings(overrides: Partial<Settings> = {}): Settings {

@@ -10,6 +10,7 @@ import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
 import NcAppNavigationCaption from '@nextcloud/vue/components/NcAppNavigationCaption'
 import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
 import NcAppNavigationNew from '@nextcloud/vue/components/NcAppNavigationNew'
+import NcAppNavigationNewItem from '@nextcloud/vue/components/NcAppNavigationNewItem'
 import PlannedIcon from 'vue-material-design-icons/BookmarkOutline.vue'
 import VisitedIcon from 'vue-material-design-icons/CheckCircleOutline.vue'
 import CogIcon from 'vue-material-design-icons/Cog.vue'
@@ -20,6 +21,7 @@ import CategoryIcon from './CategoryIcon.vue'
 import CollectionNavigationItem from './CollectionNavigationItem.vue'
 import FilterNavigationItem from './FilterNavigationItem.vue'
 import { CATEGORIES } from '../api/types.ts'
+import { useCollectionEditing } from '../composables/useCollectionEditing.ts'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
 import { categoryPlural } from '../models/place.ts'
 import { reportError } from '../reportError.ts'
@@ -30,6 +32,7 @@ import { useStatsStore } from '../stores/stats.ts'
 import { useUiStore } from '../stores/ui.ts'
 
 const { createPlace } = usePlaceNavigation()
+const { create: createCollection } = useCollectionEditing()
 const statsStore = useStatsStore()
 const collections = useCollectionsStore()
 const places = usePlacesStore()
@@ -82,6 +85,11 @@ onMounted(async () => {
 				:key="collection.id"
 				:collection="collection"
 				:count="stats?.collections[collection.id]" />
+			<NcAppNavigationNewItem :name="t('tripbook', 'New collection')" @newItem="createCollection">
+				<template #icon>
+					<PlusIcon :size="20" />
+				</template>
+			</NcAppNavigationNewItem>
 
 			<NcAppNavigationCaption :name="t('tripbook', 'Categories')" />
 			<FilterNavigationItem

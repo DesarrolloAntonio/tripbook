@@ -6,18 +6,34 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../../src/api/http.ts'
-import { deletePlace, getPlace, listPlaces, updatePlace } from '../../../src/api/places.ts'
+import { createPlace, deletePlace, getPlace, listPlaces, updatePlace } from '../../../src/api/places.ts'
 import { parsePlaceQuery } from '../../../src/models/placeQuery.ts'
 import { PLACES_PAGE_SIZE, usePlacesStore } from '../../../src/stores/places.ts'
 import { aPlace, aSummary, summaries } from '../fixtures.ts'
 
 vi.mock('../../../src/api/places.ts')
+const reloadTags = vi.hoisted(() => vi.fn())
 vi.mock('../../../src/stores/stats.ts', () => ({ useStatsStore: () => ({ reload: vi.fn() }) }))
+vi.mock('../../../src/stores/tags.ts', () => ({ useTagsStore: () => ({ reload: reloadTags }) }))
 
 describe('places store', () => {
 	beforeEach(() => {
 		setActivePinia(createPinia())
 		vi.resetAllMocks()
+	})
+
+	it.each([
+		['creating', (places: ReturnType<typeof usePlacesStore>) => places.create({ name: 'New' })],
+		['updating', (places: ReturnType<typeof usePlacesStore>) => places.update('p1', { tags: ['fresh'] }, 1)],
+		['deleting', (places: ReturnType<typeof usePlacesStore>) => places.remove('p1')],
+	])('reloads the tags after %s a place, whoever does it', async (_action, write) => {
+		vi.mocked(createPlace).mockResolvedValue(aPlace({ id: 'p1' }))
+		vi.mocked(updatePlace).mockResolvedValue(aPlace({ id: 'p1' }))
+		vi.mocked(deletePlace).mockResolvedValue({ id: 'p1' } as never)
+
+		await write(usePlacesStore())
+
+		expect(reloadTags).toHaveBeenCalledOnce()
 	})
 
 	it('round-trips the query through the URL', () => {

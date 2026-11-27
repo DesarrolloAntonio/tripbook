@@ -8,8 +8,7 @@ import type { PlaceFilter } from '../api/places.ts'
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toRouteQuery, withoutFilter } from '../models/placeQuery.ts'
-import { RouteName } from '../routeNames.ts'
-import { placeFilterOf } from './useRoutePlaceQuery.ts'
+import { collectionOf, placeFilterOf } from './useRoutePlaceQuery.ts'
 
 /**
  * The filter the user can edit on the current route, and the means to change it: the URL is
@@ -19,7 +18,8 @@ export function usePlaceFilterEditing() {
 	const route = useRoute()
 	const router = useRouter()
 
-	const collectionFixed = computed(() => route.name === RouteName.Collection)
+	const collectionId = computed(() => collectionOf(route))
+	const collectionFixed = computed(() => collectionId.value !== undefined)
 	const filter = computed(() => {
 		const routeFilter = placeFilterOf(route)
 		return collectionFixed.value ? withoutFilter(routeFilter, 'collection') : routeFilter
@@ -35,5 +35,5 @@ export function usePlaceFilterEditing() {
 		return apply({ sort, order })
 	}
 
-	return { filter, collectionFixed, apply, clear }
+	return { filter, collectionId, collectionFixed, apply, clear }
 }

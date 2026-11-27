@@ -11,14 +11,18 @@ import { watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { parsePlaceQuery, samePlaceQuery } from '../models/placeQuery.ts'
 import { reportError } from '../reportError.ts'
-import { RouteName } from '../routeNames.ts'
 import { usePlacesStore } from '../stores/places.ts'
 
-/** The filter a route asks for: its query, plus the collection of a `/collection/:id` route. */
-export function placeFilterOf(route: Pick<RouteLocationNormalizedLoaded, 'name' | 'params' | 'query'>): PlaceFilter {
-	const query: LocationQuery = route.name === RouteName.Collection
-		? { ...route.query, collection: route.params.id ?? null }
-		: route.query
+/** The collection a route is scoped to (`/collection/:collectionId/...`), if any. */
+export function collectionOf(route: Pick<RouteLocationNormalizedLoaded, 'params'>): string | undefined {
+	const { collectionId } = route.params
+	return typeof collectionId === 'string' ? collectionId : undefined
+}
+
+/** The filter a route asks for: its query, plus the collection of a collection route. */
+export function placeFilterOf(route: Pick<RouteLocationNormalizedLoaded, 'params' | 'query'>): PlaceFilter {
+	const collection = collectionOf(route)
+	const query: LocationQuery = collection === undefined ? route.query : { ...route.query, collection }
 	return parsePlaceQuery(query)
 }
 

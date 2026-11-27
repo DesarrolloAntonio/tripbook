@@ -70,4 +70,33 @@ describe('ui store', () => {
 
 		expect(ui.placeForm).toBeNull()
 	})
+
+	it('opens the sidebar over a collection and remembers the collection', () => {
+		const ui = useUiStore()
+
+		ui.followRoute({ name: RouteName.CollectionPlace, params: { collectionId: 'c1', id: 'p1' } })
+
+		expect(ui.sidebarPlaceId).toBe('p1')
+		expect(ui.view).toBe('collection')
+		expect(ui.collectionId).toBe('c1')
+	})
+
+	it('opens the new place form over a collection', () => {
+		const ui = useUiStore()
+
+		ui.followRoute({ name: RouteName.CollectionNewPlace, params: { collectionId: 'c1' } })
+
+		expect(ui.placeForm).toEqual({ placeId: null })
+		expect(ui.collectionId).toBe('c1')
+	})
+
+	it('forgets the collection on routes outside it', () => {
+		const ui = useUiStore()
+		ui.followRoute({ name: RouteName.Collection, params: { collectionId: 'c1' } })
+
+		ui.followRoute({ name: RouteName.Places, params: {} })
+
+		expect(ui.collectionId).toBeNull()
+		expect(ui.view).toBe('grid')
+	})
 })

@@ -12,6 +12,7 @@ import { aPlace, aSummary, summaries } from '../fixtures.ts'
 
 vi.mock('../../../src/api/places.ts')
 vi.mock('../../../src/stores/stats.ts', () => ({ useStatsStore: () => ({ reload: vi.fn() }) }))
+vi.mock('../../../src/stores/tags.ts', () => ({ useTagsStore: () => ({ reload: vi.fn() }) }))
 
 type Page = Awaited<ReturnType<typeof listPlaces>>
 

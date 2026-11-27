@@ -11,6 +11,7 @@ use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\Autofill\AutofillAvailability;
 use OCA\Tripbook\ConfigLexicon;
 use OCA\Tripbook\Db\UserStateRepository;
+use OCP\App\IAppManager;
 use OCP\IAppConfig;
 
 /**
@@ -21,13 +22,14 @@ final class PageConfig {
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		private readonly IAppConfig $config,
+		private readonly IAppManager $apps,
 		private readonly AutofillAvailability $autofill,
 		private readonly UserStateRepository $userStates,
 	) {
 	}
 
 	/**
-	 * @return array{mapStyleUrl: string, autofillEnabled: bool, aiAvailable: bool, homeSet: bool, donationUrl: string}
+	 * @return array{mapStyleUrl: string, autofillEnabled: bool, aiAvailable: bool, homeSet: bool, donationUrl: string, repositoryUrl: string, documentationUrl: string, version: string}
 	 */
 	public function forUser(string $userId): array {
 		return [
@@ -36,6 +38,9 @@ final class PageConfig {
 			'aiAvailable' => $this->autofill->isAiAvailableFor($userId),
 			'homeSet' => $this->userStates->find($userId)?->homeLat !== null,
 			'donationUrl' => Application::DONATION_URL,
+			'repositoryUrl' => Application::REPOSITORY_URL,
+			'documentationUrl' => Application::DOCUMENTATION_URL,
+			'version' => $this->apps->getAppVersion(Application::APP_ID),
 		];
 	}
 }

@@ -47,7 +47,9 @@ final class PageController extends Controller {
 	#[FrontpageRoute(verb: 'GET', url: '/map/place/{id}/edit', postfix: 'map_place_edit')]
 	#[FrontpageRoute(verb: 'GET', url: '/place/{id}', postfix: 'place')]
 	#[FrontpageRoute(verb: 'GET', url: '/place/{id}/edit', postfix: 'place_edit')]
-	#[FrontpageRoute(verb: 'GET', url: '/collection/{id}', postfix: 'collection')]
+	#[FrontpageRoute(verb: 'GET', url: '/collection/{collectionId}', postfix: 'collection')]
+	#[FrontpageRoute(verb: 'GET', url: '/collection/{collectionId}/place/{id}', postfix: 'collection_place')]
+	#[FrontpageRoute(verb: 'GET', url: '/collection/{collectionId}/place/{id}/edit', postfix: 'collection_place_edit')]
 	public function index(): TemplateResponse {
 		$this->initialState->provideInitialState('config', $this->pageConfig->forUser($this->userId()));
 

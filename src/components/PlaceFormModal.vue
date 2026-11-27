@@ -81,7 +81,8 @@ async function loadTags(): Promise<void> {
 					@change="form.change"
 					@addPhotos="form.addPhotos" />
 				<NcNoteCard v-if="duplicates.length > 0" type="warning" :heading="t('tripbook', 'This place may already be in your library')">
-					{{ t('tripbook', 'Similar places nearby: {names}', { names: duplicateNames }) }}
+					<!-- The names are text, not part of the translated string, which would escape them twice. -->
+					{{ t('tripbook', 'Similar places nearby:') }} {{ duplicateNames }}
 				</NcNoteCard>
 				<div class="place-form-modal__actions">
 					<NcButton variant="tertiary" @click="form.close">

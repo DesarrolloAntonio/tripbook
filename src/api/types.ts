@@ -186,4 +186,8 @@ export interface PageConfig {
 	aiAvailable: boolean
 	homeSet: boolean
 	donationUrl: string
+	repositoryUrl: string
+	documentationUrl: string
+	/** The installed version of the app. */
+	version: string
 }

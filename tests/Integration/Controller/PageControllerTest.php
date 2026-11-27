@@ -10,6 +10,7 @@ namespace OCA\Tripbook\Tests\Integration\Controller;
 use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\ConfigLexicon;
 use OCA\Tripbook\Settings\AdminSection;
+use OCP\App\IAppManager;
 use OCP\IAppConfig;
 use OCP\IGroupManager;
 use OCP\IUser;
@@ -44,6 +45,8 @@ final class PageControllerTest extends OcsHttpTestCase {
 			['/apps/tripbook/place/x'],
 			['/apps/tripbook/place/x/edit'],
 			['/apps/tripbook/collection/x'],
+			['/apps/tripbook/collection/x/place/y'],
+			['/apps/tripbook/collection/x/place/y/edit'],
 		];
 	}
 
@@ -65,6 +68,9 @@ final class PageControllerTest extends OcsHttpTestCase {
 			'aiAvailable' => false,
 			'homeSet' => false,
 			'donationUrl' => Application::DONATION_URL,
+			'repositoryUrl' => Application::REPOSITORY_URL,
+			'documentationUrl' => Application::DOCUMENTATION_URL,
+			'version' => Server::get(IAppManager::class)->getAppVersion(Application::APP_ID),
 		], $config);
 	}
 

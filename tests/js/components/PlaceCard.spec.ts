@@ -6,10 +6,12 @@
 import type { PlaceSummary } from '../../../src/api/types.ts'
 
 import { flushPromises, mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import PlaceCard from '../../../src/components/PlaceCard.vue'
 import { routes } from '../../../src/router.ts'
+import { useUiStore } from '../../../src/stores/ui.ts'
 import { aSummary } from '../fixtures.ts'
 
 async function mountCard(place: PlaceSummary, homeSet = true) {
@@ -21,6 +23,10 @@ async function mountCard(place: PlaceSummary, homeSet = true) {
 }
 
 describe('PlaceCard', () => {
+	beforeEach(() => {
+		setActivePinia(createPinia())
+	})
+
 	it('shows the drive time and distance', async () => {
 		const wrapper = await mountCard(aSummary({ travel: { durationS: 6000, distanceM: 132400, status: 'ok' } }))
 
@@ -69,5 +75,15 @@ describe('PlaceCard', () => {
 		const wrapper = await mountCard(aSummary({ id: 'place-7' }))
 
 		expect(wrapper.find('a').attributes('href')).toBe('/place/place-7?category=hotel')
+	})
+
+	it('links to the place over the collection it is listed in', async () => {
+		const router = createRouter({ history: createMemoryHistory(), routes })
+		router.afterEach((route) => useUiStore().followRoute(route))
+		await router.push('/collection/c1?status=planned')
+		const wrapper = mount(PlaceCard, { props: { place: aSummary({ id: 'place-7' }), homeSet: true }, global: { plugins: [router] } })
+		await flushPromises()
+
+		expect(wrapper.find('a').attributes('href')).toBe('/collection/c1/place/place-7?status=planned')
 	})
 })

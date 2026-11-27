@@ -41,6 +41,9 @@ const CONFIG: PageConfig = {
 	aiAvailable: false,
 	homeSet: false,
 	donationUrl: 'https://example.org/donate',
+	repositoryUrl: 'https://example.org/repo',
+	documentationUrl: 'https://example.org/docs',
+	version: '1.2.3',
 }
 
 function aSuggestion(name: string): PhotoSuggestion {

@@ -8,13 +8,13 @@ import type { PlaceSummary } from '../api/types.ts'
 
 import { t } from '@nextcloud/l10n'
 import { computed } from 'vue'
-import { useRoute } from 'vue-router'
 import CategoryIcon from './CategoryIcon.vue'
 import PlaceCardCover from './PlaceCardCover.vue'
+import PlaceCardMenu from './PlaceCardMenu.vue'
 import RatingStars from './RatingStars.vue'
+import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
 import { statusLabel } from '../models/filterOptions.ts'
 import { categoryPlural } from '../models/place.ts'
-import { RouteName } from '../routeNames.ts'
 import { travelText } from '../utils/formatTravel.ts'
 
 const props = defineProps<{
@@ -24,17 +24,17 @@ const props = defineProps<{
 
 const MAX_VISIBLE_TAGS = 3
 
-const route = useRoute()
+const { placeLocation } = usePlaceNavigation()
 
-/** The place opens beside the grid, so the filters stay in the URL. */
-const target = computed(() => ({ name: RouteName.Place, params: { id: props.place.id }, query: route.query }))
+/** The place opens beside the view it is listed in, so the filters stay in the URL. */
+const target = computed(() => placeLocation(props.place.id))
 const travel = computed(() => travelText(props.place.travel, props.homeSet))
 const visibleTags = computed(() => props.place.tags.slice(0, MAX_VISIBLE_TAGS))
 const hiddenTagCount = computed(() => props.place.tags.length - visibleTags.value.length)
 </script>
 
 <template>
-	<RouterLink class="place-card" :to="target">
+	<article class="place-card">
 		<div class="place-card__media">
 			<PlaceCardCover :place="place" />
 			<span class="place-card__badge place-card__badge--category">
@@ -45,7 +45,10 @@ const hiddenTagCount = computed(() => props.place.tags.length - visibleTags.valu
 		</div>
 		<div class="place-card__body">
 			<h3 class="place-card__name">
-				{{ place.name }}
+				<!-- The link is stretched over the card; the menu stays above it. -->
+				<RouterLink class="place-card__link" :to="target">
+					{{ place.name }}
+				</RouterLink>
 			</h3>
 			<p v-if="place.locationText" class="place-card__secondary">
 				{{ place.locationText }}
@@ -63,11 +66,13 @@ const hiddenTagCount = computed(() => props.place.tags.length - visibleTags.valu
 				</li>
 			</ul>
 		</div>
-	</RouterLink>
+		<PlaceCardMenu class="place-card__menu" :placeId="place.id" />
+	</article>
 </template>
 
 <style scoped lang="scss">
 .place-card {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	overflow: hidden;
@@ -76,14 +81,37 @@ const hiddenTagCount = computed(() => props.place.tags.length - visibleTags.valu
 	box-shadow: 0 0 0 1px var(--color-border);
 	color: var(--color-main-text);
 
-	&:hover {
+	&:hover,
+	&:focus-within {
 		box-shadow: 0 0 0 1px var(--color-primary-element);
 	}
 
-	&:focus-visible {
-		outline: 2px solid var(--color-main-text);
-		outline-offset: 2px;
-		box-shadow: 0 0 0 4px var(--color-main-background);
+	&__link {
+		color: inherit;
+
+		// Stretched over the card, so that all of it opens the place.
+		&::after {
+			content: '';
+			position: absolute;
+			inset: 0;
+			border-radius: var(--border-radius-large);
+		}
+
+		&:focus-visible {
+			outline: none;
+
+			&::after {
+				outline: 2px solid var(--color-main-text);
+				outline-offset: 2px;
+			}
+		}
+	}
+
+	&__menu {
+		position: absolute;
+		inset-block-end: var(--default-grid-baseline);
+		inset-inline-end: var(--default-grid-baseline);
+		z-index: 1;
 	}
 
 	&__media {

@@ -48,5 +48,5 @@ test('an uploaded photo can be made the cover and shows in the place card', asyn
 	await expect(sidebar.locator('.photo-tile__cover-badge')).toBeVisible()
 
 	await sidebar.getByRole('button', { name: 'Close sidebar' }).click()
-	await expect(page.getByRole('link', { name: new RegExp(NAME) }).locator('img.place-cover')).toHaveAttribute('src', /\/photos\/[^/]+\/preview/)
+	await expect(page.getByRole('article').filter({ has: page.getByRole('link', { name: new RegExp(NAME) }) }).locator('img.place-cover')).toHaveAttribute('src', /\/photos\/[^/]+\/preview/)
 })
