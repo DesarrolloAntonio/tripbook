@@ -80,7 +80,9 @@ const hiddenTagCount = computed(() => props.place.tags.length - visibleTags.valu
 </template>
 
 <style scoped lang="scss">
-$gap: calc(var(--default-grid-baseline) * 2);
+@use '../styles/card.scss';
+
+$gap:calc(var(--default-grid-baseline) * 2);
 $chip-height: calc(var(--default-grid-baseline) * 6);
 
 .place-card {
@@ -91,20 +93,21 @@ $chip-height: calc(var(--default-grid-baseline) * 6);
 	overflow: hidden;
 	border-radius: var(--border-radius-large);
 	background-color: var(--color-main-background);
-	box-shadow: 0 0 0 1px var(--card-ring, var(--color-border)), var(--card-elevation, 0 0 0 transparent);
 	color: var(--color-main-text);
+
+	@include card.ring;
 
 	&:hover,
 	&:focus-within {
-		--card-ring: var(--color-primary-element);
+		@include card.ring(var(--color-primary-element));
 	}
 
+	// Only the movement is motion; the highlight above stays for those who prefer none.
 	@media (prefers-reduced-motion: no-preference) {
-		transition: transform var(--animation-quick) ease, box-shadow var(--animation-quick) ease;
+		transition: transform var(--animation-quick) ease;
 
 		&:hover,
 		&:focus-within {
-			--card-elevation: 0 6px 16px var(--color-box-shadow);
 			transform: translateY(calc(var(--default-grid-baseline) * -1));
 		}
 	}

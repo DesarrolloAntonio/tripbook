@@ -53,6 +53,8 @@ const emit = defineEmits<{
 </template>
 
 <style scoped lang="scss">
+@use '../styles/cover.scss';
+
 .photo-suggestions {
 	&__title,
 	&__hint {
@@ -74,7 +76,7 @@ const emit = defineEmits<{
 
 	&__thumb {
 		width: 100%;
-		aspect-ratio: 4 / 3;
+		aspect-ratio: cover.$cover-aspect;
 		object-fit: cover;
 		border-radius: var(--border-radius-element);
 	}

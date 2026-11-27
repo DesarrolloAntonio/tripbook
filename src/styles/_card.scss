@@ -1,0 +1,4 @@
+// The 1px ring that outlines a card; its skeleton wears the same.
+@mixin ring($color: var(--color-border)) {
+	box-shadow: 0 0 0 1px $color;
+}

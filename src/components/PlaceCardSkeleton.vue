@@ -6,21 +6,31 @@
 <template>
 	<div class="place-card-skeleton" aria-hidden="true">
 		<div class="place-card-skeleton__cover" />
-		<div class="place-card-skeleton__line place-card-skeleton__line--meta" />
-		<div class="place-card-skeleton__line place-card-skeleton__line--chips" />
+		<div class="place-card-skeleton__body">
+			<div class="place-card-skeleton__line place-card-skeleton__line--meta" />
+			<div class="place-card-skeleton__line place-card-skeleton__line--chips" />
+		</div>
 	</div>
 </template>
 
 <style scoped lang="scss">
+@use '../styles/card.scss';
 @use '../styles/cover.scss';
 
 .place-card-skeleton {
 	display: flex;
 	flex-direction: column;
-	gap: calc(var(--default-grid-baseline) * 2);
-	padding-bottom: calc(var(--default-grid-baseline) * 3);
 	border-radius: var(--border-radius-large);
-	box-shadow: 0 0 0 1px var(--color-border);
+
+	@include card.ring;
+
+	// The paddings and gaps of the real card's body, so that the grid does not jump when the cards arrive.
+	&__body {
+		display: flex;
+		flex-direction: column;
+		gap: calc(var(--default-grid-baseline) * 2);
+		padding: calc(var(--default-grid-baseline) * 3);
+	}
 
 	&__cover {
 		aspect-ratio: cover.$cover-aspect;
@@ -30,7 +40,6 @@
 
 	&__line {
 		height: calc(var(--default-grid-baseline) * 3);
-		margin: 0 calc(var(--default-grid-baseline) * 3);
 		border-radius: var(--border-radius-small);
 		background-color: var(--color-background-dark);
 
@@ -39,7 +48,6 @@
 		}
 
 		&--chips {
-			width: 60%;
 			height: calc(var(--default-grid-baseline) * 6);
 			border-radius: var(--border-radius-pill);
 		}

@@ -45,7 +45,8 @@ $padding: calc(var(--default-grid-baseline) * 3);
 	}
 
 	// An inline image would leave a baseline gap under it, which the shade then paints dark.
-	&__media > :deep(*) {
+	// Only images are targeted, so that a placeholder keeps its own `display` whatever the rule order.
+	&__media > :deep(img) {
 		display: block;
 		width: 100%;
 	}
