@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import type { PlaceSummary } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
+import { n, t } from '@nextcloud/l10n'
 import { computed } from 'vue'
 import CategoryIcon from './CategoryIcon.vue'
 import CoverOverlay from './CoverOverlay.vue'
@@ -70,7 +70,7 @@ const hiddenTagCount = computed(() => props.place.tags.length - visibleTags.valu
 					<li v-for="tag in visibleTags" :key="tag">
 						{{ tag }}
 					</li>
-					<li v-if="hiddenTagCount > 0">
+					<li v-if="hiddenTagCount > 0" :aria-label="n('tripbook', '%n more tag', '%n more tags', hiddenTagCount)">
 						+{{ hiddenTagCount }}
 					</li>
 				</ul>
@@ -87,15 +87,16 @@ $chip-height: calc(var(--default-grid-baseline) * 6);
 	position: relative;
 	display: flex;
 	flex-direction: column;
+	height: 100%; // Fills its grid cell, so wrapped content in one card does not unbalance the row.
 	overflow: hidden;
 	border-radius: var(--border-radius-large);
 	background-color: var(--color-main-background);
-	box-shadow: 0 0 0 1px var(--color-border);
+	box-shadow: 0 0 0 1px var(--card-ring, var(--color-border)), var(--card-elevation, 0 0 0 transparent);
 	color: var(--color-main-text);
 
 	&:hover,
 	&:focus-within {
-		box-shadow: 0 0 0 1px var(--color-primary-element);
+		--card-ring: var(--color-primary-element);
 	}
 
 	@media (prefers-reduced-motion: no-preference) {
@@ -103,8 +104,8 @@ $chip-height: calc(var(--default-grid-baseline) * 6);
 
 		&:hover,
 		&:focus-within {
+			--card-elevation: 0 6px 16px var(--color-box-shadow);
 			transform: translateY(calc(var(--default-grid-baseline) * -1));
-			box-shadow: 0 0 0 1px var(--color-primary-element), 0 6px 16px var(--color-box-shadow);
 		}
 	}
 

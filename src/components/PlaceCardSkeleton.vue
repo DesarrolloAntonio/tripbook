@@ -6,13 +6,14 @@
 <template>
 	<div class="place-card-skeleton" aria-hidden="true">
 		<div class="place-card-skeleton__cover" />
-		<div class="place-card-skeleton__line" />
-		<div class="place-card-skeleton__line place-card-skeleton__line--short" />
+		<div class="place-card-skeleton__line place-card-skeleton__line--meta" />
 		<div class="place-card-skeleton__line place-card-skeleton__line--chips" />
 	</div>
 </template>
 
 <style scoped lang="scss">
+@use '../styles/cover.scss';
+
 .place-card-skeleton {
 	display: flex;
 	flex-direction: column;
@@ -22,7 +23,7 @@
 	box-shadow: 0 0 0 1px var(--color-border);
 
 	&__cover {
-		aspect-ratio: 4 / 3;
+		aspect-ratio: cover.$cover-aspect;
 		border-radius: var(--border-radius-large) var(--border-radius-large) 0 0;
 		background-color: var(--color-background-dark);
 	}
@@ -33,8 +34,8 @@
 		border-radius: var(--border-radius-small);
 		background-color: var(--color-background-dark);
 
-		&--short {
-			width: 40%;
+		&--meta {
+			height: calc(var(--default-grid-baseline) * 5);
 		}
 
 		&--chips {

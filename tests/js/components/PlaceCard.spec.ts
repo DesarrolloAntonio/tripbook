@@ -115,6 +115,12 @@ describe('PlaceCard', () => {
 		expect(wrapper.findAll('.place-card__tags li').map((chip) => chip.text())).toEqual(['alpha', 'beta'])
 	})
 
+	it('names the hidden tags for assistive technology', async () => {
+		const wrapper = await mountCard(aSummary({ tags: ['a', 'b', 'c', 'd', 'e'] }))
+
+		expect(wrapper.find('[aria-label="2 more tags"]').text()).toBe('+2')
+	})
+
 	it('links to the place and keeps the filters of the URL', async () => {
 		const wrapper = await mountCard(aSummary({ id: 'place-7' }))
 

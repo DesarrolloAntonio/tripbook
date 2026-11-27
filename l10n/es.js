@@ -124,6 +124,7 @@ OC.L10N.register(
     "Details" : "Detalles",
     "Photos" : "Fotos",
     "_%n star_::_%n stars_" : ["%n estrella","%n estrellas","%n estrellas"],
+    "_%n more tag_::_%n more tags_" : ["%n etiqueta más","%n etiquetas más","%n etiquetas más"],
     "Tripbook {version}" : "Tripbook {version}",
     "Source code" : "Código fuente",
     "Documentation" : "Documentación",

@@ -32,7 +32,7 @@ const STARS = Array.from({ length: MAX_RATING }, (_, index) => index + 1)
 	display: inline-flex;
 
 	&__star--filled {
-		color: var(--color-warning);
+		color: var(--color-warning-text);
 	}
 
 	&__star--empty {

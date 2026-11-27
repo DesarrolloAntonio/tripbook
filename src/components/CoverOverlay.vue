@@ -44,6 +44,12 @@ $padding: calc(var(--default-grid-baseline) * 3);
 		grid-area: 1 / 1;
 	}
 
+	// An inline image would leave a baseline gap under it, which the shade then paints dark.
+	&__media > :deep(*) {
+		display: block;
+		width: 100%;
+	}
+
 	&__shade {
 		background: $shade;
 		pointer-events: none;

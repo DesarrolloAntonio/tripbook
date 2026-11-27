@@ -35,9 +35,11 @@ const PREVIEW_HEIGHT = 300
 </template>
 
 <style scoped lang="scss">
+@use '../styles/cover.scss';
+
 .place-cover {
 	width: 100%;
-	aspect-ratio: 4 / 3;
+	aspect-ratio: cover.$cover-aspect;
 	object-fit: cover;
 	background-color: var(--color-background-dark);
 
