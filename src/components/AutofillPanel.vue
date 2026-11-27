@@ -70,14 +70,10 @@ function start(): void {
 				{{ problem }}
 			</p>
 		</div>
-		<div v-if="status === 'timedOut'" class="autofill-panel__actions">
-			<NcButton @click="emit('keepWaiting')">
-				{{ t('tripbook', 'Keep waiting') }}
-			</NcButton>
-			<NcButton variant="tertiary" @click="start">
-				{{ t('tripbook', 'Try again') }}
-			</NcButton>
-		</div>
+		<!-- Searching again would reuse the same running draft on the server: only waiting helps. -->
+		<NcButton v-if="status === 'timedOut'" class="autofill-panel__keep-waiting" @click="emit('keepWaiting')">
+			{{ t('tripbook', 'Keep waiting') }}
+		</NcButton>
 		<template v-if="status === 'done'">
 			<AutofillSources :filled="filled" :sources="sources" :aiAvailable="aiAvailable" />
 			<PhotoSuggestions :suggestions="suggestions" :selected="selected" @select="(url, chosen) => emit('select', url, chosen)" />
@@ -94,11 +90,14 @@ function start(): void {
 	border-radius: var(--border-radius-large);
 	background-color: var(--color-background-hover);
 
-	&__search,
-	&__actions {
+	&__search {
 		display: flex;
 		align-items: flex-start;
 		gap: calc(var(--default-grid-baseline) * 2);
+	}
+
+	&__keep-waiting {
+		align-self: flex-start;
 	}
 
 	&__problem {

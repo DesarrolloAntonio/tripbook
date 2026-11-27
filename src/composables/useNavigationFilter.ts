@@ -16,7 +16,7 @@ import { placeFilterOf } from './useRoutePlaceQuery.ts'
 export type NavigationFilter = Pick<PlaceFilter, 'status' | 'category'>
 
 /** The grid and the pages opened over it. */
-const GRID_ROUTES: readonly unknown[] = Object.values(VIEW_ROUTES.grid)
+const GRID_ROUTES: readonly RouteName[] = Object.values(VIEW_ROUTES.grid)
 
 /**
  * Navigation items that filter the grid. They are not router links: a router link is active
@@ -29,7 +29,7 @@ export function useNavigationFilter() {
 
 	function isActive(filter: NavigationFilter): boolean {
 		const { status, category, tag, collection, minRating, maxDriveSeconds } = current.value
-		return GRID_ROUTES.includes(route.name)
+		return GRID_ROUTES.some((name) => name === route.name)
 			&& status === filter.status
 			&& category === filter.category
 			&& [tag, collection, minRating, maxDriveSeconds].every((other) => other === undefined)

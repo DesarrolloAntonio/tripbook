@@ -101,9 +101,9 @@ final class Draft {
 		$photoSuggestions = $stored['photoSuggestions'] ?? [];
 		/** @var array<string, self::OSM|self::WIKIPEDIA|self::WIKIDATA|self::AI> $fieldSources written by toArray() */
 		$fieldSources = $stored['fieldSources'] ?? [];
-		/** @var list<TripbookAutofillSource> $sources written by sources() */
 		$draft->photoSuggestions = $photoSuggestions;
 		$draft->fieldSources = $fieldSources;
+		/** @var list<TripbookAutofillSource> $sources written by sources() */
 		$draft->sources = $sources;
 		foreach (array_keys($draft->fields) as $field) {
 			if (array_key_exists($field, $stored)) {

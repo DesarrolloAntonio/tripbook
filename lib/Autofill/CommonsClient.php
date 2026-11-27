@@ -24,6 +24,8 @@ class CommonsClient {
 
 	/** Where Commons serves its files; the only host photos are imported from. */
 	public const string IMAGE_HOST = 'upload.wikimedia.org';
+	/** Where Commons serves scaled copies; only thumbnails (shown by the browser) may come from it. */
+	public const string THUMB_HOST = 'thumb.wikimedia.org';
 	private const string PAGE_HOST = 'commons.wikimedia.org';
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
@@ -83,11 +85,11 @@ class CommonsClient {
 	 */
 	private static function suggestionFrom(array $page): ?array {
 		$info = JsonNode::children($page, 'imageinfo')[0] ?? [];
-		$thumbUrl = JsonNode::string($info, 'thumburl');
-		$fullUrl = JsonNode::string($info, 'url');
+		$thumbUrl = self::withoutQuery(JsonNode::string($info, 'thumburl'));
+		$fullUrl = self::withoutQuery(JsonNode::string($info, 'url'));
 		$pageUrl = JsonNode::string($info, 'descriptionurl');
 		$license = self::metadataText($info, 'LicenseShortName');
-		if (!self::isOnHost($thumbUrl, self::IMAGE_HOST) || !self::isOnHost($fullUrl, self::IMAGE_HOST) || !self::isOnHost($pageUrl, self::PAGE_HOST) || $license === '') {
+		if (!self::isOnHost($thumbUrl, self::IMAGE_HOST, self::THUMB_HOST) || !self::isOnHost($fullUrl, self::IMAGE_HOST) || !self::isOnHost($pageUrl, self::PAGE_HOST) || $license === '') {
 			return null;
 		}
 		return [
@@ -102,10 +104,18 @@ class CommonsClient {
 	}
 
 	/**
+	 * Commons adds tracking parameters to its file URLs; without them a file has one URL, which
+	 * keeps suggestions unique and is what the import accepts.
+	 */
+	private static function withoutQuery(?string $url): ?string {
+		return $url === null ? null : explode('#', explode('?', $url, 2)[0], 2)[0];
+	}
+
+	/**
 	 * @psalm-assert-if-true string $url
 	 */
-	private static function isOnHost(?string $url, string $host): bool {
-		return $url !== null && parse_url($url, PHP_URL_SCHEME) === 'https' && parse_url($url, PHP_URL_HOST) === $host;
+	private static function isOnHost(?string $url, string ...$hosts): bool {
+		return $url !== null && parse_url($url, PHP_URL_SCHEME) === 'https' && in_array(parse_url($url, PHP_URL_HOST), $hosts, true);
 	}
 
 	/**

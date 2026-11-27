@@ -33,6 +33,7 @@ final class MapCsp {
 			$policy->addAllowedFontDomain($host);
 		}
 		$policy->addAllowedImageDomain(CommonsClient::IMAGE_HOST);
+		$policy->addAllowedImageDomain(CommonsClient::THUMB_HOST);
 		// MapLibre runs its rendering worker from a file of the app (dist/).
 		$policy->addAllowedWorkerSrcDomain("'self'");
 		return $policy;

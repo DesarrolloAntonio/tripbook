@@ -227,7 +227,7 @@ describe('autofill in the place form', () => {
 		expect(showError).toHaveBeenCalledWith('Could not import 1 photo')
 	})
 
-	it('offers to keep waiting or to try again when the draft takes too long', async () => {
+	it('offers to keep waiting when the draft takes too long', async () => {
 		vi.mocked(getAutofill).mockResolvedValue({ status: 'running', draft: null, sources: [] })
 		const wrapper = await mountNewPlaceForm()
 
@@ -238,7 +238,7 @@ describe('autofill in the place form', () => {
 		expect(wrapper.text()).toContain('This is taking longer than usual.')
 		const keepWaiting = wrapper.findAll('button').find((button) => button.text() === 'Keep waiting')
 		expect(keepWaiting).toBeDefined()
-		expect(wrapper.findAll('button').some((button) => button.text() === 'Try again')).toBe(true)
+		expect(wrapper.findAll('button').some((button) => button.text() === 'Try again')).toBe(false)
 		await keepWaiting?.trigger('click')
 		expect(wrapper.find('[role="status"]').text()).toContain('Looking it up…')
 	})

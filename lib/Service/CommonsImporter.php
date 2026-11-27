@@ -35,7 +35,6 @@ use OCA\Tripbook\Sync\Validator\UrlField;
  * @psalm-type CommonsPhoto = array{fullUrl: string, pageUrl: string, author: string, license: string}
  */
 final class CommonsImporter {
-
 	/** URL parts an image URL may have: no credentials, port or fragment. */
 	private const array URL_PARTS = ['scheme', 'host', 'path', 'query'];
 	/** Enough of the start of a file to recognize its type. */
@@ -94,10 +93,9 @@ final class CommonsImporter {
 		if ($license === '') {
 			throw new ValidationFailed(['license' => 'required: the photo must be credited']);
 		}
-		$author = trim($suggestion['author']);
 		return $this->validator->validate([
 			'placeId' => $placeId,
-			'attribution' => $author === '' ? $license : $author . ', ' . $license,
+			'attribution' => PhotoCredit::attribution($suggestion['author'], $license),
 			'sourceUrl' => $suggestion['pageUrl'],
 		], null);
 	}

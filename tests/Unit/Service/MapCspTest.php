@@ -79,6 +79,7 @@ final class MapCspTest extends TestCase {
 
 		$this->assertContains("'self'", $this->sources($policy, 'worker-src'));
 		$this->assertContains('upload.wikimedia.org', $this->sources($policy, 'img-src'));
+		$this->assertContains('thumb.wikimedia.org', $this->sources($policy, 'img-src'), 'Commons serves the suggestion thumbnails from there');
 		$this->assertNotContains('upload.wikimedia.org', $this->sources($policy, 'connect-src'));
 	}
 }

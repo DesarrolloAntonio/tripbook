@@ -50,8 +50,10 @@ function commonsPhoto(string $fileName): array {
 }
 
 /**
- * The same scaled copy on the image host: Commons names its copies on thumb.wikimedia.org,
- * with tracking parameters, but serves them under the same path on upload.wikimedia.org too.
+ * The same scaled copy on the image host, without tracking parameters: the import takes full
+ * files from upload.wikimedia.org only (the rule of CommonsClient::suggestionFrom()), and the
+ * originals are too large for a demo, so the script asks for the scaled copy, which Commons
+ * names on thumb.wikimedia.org but also serves under the same path on upload.wikimedia.org.
  */
 function onImageHost(string $thumbUrl): string {
 	return 'https://' . COMMONS_IMAGE_HOST . parse_url($thumbUrl, PHP_URL_PATH);

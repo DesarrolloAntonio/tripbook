@@ -407,9 +407,9 @@ version whose sent fields were not touched meanwhile is not a conflict and succe
 | HTTP | When |
 |---|---|
 | `400` | Validation (`errors` names the fields), invalid id, malformed `If-Match`, invalid filter or paging value. |
+| `403` | `POST /autofill` while the admin disabled the autofill: an error body with `errors.autofill` `"disabled"`. |
 | `404` | Unknown id, deleted entity, another user's entity (indistinguishable), a membership whose place or collection does not exist. |
 | `405` | `PUT` on a membership. |
-| `403` | `POST /autofill` while the admin disabled the autofill: an error body with `errors.autofill` `"disabled"`. |
 | `409` | `POST` with an id that already exists, or a membership for a pair that is already live: the body is the existing entity. |
 | `412` | Stale `If-Match` that conflicts: the body is the current entity. |
 | `428` | `PUT` without `If-Match`. |
