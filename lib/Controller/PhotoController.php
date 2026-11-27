@@ -17,6 +17,7 @@ use OCA\Tripbook\Service\PhotoService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\Attribute\RequestHeader;
 use OCP\AppFramework\Http\Attribute\UserRateLimit;
 use OCP\AppFramework\Http\DataResponse;
@@ -132,8 +133,11 @@ final class PhotoController extends OCSController {
 	 * 404: Unknown, deleted or other user's photo, no content uploaded, file deleted in Files, or no preview available
 	 */
 	#[NoAdminRequired]
+	#[NoCSRFRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/photos/{id}/preview')]
 	public function preview(string $id, int $x = 512, int $y = 512): FileDisplayResponse|DataResponse {
+		// NoCSRFRequired: the web UI shows the preview in an <img>, which cannot send the
+		// OCS-APIRequest header; this is a read-only GET of the user's own photo.
 		// Defaults are literals (= PhotoService::DEFAULT_PREVIEW_SIZE): the OpenAPI extractor does
 		// not resolve class constants. The framework enforces the documented ranges (400).
 		try {

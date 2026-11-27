@@ -132,6 +132,8 @@ function changeSort(sort: PlaceSort | undefined): void {
 	align-items: flex-end;
 	gap: calc(var(--default-grid-baseline) * 3);
 	padding: calc(var(--default-grid-baseline) * 3) calc(var(--default-grid-baseline) * 4);
+	// Leaves room for the toggle of the navigation, which floats over the start of the content.
+	padding-inline-start: calc(var(--default-clickable-area) + var(--default-grid-baseline) * 2);
 }
 
 .filters-bar__search {

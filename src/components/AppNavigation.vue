@@ -51,13 +51,13 @@ onMounted(async () => {
 
 <template>
 	<NcAppNavigation :aria-label="t('tripbook', 'Places')">
-		<template #list>
-			<NcAppNavigationNew :text="t('tripbook', 'New place')" @click="createPlace">
-				<template #icon>
-					<PlusIcon :size="20" />
-				</template>
-			</NcAppNavigationNew>
+		<NcAppNavigationNew :text="t('tripbook', 'New place')" @click="createPlace">
+			<template #icon>
+				<PlusIcon :size="20" />
+			</template>
+		</NcAppNavigationNew>
 
+		<template #list>
 			<FilterNavigationItem :name="t('tripbook', 'All places')" :filter="{}" :count="stats?.all">
 				<template #icon>
 					<AllPlacesIcon :size="20" />

@@ -46,12 +46,12 @@ const mapPosition = computed(() => hasCoordinates(props.place)
 		<p v-if="drive" class="place-details__secondary">
 			{{ drive }}
 		</p>
-		<!-- Keyed by position: the map only reads its position when it is created. -->
+		<!-- Keyed by position: the map only reads its position when it is created. A group, not an image: the map's attribution links are focusable. -->
 		<MapCanvas
 			v-if="mapPosition"
 			:key="`${mapPosition.lat},${mapPosition.lon}`"
 			class="place-details__map"
-			role="img"
+			role="group"
 			:aria-label="t('tripbook', 'Map showing {name}', { name: place.name })"
 			:places="mappedPlaces"
 			:styleUrl="settings.config.mapStyleUrl"
