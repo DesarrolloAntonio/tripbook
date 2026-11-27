@@ -35,6 +35,8 @@ function provideInitialState(key: string, value: unknown): void {
 	input.id = `initial-state-tripbook-${key}`
 	input.value = btoa(JSON.stringify(value))
 	document.body.replaceChildren(input)
+	// loadState() caches what it read: forget it, so that each test reads its own state.
+	Reflect.deleteProperty(window, '_nc_initial_state')
 }
 
 function settings(overrides: Partial<Settings> = {}): Settings {
@@ -150,6 +152,14 @@ describe('SettingsDialog', () => {
 		expect(document.body.textContent).toContain('Tripbook 1.2.3')
 		const donate = [...document.querySelectorAll('a')].find((link) => link.textContent?.trim() === 'Donate')
 		expect(donate?.getAttribute('href')).toBe(CONFIG.donationUrl)
+	})
+
+	it('shows no donate button while the project has no donation page', async () => {
+		provideInitialState('config', { ...CONFIG, donationUrl: null })
+
+		await openDialog(settings())
+
+		expect([...document.querySelectorAll('a')].some((link) => link.textContent?.trim() === 'Donate')).toBe(false)
 	})
 
 	it('closes through the ui store', async () => {

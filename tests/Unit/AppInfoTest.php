@@ -19,7 +19,8 @@ final class AppInfoTest extends TestCase {
 	}
 
 	public function testDonationUrlMatchesTheConstantTheAppShows(): void {
-		$this->assertSame(Application::DONATION_URL, (string)$this->info()->donation);
+		$info = $this->info();
+		$this->assertSame(Application::DONATION_URL, isset($info->donation) ? (string)$info->donation : null);
 	}
 
 	public function testRepositoryUrlMatchesTheBugTrackerOfTheApp(): void {

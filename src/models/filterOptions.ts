@@ -8,7 +8,7 @@ import type { Category, PlaceSort, PlaceStatus, SortOrder } from '../api/types.t
 import { n, t } from '@nextcloud/l10n'
 import { CATEGORIES, PLACE_STATUSES } from '../api/types.ts'
 import { formatDuration } from '../utils/formatTravel.ts'
-import { categoryPlural, MAX_RATING, MIN_RATING } from './place.ts'
+import { categoryName, categoryPlural, MAX_RATING, MIN_RATING } from './place.ts'
 
 export interface Option<T> {
 	value: T
@@ -32,8 +32,14 @@ export function driveTimeLabel(maxSeconds: number): string {
 	return t('tripbook', 'Up to {duration}', { duration: formatDuration(maxSeconds) })
 }
 
-export function categoryOptions(): Option<Category>[] {
+/** The categories to filter by, named in the plural ("Hotels"). */
+export function categoryFilterOptions(): Option<Category>[] {
 	return CATEGORIES.map((value) => ({ value, label: categoryPlural(value) }))
+}
+
+/** The categories to choose one from, named in the singular ("Hotel"). */
+export function categoryOptions(): Option<Category>[] {
+	return CATEGORIES.map((value) => ({ value, label: categoryName(value) }))
 }
 
 export function statusOptions(): Option<PlaceStatus>[] {

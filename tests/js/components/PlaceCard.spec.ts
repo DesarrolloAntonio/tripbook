@@ -42,6 +42,13 @@ describe('PlaceCard', () => {
 		expect(wrapper.text()).toContain(text)
 	})
 
+	it('names the category of the place in the singular', async () => {
+		const wrapper = await mountCard(aSummary({ category: 'route' }))
+
+		expect(wrapper.text()).toContain('Route')
+		expect(wrapper.text()).not.toContain('Routes')
+	})
+
 	it('asks to set the home when there is none', async () => {
 		const wrapper = await mountCard(aSummary({ travel: null }), false)
 

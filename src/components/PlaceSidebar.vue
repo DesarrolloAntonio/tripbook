@@ -21,7 +21,7 @@ import RatingInput from './RatingInput.vue'
 import { photoPreviewUrl } from '../api/photos.ts'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
 import { usePlaceSidebar } from '../composables/usePlaceSidebar.ts'
-import { categoryPlural } from '../models/place.ts'
+import { categoryName } from '../models/place.ts'
 import { googleMapsUrl, openStreetMapUrl } from '../utils/mapLinks.ts'
 import { hasCoordinates } from '../utils/placeGeoJson.ts'
 
@@ -46,7 +46,7 @@ const located = computed(() => place.value !== undefined && hasCoordinates(place
 	<NcAppSidebar
 		v-model:active="activeTab"
 		:name="place?.name ?? ''"
-		:subname="place ? categoryPlural(place.category) : ''"
+		:subname="place ? categoryName(place.category) : ''"
 		:background="coverUrl"
 		:loading="place === undefined"
 		@close="close">

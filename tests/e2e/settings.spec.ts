@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test'
 import { login, openApp } from './support/nextcloud.ts'
 import { stubMapStyle } from './support/places.ts'
 
-test('the settings dialog blocks an invalid photo folder and offers the donation', async ({ page }) => {
+test('the settings dialog blocks an invalid photo folder and links the project', async ({ page }) => {
 	await stubMapStyle(page)
 	await login(page)
 	await openApp(page)
@@ -20,5 +20,7 @@ test('the settings dialog blocks an invalid photo folder and offers the donation
 	await expect(dialog.getByText('Enter a folder path such as Tripbook/Photos')).toBeVisible()
 	await expect(dialog.getByRole('button', { name: 'Save folder' })).toBeDisabled()
 
-	await expect(dialog.getByRole('link', { name: 'Donate' })).toHaveAttribute('href', /^https:\/\//)
+	await expect(dialog.getByRole('link', { name: 'Source code' })).toHaveAttribute('href', /^https:\/\//)
+	// No donation page yet (Application::DONATION_URL is null): no Donate button.
+	await expect(dialog.getByRole('link', { name: 'Donate' })).toHaveCount(0)
 })

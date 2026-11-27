@@ -20,7 +20,19 @@ export const MAX_TAGS = 50
 
 export const MAX_TAG_LENGTH = 64
 
-/** The plural name of a category, as in "Hotels". */
+/** The name of a category for one place, as in "Hotel" (cards, sidebar, form). */
+export function categoryName(category: Category): string {
+	const names: Record<Category, string> = {
+		general: t('tripbook', 'General'),
+		place: t('tripbook', 'Place'),
+		hotel: t('tripbook', 'Hotel'),
+		tour: t('tripbook', 'Tour'),
+		route: t('tripbook', 'Route'),
+	}
+	return names[category]
+}
+
+/** The plural name of a category, as in "Hotels" (navigation and filters). */
 export function categoryPlural(category: Category): string {
 	const names: Record<Category, string> = {
 		general: t('tripbook', 'General'),

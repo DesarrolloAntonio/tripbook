@@ -14,7 +14,7 @@ import PlaceCardMenu from './PlaceCardMenu.vue'
 import RatingStars from './RatingStars.vue'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
 import { statusLabel } from '../models/filterOptions.ts'
-import { categoryPlural } from '../models/place.ts'
+import { categoryName } from '../models/place.ts'
 import { travelText } from '../utils/formatTravel.ts'
 
 const props = defineProps<{
@@ -39,7 +39,7 @@ const hiddenTagCount = computed(() => props.place.tags.length - visibleTags.valu
 			<PlaceCardCover :place="place" />
 			<span class="place-card__badge place-card__badge--category">
 				<CategoryIcon :category="place.category" :size="16" />
-				{{ categoryPlural(place.category) }}
+				{{ categoryName(place.category) }}
 			</span>
 			<span class="place-card__badge place-card__badge--status">{{ statusLabel(place.status) }}</span>
 		</div>

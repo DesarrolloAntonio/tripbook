@@ -83,10 +83,18 @@ keep waiting.
 
 ## Before release
 
-- Replace the placeholder donation URL `https://github.com/sponsors/OWNER` in
-  `Application::DONATION_URL` and in the `<donation>` element of
-  `appinfo/info.xml` (a unit test checks that they match).
-- Have the Spanish translation (`l10n/es.json`) read by a native speaker.
+- **Donation URL**: set `Application::DONATION_URL` (null hides the Donate
+  button) and add the same URL as `<donation>` to `appinfo/info.xml` (a unit
+  test checks that they agree).
+- **Repository and bug tracker**: `Application::REPOSITORY_URL`
+  (`https://github.com/tripbook-app/tripbook`) is a placeholder organisation;
+  set the real repository there and in the `<bugs>` element of
+  `appinfo/info.xml` (also checked by a unit test).
+- **App store**: create the app signing certificate, register the app on
+  apps.nextcloud.com and sign the release.
+- **Spanish**: have the translation (`l10n/es.json`) read by a native speaker.
+- **Name**: confirm the final app name ("Tripbook" is a working name) before
+  publishing.
 - Regenerate the screenshots (`npm run screenshots`) when the interface
   changes.
 

@@ -12,7 +12,7 @@ defineProps<{
 	version: string
 	repositoryUrl: string
 	documentationUrl: string
-	donationUrl: string
+	donationUrl: string | null
 }>()
 </script>
 
@@ -28,6 +28,7 @@ defineProps<{
 			</li>
 		</ul>
 		<NcButton
+			v-if="donationUrl !== null"
 			:href="donationUrl"
 			target="_blank"
 			rel="noopener noreferrer"

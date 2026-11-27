@@ -29,7 +29,7 @@ final class PageConfig {
 	}
 
 	/**
-	 * @return array{mapStyleUrl: string, autofillEnabled: bool, aiAvailable: bool, homeSet: bool, donationUrl: string, repositoryUrl: string, documentationUrl: string, version: string}
+	 * @return array{mapStyleUrl: string, autofillEnabled: bool, aiAvailable: bool, homeSet: bool, donationUrl: ?string, repositoryUrl: string, documentationUrl: string, version: string}
 	 */
 	public function forUser(string $userId): array {
 		return [

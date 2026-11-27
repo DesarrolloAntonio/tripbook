@@ -13,7 +13,7 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import DriveTimeFilter from './DriveTimeFilter.vue'
 import FilterSelect from './FilterSelect.vue'
 import { useDebouncedFn } from '../composables/useDebouncedFn.ts'
-import { categoryOptions, ratingOptions, sortChoices, statusOptions } from '../models/filterOptions.ts'
+import { categoryFilterOptions, ratingOptions, sortChoices, statusOptions } from '../models/filterOptions.ts'
 import { useCollectionsStore } from '../stores/collections.ts'
 import { useTagsStore } from '../stores/tags.ts'
 
@@ -80,7 +80,7 @@ function changeSort(sort: PlaceSort | undefined): void {
 		<FilterSelect
 			:modelValue="filter.category"
 			:label="t('tripbook', 'Category')"
-			:options="categoryOptions()"
+			:options="categoryFilterOptions()"
 			@update:modelValue="change({ category: $event })" />
 		<FilterSelect
 			:modelValue="filter.status"

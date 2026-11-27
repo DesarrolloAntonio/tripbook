@@ -185,7 +185,8 @@ export interface PageConfig {
 	autofillEnabled: boolean
 	aiAvailable: boolean
 	homeSet: boolean
-	donationUrl: string
+	/** Null until the project has a donation page: no Donate button then. */
+	donationUrl: string | null
 	repositoryUrl: string
 	documentationUrl: string
 	/** The installed version of the app. */

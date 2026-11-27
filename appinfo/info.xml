@@ -15,7 +15,6 @@
 	<namespace>Tripbook</namespace>
 	<category>organization</category>
 	<bugs>https://github.com/tripbook-app/tripbook/issues</bugs>
-	<donation>https://github.com/sponsors/OWNER</donation>
 	<background-jobs>
 		<job>OCA\Tripbook\BackgroundJob\RetryUnfinishedTravel</job>
 		<job>OCA\Tripbook\BackgroundJob\PurgeTombstones</job>

@@ -79,7 +79,8 @@ describe('PlaceSidebar', () => {
 		const { wrapper } = await mountSidebar(aPlace({ name: 'Eiffel Tower', category: 'hotel' }))
 
 		expect(wrapper.text()).toContain('Eiffel Tower')
-		expect(wrapper.text()).toContain('Hotels')
+		expect(wrapper.text()).toContain('Hotel')
+		expect(wrapper.text()).not.toContain('Hotels')
 	})
 
 	it('renders the description as Markdown', async () => {
