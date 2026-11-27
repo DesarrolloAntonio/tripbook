@@ -4,11 +4,14 @@
  */
 
 import type { RouteLocationRaw } from 'vue-router'
-import type { RouteName } from '../routeNames.ts'
 
 import { useRoute, useRouter } from 'vue-router'
-import { VIEW_ROUTES } from '../routeNames.ts'
+import { toMapPositionQuery } from '../models/mapPosition.ts'
+import { RouteName, VIEW_ROUTES } from '../routeNames.ts'
 import { useUiStore } from '../stores/ui.ts'
+
+/** Close enough to see what lies around a place. */
+const SHOW_ON_MAP_ZOOM = 12
 
 /**
  * Moves between the list, the sidebar of a place and the place form over the current view
@@ -29,8 +32,15 @@ export function usePlaceNavigation() {
 		return locationOf(VIEW_ROUTES[ui.view].place, { id })
 	}
 
+	/** Opens the place over the map, which looks at it. */
+	function showOnMap(place: { id: string, latitude: number, longitude: number }): Promise<unknown> {
+		const position = toMapPositionQuery({ lat: place.latitude, lon: place.longitude, zoom: SHOW_ON_MAP_ZOOM })
+		return router.push({ name: RouteName.MapPlace, params: { id: place.id }, query: { ...route.query, ...position } })
+	}
+
 	return {
 		placeLocation,
+		showOnMap,
 		showList: () => router.push(locationOf(VIEW_ROUTES[ui.view].list)),
 		showPlace: (id: string) => router.push(placeLocation(id)),
 		createPlace: () => router.push(locationOf(VIEW_ROUTES[ui.view].newPlace)),

@@ -83,6 +83,53 @@ describe('PlaceSidebar', () => {
 		expect(wrapper.text()).not.toContain('Hotels')
 	})
 
+	it('shows the name as the heading of the hero and the category over the cover', async () => {
+		const { wrapper } = await mountSidebar(aPlace({ name: 'Eiffel Tower', category: 'hotel', coverPhotoId: 'photo-1' }))
+
+		const hero = wrapper.find('.place-hero')
+		expect(hero.find('h2').text()).toBe('Eiffel Tower')
+		expect(hero.text()).toContain('Hotel')
+		expect(hero.find('img').exists()).toBe(true)
+	})
+
+	it('shows the facts of the place: location, rating and status', async () => {
+		const { wrapper } = await mountSidebar(aPlace({ locationText: 'Paris, France' }))
+
+		expect(wrapper.find('.place-facts').text()).toContain('Paris, France')
+		expect(wrapper.find('.place-facts').find('button[aria-label="4 stars"]').exists()).toBe(true)
+		expect(wrapper.find('.place-facts').text()).toContain('Visited')
+	})
+
+	it('offers the website as a button that opens in a new tab, only when the place has one', async () => {
+		const { wrapper } = await mountSidebar(aPlace({ link: 'https://tower.example' }))
+		const website = wrapper.find('.place-buttons a')
+
+		expect(website.text()).toBe('Website')
+		expect(website.attributes('href')).toBe('https://tower.example')
+		expect(website.attributes('target')).toBe('_blank')
+		expect(website.attributes('rel')).toBe('noopener noreferrer')
+
+		const { wrapper: without } = await mountSidebar(aPlace({ link: null }))
+		expect(without.find('.place-buttons').text()).not.toContain('Website')
+	})
+
+	it('shows the place on the map, centered on it and keeping the filters', async () => {
+		const { wrapper, router } = await mountSidebar(aPlace({ latitude: 48.8584, longitude: 2.2945 }))
+
+		await wrapper.findAll('.place-buttons button').find((button) => button.text() === 'Show on map')?.trigger('click')
+		// The map view is a lazy route: the navigation ends once it is loaded.
+		await vi.waitFor(() => expect(router.currentRoute.value.name).toBe(RouteName.MapPlace))
+
+		expect(router.currentRoute.value.params.id).toBe('place-1')
+		expect(router.currentRoute.value.query).toMatchObject({ category: 'hotel', lat: '48.85840', lon: '2.29450' })
+	})
+
+	it('cannot show a place without coordinates on the map', async () => {
+		const { wrapper } = await mountSidebar(aPlace({ latitude: null, longitude: null }))
+
+		expect(wrapper.find('.place-buttons').text()).not.toContain('Show on map')
+	})
+
 	it('renders the description as Markdown', async () => {
 		const { wrapper } = await mountSidebar(aPlace({ description: 'A **very** tall tower' }))
 

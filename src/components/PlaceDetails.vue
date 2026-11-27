@@ -4,7 +4,7 @@
 -->
 
 <script setup lang="ts">
-import type { Place, PlaceTravel } from '../api/types.ts'
+import type { Place } from '../api/types.ts'
 
 import { t } from '@nextcloud/l10n'
 import { computed } from 'vue'
@@ -14,12 +14,10 @@ import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
 import CollectionChips from './CollectionChips.vue'
 import MapCanvas from './MapCanvas.vue'
 import { useSettingsStore } from '../stores/settings.ts'
-import { travelText } from '../utils/formatTravel.ts'
 import { hasCoordinates } from '../utils/placeGeoJson.ts'
 
 const props = defineProps<{
 	place: Place
-	travel: PlaceTravel | null
 }>()
 
 /** Close enough to recognize the surroundings of a place. */
@@ -27,12 +25,8 @@ const STATIC_MAP_ZOOM = 12
 
 const settings = useSettingsStore()
 
-const drive = computed(() => props.place.latitude === null ? null : travelText(props.travel, settings.homeSet))
-const externalLinks = computed(() => [
-	{ label: t('tripbook', 'Website'), href: props.place.link },
-	{ label: t('tripbook', 'Source'), href: props.place.sourceUrl },
-].flatMap(({ label, href }) => href ? [{ label, href }] : []))
-const mappedPlaces = computed(() => [props.place])
+// A picture of one place has no use for its drive time.
+const mappedPlaces = computed(() => [{ ...props.place, travel: null }])
 const mapPosition = computed(() => hasCoordinates(props.place)
 	? { lat: props.place.latitude, lon: props.place.longitude, zoom: STATIC_MAP_ZOOM }
 	: null)
@@ -40,12 +34,6 @@ const mapPosition = computed(() => hasCoordinates(props.place)
 
 <template>
 	<div class="place-details">
-		<p v-if="place.locationText" class="place-details__location">
-			{{ place.locationText }}
-		</p>
-		<p v-if="drive" class="place-details__secondary">
-			{{ drive }}
-		</p>
 		<!-- Keyed by position: the map only reads its position when it is created. A group, not an image: the map's attribution links are focusable. -->
 		<MapCanvas
 			v-if="mapPosition"
@@ -61,19 +49,17 @@ const mapPosition = computed(() => hasCoordinates(props.place)
 			v-if="place.description"
 			:text="place.description"
 			:useMarkdown="true" />
-		<div class="place-details__links">
-			<NcButton
-				v-for="link in externalLinks"
-				:key="link.href"
-				:href="link.href"
-				target="_blank"
-				rel="noopener noreferrer">
-				<template #icon>
-					<OpenInNewIcon :size="20" />
-				</template>
-				{{ link.label }}
-			</NcButton>
-		</div>
+		<NcButton
+			v-if="place.sourceUrl"
+			class="place-details__source"
+			:href="place.sourceUrl"
+			target="_blank"
+			rel="noopener noreferrer">
+			<template #icon>
+				<OpenInNewIcon :size="20" />
+			</template>
+			{{ t('tripbook', 'Source') }}
+		</NcButton>
 		<ul v-if="place.tags.length > 0" class="place-details__tags" :aria-label="t('tripbook', 'Tags')">
 			<li v-for="tag in place.tags" :key="tag">
 				{{ tag }}
@@ -90,26 +76,14 @@ const mapPosition = computed(() => hasCoordinates(props.place)
 	gap: calc(var(--default-grid-baseline) * 3);
 	padding: calc(var(--default-grid-baseline) * 3);
 
-	&__location {
-		margin: 0;
-		font-weight: bold;
-	}
-
-	&__secondary {
-		margin: 0;
-		color: var(--color-text-maxcontrast);
-	}
-
 	&__map {
 		height: 180px;
 		border-radius: var(--border-radius-large);
 		overflow: hidden;
 	}
 
-	&__links {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--default-grid-baseline);
+	&__source {
+		align-self: flex-start;
 	}
 
 	&__tags {

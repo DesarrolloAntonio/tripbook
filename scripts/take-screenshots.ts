@@ -109,9 +109,19 @@ async function waitForMap(page: Page): Promise<void> {
 	await page.waitForTimeout(MAP_SETTLE_MS)
 }
 
+/** The map is centered on this place, so that the middle of the map is the place to hover. */
+const MAP_FOCUS = { lat: 47.5576, lon: 10.7498, zoom: 7 }
+
 async function captureMap(page: Page): Promise<void> {
-	await open(page, '/map')
+	await open(page, `/map?lat=${MAP_FOCUS.lat}&lon=${MAP_FOCUS.lon}&z=${MAP_FOCUS.zoom}`)
 	await waitForMap(page)
+	const canvas = await page.locator('canvas.maplibregl-canvas').first().boundingBox()
+	if (canvas === null) {
+		throw new Error('The map has no canvas to hover')
+	}
+	await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2)
+	await page.locator('.place-popup img').waitFor()
+	await waitForVisibleImages(page)
 	await capture(page, 'map')
 }
 

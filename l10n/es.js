@@ -106,6 +106,7 @@ OC.L10N.register(
     "This place changed elsewhere" : "Este lugar ha cambiado en otro sitio",
     "Someone saved this place since you opened it. Reload to see the latest version (your changes are lost), or overwrite it with your changes." : "Alguien ha guardado este lugar desde que lo abriste. Recarga para ver la última versión (tus cambios se perderán) o sobrescríbela con tus cambios.",
     "Website" : "Sitio web",
+    "Show on map" : "Ver en el mapa",
     "Map showing {name}" : "Mapa que muestra {name}",
     "Source (e.g. the video or article you found it in)" : "Fuente (por ejemplo, el vídeo o artículo donde lo encontraste)",
     "Name" : "Nombre",

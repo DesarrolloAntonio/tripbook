@@ -5,92 +5,54 @@
 
 <script setup lang="ts">
 import { t } from '@nextcloud/l10n'
-import { computed, ref, toRef } from 'vue'
-import NcActionButton from '@nextcloud/vue/components/NcActionButton'
-import NcActionLink from '@nextcloud/vue/components/NcActionLink'
+import { ref, toRef } from 'vue'
 import NcAppSidebar from '@nextcloud/vue/components/NcAppSidebar'
 import NcAppSidebarTab from '@nextcloud/vue/components/NcAppSidebarTab'
-import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
-import DeleteIcon from 'vue-material-design-icons/DeleteOutline.vue'
-import MapMarkerIcon from 'vue-material-design-icons/MapMarkerOutline.vue'
-import PencilIcon from 'vue-material-design-icons/PencilOutline.vue'
 import DeletePlaceDialog from './DeletePlaceDialog.vue'
 import PhotosTab from './PhotosTab.vue'
+import PlaceActionsMenu from './PlaceActionsMenu.vue'
+import PlaceButtons from './PlaceButtons.vue'
 import PlaceDetails from './PlaceDetails.vue'
-import RatingInput from './RatingInput.vue'
-import { photoPreviewUrl } from '../api/photos.ts'
-import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
+import PlaceFacts from './PlaceFacts.vue'
+import PlaceHero from './PlaceHero.vue'
 import { usePlaceSidebar } from '../composables/usePlaceSidebar.ts'
-import { categoryName } from '../models/place.ts'
-import { googleMapsUrl, openStreetMapUrl } from '../utils/mapLinks.ts'
-import { hasCoordinates } from '../utils/placeGeoJson.ts'
 
 const props = defineProps<{
 	placeId: string
 }>()
 
-const COVER_SIZE = 1024
-
 const { place, travel, close, save, remove } = usePlaceSidebar(toRef(props, 'placeId'))
-const { editPlace } = usePlaceNavigation()
 
 const activeTab = ref('details')
 const confirmingDelete = ref(false)
-
-const coverUrl = computed(() => place.value?.coverPhotoId ? photoPreviewUrl(place.value.coverPhotoId, COVER_SIZE, COVER_SIZE) : '')
-const isVisited = computed(() => place.value?.status === 'visited')
-const located = computed(() => place.value !== undefined && hasCoordinates(place.value) ? place.value : undefined)
 </script>
 
 <template>
+	<!-- The hero replaces the header of the sidebar (`info`): it shows the name, the category and the actions itself. -->
 	<NcAppSidebar
 		v-model:active="activeTab"
 		:name="place?.name ?? ''"
-		:subname="place ? categoryName(place.category) : ''"
-		:background="coverUrl"
 		:loading="place === undefined"
 		@close="close">
+		<template v-if="place" #info>
+			<PlaceHero :place="place">
+				<template #actions>
+					<PlaceActionsMenu :place="place" @delete="confirmingDelete = true" />
+				</template>
+			</PlaceHero>
+		</template>
 		<template v-if="place" #description>
-			<div class="place-sidebar__quick-edit">
-				<NcCheckboxRadioSwitch
-					type="switch"
-					:modelValue="isVisited"
-					@update:modelValue="save({ status: $event ? 'visited' : 'planned' })">
-					{{ t('tripbook', 'Visited') }}
-				</NcCheckboxRadioSwitch>
-				<RatingInput :rating="place.rating" @update:rating="save({ rating: $event })" />
+			<div class="place-sidebar__summary">
+				<PlaceFacts
+					:place="place"
+					:travel="travel"
+					@update:status="save({ status: $event })"
+					@update:rating="save({ rating: $event })" />
+				<PlaceButtons :place="place" />
 			</div>
 		</template>
-		<template v-if="place" #secondary-actions>
-			<NcActionButton @click="editPlace(place.id)">
-				<template #icon>
-					<PencilIcon :size="20" />
-				</template>
-				{{ t('tripbook', 'Edit') }}
-			</NcActionButton>
-			<template v-if="located">
-				<NcActionLink :href="openStreetMapUrl(located.latitude, located.longitude)" target="_blank">
-					<template #icon>
-						<MapMarkerIcon :size="20" />
-					</template>
-					{{ t('tripbook', 'Open in OpenStreetMap') }}
-				</NcActionLink>
-				<NcActionLink :href="googleMapsUrl(located.latitude, located.longitude)" target="_blank">
-					<template #icon>
-						<MapMarkerIcon :size="20" />
-					</template>
-					{{ t('tripbook', 'Open in Google Maps') }}
-				</NcActionLink>
-			</template>
-			<NcActionButton @click="confirmingDelete = true">
-				<template #icon>
-					<DeleteIcon :size="20" />
-				</template>
-				{{ t('tripbook', 'Delete') }}
-			</NcActionButton>
-		</template>
 		<NcAppSidebarTab id="details" :name="t('tripbook', 'Details')" :order="1">
-			<PlaceDetails v-if="place" :place="place" :travel="travel" />
+			<PlaceDetails v-if="place" :place="place" />
 		</NcAppSidebarTab>
 		<NcAppSidebarTab id="photos" :name="t('tripbook', 'Photos')" :order="2">
 			<PhotosTab
@@ -108,10 +70,16 @@ const located = computed(() => place.value !== undefined && hasCoordinates(place
 </template>
 
 <style scoped lang="scss">
-.place-sidebar__quick-edit {
+// The close button lies over the cover of the hero.
+:deep(.app-sidebar__close) {
+	border-radius: var(--border-radius-pill);
+	background-color: var(--color-main-background);
+}
+
+.place-sidebar__summary {
 	display: flex;
 	flex-direction: column;
-	gap: var(--default-grid-baseline);
-	padding: 0 calc(var(--default-grid-baseline) * 3);
+	gap: calc(var(--default-grid-baseline) * 3);
+	padding: calc(var(--default-grid-baseline) * 3);
 }
 </style>

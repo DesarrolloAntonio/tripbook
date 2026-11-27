@@ -10,19 +10,18 @@ import { t } from '@nextcloud/l10n'
 import ImageOffIcon from 'vue-material-design-icons/ImageOffOutline.vue'
 import { photoPreviewUrl } from '../api/photos.ts'
 
-defineProps<{
+withDefaults(defineProps<{
 	place: Pick<PlaceSummary, 'coverPhotoId'>
-}>()
-const PREVIEW_WIDTH = 400
-const PREVIEW_HEIGHT = 300
-
+	/** The size to ask the server for; larger covers (the sidebar) need a larger picture. */
+	previewSize?: { width: number, height: number }
+}>(), { previewSize: () => ({ width: 400, height: 300 }) })
 </script>
 
 <template>
 	<img
 		v-if="place.coverPhotoId !== null"
 		class="place-cover"
-		:src="photoPreviewUrl(place.coverPhotoId, PREVIEW_WIDTH, PREVIEW_HEIGHT)"
+		:src="photoPreviewUrl(place.coverPhotoId, previewSize.width, previewSize.height)"
 		alt=""
 		loading="lazy">
 	<div

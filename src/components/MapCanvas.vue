@@ -5,24 +5,28 @@
 
 <script setup lang="ts">
 import type { GeoJSONSource, MapLayerMouseEvent, Map as MapLibreMap } from 'maplibre-gl'
-import type { Place } from '../api/types.ts'
+import type { PlaceSummary } from '../api/types.ts'
 import type { MapPosition } from '../models/mapPosition.ts'
 import type { LatLon } from '../utils/geo.ts'
+import type { PopupPlace } from '../utils/mapPopup.ts'
 
 import { t } from '@nextcloud/l10n'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import MapOffIcon from 'vue-material-design-icons/MapMarkerOffOutline.vue'
+import { photoPreviewUrl } from '../api/photos.ts'
 import { logger } from '../logger.ts'
 import { reportError } from '../reportError.ts'
 import { addCategoryIcons } from '../utils/categoryIcons.ts'
+import { travelText } from '../utils/formatTravel.ts'
 import { readMapColors } from '../utils/mapColors.ts'
 import { CLUSTER_LAYER, CLUSTER_OPTIONS, HOME_SOURCE, mapLayers, PLACES_SOURCE, POINT_LAYER } from '../utils/mapLayers.ts'
+import { attachPlacePopup } from '../utils/mapPlacePopup.ts'
 import { createPinMarker } from '../utils/pinMarker.ts'
 import { placesBounds, placesToGeoJson, pointToGeoJson } from '../utils/placeGeoJson.ts'
 
 const props = defineProps<{
-	places: Place[]
+	places: PlaceSummary[]
 	home?: { lat: number, lon: number }
 	styleUrl: string
 	/** Where to start; null fits the places once they are known. */
@@ -45,6 +49,8 @@ const FIT_PADDING = 40
 
 /** A lone place would otherwise be fitted at the highest zoom. */
 const FIT_MAX_ZOOM = 14
+
+const POPUP_COVER_SIZE = 160
 
 const WORLD_VIEW: MapPosition = { lat: 20, lon: 0, zoom: 1 }
 
@@ -82,6 +88,9 @@ async function createMap(): Promise<void> {
 	map = new maplibre.Map({ container: container.value, style: props.styleUrl, center: [start.lon, start.lat], zoom: start.zoom, interactive: !props.staticView })
 	if (!props.staticView) {
 		map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'top-right')
+	}
+	if (!props.staticView) {
+		attachPlacePopup(maplibre, map, POINT_LAYER, describePlace)
 	}
 	map.on('load', onStyleLoaded)
 	map.on('moveend', announcePosition)
@@ -147,6 +156,16 @@ function announcePosition(): void {
 	}
 }
 
+function describePlace(id: string): PopupPlace | undefined {
+	const place = props.places.find((candidate) => candidate.id === id)
+	return place && {
+		name: place.name,
+		// Without a home there is no drive time, and the hint to set one would only be noise on hover.
+		detail: props.home === undefined ? null : travelText(place.travel, true),
+		coverUrl: place.coverPhotoId === null ? null : photoPreviewUrl(place.coverPhotoId, POPUP_COVER_SIZE, POPUP_COVER_SIZE),
+	}
+}
+
 function selectPlace(event: MapLayerMouseEvent): void {
 	const id: unknown = event.features?.[0]?.properties.id
 	if (typeof id === 'string') {
@@ -187,5 +206,58 @@ function setCursor(cursor: string): void {
 .map-canvas {
 	width: 100%;
 	height: 100%;
+}
+</style>
+
+<!-- The popup is built by MapLibre inside the map, outside of this component's scope. -->
+<style lang="scss">
+.place-popup {
+	// The card is only a hint: it must not take the pointer from the place below it (that would flicker).
+	pointer-events: none;
+
+	.maplibregl-popup-content {
+		padding: 0;
+		overflow: hidden;
+		border-radius: var(--border-radius-large);
+		background-color: var(--color-main-background);
+		color: var(--color-main-text);
+		box-shadow: 0 2px 8px var(--color-box-shadow);
+	}
+
+	.maplibregl-popup-tip {
+		border-top-color: var(--color-main-background);
+		border-bottom-color: var(--color-main-background);
+	}
+
+	.map-popup {
+		display: flex;
+		flex-direction: column;
+		width: calc(var(--default-grid-baseline) * 40);
+		max-width: 100%;
+
+		&__cover {
+			width: 100%;
+			aspect-ratio: 16 / 9;
+			object-fit: cover;
+		}
+
+		&__name,
+		&__detail {
+			padding: 0 calc(var(--default-grid-baseline) * 3);
+		}
+
+		&__name {
+			padding-top: calc(var(--default-grid-baseline) * 2);
+
+			&:last-child {
+				padding-bottom: calc(var(--default-grid-baseline) * 2);
+			}
+		}
+
+		&__detail {
+			padding-bottom: calc(var(--default-grid-baseline) * 2);
+			color: var(--color-text-maxcontrast);
+		}
+	}
 }
 </style>

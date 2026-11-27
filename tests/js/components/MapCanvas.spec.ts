@@ -28,6 +28,12 @@ const fake = vi.hoisted(() => ({
 		addControl: Mock
 		remove: () => void
 	}>,
+	popups: [] as Array<{
+		options: Record<string, unknown>
+		lngLat: [number, number] | null
+		content: HTMLElement | null
+		remove: Mock
+	}>,
 	markers: [] as Array<{
 		options: Record<string, unknown>
 		lngLat: [number, number]
@@ -67,7 +73,13 @@ vi.mock('maplibre-gl', () => {
 
 		on(type: string, ...rest: Array<string | Handler>): void {
 			const handler = rest.pop() as Handler
-			this.handlers.set([type, ...rest].join(':'), handler)
+			// Several parts of the component listen to the same event: all of them hear it.
+			const key = [type, ...rest].join(':')
+			const earlier = this.handlers.get(key)
+			this.handlers.set(key, (event) => {
+				earlier?.(event)
+				handler(event)
+			})
 		}
 
 		addSource(id: string, spec: { data: unknown }): void {
@@ -89,6 +101,30 @@ vi.mock('maplibre-gl', () => {
 		}
 	}
 	class NavigationControl {}
+	class FakePopup {
+		lngLat: [number, number] | null = null
+		content: HTMLElement | null = null
+		remove = vi.fn()
+		options: Record<string, unknown>
+		constructor(options: Record<string, unknown>) {
+			this.options = options
+			fake.popups.push(this)
+		}
+
+		setLngLat(lngLat: [number, number]): this {
+			this.lngLat = lngLat
+			return this
+		}
+
+		setDOMContent(content: HTMLElement): this {
+			this.content = content
+			return this
+		}
+
+		addTo(): this {
+			return this
+		}
+	}
 	class FakeMarker {
 		handlers = new Map<string, Handler>()
 		lngLat: [number, number] = [0, 0]
@@ -117,7 +153,7 @@ vi.mock('maplibre-gl', () => {
 			return this
 		}
 	}
-	return { Map: FakeMap, Marker: FakeMarker, NavigationControl, setWorkerUrl: vi.fn() }
+	return { Map: FakeMap, Marker: FakeMarker, Popup: FakePopup, NavigationControl, setWorkerUrl: vi.fn() }
 })
 
 const PLACES = [
@@ -145,6 +181,7 @@ describe('MapCanvas', () => {
 	beforeEach(() => {
 		fake.instances.length = 0
 		fake.markers.length = 0
+		fake.popups.length = 0
 	})
 
 	it('puts only the places with coordinates on the map', async () => {
@@ -187,6 +224,46 @@ describe('MapCanvas', () => {
 		currentMap().handlers.get(`click:${POINT_LAYER}`)?.({ features: [{ properties: { id: 'with' } }] })
 
 		expect(wrapper.emitted('select')).toEqual([['with']])
+	})
+
+	describe('hover card', () => {
+		const hovered = { features: [{ properties: { id: 'with' }, geometry: { type: 'Point', coordinates: [-3, 40] } }] }
+
+		it('shows the name and the drive time of the place under the pointer, without a close button', async () => {
+			const place = aSummary({ id: 'with', name: 'Eiffel Tower', latitude: 40, longitude: -3, travel: { status: 'ok', durationS: 3600, distanceM: 90_000 } })
+			await mountCanvas({ places: [place], home: { lat: 41, lon: -4 } })
+
+			currentMap().handlers.get(`mouseenter:${POINT_LAYER}`)?.(hovered)
+
+			const popup = fake.popups[0]
+			expect(popup?.options.closeButton).toBe(false)
+			expect(popup?.lngLat).toEqual([-3, 40])
+			expect(popup?.content?.textContent).toContain('Eiffel Tower')
+			expect(popup?.content?.textContent).toContain('1 h')
+		})
+
+		it('hides when the pointer leaves the place', async () => {
+			await mountCanvas()
+
+			currentMap().handlers.get(`mouseleave:${POINT_LAYER}`)?.({})
+
+			expect(fake.popups[0]?.remove).toHaveBeenCalled()
+		})
+
+		it('still opens the place on click', async () => {
+			const wrapper = await mountCanvas()
+
+			currentMap().handlers.get(`mouseenter:${POINT_LAYER}`)?.(hovered)
+			currentMap().handlers.get(`click:${POINT_LAYER}`)?.({ features: hovered.features })
+
+			expect(wrapper.emitted('select')).toEqual([['with']])
+		})
+
+		it('has no card on a static picture', async () => {
+			await mountCanvas({ staticView: true })
+
+			expect(fake.popups).toHaveLength(0)
+		})
 	})
 
 	it('zooms into a clicked cluster', async () => {
