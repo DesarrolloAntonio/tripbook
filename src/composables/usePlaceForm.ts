@@ -17,6 +17,7 @@ import { useUiStore } from '../stores/ui.ts'
 import { useDuplicateCheck } from './useDuplicateCheck.ts'
 import { useMembershipDraft } from './useMembershipDraft.ts'
 import { usePhotoUpload } from './usePhotoUpload.ts'
+import { usePlaceAutofill } from './usePlaceAutofill.ts'
 import { usePlaceConflict } from './usePlaceConflict.ts'
 import { usePlaceNavigation } from './usePlaceNavigation.ts'
 
@@ -35,6 +36,7 @@ export function usePlaceForm(placeId: string | null) {
 	const edit = usePlaceConflict(draft)
 	// Every photo write stamps the place with a new version: the edit moves onto it.
 	const photos = usePhotoUpload(placeId ?? undefined, () => edit.catchUp(placeId))
+	const autofill = usePlaceAutofill(draft, fillBlanks)
 	const errors = ref<FieldErrors>({})
 	const loading = ref(placeId !== null)
 	const saving = ref(false)
@@ -75,7 +77,7 @@ export function usePlaceForm(placeId: string | null) {
 		return placeId === null ? places.create(fields) : places.update(placeId, fields, edit.version())
 	}
 
-	/** Saves the place, then its collections and photos (those report their own failures). */
+	/** Saves the place, then its collections and photos, uploaded and imported (those report their own failures). */
 	async function submit(): Promise<void> {
 		if (saving.value) {
 			return
@@ -86,6 +88,7 @@ export function usePlaceForm(placeId: string | null) {
 			const saved = await savePlace()
 			await memberships.save(saved.id)
 			await photos.flush(saved.id)
+			await autofill.photos.importInto(saved.id)
 			if (isNew) {
 				await relist()
 			}
@@ -152,6 +155,7 @@ export function usePlaceForm(placeId: string | null) {
 		pendingPhotos: photos.pending,
 		uploads: photos.uploads,
 		addPhotos: photos.enqueue,
+		autofill,
 		change,
 		fillBlanks,
 		load,

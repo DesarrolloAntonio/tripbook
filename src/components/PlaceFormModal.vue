@@ -5,15 +5,17 @@
 
 <script setup lang="ts">
 import { t } from '@nextcloud/l10n'
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, reactive } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcModal from '@nextcloud/vue/components/NcModal'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
+import AutofillPanel from './AutofillPanel.vue'
 import PlaceConflictDialog from './PlaceConflictDialog.vue'
 import PlaceForm from './PlaceForm.vue'
 import { usePlaceForm } from '../composables/usePlaceForm.ts'
 import { reportError } from '../reportError.ts'
+import { useSettingsStore } from '../stores/settings.ts'
 import { useTagsStore } from '../stores/tags.ts'
 
 const props = defineProps<{
@@ -24,6 +26,9 @@ const props = defineProps<{
 // The form keeps its place for its whole life: App.vue keys it by the place.
 const form = usePlaceForm(props.placeId)
 const { draft, errors, loading, saving, conflict, duplicates, collectionIds, collectionsEditable, pendingPhotos, uploads } = form
+// Unwrapped, so that the template reads the refs as plain values.
+const autofill = reactive(form.autofill)
+const { config } = useSettingsStore()
 const tags = useTagsStore()
 
 const title = computed(() => form.isNew ? t('tripbook', 'New place') : t('tripbook', 'Edit place'))
@@ -56,6 +61,16 @@ async function loadTags(): Promise<void> {
 			</h2>
 			<NcLoadingIcon v-if="loading" :size="44" />
 			<template v-else>
+				<AutofillPanel
+					v-if="form.isNew && config.autofillEnabled"
+					:status="autofill.status"
+					:filled="autofill.filled"
+					:sources="autofill.sources"
+					:aiAvailable="config.aiAvailable"
+					:suggestions="autofill.photos.suggestions"
+					:selected="autofill.photos.selected"
+					@start="autofill.start"
+					@select="autofill.photos.select" />
 				<PlaceForm
 					v-model:collectionIds="collectionIds"
 					:draft="draft"
