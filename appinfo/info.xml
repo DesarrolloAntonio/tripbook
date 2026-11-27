@@ -9,7 +9,7 @@
 	<name>Tripbook</name>
 	<summary>Travel places library with an offline-first sync API</summary>
 	<description>Keep a personal library of places you want to visit or have visited, organised in collections, with photos and travel times. Provides an offline-first sync API for mobile clients.</description>
-	<version>0.1.7</version>
+	<version>0.1.8</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author>Tripbook contributors</author>
 	<namespace>Tripbook</namespace>
