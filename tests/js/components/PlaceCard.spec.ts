@@ -78,6 +78,43 @@ describe('PlaceCard', () => {
 		expect(wrapper.text()).toContain('+2')
 	})
 
+	it('puts the name and the location over the cover', async () => {
+		const wrapper = await mountCard(aSummary({ name: 'Cascada', locationText: 'Teruel' }))
+
+		const overlay = wrapper.find('.cover-overlay__bottom')
+		expect(overlay.text()).toContain('Cascada')
+		expect(overlay.text()).toContain('Teruel')
+	})
+
+	it('puts the actions menu in the corner of the cover', async () => {
+		const wrapper = await mountCard(aSummary())
+
+		expect(wrapper.find('.cover-overlay__top button[aria-label="Add to collection"]').exists()).toBe(true)
+	})
+
+	it('shows the drive time and the stars on one meta line', async () => {
+		const wrapper = await mountCard(aSummary({ rating: 4, travel: { durationS: 6000, distanceM: 132400, status: 'ok' } }))
+
+		const meta = wrapper.find('.place-card__meta')
+		expect(meta.text()).toContain('1 h 40 min · 132 km')
+		expect(meta.find('[role="img"][aria-label="4 stars"]').exists()).toBe(true)
+	})
+
+	it('keeps the structure of a card without cover, drive time, rating or tags', async () => {
+		const wrapper = await mountCard(aSummary({ coverPhotoId: null, travel: null, rating: null, tags: [] }))
+
+		expect(wrapper.find('.cover-overlay').exists()).toBe(true)
+		expect(wrapper.find('.place-card__meta').exists()).toBe(true)
+		expect(wrapper.find('.place-card__tags').exists()).toBe(true)
+		expect(wrapper.find('li').exists()).toBe(false)
+	})
+
+	it('shows the tags as chips', async () => {
+		const wrapper = await mountCard(aSummary({ tags: ['alpha', 'beta'] }))
+
+		expect(wrapper.findAll('.place-card__tags li').map((chip) => chip.text())).toEqual(['alpha', 'beta'])
+	})
+
 	it('links to the place and keeps the filters of the URL', async () => {
 		const wrapper = await mountCard(aSummary({ id: 'place-7' }))
 

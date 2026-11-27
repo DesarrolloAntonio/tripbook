@@ -8,6 +8,7 @@
 		<div class="place-card-skeleton__cover" />
 		<div class="place-card-skeleton__line" />
 		<div class="place-card-skeleton__line place-card-skeleton__line--short" />
+		<div class="place-card-skeleton__line place-card-skeleton__line--chips" />
 	</div>
 </template>
 
@@ -34,6 +35,12 @@
 
 		&--short {
 			width: 40%;
+		}
+
+		&--chips {
+			width: 60%;
+			height: calc(var(--default-grid-baseline) * 6);
+			border-radius: var(--border-radius-pill);
 		}
 	}
 }

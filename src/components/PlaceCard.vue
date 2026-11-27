@@ -9,6 +9,7 @@ import type { PlaceSummary } from '../api/types.ts'
 import { t } from '@nextcloud/l10n'
 import { computed } from 'vue'
 import CategoryIcon from './CategoryIcon.vue'
+import CoverOverlay from './CoverOverlay.vue'
 import PlaceCardCover from './PlaceCardCover.vue'
 import PlaceCardMenu from './PlaceCardMenu.vue'
 import RatingStars from './RatingStars.vue'
@@ -35,42 +36,53 @@ const hiddenTagCount = computed(() => props.place.tags.length - visibleTags.valu
 
 <template>
 	<article class="place-card">
-		<div class="place-card__media">
+		<CoverOverlay>
 			<PlaceCardCover :place="place" />
-			<span class="place-card__badge place-card__badge--category">
-				<CategoryIcon :category="place.category" :size="16" />
-				{{ categoryName(place.category) }}
-			</span>
-			<span class="place-card__badge place-card__badge--status">{{ statusLabel(place.status) }}</span>
-		</div>
+			<template #top>
+				<span class="place-card__badges">
+					<span class="place-card__badge">
+						<CategoryIcon :category="place.category" :size="16" />
+						{{ categoryName(place.category) }}
+					</span>
+					<span class="place-card__badge">{{ statusLabel(place.status) }}</span>
+				</span>
+				<PlaceCardMenu class="place-card__menu" :placeId="place.id" />
+			</template>
+			<template #bottom>
+				<h3 class="place-card__name">
+					<!-- The link is stretched over the card; the menu stays above it. -->
+					<RouterLink class="place-card__link" :to="target">
+						{{ place.name }}
+					</RouterLink>
+				</h3>
+				<p v-if="place.locationText" class="place-card__location">
+					{{ place.locationText }}
+				</p>
+			</template>
+		</CoverOverlay>
 		<div class="place-card__body">
-			<h3 class="place-card__name">
-				<!-- The link is stretched over the card; the menu stays above it. -->
-				<RouterLink class="place-card__link" :to="target">
-					{{ place.name }}
-				</RouterLink>
-			</h3>
-			<p v-if="place.locationText" class="place-card__secondary">
-				{{ place.locationText }}
+			<p class="place-card__meta">
+				<span v-if="travel">{{ travel }}</span>
+				<RatingStars v-if="place.rating !== null" :rating="place.rating" />
 			</p>
-			<RatingStars v-if="place.rating !== null" :rating="place.rating" />
-			<p v-if="travel" class="place-card__secondary">
-				{{ travel }}
-			</p>
-			<ul v-if="visibleTags.length > 0" class="place-card__tags" :aria-label="t('tripbook', 'Tags')">
-				<li v-for="tag in visibleTags" :key="tag">
-					{{ tag }}
-				</li>
-				<li v-if="hiddenTagCount > 0">
-					+{{ hiddenTagCount }}
-				</li>
-			</ul>
+			<div class="place-card__tags">
+				<ul v-if="visibleTags.length > 0" :aria-label="t('tripbook', 'Tags')">
+					<li v-for="tag in visibleTags" :key="tag">
+						{{ tag }}
+					</li>
+					<li v-if="hiddenTagCount > 0">
+						+{{ hiddenTagCount }}
+					</li>
+				</ul>
+			</div>
 		</div>
-		<PlaceCardMenu class="place-card__menu" :placeId="place.id" />
 	</article>
 </template>
 
 <style scoped lang="scss">
+$gap: calc(var(--default-grid-baseline) * 2);
+$chip-height: calc(var(--default-grid-baseline) * 6);
+
 .place-card {
 	position: relative;
 	display: flex;
@@ -84,6 +96,16 @@ const hiddenTagCount = computed(() => props.place.tags.length - visibleTags.valu
 	&:hover,
 	&:focus-within {
 		box-shadow: 0 0 0 1px var(--color-primary-element);
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		transition: transform var(--animation-quick) ease, box-shadow var(--animation-quick) ease;
+
+		&:hover,
+		&:focus-within {
+			transform: translateY(calc(var(--default-grid-baseline) * -1));
+			box-shadow: 0 0 0 1px var(--color-primary-element), 0 6px 16px var(--color-box-shadow);
+		}
 	}
 
 	&__link {
@@ -107,65 +129,80 @@ const hiddenTagCount = computed(() => props.place.tags.length - visibleTags.valu
 		}
 	}
 
-	&__menu {
-		position: absolute;
-		inset-block-end: var(--default-grid-baseline);
-		inset-inline-end: var(--default-grid-baseline);
-		z-index: 1;
-	}
-
-	&__media {
-		position: relative;
+	&__badges {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--default-grid-baseline);
 	}
 
 	&__badge {
-		position: absolute;
 		display: inline-flex;
 		align-items: center;
 		gap: var(--default-grid-baseline);
-		padding: 0 calc(var(--default-grid-baseline) * 2);
+		padding: 0 $gap;
 		border-radius: var(--border-radius-pill);
 		background-color: var(--color-main-background);
 		font-size: var(--font-size-small);
-
-		&--category {
-			top: calc(var(--default-grid-baseline) * 2);
-			inset-inline-start: calc(var(--default-grid-baseline) * 2);
-		}
-
-		&--status {
-			top: calc(var(--default-grid-baseline) * 2);
-			inset-inline-end: calc(var(--default-grid-baseline) * 2);
-		}
 	}
 
-	&__body {
-		display: flex;
-		flex-direction: column;
-		gap: var(--default-grid-baseline);
-		padding: calc(var(--default-grid-baseline) * 3);
+	&__menu {
+		position: relative;
+		z-index: 1;
+		border-radius: var(--border-radius-pill);
+		background-color: var(--color-main-background);
 	}
 
 	&__name {
 		margin: 0;
-		font-size: var(--font-size-normal);
+		color: inherit; // Nextcloud colours headings; this one sits on the gradient.
+		font-size: var(--font-size-large, 1.15em);
 		font-weight: bold;
 	}
 
-	&__secondary {
+	&__location {
+		margin: 0;
+	}
+
+	&__body {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		gap: $gap;
+		padding: calc(var(--default-grid-baseline) * 3);
+	}
+
+	&__meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--default-grid-baseline) $gap;
+		min-height: calc(var(--default-grid-baseline) * 5);
 		margin: 0;
 		color: var(--color-text-maxcontrast);
 	}
 
+	// Always there, so that cards without tags are as tall as the others.
 	&__tags {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--default-grid-baseline);
-		margin: 0;
-		padding: 0;
-		list-style: none;
-		font-size: var(--font-size-small);
-		color: var(--color-text-maxcontrast);
+		min-height: $chip-height;
+
+		ul {
+			display: flex;
+			flex-wrap: wrap;
+			gap: var(--default-grid-baseline);
+			margin: 0;
+			padding: 0;
+			list-style: none;
+		}
+
+		li {
+			padding: 0 $gap;
+			border-radius: var(--border-radius-pill);
+			background-color: var(--color-background-dark);
+			font-size: var(--font-size-small);
+			line-height: $chip-height;
+			color: var(--color-text-maxcontrast);
+		}
 	}
 }
 </style>

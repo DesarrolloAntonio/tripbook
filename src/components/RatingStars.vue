@@ -22,6 +22,7 @@ const STARS = Array.from({ length: MAX_RATING }, (_, index) => index + 1)
 			:is="star <= rating ? StarIcon : StarOutlineIcon"
 			v-for="star in STARS"
 			:key="star"
+			:class="star <= rating ? 'rating-stars__star--filled' : 'rating-stars__star--empty'"
 			:size="16" />
 	</span>
 </template>
@@ -29,6 +30,13 @@ const STARS = Array.from({ length: MAX_RATING }, (_, index) => index + 1)
 <style scoped lang="scss">
 .rating-stars {
 	display: inline-flex;
-	color: var(--color-warning-text);
+
+	&__star--filled {
+		color: var(--color-warning);
+	}
+
+	&__star--empty {
+		color: var(--color-text-maxcontrast);
+	}
 }
 </style>
