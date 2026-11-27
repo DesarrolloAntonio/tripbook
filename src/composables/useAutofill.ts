@@ -12,11 +12,11 @@ import { ApiError } from '../api/http.ts'
 import { reportError } from '../reportError.ts'
 
 export const POLL_INTERVAL_MS = 1500
-export const POLL_TIMEOUT_MS = 60_000
-const MAX_POLLS = POLL_TIMEOUT_MS / POLL_INTERVAL_MS
+/** How long to wait for a draft before offering to keep waiting: background jobs may run late. */
+export const POLL_TIMEOUT_MS = 120_000
 
-/** The server answers 409 when the administrator turned the autofill off. */
-const DISABLED_STATUS = 409
+/** The `errors.autofill` of the server's 403 when the administrator turned the autofill off. */
+const DISABLED_ERROR = 'disabled'
 
 export type AutofillStatus = 'idle' | 'running' | 'done' | 'failed' | 'timedOut' | 'disabled'
 
@@ -27,8 +27,9 @@ function pageLanguage(): string {
 
 /**
  * Drafts a place from the web: starts the server's job and polls it every {@link POLL_INTERVAL_MS}
- * (one request at a time) for at most {@link POLL_TIMEOUT_MS}. `onDone` gets the finished draft.
- * A new `start`, `cancel` or the end of the calling scope abandons the job being polled.
+ * (one request at a time) for at most {@link POLL_TIMEOUT_MS}; then `keepWaiting` polls the same
+ * job for as long again. `onDone` gets the finished draft. A new `start`, `cancel` or the end of
+ * the calling scope abandons the job being polled.
  */
 export function useAutofill(onDone: (draft: AutofillDraft) => void) {
 	const status = ref<AutofillStatus>('idle')
@@ -37,6 +38,8 @@ export function useAutofill(onDone: (draft: AutofillDraft) => void) {
 	let run = 0
 	let timer: ReturnType<typeof setTimeout> | undefined
 	let wakeUp: (() => void) | undefined
+	// The job that took too long, which `keepWaiting` follows again.
+	let overdueId: string | undefined
 
 	/** Resolves after the poll interval, or at once when cancelled. */
 	function pause(): Promise<void> {
@@ -55,13 +58,32 @@ export function useAutofill(onDone: (draft: AutofillDraft) => void) {
 		}
 	}
 
-	async function start(query: string): Promise<void> {
+	/** Abandons the job being polled and starts a new run. */
+	function begin(): number {
 		cancel()
-		const thisRun = run
+		overdueId = undefined
 		status.value = 'running'
+		return run
+	}
+
+	async function start(query: string): Promise<void> {
+		const thisRun = begin()
 		sources.value = []
+		await follow(thisRun, async () => (await startAutofill(query.trim(), pageLanguage())).id)
+	}
+
+	/** Polls a job that took too long for another {@link POLL_TIMEOUT_MS}. */
+	async function keepWaiting(): Promise<void> {
+		const id = overdueId
+		if (status.value !== 'timedOut' || id === undefined) {
+			return
+		}
+		await follow(begin(), async () => id)
+	}
+
+	async function follow(thisRun: number, jobId: () => Promise<string>): Promise<void> {
 		try {
-			const { id } = await startAutofill(query.trim(), pageLanguage())
+			const id = await jobId()
 			if (thisRun === run) {
 				await pollUntilSettled(id, thisRun)
 			}
@@ -73,7 +95,8 @@ export function useAutofill(onDone: (draft: AutofillDraft) => void) {
 	}
 
 	async function pollUntilSettled(id: string, thisRun: number): Promise<void> {
-		for (let poll = 0; poll < MAX_POLLS; poll++) {
+		const deadline = Date.now() + POLL_TIMEOUT_MS
+		while (Date.now() < deadline) {
 			await pause()
 			if (thisRun !== run) {
 				return
@@ -87,6 +110,7 @@ export function useAutofill(onDone: (draft: AutofillDraft) => void) {
 				return
 			}
 		}
+		overdueId = id
 		status.value = 'timedOut'
 	}
 
@@ -101,7 +125,7 @@ export function useAutofill(onDone: (draft: AutofillDraft) => void) {
 	}
 
 	function fail(error: unknown): void {
-		if (error instanceof ApiError && error.status === DISABLED_STATUS) {
+		if (error instanceof ApiError && error.errors?.autofill === DISABLED_ERROR) {
 			status.value = 'disabled'
 			return
 		}
@@ -111,5 +135,5 @@ export function useAutofill(onDone: (draft: AutofillDraft) => void) {
 
 	onScopeDispose(cancel)
 
-	return { status, sources, start, cancel }
+	return { status, sources, start, keepWaiting, cancel }
 }

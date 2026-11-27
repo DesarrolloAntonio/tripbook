@@ -11,6 +11,7 @@ use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\Autofill\AutofillAvailability;
 use OCA\Tripbook\Autofill\AutofillService;
 use OCA\Tripbook\Autofill\LanguageCode;
+use OCA\Tripbook\Db\AutofillRequest;
 use OCA\Tripbook\Exception\NotFound;
 use OCA\Tripbook\ResponseDefinitions;
 use OCA\Tripbook\Service\RestEntities;
@@ -51,24 +52,24 @@ final class AutofillController extends OCSController {
 	/**
 	 * Start drafting a place from its name
 	 *
-	 * The draft is made in the background; poll `GET /autofill/{id}`. The same search (ignoring
-	 * case and spacing) in the same language within a day gives the finished draft again. At
-	 * most 20 requests per 10 minutes and user.
+	 * The draft is made by background jobs; poll `GET /autofill/{id}`. The same search (ignoring
+	 * case and spacing) in the same language within a day gives the running or finished draft
+	 * again. At most 20 requests per 10 minutes and user.
 	 *
 	 * @param string $query Name of the place, optionally with its town: 1 to 200 characters
 	 * @param string|null $lang Language of the texts, e.g. "de" or "de_DE"; default the user's language
-	 * @return DataResponse<Http::STATUS_ACCEPTED, TripbookAutofillStarted, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_CONFLICT, TripbookError, array{}>
+	 * @return DataResponse<Http::STATUS_ACCEPTED, TripbookAutofillStarted, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN, TripbookError, array{}>
 	 *
-	 * 202: Drafting started (or a recent draft is reused); `id` is the draft to poll
+	 * 202: Drafting started (or a running or recent draft is reused); `id` is the draft to poll
 	 * 400: The query is empty or too long, or the language is not a language code
-	 * 409: The administrator disabled the autofill (`errors.autofill` is "disabled")
+	 * 403: The administrator disabled the autofill (`errors.autofill` is "disabled")
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 600)]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/autofill')]
 	public function create(string $query = '', ?string $lang = null): DataResponse {
 		if (!$this->availability->isEnabled()) {
-			return RestEntities::error(Http::STATUS_CONFLICT, ['autofill' => 'disabled']);
+			return RestEntities::error(Http::STATUS_FORBIDDEN, ['autofill' => 'disabled']);
 		}
 		$query = trim($query);
 		if ($query === '' || mb_strlen($query) > self::MAX_QUERY_LENGTH) {
@@ -102,13 +103,15 @@ final class AutofillController extends OCSController {
 		} catch (NotFound) {
 			return RestEntities::notFound();
 		}
-		$draft = $request->draft;
+		// A running request may hold what was gathered while the AI writes: not a draft yet.
+		$finished = $request->status !== AutofillRequest::RUNNING;
+		$draft = $finished ? $request->draft : null;
 		if ($draft !== null) {
 			// json_encode() turns an empty PHP array into [] but the spec says object.
 			$draft['fieldSources'] = (object)($draft['fieldSources'] ?? []);
 		}
 		/** @var TripbookAutofill $data stored by AutofillService in the documented shape */
-		$data = ['status' => $request->status, 'draft' => $draft, 'sources' => $request->sources ?? []];
+		$data = ['status' => $request->status, 'draft' => $draft, 'sources' => $finished ? $request->sources ?? [] : []];
 		return new DataResponse($data);
 	}
 }

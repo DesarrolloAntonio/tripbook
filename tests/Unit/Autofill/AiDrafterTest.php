@@ -92,31 +92,38 @@ final class AiDrafterTest extends TestCase {
 		$this->assertSame([], $this->drafter->parse('["place"]'));
 	}
 
-	public function testDraftRunsTheExactPromptAndParsesTheReply(): void {
+	public function testPromptNamesTheLanguageAndHoldsTheFacts(): void {
 		$location = ['lat' => 48.8584, 'lon' => 2.2945, 'label' => 'Eiffel Tower, Paris, France'];
-		$this->taskProcessing->expects($this->once())->method('runTask')
-			->with($this->callback(static function (Task $task) use ($location): bool {
-				$facts = json_encode(['place' => self::facts(), 'location' => $location], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR);
-				$prompt = 'You write entries for a travel places library. Using ONLY the facts below, reply with a single JSON object and nothing else: {"category": one of "general","place","hotel","tour","route"; "description": 2 to 4 short paragraphs in Markdown, in French; "tags": up to 8 short lowercase tags in French; "locationText": "Town, Region"}. Do not invent prices, opening hours, phone numbers or facts not present below. Facts: ' . $facts;
-				return $task->getTaskTypeId() === TextToText::ID
-					&& $task->getUserId() === 'alice'
-					&& $task->getAppId() === 'tripbook'
-					&& $task->getInput() === ['input' => $prompt];
-			}))
-			->willReturn(self::finishedTask(Task::STATUS_SUCCESSFUL, '{"category": "place"}'));
+		$facts = json_encode(['place' => self::facts(), 'location' => $location], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR);
+		$expected = 'You write entries for a travel places library. Using ONLY the facts below, reply with a single JSON object and nothing else: {"category": one of "general","place","hotel","tour","route"; "description": 2 to 4 short paragraphs in Markdown, in French; "tags": up to 8 short lowercase tags in French; "locationText": "Town, Region"}. Do not invent prices, opening hours, phone numbers or facts not present below. Facts: ' . $facts;
 
-		$this->assertSame(['category' => 'place'], $this->drafter->draft('alice', self::facts(), $location, 'fr'));
+		$this->assertSame($expected, AiDrafter::prompt(self::facts(), $location, 'fr'));
 	}
 
-	public function testDraftIsNullWhenTheTaskFails(): void {
-		$this->taskProcessing->method('runTask')->willReturn(self::finishedTask(Task::STATUS_FAILED, ''));
+	public function testScheduleQueuesATaskForTheRequest(): void {
+		$this->taskProcessing->expects($this->once())->method('scheduleTask')
+			->with($this->callback(static fn (Task $task): bool => $task->getTaskTypeId() === TextToText::ID
+				&& $task->getUserId() === 'alice'
+				&& $task->getAppId() === 'tripbook'
+				&& $task->getCustomId() === 'request-1'
+				&& $task->getInput() === ['input' => 'the prompt']));
 
-		$this->assertNull($this->drafter->draft('alice', self::facts(), null, 'en'));
+		$this->assertTrue($this->drafter->schedule('alice', 'request-1', 'the prompt'));
 	}
 
-	public function testDraftIsNullWhenTheTaskCannotRun(): void {
-		$this->taskProcessing->method('runTask')->willThrowException(new PreConditionNotMetException('No provider'));
+	public function testScheduleReportsATaskThatCannotBeQueued(): void {
+		$this->taskProcessing->method('scheduleTask')->willThrowException(new PreConditionNotMetException('No provider'));
 
-		$this->assertNull($this->drafter->draft('alice', self::facts(), null, 'en'));
+		$this->assertFalse($this->drafter->schedule('alice', 'request-1', 'the prompt'));
+	}
+
+	public function testFieldsOfParsesTheReplyOfATask(): void {
+		$this->assertSame(['category' => 'place'], $this->drafter->fieldsOf(self::finishedTask(Task::STATUS_SUCCESSFUL, '{"category": "place"}')));
+	}
+
+	public function testFieldsOfATaskWithoutReplyAreEmpty(): void {
+		$task = new Task(TextToText::ID, ['input' => ''], 'tripbook', 'alice');
+
+		$this->assertSame([], $this->drafter->fieldsOf($task));
 	}
 }

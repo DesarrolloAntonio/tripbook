@@ -105,6 +105,15 @@ describe('ocs', () => {
 		expect(error).toHaveProperty('server', undefined)
 	})
 
+	it('keeps the field errors of a 409 that explains itself instead of holding an entity', async () => {
+		request.mockRejectedValue(ocsFailure({ message: 'collection already used', errors: { collection: 'already used' } }, 409))
+
+		const error = await ocs('POST', '/memberships').catch((e: unknown) => e)
+
+		expect(error).toMatchObject({ status: 409, errors: { collection: 'already used' } })
+		expect(error).toHaveProperty('server', undefined)
+	})
+
 	it('maps a failure without a response to an ApiError with status 0', async () => {
 		request.mockRejectedValue({ isAxiosError: true, message: 'Network Error' })
 

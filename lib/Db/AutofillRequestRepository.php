@@ -25,10 +25,10 @@ final class AutofillRequestRepository extends AssignedIdRepository {
 		return $this->first(['userId' => $userId, 'id' => $id]);
 	}
 
-	/** The user's most recent finished draft for the search, of any age. */
-	public function findLatestDone(string $userId, string $query, string $lang): ?AutofillRequest {
+	/** The user's most recent request for the search, of any age and status. */
+	public function findLatest(string $userId, string $query, string $lang): ?AutofillRequest {
 		return $this->first(
-			['userId' => $userId, 'query' => $query, 'lang' => $lang, 'status' => AutofillRequest::DONE],
+			['userId' => $userId, 'query' => $query, 'lang' => $lang],
 			['createdAt' => \SortDirection::Descending],
 		);
 	}

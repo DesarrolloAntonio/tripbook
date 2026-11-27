@@ -18,7 +18,7 @@ import { listMemberships } from '../../../src/api/memberships.ts'
 import { importPhoto, listPhotos } from '../../../src/api/photos.ts'
 import { createPlace, listPlaces } from '../../../src/api/places.ts'
 import { listTags } from '../../../src/api/tags.ts'
-import { POLL_INTERVAL_MS } from '../../../src/composables/useAutofill.ts'
+import { POLL_INTERVAL_MS, POLL_TIMEOUT_MS } from '../../../src/composables/useAutofill.ts'
 import { routes } from '../../../src/router.ts'
 import { aPlace } from '../fixtures.ts'
 
@@ -227,8 +227,24 @@ describe('autofill in the place form', () => {
 		expect(showError).toHaveBeenCalledWith('Could not import 1 photo')
 	})
 
+	it('offers to keep waiting or to try again when the draft takes too long', async () => {
+		vi.mocked(getAutofill).mockResolvedValue({ status: 'running', draft: null, sources: [] })
+		const wrapper = await mountNewPlaceForm()
+
+		await fillInFromTheWeb(wrapper, 'Eiffel Tower')
+		await vi.advanceTimersByTimeAsync(POLL_TIMEOUT_MS)
+		await flushPromises()
+
+		expect(wrapper.text()).toContain('This is taking longer than usual.')
+		const keepWaiting = wrapper.findAll('button').find((button) => button.text() === 'Keep waiting')
+		expect(keepWaiting).toBeDefined()
+		expect(wrapper.findAll('button').some((button) => button.text() === 'Try again')).toBe(true)
+		await keepWaiting?.trigger('click')
+		expect(wrapper.find('[role="status"]').text()).toContain('Looking it up…')
+	})
+
 	it('says so when the server turned the autofill off', async () => {
-		vi.mocked(startAutofill).mockRejectedValue(new ApiError(409, 'Autofill is disabled'))
+		vi.mocked(startAutofill).mockRejectedValue(new ApiError(403, 'autofill disabled', undefined, { autofill: 'disabled' }))
 		const wrapper = await mountNewPlaceForm()
 
 		await fillInFromTheWeb(wrapper, 'Eiffel Tower')

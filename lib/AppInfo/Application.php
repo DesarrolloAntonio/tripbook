@@ -9,12 +9,15 @@ namespace OCA\Tripbook\AppInfo;
 
 use OCA\Tripbook\Capabilities;
 use OCA\Tripbook\ConfigLexicon;
+use OCA\Tripbook\Listener\AutofillTaskListener;
 use OCA\Tripbook\Listener\UserDeletedListener;
 use OCA\Tripbook\Settings\AdminSettings;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IBootstrap;
 use OCP\AppFramework\Bootstrap\IRegistrationContext;
+use OCP\TaskProcessing\Events\TaskFailedEvent;
+use OCP\TaskProcessing\Events\TaskSuccessfulEvent;
 use OCP\User\Events\UserDeletedEvent;
 
 /**
@@ -38,6 +41,8 @@ class Application extends App implements IBootstrap {
 		$context->registerDeclarativeSettings(AdminSettings::class);
 		$context->registerCapability(Capabilities::class);
 		$context->registerEventListener(UserDeletedEvent::class, UserDeletedListener::class);
+		$context->registerEventListener(TaskSuccessfulEvent::class, AutofillTaskListener::class);
+		$context->registerEventListener(TaskFailedEvent::class, AutofillTaskListener::class);
 	}
 
 	public function boot(IBootContext $context): void {

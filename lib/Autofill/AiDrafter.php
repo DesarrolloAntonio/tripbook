@@ -10,6 +10,7 @@ namespace OCA\Tripbook\Autofill;
 use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\ResponseDefinitions;
 use OCA\Tripbook\Sync\Validator\PlaceValidator;
+use OCP\TaskProcessing\Exception\Exception as TaskProcessingException;
 use OCP\TaskProcessing\IManager as ITaskProcessingManager;
 use OCP\TaskProcessing\Task;
 use OCP\TaskProcessing\TaskTypes\TextToText;
@@ -19,10 +20,11 @@ use Psr\Log\LoggerInterface;
  * Drafts the category, description, tags and location text of a place from the gathered facts
  * with the instance's text generation (TaskProcessing, any provider the admin installed).
  *
+ * The task is scheduled, not awaited: the provider answers whenever its worker runs, and
+ * AutofillTaskListener hands the finished task back (customId = the autofill request id).
+ *
  * The reply of the model is untrusted input: only the fields asked for are read, and only
  * values that pass the place rules (plus no HTML anywhere) are kept.
- *
- * draft() waits for the task to finish: call it from a background job, never in a web request.
  *
  * @psalm-import-type TripbookGeocodeResult from ResponseDefinitions
  */
@@ -46,30 +48,51 @@ final class AiDrafter {
 	}
 
 	/**
+	 * The request to the model for a place.
+	 *
 	 * @param TripbookGeocodeResult|null $location what the geocoder found for the query
 	 * @param string $lang language code the texts are written in
-	 * @return array<string, mixed>|null the valid drafted fields; null when the AI gave no reply
 	 */
-	public function draft(string $userId, Facts $facts, ?array $location, string $lang): ?array {
-		$task = new Task(TextToText::ID, ['input' => self::prompt($facts, $location, $lang)], Application::APP_ID, $userId);
+	public static function prompt(Facts $facts, ?array $location, string $lang): string {
+		return strtr(self::PROMPT, [
+			'{lang}' => self::languageName($lang),
+			'{facts}' => json_encode(['place' => $facts, 'location' => $location], self::FACTS_JSON),
+		]);
+	}
+
+	/**
+	 * Asks the AI to answer `prompt` for autofill request `requestId`.
+	 *
+	 * @return bool false when the task could not be scheduled (logged)
+	 */
+	public function schedule(string $userId, string $requestId, string $prompt): bool {
+		$task = new Task(TextToText::ID, ['input' => $prompt], Application::APP_ID, $userId, $requestId);
 		try {
-			$task = $this->taskProcessing->runTask($task);
-		} catch (\Throwable $e) {
-			$this->logger->warning('Autofill could not run the text generation task: {error}', [
+			$this->taskProcessing->scheduleTask($task);
+			return true;
+		} catch (TaskProcessingException $e) {
+			$this->logger->warning('Autofill could not schedule the text generation task: {error}', [
 				'app' => Application::APP_ID,
 				'error' => $e::class . ': ' . $e->getMessage(),
 			]);
-			return null;
+			return false;
 		}
+	}
 
+	/**
+	 * The valid drafted fields of a successful task; [] when its reply is not usable.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public function fieldsOf(Task $task): array {
 		/** @var mixed $reply */
 		$reply = $task->getOutput()['output'] ?? null;
-		if ($task->getStatus() !== Task::STATUS_SUCCESSFUL || !is_string($reply)) {
+		if (!is_string($reply)) {
 			$this->logger->warning('The autofill text generation task {id} ended without a reply', [
 				'app' => Application::APP_ID,
 				'id' => $task->getId(),
 			]);
-			return null;
+			return [];
 		}
 		return $this->parse($reply);
 	}
@@ -97,14 +120,6 @@ final class AiDrafter {
 			$fields['tags'] = self::draftTags($tags);
 		}
 		return $this->validator->validFields($fields);
-	}
-
-	/** @param TripbookGeocodeResult|null $location */
-	private static function prompt(Facts $facts, ?array $location, string $lang): string {
-		return strtr(self::PROMPT, [
-			'{lang}' => self::languageName($lang),
-			'{facts}' => json_encode(['place' => $facts, 'location' => $location], self::FACTS_JSON),
-		]);
 	}
 
 	/** "fr" → "French"; models follow a language name more reliably than a code. */

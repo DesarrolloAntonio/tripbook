@@ -409,6 +409,7 @@ version whose sent fields were not touched meanwhile is not a conflict and succe
 | `400` | Validation (`errors` names the fields), invalid id, malformed `If-Match`, invalid filter or paging value. |
 | `404` | Unknown id, deleted entity, another user's entity (indistinguishable), a membership whose place or collection does not exist. |
 | `405` | `PUT` on a membership. |
+| `403` | `POST /autofill` while the admin disabled the autofill: an error body with `errors.autofill` `"disabled"`. |
 | `409` | `POST` with an id that already exists, or a membership for a pair that is already live: the body is the existing entity. |
 | `412` | Stale `If-Match` that conflicts: the body is the current entity. |
 | `428` | `PUT` without `If-Match`. |
@@ -448,13 +449,21 @@ the draft in its form and the user saves it as usual.
 user's Nextcloud language) is a language code or locale (`de`, `de_DE`), of which the
 primary language is used. The draft is made by a background job: Nominatim locates the
 place, Wikipedia and Wikidata (in that language, else the admin's fallback language) give
-the facts, Wikimedia Commons up to 10 photo suggestions and, when the admin enabled it and
-a text generation provider is installed, the instance's AI writes category, description,
-tags and location text from those facts only. Every value passes the place validation
-(the AI's must also contain no HTML; at most 8 AI tags); invalid parts are left out. The
-same query (ignoring case and spacing) and language within a day returns the id of the
-finished draft. `400` for an invalid query or language, `409` with `errors.autofill`
-`"disabled"` when the admin disabled the autofill, `429` after 20 requests in 10 minutes.
+the facts and Wikimedia Commons up to 10 photo suggestions. When the admin enabled it and
+a text generation provider is installed, the job then schedules a text generation task
+(TaskProcessing) in which the instance's AI writes category, description, tags and location
+text from those facts only; the draft is finished when that task ends (without the AI's
+fields when it failed). Every value passes the place validation (the AI's must also
+contain no HTML; at most 8 AI tags); invalid parts are left out. The same query (ignoring
+case and spacing) and language within a day returns the id of the running or finished
+draft (a failed one is tried again). `400` for an invalid query or language, `403` with
+`errors.autofill` `"disabled"` when the admin disabled the autofill, `429` after 20
+requests in 10 minutes.
+
+How long a draft takes depends on the server's background jobs: with system cron every
+5 minutes, a draft can take that long, and the AI task needs another run of the AI
+provider's worker. Clients should keep polling for a couple of minutes and let the user
+keep waiting after that.
 
 Poll `GET /autofill/{id}` (every 1-2 s) until `status` is not `"running"`; `404` for an
 unknown, foreign or expired (older than a day) id:
@@ -490,8 +499,9 @@ unknown, foreign or expired (older than a day) id:
 }
 ```
 
-While running, `draft` is `null` and `sources` `[]`. `"failed"` (with `draft` `null`) means
-that neither Nominatim nor Wikipedia found the place, or the job broke. `fieldSources` names
+While running (also while the AI writes), `draft` is `null` and `sources` `[]`. `"failed"`
+(with `draft` `null`) means that neither Nominatim nor Wikipedia found the place, or the
+job broke. `fieldSources` names
 the origin (`osm`, `wikipedia`, `wikidata`, `ai`) of each field that was filled; fields
 without an entry keep their defaults (`category` `"general"`, `tags` `[]`, the others
 `null`). `sources` lists the pages used, in that order; the AI has no URL.

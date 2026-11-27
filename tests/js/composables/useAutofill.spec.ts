@@ -162,8 +162,35 @@ describe('useAutofill', () => {
 		expect(onDone).toHaveBeenCalledTimes(1)
 	})
 
-	it('reports that the autofill is turned off when the server answers 409', async () => {
-		vi.mocked(startAutofill).mockRejectedValue(new ApiError(409, 'Autofill is disabled'))
+	it('keeps polling the same job when asked to keep waiting', async () => {
+		vi.mocked(getAutofill).mockResolvedValue(RUNNING)
+		const { autofill, onDone } = setUp()
+		void autofill.start('Slow place')
+		await flushPromises()
+		await tick(POLL_TIMEOUT_MS)
+		vi.mocked(getAutofill).mockResolvedValue(DONE)
+
+		void autofill.keepWaiting()
+		expect(autofill.status.value).toBe('running')
+		await tick()
+
+		expect(startAutofill).toHaveBeenCalledOnce()
+		expect(getAutofill).toHaveBeenLastCalledWith('job-1')
+		expect(autofill.status.value).toBe('done')
+		expect(onDone).toHaveBeenCalledWith(DRAFT)
+	})
+
+	it('only keeps waiting for a job that took too long', async () => {
+		const { autofill } = setUp()
+
+		await autofill.keepWaiting()
+
+		expect(getAutofill).not.toHaveBeenCalled()
+		expect(autofill.status.value).toBe('idle')
+	})
+
+	it('reports that the autofill is turned off when the server says so', async () => {
+		vi.mocked(startAutofill).mockRejectedValue(new ApiError(403, 'autofill disabled', undefined, { autofill: 'disabled' }))
 		const { autofill } = setUp()
 
 		void autofill.start('Eiffel Tower')

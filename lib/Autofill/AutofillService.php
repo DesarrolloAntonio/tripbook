@@ -20,14 +20,17 @@ use Psr\Log\LoggerInterface;
 
 /**
  * "Fill in from the web": a request is stored as running and drafted by a background job
- * (RunAutofill), which records the draft; clients poll it. A finished draft is reused for the
- * same search (ignoring case and spacing) and language for a day.
+ * (RunAutofill). Without AI the job finishes the draft; with AI it stores what it gathered,
+ * schedules a text generation task and AutofillTaskListener finishes the draft once the task
+ * ended. Clients poll the request. A running or finished request is reused for the same search
+ * (ignoring case and spacing) and language for a day.
  */
 final class AutofillService {
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		private readonly AutofillRequestRepository $requests,
 		private readonly AutofillPipeline $pipeline,
+		private readonly AiDrafter $ai,
 		private readonly IJobList $jobs,
 		private readonly ITimeFactory $time,
 		private readonly LoggerInterface $logger,
@@ -36,13 +39,13 @@ final class AutofillService {
 
 	/**
 	 * @param string $lang a language code (see LanguageCode::primary())
-	 * @return string id of the request: a recent finished one for the same search, or a new one
+	 * @return string id of the request: a recent running or finished one for the same search, or a new one
 	 */
 	public function start(string $userId, string $query, string $lang): string {
 		$query = SearchText::normalize($query);
-		$cached = $this->requests->findLatestDone($userId, $query, $lang);
-		if ($cached !== null && $this->isFresh($cached)) {
-			return $cached->id;
+		$latest = $this->requests->findLatest($userId, $query, $lang);
+		if ($latest !== null && $latest->status !== AutofillRequest::FAILED && $this->isFresh($latest)) {
+			return $latest->id;
 		}
 
 		$request = new AutofillRequest();
@@ -62,28 +65,59 @@ final class AutofillService {
 	}
 
 	/**
-	 * Drafts a running request (from the background job). The request ends as done, or as
-	 * failed when nothing was found or the pipeline broke; the error is then rethrown.
+	 * Drafts a running request (from the background job). Without AI the request ends as done,
+	 * or as failed when nothing was found or the pipeline broke (the error is then rethrown).
+	 * With AI it stays running with what was gathered until the AI task ended.
 	 */
 	public function run(string $id): void {
-		$request = $this->requests->find($id);
-		if ($request === null || $request->status !== AutofillRequest::RUNNING) {
+		$request = $this->runningRequest($id);
+		if ($request === null) {
 			return;
 		}
 		try {
-			$draft = $this->pipeline->draft($request->userId, $request->query, $request->lang);
+			$gathered = $this->pipeline->draft($request->userId, $request->query, $request->lang);
 		} catch (\Throwable $e) {
-			$this->finish($request, null);
+			$this->save($request, AutofillRequest::FAILED, null);
 			throw $e;
 		}
-		if ($draft === null) {
+		if ($gathered === null) {
 			$this->logger->info('Autofill found nothing for request {id}', ['app' => Application::APP_ID, 'id' => $id]);
+			$this->save($request, AutofillRequest::FAILED, null);
+		} elseif ($gathered->aiPrompt === null) {
+			$this->save($request, AutofillRequest::DONE, $gathered->draft);
+		} else {
+			// Stored before scheduling: a fast provider may answer before scheduleTask() returns.
+			$this->save($request, AutofillRequest::RUNNING, $gathered->draft);
+			if (!$this->ai->schedule($request->userId, $request->id, $gathered->aiPrompt)) {
+				$this->save($request, AutofillRequest::DONE, $gathered->draft);
+			}
 		}
-		$this->finish($request, $draft);
 	}
 
-	private function finish(AutofillRequest $request, ?Draft $draft): void {
-		$request->status = $draft === null ? AutofillRequest::FAILED : AutofillRequest::DONE;
+	/**
+	 * Finishes a request that waited for the AI with the fields it drafted ([] when it failed:
+	 * the draft is then what the web gave).
+	 *
+	 * @param array<string, mixed> $aiFields valid place fields
+	 */
+	public function completeWithAi(string $id, array $aiFields): void {
+		$request = $this->runningRequest($id);
+		if ($request === null || $request->draft === null) {
+			return;
+		}
+		$draft = Draft::restore($request->draft, $request->sources ?? []);
+		$draft->fillFromAi($aiFields);
+		$this->save($request, AutofillRequest::DONE, $draft);
+	}
+
+	private function runningRequest(string $id): ?AutofillRequest {
+		$request = $this->requests->find($id);
+		return $request?->status === AutofillRequest::RUNNING ? $request : null;
+	}
+
+	/** @param AutofillRequest::RUNNING|AutofillRequest::DONE|AutofillRequest::FAILED $status */
+	private function save(AutofillRequest $request, string $status, ?Draft $draft): void {
+		$request->status = $status;
 		$request->draft = $draft?->toArray();
 		$request->sources = $draft?->sources();
 		$this->requests->update($request);

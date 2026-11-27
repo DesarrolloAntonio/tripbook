@@ -13,11 +13,11 @@ use OCA\Tripbook\Service\GeocodeService;
 use OCA\Tripbook\Sync\Validator\PlaceValidator;
 
 /**
- * Drafts a place from a search: locate it (Nominatim), gather facts (Wikipedia, Wikidata),
- * suggest photos (Commons) and, when available, let the AI write the texts. Every value passes
- * the place rules before it enters the draft.
+ * Drafts a place from a search: locate it (Nominatim), gather facts (Wikipedia, Wikidata) and
+ * suggest photos (Commons); when the AI is available, also writes the prompt asking it for the
+ * texts. Every value passes the place rules before it enters the draft.
  *
- * Calls external services and may wait for the AI: run it in a background job only.
+ * Calls external services: run it in a background job only.
  *
  * @psalm-import-type TripbookGeocodeResult from ResponseDefinitions
  */
@@ -33,7 +33,6 @@ final class AutofillPipeline {
 		private readonly CommonsClient $commons,
 		private readonly CategoryMapper $categories,
 		private readonly PlaceValidator $validator,
-		private readonly AiDrafter $ai,
 		private readonly AutofillAvailability $availability,
 	) {
 	}
@@ -41,9 +40,9 @@ final class AutofillPipeline {
 	/**
 	 * @param string $query normalized search text
 	 * @param string $lang language code of the texts
-	 * @return Draft|null null when neither the geocoder nor Wikipedia know the place
+	 * @return GatheredDraft|null null when neither the geocoder nor Wikipedia know the place
 	 */
-	public function draft(string $userId, string $query, string $lang): ?Draft {
+	public function draft(string $userId, string $query, string $lang): ?GatheredDraft {
 		$location = $this->locate($query, $lang);
 		$facts = $this->wiki->lookup($query, $lang, $location['lat'] ?? null, $location['lon'] ?? null);
 		if ($location === null && $facts === null) {
@@ -54,14 +53,13 @@ final class AutofillPipeline {
 		if ($location !== null) {
 			$this->addLocation($draft, $location);
 		}
-		if ($facts !== null) {
-			$this->addFacts($draft, $facts, $location === null);
-			$this->addPhotoSuggestions($draft, $facts);
-			if ($this->availability->isAiAvailableFor($userId)) {
-				$this->addAiTexts($draft, $userId, $facts, $location, $lang);
-			}
+		if ($facts === null) {
+			return new GatheredDraft($draft, null);
 		}
-		return $draft;
+		$this->addFacts($draft, $facts, $location === null);
+		$this->addPhotoSuggestions($draft, $facts);
+		$aiPrompt = $this->availability->isAiAvailableFor($userId) ? AiDrafter::prompt($facts, $location, $lang) : null;
+		return new GatheredDraft($draft, $aiPrompt);
 	}
 
 	/** @return TripbookGeocodeResult|null the best match */
@@ -115,15 +113,5 @@ final class AutofillPipeline {
 		$draft->cite(Draft::COMMONS, $facts->commonsCategory === null
 			? $suggestions[0]['pageUrl']
 			: sprintf(self::COMMONS_CATEGORY_URL, rawurlencode(str_replace(' ', '_', $facts->commonsCategory))));
-	}
-
-	/** @param TripbookGeocodeResult|null $location */
-	private function addAiTexts(Draft $draft, string $userId, Facts $facts, ?array $location, string $lang): void {
-		$fields = $this->ai->draft($userId, $facts, $location, $lang);
-		if ($fields === null || $fields === []) {
-			return;
-		}
-		$draft->fill($fields, Draft::AI);
-		$draft->cite(Draft::AI, null);
 	}
 }

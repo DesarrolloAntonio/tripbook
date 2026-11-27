@@ -21,6 +21,7 @@ use OCA\Tripbook\ConfigLexicon;
 use OCA\Tripbook\Controller\AutofillController;
 use OCA\Tripbook\Db\AutofillRequestRepository;
 use OCA\Tripbook\Http\NominatimClient;
+use OCA\Tripbook\Listener\AutofillTaskListener;
 use OCA\Tripbook\Service\GeocodeService;
 use OCA\Tripbook\Service\RestEntities;
 use OCA\Tripbook\Sync\EntityWriter;
@@ -37,6 +38,9 @@ use OCP\IUser;
 use OCP\IUserSession;
 use OCP\L10N\IFactory;
 use OCP\Server;
+use OCP\TaskProcessing\Events\TaskFailedEvent;
+use OCP\TaskProcessing\Events\TaskSuccessfulEvent;
+use OCP\TaskProcessing\Exception\PreConditionNotMetException;
 use OCP\TaskProcessing\IManager as ITaskProcessingManager;
 use OCP\TaskProcessing\Task;
 use OCP\TaskProcessing\TaskTypes\TextToText;
@@ -67,8 +71,13 @@ final class AutofillFlowTest extends TestCase {
 	private ITaskProcessingManager&MockObject $taskProcessing;
 	private IJobList&MockObject $jobs;
 	private AutofillService $service;
+	private AiDrafter $ai;
 	/** @var list<mixed> arguments of the queued RunAutofill jobs */
 	private array $queued = [];
+	/** @var list<Task> the scheduled text generation tasks */
+	private array $scheduled = [];
+	/** Whether the AI provider takes tasks */
+	private bool $providerAccepts = true;
 	/** @var list<array{lat: float, lon: float, label: string}> what Nominatim answers */
 	private array $locations = [self::LOCATION];
 	private string $userId;
@@ -87,8 +96,16 @@ final class AutofillFlowTest extends TestCase {
 			$this->queued[] = $argument;
 		});
 
+		$this->taskProcessing->method('scheduleTask')->willReturnCallback(function (Task $task): void {
+			if (!$this->providerAccepts) {
+				throw new PreConditionNotMetException('No provider');
+			}
+			$this->scheduled[] = $task;
+		});
+
 		$validator = new PlaceValidator();
 		$availability = new AutofillAvailability($this->config, $this->taskProcessing);
+		$this->ai = new AiDrafter($this->taskProcessing, $validator, new NullLogger());
 		$this->service = new AutofillService(
 			Server::get(AutofillRequestRepository::class),
 			new AutofillPipeline(
@@ -97,9 +114,9 @@ final class AutofillFlowTest extends TestCase {
 				$this->commons,
 				new CategoryMapper(),
 				$validator,
-				new AiDrafter($this->taskProcessing, $validator, new NullLogger()),
 				$availability,
 			),
+			$this->ai,
 			$this->jobs,
 			Server::get(ITimeFactory::class),
 			new NullLogger(),
@@ -175,6 +192,22 @@ final class AutofillFlowTest extends TestCase {
 		$this->queued = [];
 	}
 
+	/** Lets the AI provider end every scheduled task, the way TaskProcessing reports it. */
+	private function finishScheduledTasks(?string $reply): void {
+		$listener = new AutofillTaskListener($this->service, $this->ai, new NullLogger());
+		foreach ($this->scheduled as $task) {
+			if ($reply === null) {
+				$task->setStatus(Task::STATUS_FAILED);
+				$listener->handle(new TaskFailedEvent($task, 'provider down'));
+			} else {
+				$task->setStatus(Task::STATUS_SUCCESSFUL);
+				$task->setOutput(['output' => $reply]);
+				$listener->handle(new TaskSuccessfulEvent($task));
+			}
+		}
+		$this->scheduled = [];
+	}
+
 	/** @return array{status: string, draft: ?array<string, mixed>, sources: list<array{kind: string, url: ?string}>} */
 	private function fetch(string $id): array {
 		$response = $this->controller()->show($id);
@@ -186,7 +219,7 @@ final class AutofillFlowTest extends TestCase {
 	public function testDraftWithoutAi(): void {
 		$this->withAi(false);
 		$this->wiki->expects($this->once())->method('lookup')->with($this->query, 'en', 48.8584, 2.2945)->willReturn(self::facts());
-		$this->taskProcessing->expects($this->never())->method('runTask');
+		$this->taskProcessing->expects($this->never())->method('scheduleTask');
 
 		$id = $this->start($this->query);
 		$this->assertSame(['status' => 'running', 'draft' => null, 'sources' => []], $this->fetch($id));
@@ -225,16 +258,16 @@ final class AutofillFlowTest extends TestCase {
 	public function testDraftWithAiMergesAndMarksSources(): void {
 		$this->withAi(true);
 		$this->wiki->method('lookup')->willReturn(self::facts());
-		$this->taskProcessing->expects($this->once())->method('runTask')->willReturnCallback(static function (Task $task): Task {
-			$task->setStatus(Task::STATUS_SUCCESSFUL);
-			$task->setOutput(['output' => '{"category": "museum", "description": "An iron **tower**.", "tags": ["Iron", "views"], "locationText": "Paris, Île-de-France"}']);
-			return $task;
-		});
 
 		$id = $this->start($this->query);
 		$this->runQueuedJobs();
+		$this->assertSame(['status' => 'running', 'draft' => null, 'sources' => []], $this->fetch($id), 'running until the AI answered');
+		$this->assertCount(1, $this->scheduled);
+		$this->assertSame($id, $this->scheduled[0]->getCustomId());
+		$this->finishScheduledTasks('{"category": "museum", "description": "An iron **tower**.", "tags": ["Iron", "views"], "locationText": "Paris, Île-de-France"}');
 		$result = $this->fetch($id);
 
+		$this->assertSame('done', $result['status']);
 		$draft = $result['draft'];
 		$this->assertNotNull($draft);
 		$this->assertSame('place', $draft['category'], 'an invalid AI category keeps the Wikidata one');
@@ -242,19 +275,83 @@ final class AutofillFlowTest extends TestCase {
 		$this->assertSame(['iron', 'views'], $draft['tags']);
 		$this->assertSame('Paris, Île-de-France', $draft['locationText']);
 		$this->assertSame('Eiffel Tower', $draft['name']);
+		$this->assertSame([self::SUGGESTION], $draft['photoSuggestions']);
 		$this->assertSame(['name' => 'wikipedia', 'latitude' => 'osm', 'longitude' => 'osm', 'locationText' => 'ai', 'description' => 'ai', 'category' => 'wikidata', 'link' => 'wikidata', 'tags' => 'ai'], $draft['fieldSources']);
 		$this->assertContains(['kind' => 'ai', 'url' => null], $result['sources']);
+		$this->assertContains(['kind' => 'wikipedia', 'url' => 'https://en.wikipedia.org/wiki/Eiffel_Tower'], $result['sources']);
 	}
 
 	public function testAiFailureKeepsBaseDraft(): void {
 		$this->withAi(true);
 		$this->wiki->method('lookup')->willReturn(self::facts());
-		$this->taskProcessing->method('runTask')->willThrowException(new \RuntimeException('provider down'));
 
 		$id = $this->start($this->query);
 		$this->runQueuedJobs();
+		$this->finishScheduledTasks(null);
 		$result = $this->fetch($id);
 
+		$this->assertBaseDraft($result);
+	}
+
+	public function testAiThatCannotBeScheduledKeepsBaseDraft(): void {
+		$this->withAi(true);
+		$this->wiki->method('lookup')->willReturn(self::facts());
+		$this->providerAccepts = false;
+
+		$id = $this->start($this->query);
+		$this->runQueuedJobs();
+
+		$this->assertBaseDraft($this->fetch($id));
+	}
+
+	public function testTasksOfOtherAppsAreIgnored(): void {
+		$this->withAi(true);
+		$this->wiki->method('lookup')->willReturn(self::facts());
+		$id = $this->start($this->query);
+		$this->runQueuedJobs();
+
+		$foreign = new Task(TextToText::ID, ['input' => ''], 'another_app', $this->userId, $id);
+		$foreign->setOutput(['output' => '{"description": "Not ours."}']);
+		(new AutofillTaskListener($this->service, $this->ai, new NullLogger()))->handle(new TaskSuccessfulEvent($foreign));
+
+		$this->assertSame('running', $this->fetch($id)['status']);
+	}
+
+	public function testPipelineFailureMarksTheRequestFailed(): void {
+		$this->withAi(false);
+		$this->wiki->method('lookup')->willThrowException(new \RuntimeException('Wikipedia broke'));
+		$id = $this->start($this->query);
+
+		$thrown = null;
+		try {
+			$this->service->run($id);
+		} catch (\RuntimeException $e) {
+			$thrown = $e;
+		}
+
+		$this->assertSame('Wikipedia broke', $thrown?->getMessage(), 'the error reaches the job, which logs it');
+		$this->assertSame(['status' => 'failed', 'draft' => null, 'sources' => []], $this->fetch($id));
+	}
+
+	public function testRunningQueryIsReused(): void {
+		$first = $this->start($this->query);
+
+		$this->assertSame($first, $this->start($this->query));
+		$this->assertCount(1, $this->queued, 'no second job while the first is running');
+	}
+
+	public function testFailedQueryIsTriedAgain(): void {
+		$this->withAi(false);
+		$this->locations = [];
+		$this->wiki->method('lookup')->willReturn(null);
+		$first = $this->start($this->query);
+		$this->runQueuedJobs();
+
+		$this->assertNotSame($first, $this->start($this->query));
+	}
+
+	/** @param array{status: string, draft: ?array<string, mixed>, sources: list<array{kind: string, url: ?string}>} $result */
+	private function assertBaseDraft(array $result): void {
 		$this->assertSame('done', $result['status']);
 		$this->assertNotNull($result['draft']);
 		$this->assertSame('The Eiffel Tower is a wrought-iron lattice tower in Paris.', $result['draft']['description']);
@@ -273,12 +370,12 @@ final class AutofillFlowTest extends TestCase {
 		$this->assertSame(['status' => 'failed', 'draft' => null, 'sources' => []], $this->fetch($id));
 	}
 
-	public function testDisabledReturns409(): void {
+	public function testDisabledReturns403(): void {
 		$this->config->setValueBool(Application::APP_ID, ConfigLexicon::AUTOFILL_ENABLED, false);
 
 		$response = $this->controller()->create($this->query, 'en');
 
-		$this->assertSame(409, $response->getStatus());
+		$this->assertSame(403, $response->getStatus());
 		$this->assertSame(['autofill' => 'disabled'], self::errorsOf($response));
 		$this->assertSame([], $this->queued);
 	}

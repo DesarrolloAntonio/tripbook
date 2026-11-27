@@ -59,6 +59,19 @@ final class Draft {
 		}
 	}
 
+	/**
+	 * Adds the AI's fields (none when it gave no usable reply) and credits it.
+	 *
+	 * @param array<string, mixed> $fields valid place fields
+	 */
+	public function fillFromAi(array $fields): void {
+		if ($fields === []) {
+			return;
+		}
+		$this->fill($fields, self::AI);
+		$this->cite(self::AI, null);
+	}
+
 	/** @param list<TripbookPhotoSuggestion> $suggestions */
 	public function suggestPhotos(array $suggestions): void {
 		$this->photoSuggestions = $suggestions;
@@ -72,6 +85,31 @@ final class Draft {
 	 */
 	public function cite(string $kind, ?string $url): void {
 		$this->sources[] = ['kind' => $kind, 'url' => $url];
+	}
+
+	/**
+	 * A draft stored with toArray() and sources(), to be continued.
+	 *
+	 * @param array<array-key, mixed> $stored toArray() of the draft
+	 * @param array<array-key, mixed> $sources sources() of the draft
+	 */
+	public static function restore(array $stored, array $sources): self {
+		$draft = new self();
+		/** @var list<TripbookPhotoSuggestion> $photoSuggestions written by toArray() */
+		$photoSuggestions = $stored['photoSuggestions'] ?? [];
+		/** @var array<string, self::OSM|self::WIKIPEDIA|self::WIKIDATA|self::AI> $fieldSources written by toArray() */
+		$fieldSources = $stored['fieldSources'] ?? [];
+		/** @var list<TripbookAutofillSource> $sources written by sources() */
+		$draft->photoSuggestions = $photoSuggestions;
+		$draft->fieldSources = $fieldSources;
+		$draft->sources = $sources;
+		foreach (array_keys($draft->fields) as $field) {
+			if (array_key_exists($field, $stored)) {
+				/** @psalm-suppress MixedAssignment the stored value was valid when it was drafted */
+				$draft->fields[$field] = $stored[$field];
+			}
+		}
+		return $draft;
 	}
 
 	/**

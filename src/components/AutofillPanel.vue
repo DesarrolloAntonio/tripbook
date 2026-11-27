@@ -28,6 +28,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
 	start: [query: string]
+	keepWaiting: []
 	select: [fullUrl: string, chosen: boolean]
 }>()
 
@@ -38,7 +39,7 @@ const canStart = computed(() => query.value.trim() !== '' && !running.value)
 const problem = computed(() => {
 	const problems: Partial<Record<AutofillStatus, string>> = {
 		failed: t('tripbook', 'Nothing found for this search. Try another name.'),
-		timedOut: t('tripbook', 'Taking too long — try again'),
+		timedOut: t('tripbook', 'This is taking longer than usual.'),
 		disabled: t('tripbook', 'Filling in from the web is turned off on this server.'),
 	}
 	return problems[props.status]
@@ -69,6 +70,14 @@ function start(): void {
 				{{ problem }}
 			</p>
 		</div>
+		<div v-if="status === 'timedOut'" class="autofill-panel__actions">
+			<NcButton @click="emit('keepWaiting')">
+				{{ t('tripbook', 'Keep waiting') }}
+			</NcButton>
+			<NcButton variant="tertiary" @click="start">
+				{{ t('tripbook', 'Try again') }}
+			</NcButton>
+		</div>
 		<template v-if="status === 'done'">
 			<AutofillSources :filled="filled" :sources="sources" :aiAvailable="aiAvailable" />
 			<PhotoSuggestions :suggestions="suggestions" :selected="selected" @select="(url, chosen) => emit('select', url, chosen)" />
@@ -85,7 +94,8 @@ function start(): void {
 	border-radius: var(--border-radius-large);
 	background-color: var(--color-background-hover);
 
-	&__search {
+	&__search,
+	&__actions {
 		display: flex;
 		align-items: flex-start;
 		gap: calc(var(--default-grid-baseline) * 2);

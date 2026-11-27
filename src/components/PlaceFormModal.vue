@@ -70,6 +70,7 @@ async function loadTags(): Promise<void> {
 					:suggestions="autofill.photos.suggestions"
 					:selected="autofill.photos.selected"
 					@start="autofill.start"
+					@keepWaiting="autofill.keepWaiting"
 					@select="autofill.photos.select" />
 				<PlaceForm
 					v-model:collectionIds="collectionIds"

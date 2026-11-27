@@ -55,7 +55,7 @@ export class ApiError extends Error {
 	readonly reason?: string
 	/** The current entity, for 409 and 412. */
 	readonly server?: unknown
-	/** Invalid fields by name, for 400. */
+	/** What failed, by field name (e.g. invalid fields of a 400). */
 	readonly errors?: Record<string, string>
 
 	constructor(status: number, reason?: string, server?: unknown, errors?: Record<string, string>) {
@@ -149,11 +149,12 @@ function toApiError(error: unknown): ApiError {
 	const body = data?.ocs?.data
 	// An empty OCS message is no reason.
 	const ocsMessage = data?.ocs?.meta.message || undefined
-	if (ENTITY_ERROR_STATUSES.includes(status)) {
-		return new ApiError(status, ocsMessage, body)
-	}
+	// By shape first: a 409 or 412 that explains why (e.g. "disabled") carries no entity.
 	if (isErrorBody(body)) {
 		return new ApiError(status, body.message, undefined, body.errors)
+	}
+	if (ENTITY_ERROR_STATUSES.includes(status)) {
+		return new ApiError(status, ocsMessage, body)
 	}
 	return new ApiError(status, ocsMessage ?? error.message)
 }

@@ -63,6 +63,24 @@ administration settings (**Administration settings > Tripbook**). The page's con
 connect to the style host and `map_extra_domains` (and load images and fonts from
 them), and load Wikimedia Commons images; nothing else.
 
+### Background jobs
+
+Travel times and the autofill run in Nextcloud background jobs, so both need
+background jobs to run at all, and the autofill feels slow unless they run
+promptly. Use system cron (**Administration settings > Basic settings >
+Background jobs**) every minute, or keep a worker running for prompt results:
+
+```bash
+occ background-job:worker 'OCA\Tripbook\BackgroundJob\RunAutofill'
+```
+
+When the AI writes the texts, the autofill job schedules a text generation task
+and the draft is finished once the AI provider has run it: how soon depends on
+the provider (many run their tasks in background jobs too, which a
+`occ taskprocessing:worker` speeds up). If the provider fails, the draft is
+finished without the AI's texts. The web form waits two minutes, then offers to
+keep waiting.
+
 ## Before release
 
 - Replace the placeholder donation URL `https://github.com/sponsors/OWNER` in

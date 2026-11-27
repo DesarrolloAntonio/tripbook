@@ -979,7 +979,7 @@
             "post": {
                 "operationId": "autofill-create",
                 "summary": "Start drafting a place from its name",
-                "description": "The draft is made in the background; poll `GET /autofill/{id}`. The same search (ignoring case and spacing) in the same language within a day gives the finished draft again. At most 20 requests per 10 minutes and user.",
+                "description": "The draft is made by background jobs; poll `GET /autofill/{id}`. The same search (ignoring case and spacing) in the same language within a day gives the running or finished draft again. At most 20 requests per 10 minutes and user.",
                 "tags": [
                     "autofill"
                 ],
@@ -1028,7 +1028,7 @@
                 ],
                 "responses": {
                     "202": {
-                        "description": "Drafting started (or a recent draft is reused); `id` is the draft to poll",
+                        "description": "Drafting started (or a running or recent draft is reused); `id` is the draft to poll",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1087,7 +1087,7 @@
                             }
                         }
                     },
-                    "409": {
+                    "403": {
                         "description": "The administrator disabled the autofill (`errors.autofill` is \"disabled\")",
                         "content": {
                             "application/json": {
