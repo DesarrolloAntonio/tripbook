@@ -22,6 +22,8 @@ OC.L10N.register(
     "Nothing found for this search. Try another name." : "No se ha encontrado nada con esta búsqueda. Prueba con otro nombre.",
     "This is taking longer than usual." : "Está tardando más de lo habitual.",
     "Keep waiting" : "Seguir esperando",
+    "Could not load the map" : "No se pudo cargar el mapa",
+    "The map is not available" : "El mapa no está disponible",
     "Try again" : "Volver a intentarlo",
     "Filling in from the web is turned off on this server." : "Rellenar desde la web está desactivado en este servidor.",
     "Fill in from the web" : "Rellenar desde la web",

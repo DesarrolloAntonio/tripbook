@@ -9,8 +9,12 @@ import type { Place } from '../api/types.ts'
 import type { MapPosition } from '../models/mapPosition.ts'
 import type { LatLon } from '../utils/geo.ts'
 
+import { t } from '@nextcloud/l10n'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
+import MapOffIcon from 'vue-material-design-icons/MapMarkerOffOutline.vue'
 import { logger } from '../logger.ts'
+import { reportError } from '../reportError.ts'
 import { addCategoryIcons } from '../utils/categoryIcons.ts'
 import { readMapColors } from '../utils/mapColors.ts'
 import { CLUSTER_LAYER, CLUSTER_OPTIONS, HOME_SOURCE, mapLayers, PLACES_SOURCE, POINT_LAYER } from '../utils/mapLayers.ts'
@@ -45,6 +49,8 @@ const FIT_MAX_ZOOM = 14
 const WORLD_VIEW: MapPosition = { lat: 20, lon: 0, zoom: 1 }
 
 const container = ref<HTMLElement | null>(null)
+/** MapLibre could not be loaded or started (e.g. no WebGL): the map says so instead. */
+const unavailable = ref(false)
 let map: MapLibreMap | undefined
 let destroyed = false
 let styleLoaded = false
@@ -52,6 +58,15 @@ let fitPending = props.initialPosition === null
 let pinMarker: ReturnType<typeof createPinMarker> | undefined
 
 onMounted(async () => {
+	try {
+		await createMap()
+	} catch (error) {
+		unavailable.value = true
+		reportError(t('tripbook', 'Could not load the map'), error)
+	}
+})
+
+async function createMap(): Promise<void> {
 	// MapLibre is large: it is fetched with the map, not with the app.
 	const [maplibre, worker] = await Promise.all([
 		import('maplibre-gl'),
@@ -76,7 +91,7 @@ onMounted(async () => {
 		pinMarker = createPinMarker(maplibre, map, (point) => emit('pick', point))
 		pinMarker.show(props.pin)
 	}
-})
+}
 
 onBeforeUnmount(() => {
 	destroyed = true
@@ -159,7 +174,13 @@ function setCursor(cursor: string): void {
 </script>
 
 <template>
-	<div ref="container" class="map-canvas" />
+	<div ref="container" class="map-canvas">
+		<NcEmptyContent v-if="unavailable" :name="t('tripbook', 'The map is not available')">
+			<template #icon>
+				<MapOffIcon />
+			</template>
+		</NcEmptyContent>
+	</div>
 </template>
 
 <style scoped lang="scss">

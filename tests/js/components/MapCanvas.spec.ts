@@ -5,6 +5,7 @@
 
 import type { Mock } from 'vitest'
 
+import { showError } from '@nextcloud/dialogs'
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import MapCanvas from '../../../src/components/MapCanvas.vue'
@@ -16,6 +17,8 @@ type Handler = (event: unknown) => void
 
 /** Records what MapCanvas asks of MapLibre; `fire` plays the events MapLibre would send. */
 const fake = vi.hoisted(() => ({
+	/** Makes the next map fail to start, as without WebGL. */
+	failNext: false,
 	instances: [] as Array<{
 		options: Record<string, unknown>
 		handlers: Map<string, Handler>
@@ -33,6 +36,7 @@ const fake = vi.hoisted(() => ({
 	}>,
 }))
 
+vi.mock('@nextcloud/dialogs')
 vi.mock('../../../src/utils/categoryIcons.ts', () => ({ addCategoryIcons: vi.fn() }))
 
 vi.mock('maplibre-gl/dist/maplibre-gl-worker.mjs?url', () => ({ default: '/worker.mjs' }))
@@ -53,6 +57,10 @@ vi.mock('maplibre-gl', () => {
 		getBounds = () => ({ contains: ([lon, lat]: [number, number]) => lon > -10 && lon < 4 && lat > 36 && lat < 44 })
 		options: Record<string, unknown>
 		constructor(options: Record<string, unknown>) {
+			if (fake.failNext) {
+				fake.failNext = false
+				throw new Error('WebGL is not supported')
+			}
 			this.options = options
 			fake.instances.push(this)
 		}
@@ -222,6 +230,16 @@ describe('MapCanvas', () => {
 		currentMap().handlers.get('moveend')?.({})
 
 		expect(wrapper.emitted('move')).toEqual([[{ lat: 40.5, lon: -3.5, zoom: 6 }]])
+	})
+
+	it('reports a map that cannot start and says that it is not available', async () => {
+		fake.failNext = true
+
+		const wrapper = mount(MapCanvas, { props: { places: PLACES, styleUrl: 'https://tiles.example/style', initialPosition: null } })
+		await vi.waitFor(() => expect(wrapper.text()).toContain('The map is not available'))
+
+		expect(showError).toHaveBeenCalledWith('Could not load the map')
+		expect(fake.instances).toHaveLength(0)
 	})
 
 	it('removes the map when unmounted', async () => {
