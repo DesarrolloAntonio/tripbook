@@ -12,6 +12,7 @@ import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwit
 import CarIcon from 'vue-material-design-icons/Car.vue'
 import MapMarkerIcon from 'vue-material-design-icons/MapMarkerOutline.vue'
 import RatingInput from './RatingInput.vue'
+import { ICON_SIZE } from '../models/ui.ts'
 import { useSettingsStore } from '../stores/settings.ts'
 import { travelText } from '../utils/formatTravel.ts'
 
@@ -24,8 +25,6 @@ const emit = defineEmits<{
 	'update:status': [status: PlaceStatus]
 	'update:rating': [rating: number | null]
 }>()
-
-const ICON_SIZE = 20
 
 const settings = useSettingsStore()
 

@@ -250,6 +250,22 @@ describe('MapCanvas', () => {
 			expect(fake.popups[0]?.remove).toHaveBeenCalled()
 		})
 
+		it('hides when the map starts to move', async () => {
+			await mountCanvas()
+
+			currentMap().handlers.get('movestart')?.({})
+
+			expect(fake.popups[0]?.remove).toHaveBeenCalled()
+		})
+
+		it('hides when the places are replaced', async () => {
+			const wrapper = await mountCanvas()
+
+			await wrapper.setProps({ places: [] })
+
+			expect(fake.popups[0]?.remove).toHaveBeenCalled()
+		})
+
 		it('still opens the place on click', async () => {
 			const wrapper = await mountCanvas()
 

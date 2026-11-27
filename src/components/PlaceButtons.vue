@@ -12,13 +12,12 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import MapOutlineIcon from 'vue-material-design-icons/MapOutline.vue'
 import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
+import { ICON_SIZE } from '../models/ui.ts'
 import { hasCoordinates } from '../utils/placeGeoJson.ts'
 
 const props = defineProps<{
 	place: Place
 }>()
-
-const ICON_SIZE = 20
 
 const { showOnMap } = usePlaceNavigation()
 

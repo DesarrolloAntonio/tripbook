@@ -20,6 +20,9 @@ export const MAP_POSITION_STORAGE_KEY = 'tripbook.map'
 
 export const MAX_ZOOM = 22
 
+/** Close enough to recognize the surroundings of a place. */
+export const PLACE_ZOOM = 12
+
 const COORDINATE_DECIMALS = 5
 
 const ZOOM_DECIMALS = 2

@@ -13,6 +13,8 @@ import NcRichText from '@nextcloud/vue/components/NcRichText'
 import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
 import CollectionChips from './CollectionChips.vue'
 import MapCanvas from './MapCanvas.vue'
+import { PLACE_ZOOM } from '../models/mapPosition.ts'
+import { ICON_SIZE } from '../models/ui.ts'
 import { useSettingsStore } from '../stores/settings.ts'
 import { hasCoordinates } from '../utils/placeGeoJson.ts'
 
@@ -20,15 +22,11 @@ const props = defineProps<{
 	place: Place
 }>()
 
-/** Close enough to recognize the surroundings of a place. */
-const STATIC_MAP_ZOOM = 12
-
 const settings = useSettingsStore()
 
-// A picture of one place has no use for its drive time.
-const mappedPlaces = computed(() => [{ ...props.place, travel: null }])
+const mappedPlaces = computed(() => [props.place])
 const mapPosition = computed(() => hasCoordinates(props.place)
-	? { lat: props.place.latitude, lon: props.place.longitude, zoom: STATIC_MAP_ZOOM }
+	? { lat: props.place.latitude, lon: props.place.longitude, zoom: PLACE_ZOOM }
 	: null)
 </script>
 
@@ -56,7 +54,7 @@ const mapPosition = computed(() => hasCoordinates(props.place)
 			target="_blank"
 			rel="noopener noreferrer">
 			<template #icon>
-				<OpenInNewIcon :size="20" />
+				<OpenInNewIcon :size="ICON_SIZE" />
 			</template>
 			{{ t('tripbook', 'Source') }}
 		</NcButton>

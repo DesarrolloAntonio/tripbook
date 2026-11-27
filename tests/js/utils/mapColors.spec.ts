@@ -11,11 +11,12 @@ function themed(variables: Record<string, string>) {
 }
 
 describe('readMapColors', () => {
-	it('reads the planned and visited colors from the Nextcloud theme', () => {
-		const colors = readMapColors(themed({ '--color-primary-element': ' #112233 ', '--color-success': '#445566' }))
+	it('reads the planned, visited and home colors from the Nextcloud theme', () => {
+		const colors = readMapColors(themed({ '--color-primary-element': ' #112233 ', '--color-element-success': '#445566', '--color-element-warning': '#778899' }))
 
 		expect(colors.planned).toBe('#112233')
 		expect(colors.visited).toBe('#445566')
+		expect(colors.home).toBe('#778899')
 	})
 
 	it('falls back for a variable the theme lacks', () => {

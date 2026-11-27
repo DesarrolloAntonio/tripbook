@@ -5,28 +5,26 @@
 
 <script setup lang="ts">
 import type { GeoJSONSource, MapLayerMouseEvent, Map as MapLibreMap } from 'maplibre-gl'
-import type { PlaceSummary } from '../api/types.ts'
 import type { MapPosition } from '../models/mapPosition.ts'
 import type { LatLon } from '../utils/geo.ts'
+import type { MappablePlace } from '../utils/mapPlacePopup.ts'
 import type { PopupPlace } from '../utils/mapPopup.ts'
 
 import { t } from '@nextcloud/l10n'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import MapOffIcon from 'vue-material-design-icons/MapMarkerOffOutline.vue'
-import { photoPreviewUrl } from '../api/photos.ts'
 import { logger } from '../logger.ts'
 import { reportError } from '../reportError.ts'
 import { addCategoryIcons } from '../utils/categoryIcons.ts'
-import { travelText } from '../utils/formatTravel.ts'
 import { readMapColors } from '../utils/mapColors.ts'
 import { CLUSTER_LAYER, CLUSTER_OPTIONS, HOME_SOURCE, mapLayers, PLACES_SOURCE, POINT_LAYER } from '../utils/mapLayers.ts'
-import { attachPlacePopup } from '../utils/mapPlacePopup.ts'
+import { attachPlacePopup, popupPlaceOf } from '../utils/mapPlacePopup.ts'
 import { createPinMarker } from '../utils/pinMarker.ts'
 import { placesBounds, placesToGeoJson, pointToGeoJson } from '../utils/placeGeoJson.ts'
 
 const props = defineProps<{
-	places: PlaceSummary[]
+	places: MappablePlace[]
 	home?: { lat: number, lon: number }
 	styleUrl: string
 	/** Where to start; null fits the places once they are known. */
@@ -50,8 +48,6 @@ const FIT_PADDING = 40
 /** A lone place would otherwise be fitted at the highest zoom. */
 const FIT_MAX_ZOOM = 14
 
-const POPUP_COVER_SIZE = 160
-
 const WORLD_VIEW: MapPosition = { lat: 20, lon: 0, zoom: 1 }
 
 const container = ref<HTMLElement | null>(null)
@@ -62,6 +58,7 @@ let destroyed = false
 let styleLoaded = false
 let fitPending = props.initialPosition === null
 let pinMarker: ReturnType<typeof createPinMarker> | undefined
+let hidePopup: (() => void) | undefined
 
 onMounted(async () => {
 	try {
@@ -88,9 +85,7 @@ async function createMap(): Promise<void> {
 	map = new maplibre.Map({ container: container.value, style: props.styleUrl, center: [start.lon, start.lat], zoom: start.zoom, interactive: !props.staticView })
 	if (!props.staticView) {
 		map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'top-right')
-	}
-	if (!props.staticView) {
-		attachPlacePopup(maplibre, map, POINT_LAYER, describePlace)
+		hidePopup = attachPlacePopup(maplibre, map, POINT_LAYER, describePlace)
 	}
 	map.on('load', onStyleLoaded)
 	map.on('moveend', announcePosition)
@@ -134,6 +129,8 @@ function showData(): void {
 	if (map === undefined || !styleLoaded) {
 		return
 	}
+	// The place under the pointer may be gone from the new list.
+	hidePopup?.()
 	map.getSource<GeoJSONSource>(PLACES_SOURCE)?.setData(placesToGeoJson(props.places))
 	map.getSource<GeoJSONSource>(HOME_SOURCE)?.setData(pointToGeoJson(props.home))
 	fitPlacesOnce()
@@ -158,12 +155,7 @@ function announcePosition(): void {
 
 function describePlace(id: string): PopupPlace | undefined {
 	const place = props.places.find((candidate) => candidate.id === id)
-	return place && {
-		name: place.name,
-		// Without a home there is no drive time, and the hint to set one would only be noise on hover.
-		detail: props.home === undefined ? null : travelText(place.travel, true),
-		coverUrl: place.coverPhotoId === null ? null : photoPreviewUrl(place.coverPhotoId, POPUP_COVER_SIZE, POPUP_COVER_SIZE),
-	}
+	return place && popupPlaceOf(place, props.home !== undefined)
 }
 
 function selectPlace(event: MapLayerMouseEvent): void {
@@ -209,55 +201,6 @@ function setCursor(cursor: string): void {
 }
 </style>
 
-<!-- The popup is built by MapLibre inside the map, outside of this component's scope. -->
 <style lang="scss">
-.place-popup {
-	// The card is only a hint: it must not take the pointer from the place below it (that would flicker).
-	pointer-events: none;
-
-	.maplibregl-popup-content {
-		padding: 0;
-		overflow: hidden;
-		border-radius: var(--border-radius-large);
-		background-color: var(--color-main-background);
-		color: var(--color-main-text);
-		box-shadow: 0 2px 8px var(--color-box-shadow);
-	}
-
-	.maplibregl-popup-tip {
-		border-top-color: var(--color-main-background);
-		border-bottom-color: var(--color-main-background);
-	}
-
-	.map-popup {
-		display: flex;
-		flex-direction: column;
-		width: calc(var(--default-grid-baseline) * 40);
-		max-width: 100%;
-
-		&__cover {
-			width: 100%;
-			aspect-ratio: 16 / 9;
-			object-fit: cover;
-		}
-
-		&__name,
-		&__detail {
-			padding: 0 calc(var(--default-grid-baseline) * 3);
-		}
-
-		&__name {
-			padding-top: calc(var(--default-grid-baseline) * 2);
-
-			&:last-child {
-				padding-bottom: calc(var(--default-grid-baseline) * 2);
-			}
-		}
-
-		&__detail {
-			padding-bottom: calc(var(--default-grid-baseline) * 2);
-			color: var(--color-text-maxcontrast);
-		}
-	}
-}
+@use '../styles/map-popup.scss';
 </style>

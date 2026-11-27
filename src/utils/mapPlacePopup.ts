@@ -5,21 +5,39 @@
 
 import type * as MapLibreModule from 'maplibre-gl'
 import type { MapLayerMouseEvent, Map as MapLibreMap } from 'maplibre-gl'
+import type { Place, PlaceTravel } from '../api/types.ts'
 import type { PopupPlace } from './mapPopup.ts'
 
+import { photoPreviewUrl } from '../api/photos.ts'
+import { travelText } from './formatTravel.ts'
 import { buildPopupContent } from './mapPopup.ts'
 
 type MapLibre = typeof MapLibreModule
 
+/** A place the map can show; only the listed ones know their drive time. */
+export type MappablePlace = Place & { travel?: PlaceTravel | null }
+
 /** Keeps the card clear of the marker. */
 const POPUP_OFFSET = 18
 
+const POPUP_COVER_SIZE = 160
+
+/** What the hover card tells about a place. Without a home there is no drive time to tell. */
+export function popupPlaceOf(place: MappablePlace, homeSet: boolean): PopupPlace {
+	return {
+		name: place.name,
+		detail: homeSet ? travelText(place.travel ?? null, true) : null,
+		coverUrl: place.coverPhotoId === null ? null : photoPreviewUrl(place.coverPhotoId, POPUP_COVER_SIZE, POPUP_COVER_SIZE),
+	}
+}
+
 /**
  * One hover card for the places of `layer`: shown while the pointer is over a place, gone when it
- * leaves. `describe` tells what to show for the id of a place.
+ * leaves or the map moves. `describe` tells what to show for the id of a place. Returns how to hide it.
  */
-export function attachPlacePopup(maplibre: MapLibre, map: MapLibreMap, layer: string, describe: (id: string) => PopupPlace | undefined): void {
+export function attachPlacePopup(maplibre: MapLibre, map: MapLibreMap, layer: string, describe: (id: string) => PopupPlace | undefined): () => void {
 	const popup = new maplibre.Popup({ closeButton: false, closeOnClick: false, offset: POPUP_OFFSET, className: 'place-popup' })
+	const hide = () => popup.remove()
 
 	map.on('mouseenter', layer, (event: MapLayerMouseEvent) => {
 		const feature = event.features?.[0]
@@ -33,5 +51,7 @@ export function attachPlacePopup(maplibre: MapLibre, map: MapLibreMap, layer: st
 			popup.setLngLat([lon, lat]).setDOMContent(buildPopupContent(place)).addTo(map)
 		}
 	})
-	map.on('mouseleave', layer, () => popup.remove())
+	map.on('mouseleave', layer, hide)
+	map.on('movestart', hide)
+	return hide
 }

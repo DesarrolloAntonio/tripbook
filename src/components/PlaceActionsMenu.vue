@@ -15,6 +15,7 @@ import DeleteIcon from 'vue-material-design-icons/DeleteOutline.vue'
 import MapMarkerIcon from 'vue-material-design-icons/MapMarkerOutline.vue'
 import PencilIcon from 'vue-material-design-icons/PencilOutline.vue'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
+import { ICON_SIZE } from '../models/ui.ts'
 import { googleMapsUrl, openStreetMapUrl } from '../utils/mapLinks.ts'
 import { hasCoordinates } from '../utils/placeGeoJson.ts'
 
@@ -25,8 +26,6 @@ const props = defineProps<{
 defineEmits<{
 	delete: []
 }>()
-
-const ICON_SIZE = 20
 
 const { editPlace } = usePlaceNavigation()
 

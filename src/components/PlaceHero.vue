@@ -63,7 +63,7 @@ const CATEGORY_ICON_SIZE = 16
 	&__name {
 		margin: 0;
 		color: inherit; // Nextcloud colours headings; this one sits on the gradient.
-		font-size: var(--font-size-xlarge, 1.4em);
+		font-size: 1.4em;
 		font-weight: bold;
 	}
 }
