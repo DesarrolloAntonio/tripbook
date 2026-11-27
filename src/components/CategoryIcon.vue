@@ -16,5 +16,5 @@ defineProps<{
 </script>
 
 <template>
-	<NcIconSvgWrapper :path="CATEGORY_ICON_PATHS[category]" :size="size ?? 20" />
+	<NcIconSvgWrapper :path="CATEGORY_ICON_PATHS[category]" :size="size ?? 20" inline />
 </template>

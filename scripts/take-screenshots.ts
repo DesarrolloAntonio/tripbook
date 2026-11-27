@@ -10,17 +10,23 @@
  *   node scripts/take-screenshots.ts [nextcloud-url]     (default http://localhost:8089)
  *
  * The account is NC_USER / NC_PASS (default admin / admin); CHROMIUM_PATH selects a system Chromium.
- * The map loads its tiles from the configured style, so this needs access to it.
+ * The map loads its tiles from the configured style, so this needs access to it. Drive times
+ * come from a local routing stub with plausible values (the install must be local: it is
+ * configured with occ).
  */
 
 import type { Page } from '@playwright/test'
+import type { LatLon } from '../src/utils/geo.ts'
+import type { StubRoute } from '../tests/e2e/support/routing.ts'
 
 import { chromium } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { login } from '../tests/e2e/support/nextcloud.ts'
+import { distanceInMeters } from '../src/utils/geo.ts'
+import { login, tripbookApi } from '../tests/e2e/support/nextcloud.ts'
+import { computeAllDriveTimes, routeThrough, startRoutingStub } from '../tests/e2e/support/routing.ts'
 
 const OUTPUT_DIRECTORY = join(dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'screenshots')
 const VIEWPORT = { width: 1440, height: 900 }
@@ -33,7 +39,39 @@ const MAP_SETTLE_MS = 8000
 const SLOW_SERVER_TIMEOUT_MS = 120_000
 
 /** A place the demo data does not have, to show a filled form. */
-const NEW_PLACE = { name: 'Mont-Saint-Michel', coordinates: '48.6361, -1.5115', location: 'Normandy, France' }
+const NEW_PLACE = { name: 'Matterhorn', coordinates: '45.9763, 7.6586', location: 'Zermatt, Switzerland' }
+
+/** Roads wind: a drive is about this much longer than the straight line. */
+const ROAD_DETOUR = 1.3
+
+/** 80 km/h, an average over motorways and country roads. */
+const AVERAGE_SPEED_METERS_PER_SECOND = 80 / 3.6
+
+function plausibleDrive(from: LatLon, to: LatLon): StubRoute {
+	const distance = distanceInMeters(from, to) * ROAD_DETOUR
+	return { distance, duration: distance / AVERAGE_SPEED_METERS_PER_SECOND }
+}
+
+/** Recalculates every drive time of the account through a routing stub with plausible values. */
+async function computePlausibleDriveTimes(baseURL: string): Promise<void> {
+	const stub = await startRoutingStub(plausibleDrive)
+	const restoreRouting = await routeThrough(stub)
+	const api = await tripbookApi(baseURL)
+	try {
+		const { home } = (await (await api.get('settings')).json()).ocs.data
+		if (home === null) {
+			throw new Error('The account has no home: run scripts/seed-demo.php first')
+		}
+		// Moving the home queues the recalculation of all drive times.
+		await api.put('settings', { data: { home: null } })
+		await api.put('settings', { data: { home } })
+		await computeAllDriveTimes()
+	} finally {
+		await api.dispose()
+		await restoreRouting()
+		await stub.stop()
+	}
+}
 
 async function open(page: Page, path: string): Promise<void> {
 	await page.goto(`${APP_PATH}${path}`, { waitUntil: 'networkidle' })
@@ -49,14 +87,19 @@ async function waitForVisibleImages(page: Page): Promise<void> {
 		.every((image) => image.complete))
 }
 
+/** Without the focus ring of the last control used. */
 async function capture(page: Page, name: string): Promise<void> {
+	await page.evaluate(() => {
+		if (document.activeElement instanceof HTMLElement) {
+			document.activeElement.blur()
+		}
+	})
 	await page.screenshot({ path: join(OUTPUT_DIRECTORY, `${name}.png`) })
 }
 
 async function captureGrid(page: Page): Promise<void> {
-	// Nearest first: the farthest places have no sensible drive time.
 	await open(page, '/?sort=travel')
-	await page.getByRole('link', { name: /Eiffel Tower/ }).waitFor()
+	await page.getByRole('link', { name: /Neuschwanstein Castle/ }).waitFor()
 	await waitForVisibleImages(page)
 	await capture(page, 'grid')
 }
@@ -74,8 +117,8 @@ async function captureMap(page: Page): Promise<void> {
 
 async function captureSidebar(page: Page): Promise<void> {
 	await open(page, '/')
-	await page.getByRole('link', { name: /Eiffel Tower/ }).click()
-	await page.getByRole('complementary').getByRole('heading', { name: 'Eiffel Tower' }).waitFor()
+	await page.getByRole('link', { name: /Neuschwanstein Castle/ }).click()
+	await page.getByRole('complementary').getByRole('heading', { name: 'Neuschwanstein Castle' }).waitFor()
 	await waitForVisibleImages(page)
 	await waitForMap(page)
 	await capture(page, 'sidebar')
@@ -95,6 +138,7 @@ async function captureForm(page: Page): Promise<void> {
 async function main(): Promise<void> {
 	const baseURL = process.argv[2] ?? 'http://localhost:8089'
 	mkdirSync(OUTPUT_DIRECTORY, { recursive: true })
+	await computePlausibleDriveTimes(baseURL)
 	const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
 	try {
 		const page = await browser.newPage({ baseURL, viewport: VIEWPORT, colorScheme: 'light' })

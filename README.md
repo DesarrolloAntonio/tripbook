@@ -151,9 +151,11 @@ composer, clones Nextcloud `stable35` into `~/nc35`, installs it with SQLite
 To look at the app in a browser instead, copy `.env.example` to `.env`, edit it
 and run `docker compose -f compose.dev.yaml up -d`.
 
-To fill an account with demo data (twelve well-known places with generated
-placeholder photos, three collections and a home), serve the install, for
-example with `php -S localhost:8089 -t ~/nc35`, and run:
+To fill an account with demo data (twelve famous European places with a
+credited photo from Wikimedia Commons each, or generated placeholders when
+Commons cannot be reached, three collections and, on an account without one, a
+home in Munich), serve the install, for example with
+`php -S localhost:8089 -t ~/nc35`, and run:
 
 ```bash
 php scripts/seed-demo.php http://localhost:8089     # NC_USER / NC_PASS, default admin / admin
@@ -199,7 +201,9 @@ which lists the strings of the source that have no translation and regenerates
 With the demo data in the install and the server running,
 `CHROMIUM_PATH=/usr/bin/chromium npm run screenshots` writes the images of this
 file to `docs/screenshots/` (1440 x 900, light theme). It needs access to the
-map style host.
+map style host, and recalculates the drive times of the account through a
+local routing stub (straight-line distance x 1.3 at 80 km/h), which it
+configures with `occ`.
 
 ## License
 
