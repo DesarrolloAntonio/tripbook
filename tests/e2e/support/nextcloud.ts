@@ -6,6 +6,13 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 
 import { request } from '@playwright/test'
+import { execFile } from 'node:child_process'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+
+/** The Nextcloud the tests run against (see playwright.config.ts). */
+export const NEXTCLOUD_ROOT = process.env.NEXTCLOUD_ROOT ?? join(homedir(), 'nc35')
 
 export const USER = process.env.NC_USER ?? 'admin'
 
@@ -35,4 +42,12 @@ export function tripbookApi(baseURL: string): Promise<APIRequestContext> {
 		httpCredentials: { username: USER, password: PASSWORD, send: 'always' },
 		extraHTTPHeaders: { 'OCS-APIRequest': 'true', Accept: 'application/json' },
 	})
+}
+
+const execFileAsync = promisify(execFile)
+
+/** Runs an `occ` command of the Nextcloud under test and returns its output; asynchronous, so that stubs of this process can answer the command's requests. */
+export async function occ(...args: string[]): Promise<string> {
+	const { stdout } = await execFileAsync('php', [join(NEXTCLOUD_ROOT, 'occ'), ...args])
+	return stdout
 }

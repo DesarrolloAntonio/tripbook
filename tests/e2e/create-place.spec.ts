@@ -7,14 +7,13 @@ import type { APIRequestContext } from '@playwright/test'
 
 import { expect, test } from '@playwright/test'
 import { login, openApp, tripbookApi } from './support/nextcloud.ts'
+import { stubMapStyle } from './support/places.ts'
 
 // Unique, so a leftover of an aborted run cannot satisfy the assertions.
 const NAME = `Created tower ${Date.now()}`
 
 /** What the geocoder answers, so that no request leaves for Nominatim. */
 const GEOCODE_RESULTS = [{ lat: 48.8584, lon: 2.2945, label: `${NAME}, Champ de Mars, Paris, France` }]
-
-const EMPTY_STYLE = { version: 8, sources: {}, layers: [] }
 
 let api: APIRequestContext | undefined
 
@@ -33,7 +32,7 @@ test.afterAll(async () => {
 
 test('a place created from a search result opens in the sidebar and shows in the grid', async ({ page }) => {
 	await page.route(/\/api\/v1\/geocode/, (route) => route.fulfill({ json: { ocs: { meta: { status: 'ok', statuscode: 200 }, data: GEOCODE_RESULTS } } }))
-	await page.route(/\/styles\//, (route) => route.fulfill({ json: EMPTY_STYLE }))
+	await stubMapStyle(page)
 	await login(page)
 	await openApp(page)
 

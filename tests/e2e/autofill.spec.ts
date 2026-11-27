@@ -7,12 +7,11 @@ import type { APIRequestContext } from '@playwright/test'
 
 import { expect, test } from '@playwright/test'
 import { login, openApp, tripbookApi } from './support/nextcloud.ts'
+import { stubMapStyle } from './support/places.ts'
 import { solidPng } from './support/png.ts'
 
 // Unique, so a leftover of an aborted run cannot satisfy the assertions.
 const NAME = `Autofilled tower ${Date.now()}`
-
-const EMPTY_STYLE = { version: 8, sources: {}, layers: [] }
 
 const THUMB_URL = 'https://upload.example/thumb.png'
 
@@ -69,7 +68,7 @@ test.afterAll(async () => {
 
 test('the form is filled from the web and the chosen photo is imported after saving', async ({ page }) => {
 	const imports: unknown[] = []
-	await page.route(/\/styles\//, (route) => route.fulfill({ json: EMPTY_STYLE }))
+	await stubMapStyle(page)
 	await page.route(THUMB_URL, (route) => route.fulfill({ body: solidPng(8, [30, 120, 200]), contentType: 'image/png' }))
 	await page.route(/\/api\/v1\/autofill$/, (route) => route.fulfill({ status: 202, json: ocs({ id: 'job-1' }) }))
 	await page.route(/\/api\/v1\/autofill\/job-1$/, (route) => route.fulfill({ json: ocs(AUTOFILL) }))

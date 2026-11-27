@@ -5,11 +5,10 @@
 
 import { expect, test } from '@playwright/test'
 import { login, openApp } from './support/nextcloud.ts'
-
-const EMPTY_STYLE = { version: 8, sources: {}, layers: [] }
+import { stubMapStyle } from './support/places.ts'
 
 test('the settings dialog blocks an invalid photo folder and offers the donation', async ({ page }) => {
-	await page.route(/\/styles\//, (route) => route.fulfill({ json: EMPTY_STYLE }))
+	await stubMapStyle(page)
 	await login(page)
 	await openApp(page)
 

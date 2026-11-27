@@ -4,17 +4,15 @@
  */
 
 import { defineConfig, devices } from '@playwright/test'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { NEXTCLOUD_ROOT } from './tests/e2e/support/nextcloud.ts'
 
 /*
  * End-to-end tests against a development Nextcloud with Tripbook enabled, served by PHP's
  * built-in web server (like tests/Integration/Controller/OcsHttpTestCase.php does).
- *   NEXTCLOUD_ROOT  the Nextcloud install (default ~/nc35)
+ *   NEXTCLOUD_ROOT  the Nextcloud install (default ~/nc35, see tests/e2e/support/nextcloud.ts)
  *   E2E_PORT        the port to serve it on (default 8089)
  *   CHROMIUM_PATH   a system Chromium instead of Playwright's own (e.g. /usr/bin/chromium)
  */
-const nextcloudRoot = process.env.NEXTCLOUD_ROOT ?? join(homedir(), 'nc35')
 const port = Number(process.env.E2E_PORT ?? 8089)
 // "localhost" is a trusted domain of a default install.
 const baseURL = `http://localhost:${port}`
@@ -34,7 +32,7 @@ export default defineConfig({
 		screenshot: 'only-on-failure',
 	},
 	webServer: {
-		command: `php -S localhost:${port} -t ${nextcloudRoot}`,
+		command: `php -S localhost:${port} -t ${NEXTCLOUD_ROOT}`,
 		url: `${baseURL}/status.php`,
 		reuseExistingServer: !process.env.CI,
 	},
