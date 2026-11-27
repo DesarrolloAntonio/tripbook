@@ -8,14 +8,15 @@
 		"build": "vite build",
 		"dev": "vite --mode development build",
 		"watch": "vite --mode development build --watch",
-		"lint": "eslint src tests/js tests/e2e",
-		"lint:fix": "eslint src tests/js tests/e2e --fix",
+		"lint": "eslint src tests/js tests/e2e scripts",
+		"lint:fix": "eslint src tests/js tests/e2e scripts --fix",
 		"stylelint": "stylelint 'src/**/*.vue' 'src/**/*.scss' 'src/**/*.css' --allow-empty-input",
 		"stylelint:fix": "stylelint 'src/**/*.vue' 'src/**/*.scss' 'src/**/*.css' --allow-empty-input --fix",
 		"typecheck": "vue-tsc --noEmit",
 		"test": "vitest run",
 		"test:watch": "vitest",
-		"test:e2e": "playwright test"
+		"test:e2e": "playwright test",
+		"l10n": "node scripts/extract-l10n.mjs"
 	},
 	"browserslist": [
 		"extends @nextcloud/browserslist-config"
