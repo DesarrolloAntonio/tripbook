@@ -191,4 +191,35 @@ describe('places store', () => {
 		expect(places.items.map((place) => place.id)).toEqual(['place-2'])
 		expect(places.byId['place-1']).toBeUndefined()
 	})
+
+	it('lists the grid again from the first page, e.g. after a new place', async () => {
+		vi.mocked(listPlaces).mockResolvedValue({ items: summaries(1), hiddenNoTravel: 0 })
+		const places = usePlacesStore()
+		places.setQuery({ status: 'planned' })
+		await places.loadPage(true)
+		vi.mocked(listPlaces).mockResolvedValue({ items: summaries(2), hiddenNoTravel: 0 })
+
+		await places.relist('grid')
+
+		expect(listPlaces).toHaveBeenLastCalledWith({ status: 'planned' }, PLACES_PAGE_SIZE, 0)
+		expect(places.items).toHaveLength(2)
+	})
+
+	it('lists the map again with the filter it was loaded for', async () => {
+		vi.mocked(listPlaces).mockResolvedValue({ items: summaries(1), hiddenNoTravel: 0 })
+		const places = usePlacesStore()
+		await places.loadAllForMap({ category: 'hotel' })
+		vi.mocked(listPlaces).mockResolvedValue({ items: summaries(2), hiddenNoTravel: 0 })
+
+		await places.relist('map')
+
+		expect(listPlaces).toHaveBeenLastCalledWith({ category: 'hotel' }, expect.any(Number), 0)
+		expect(places.mapItems).toHaveLength(2)
+	})
+
+	it('does not list what was never loaded', async () => {
+		await usePlacesStore().relist('map')
+
+		expect(listPlaces).not.toHaveBeenCalled()
+	})
 })

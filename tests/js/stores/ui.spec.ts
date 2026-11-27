@@ -40,4 +40,34 @@ describe('ui store', () => {
 		expect(ui.sidebarPlaceId).toBe('p1')
 		expect(ui.view).toBe('map')
 	})
+
+	it('opens the new place form over the view it was asked from', () => {
+		const ui = useUiStore()
+
+		ui.followRoute({ name: RouteName.MapNewPlace, params: {} })
+
+		expect(ui.placeForm).toEqual({ placeId: null })
+		expect(ui.view).toBe('map')
+		expect(ui.sidebarPlaceId).toBeNull()
+	})
+
+	it('opens the edit form of a place instead of its sidebar', () => {
+		const ui = useUiStore()
+		ui.followRoute({ name: RouteName.Place, params: { id: 'p1' } })
+
+		ui.followRoute({ name: RouteName.EditPlace, params: { id: 'p1' } })
+
+		expect(ui.placeForm).toEqual({ placeId: 'p1' })
+		expect(ui.view).toBe('grid')
+		expect(ui.sidebarPlaceId).toBeNull()
+	})
+
+	it('closes the form on any other route', () => {
+		const ui = useUiStore()
+		ui.followRoute({ name: RouteName.NewPlace, params: {} })
+
+		ui.followRoute({ name: RouteName.Places, params: {} })
+
+		expect(ui.placeForm).toBeNull()
+	})
 })

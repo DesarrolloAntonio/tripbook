@@ -25,6 +25,12 @@ const fake = vi.hoisted(() => ({
 		addControl: Mock
 		remove: () => void
 	}>,
+	markers: [] as Array<{
+		options: Record<string, unknown>
+		lngLat: [number, number]
+		handlers: Map<string, Handler>
+		remove: Mock
+	}>,
 }))
 
 vi.mock('../../../src/utils/categoryIcons.ts', () => ({ addCategoryIcons: vi.fn() }))
@@ -43,6 +49,8 @@ vi.mock('maplibre-gl', () => {
 		getCanvas = () => ({ style: {} })
 		getCenter = () => ({ lat: 40.5, lng: -3.5 })
 		getZoom = () => 6
+		// Only Spain is in view.
+		getBounds = () => ({ contains: ([lon, lat]: [number, number]) => lon > -10 && lon < 4 && lat > 36 && lat < 44 })
 		options: Record<string, unknown>
 		constructor(options: Record<string, unknown>) {
 			this.options = options
@@ -73,7 +81,35 @@ vi.mock('maplibre-gl', () => {
 		}
 	}
 	class NavigationControl {}
-	return { Map: FakeMap, NavigationControl, setWorkerUrl: vi.fn() }
+	class FakeMarker {
+		handlers = new Map<string, Handler>()
+		lngLat: [number, number] = [0, 0]
+		remove = vi.fn()
+		options: Record<string, unknown>
+		constructor(options: Record<string, unknown>) {
+			this.options = options
+			fake.markers.push(this)
+		}
+
+		setLngLat(lngLat: [number, number]): this {
+			this.lngLat = lngLat
+			return this
+		}
+
+		getLngLat() {
+			return { lng: this.lngLat[0], lat: this.lngLat[1] }
+		}
+
+		addTo(): this {
+			return this
+		}
+
+		on(type: string, handler: Handler): this {
+			this.handlers.set(type, handler)
+			return this
+		}
+	}
+	return { Map: FakeMap, Marker: FakeMarker, NavigationControl, setWorkerUrl: vi.fn() }
 })
 
 const PLACES = [
@@ -100,6 +136,7 @@ async function mountCanvas(props: Partial<InstanceType<typeof MapCanvas>['$props
 describe('MapCanvas', () => {
 	beforeEach(() => {
 		fake.instances.length = 0
+		fake.markers.length = 0
 	})
 
 	it('puts only the places with coordinates on the map', async () => {
@@ -193,5 +230,55 @@ describe('MapCanvas', () => {
 		wrapper.unmount()
 
 		expect(currentMap().remove).toHaveBeenCalled()
+	})
+
+	describe('when pickable', () => {
+		it('emits the clicked point', async () => {
+			const wrapper = await mountCanvas({ places: [], pickable: true })
+
+			currentMap().handlers.get('click')?.({ lngLat: { lat: 41.5, lng: -2.5 } })
+
+			expect(wrapper.emitted('pick')).toEqual([[{ lat: 41.5, lon: -2.5 }]])
+		})
+
+		it('does not pick by default', async () => {
+			await mountCanvas()
+
+			expect(currentMap().handlers.has('click')).toBe(false)
+		})
+
+		it('shows the pin as one draggable marker that emits where it was dropped', async () => {
+			const wrapper = await mountCanvas({ places: [], pickable: true, pin: { lat: 40, lon: -3 } })
+
+			const marker = fake.markers[0]
+			expect(fake.markers).toHaveLength(1)
+			expect(marker?.options.draggable).toBe(true)
+			expect(marker?.lngLat).toEqual([-3, 40])
+			// The user drags it.
+			marker!.lngLat = [-3.1, 40.2]
+			marker?.handlers.get('dragend')?.({})
+
+			expect(wrapper.emitted('pick')).toEqual([[{ lat: 40.2, lon: -3.1 }]])
+		})
+
+		it('moves the marker to a new pin and brings a pin out of view into view', async () => {
+			const wrapper = await mountCanvas({ places: [], pickable: true, pin: { lat: 40, lon: -3 } })
+
+			await wrapper.setProps({ pin: { lat: 40.1, lon: -3.2 } })
+			expect(fake.markers).toHaveLength(1)
+			expect(fake.markers[0]?.lngLat).toEqual([-3.2, 40.1])
+			expect(currentMap().easeTo).not.toHaveBeenCalled()
+
+			await wrapper.setProps({ pin: { lat: 48.85, lon: 2.29 } })
+			expect(currentMap().easeTo).toHaveBeenCalledWith(expect.objectContaining({ center: [2.29, 48.85] }))
+		})
+
+		it('removes the marker when the pin is cleared', async () => {
+			const wrapper = await mountCanvas({ places: [], pickable: true, pin: { lat: 40, lon: -3 } })
+
+			await wrapper.setProps({ pin: null })
+
+			expect(fake.markers[0]?.remove).toHaveBeenCalled()
+		})
 	})
 })

@@ -9,19 +9,15 @@ import type { Place, PlaceFields } from '../api/types.ts'
 import { showInfo, showSuccess } from '@nextcloud/dialogs'
 import { t } from '@nextcloud/l10n'
 import { computed, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
 import { ApiError, conflictingEntity, NOT_FOUND } from '../api/http.ts'
 import { reportError } from '../reportError.ts'
-import { RouteName } from '../routeNames.ts'
 import { usePlacesStore } from '../stores/places.ts'
-import { useUiStore } from '../stores/ui.ts'
+import { usePlaceNavigation } from './usePlaceNavigation.ts'
 
 /** What the place sidebar does with the place it shows: load, save a change, delete, close. */
 export function usePlaceSidebar(placeId: Ref<string>) {
 	const places = usePlacesStore()
-	const ui = useUiStore()
-	const route = useRoute()
-	const router = useRouter()
+	const { showList } = usePlaceNavigation()
 
 	const place = computed<Place | undefined>(() => places.byId[placeId.value])
 	const travel = computed(() => places.summaryOf(placeId.value)?.travel ?? null)
@@ -43,8 +39,7 @@ export function usePlaceSidebar(placeId: Ref<string>) {
 
 	/** Back to the view the sidebar was opened over, with its filters (and map position). */
 	function close(): Promise<unknown> {
-		const name = ui.view === 'map' ? RouteName.Map : RouteName.Places
-		return router.push({ name, query: route.query })
+		return showList()
 	}
 
 	// Saves run one after the other: each is based on the version the previous one produced.

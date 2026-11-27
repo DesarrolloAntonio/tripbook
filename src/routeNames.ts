@@ -10,7 +10,26 @@ export const RouteName = {
 	/** A place opened over the map. */
 	MapPlace: 'map-place',
 	NewPlace: 'place-new',
+	MapNewPlace: 'map-place-new',
+	EditPlace: 'place-edit',
+	MapEditPlace: 'map-place-edit',
 	Collection: 'collection',
 } as const
 
 export type RouteName = typeof RouteName[keyof typeof RouteName]
+
+/** What lies under the sidebar and the place form. */
+export type ViewMode = 'grid' | 'map'
+
+export interface ViewRoutes {
+	list: RouteName
+	place: RouteName
+	newPlace: RouteName
+	editPlace: RouteName
+}
+
+/** The same pages over the grid or over the map, so that the view under them stays. */
+export const VIEW_ROUTES: Record<ViewMode, ViewRoutes> = {
+	grid: { list: RouteName.Places, place: RouteName.Place, newPlace: RouteName.NewPlace, editPlace: RouteName.EditPlace },
+	map: { list: RouteName.Map, place: RouteName.MapPlace, newPlace: RouteName.MapNewPlace, editPlace: RouteName.MapEditPlace },
+}

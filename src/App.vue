@@ -20,6 +20,15 @@ const PlaceSidebar = defineAsyncComponent({
 	},
 })
 
+// Only needed once the form is opened; it brings the map picker with it.
+const PlaceFormModal = defineAsyncComponent({
+	loader: () => import('./components/PlaceFormModal.vue'),
+	onError: (error, _retry, fail) => {
+		reportError(t('tripbook', 'Could not load the place form'), error)
+		fail()
+	},
+})
+
 const ui = useUiStore()
 </script>
 
@@ -28,5 +37,9 @@ const ui = useUiStore()
 		<AppNavigation />
 		<RouterView />
 		<PlaceSidebar v-if="ui.sidebarPlaceId" :placeId="ui.sidebarPlaceId" />
+		<PlaceFormModal
+			v-if="ui.placeForm"
+			:key="ui.placeForm.placeId ?? 'new'"
+			:placeId="ui.placeForm.placeId" />
 	</NcContent>
 </template>

@@ -5,6 +5,7 @@
 
 import type { NewPlace, PlaceFilter } from '../api/places.ts'
 import type { Place, PlaceFields, PlaceSummary, PlaceTravel } from '../api/types.ts'
+import type { ViewMode } from '../routeNames.ts'
 
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
@@ -116,6 +117,17 @@ export const usePlacesStore = defineStore('places', () => {
 		})
 	}
 
+	/** Lists the places of `view` again (if it was loaded), e.g. after creating one that may match its filter. */
+	async function relist(view: ViewMode): Promise<void> {
+		if (view === 'map') {
+			if (mapQuery.value !== null) {
+				await loadAllForMap(mapQuery.value)
+			}
+		} else if (loaded.value) {
+			await loadPage(true)
+		}
+	}
+
 	function isMapLoadedFor(filter: PlaceFilter): boolean {
 		return mapQuery.value !== null && samePlaceQuery(filter, mapQuery.value)
 	}
@@ -189,5 +201,5 @@ export const usePlacesStore = defineStore('places', () => {
 		byId.value = others
 	}
 
-	return { query, items, hiddenNoTravel, loading, loaded, hasMore, mapItems, mapTruncated, byId, routeQuery, setQuery, loadPage, loadAllForMap, isMapLoadedFor, summaryOf, fetchOne, refresh, create, update, remove }
+	return { query, items, hiddenNoTravel, loading, loaded, hasMore, mapItems, mapTruncated, byId, routeQuery, setQuery, loadPage, loadAllForMap, relist, isMapLoadedFor, summaryOf, fetchOne, refresh, create, update, remove }
 })

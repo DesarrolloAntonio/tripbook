@@ -7,12 +7,14 @@
 import type { GeoJSONSource, MapLayerMouseEvent, Map as MapLibreMap } from 'maplibre-gl'
 import type { Place } from '../api/types.ts'
 import type { MapPosition } from '../models/mapPosition.ts'
+import type { LatLon } from '../utils/geo.ts'
 
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { logger } from '../logger.ts'
 import { addCategoryIcons } from '../utils/categoryIcons.ts'
 import { readMapColors } from '../utils/mapColors.ts'
 import { CLUSTER_LAYER, CLUSTER_OPTIONS, HOME_SOURCE, mapLayers, PLACES_SOURCE, POINT_LAYER } from '../utils/mapLayers.ts'
+import { createPinMarker } from '../utils/pinMarker.ts'
 import { placesBounds, placesToGeoJson, pointToGeoJson } from '../utils/placeGeoJson.ts'
 
 const props = defineProps<{
@@ -23,11 +25,16 @@ const props = defineProps<{
 	initialPosition: MapPosition | null
 	/** A small picture of a place: no panning, zooming or controls. */
 	staticView?: boolean
+	/** Choosing a location: a click or dropping the pin emits `pick`. */
+	pickable?: boolean
+	/** The chosen location, shown as a draggable marker when pickable. */
+	pin?: LatLon | null
 }>()
 
 const emit = defineEmits<{
 	select: [id: string]
 	move: [position: MapPosition]
+	pick: [point: LatLon]
 }>()
 
 const FIT_PADDING = 40
@@ -42,6 +49,7 @@ let map: MapLibreMap | undefined
 let destroyed = false
 let styleLoaded = false
 let fitPending = props.initialPosition === null
+let pinMarker: ReturnType<typeof createPinMarker> | undefined
 
 onMounted(async () => {
 	// MapLibre is large: it is fetched with the map, not with the app.
@@ -63,6 +71,11 @@ onMounted(async () => {
 	map.on('load', onStyleLoaded)
 	map.on('moveend', announcePosition)
 	map.on('error', ({ error }) => logger.error('Map error', { error }))
+	if (props.pickable) {
+		map.on('click', ({ lngLat }) => emit('pick', { lat: lngLat.lat, lon: lngLat.lng }))
+		pinMarker = createPinMarker(maplibre, map, (point) => emit('pick', point))
+		pinMarker.show(props.pin)
+	}
 })
 
 onBeforeUnmount(() => {
@@ -71,6 +84,7 @@ onBeforeUnmount(() => {
 })
 
 watch(() => [props.places, props.home], showData)
+watch(() => props.pin, (pin) => pinMarker?.show(pin))
 
 function onStyleLoaded(): void {
 	if (map === undefined) {

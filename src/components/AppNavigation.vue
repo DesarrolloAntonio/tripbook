@@ -6,7 +6,6 @@
 <script setup lang="ts">
 import { t } from '@nextcloud/l10n'
 import { computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
 import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
 import NcAppNavigationCaption from '@nextcloud/vue/components/NcAppNavigationCaption'
 import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
@@ -21,6 +20,7 @@ import CategoryIcon from './CategoryIcon.vue'
 import CollectionNavigationItem from './CollectionNavigationItem.vue'
 import FilterNavigationItem from './FilterNavigationItem.vue'
 import { CATEGORIES } from '../api/types.ts'
+import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
 import { categoryPlural } from '../models/place.ts'
 import { reportError } from '../reportError.ts'
 import { RouteName } from '../routeNames.ts'
@@ -29,7 +29,7 @@ import { usePlacesStore } from '../stores/places.ts'
 import { useStatsStore } from '../stores/stats.ts'
 import { useUiStore } from '../stores/ui.ts'
 
-const router = useRouter()
+const { createPlace } = usePlaceNavigation()
 const statsStore = useStatsStore()
 const collections = useCollectionsStore()
 const places = usePlacesStore()
@@ -49,7 +49,7 @@ onMounted(async () => {
 <template>
 	<NcAppNavigation :aria-label="t('tripbook', 'Places')">
 		<template #list>
-			<NcAppNavigationNew :text="t('tripbook', 'New place')" @click="router.push({ name: RouteName.NewPlace })">
+			<NcAppNavigationNew :text="t('tripbook', 'New place')" @click="createPlace">
 				<template #icon>
 					<PlusIcon :size="20" />
 				</template>

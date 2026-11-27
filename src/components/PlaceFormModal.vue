@@ -1,0 +1,104 @@
+<!--
+  - SPDX-FileCopyrightText: 2026 Tripbook contributors
+  - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+
+<script setup lang="ts">
+import { t } from '@nextcloud/l10n'
+import { computed, onMounted } from 'vue'
+import NcButton from '@nextcloud/vue/components/NcButton'
+import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
+import NcModal from '@nextcloud/vue/components/NcModal'
+import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
+import PlaceConflictDialog from './PlaceConflictDialog.vue'
+import PlaceForm from './PlaceForm.vue'
+import { usePlaceForm } from '../composables/usePlaceForm.ts'
+import { reportError } from '../reportError.ts'
+import { useTagsStore } from '../stores/tags.ts'
+
+const props = defineProps<{
+	/** The place to edit; null creates a new one. */
+	placeId: string | null
+}>()
+
+// The form keeps its place for its whole life: App.vue keys it by the place.
+const form = usePlaceForm(props.placeId)
+const { draft, errors, loading, saving, conflict, duplicates, collectionIds, pendingPhotos, uploads } = form
+const tags = useTagsStore()
+
+const title = computed(() => form.isNew ? t('tripbook', 'New place') : t('tripbook', 'Edit place'))
+const submitLabel = computed(() => {
+	if (!form.isNew) {
+		return t('tripbook', 'Save')
+	}
+	return duplicates.value.length > 0 ? t('tripbook', 'Create anyway') : t('tripbook', 'Create')
+})
+const duplicateNames = computed(() => duplicates.value.map((place) => place.name).join(', '))
+
+onMounted(async () => {
+	await Promise.all([form.load(), loadTags()])
+})
+
+async function loadTags(): Promise<void> {
+	try {
+		await tags.load()
+	} catch (error) {
+		reportError(t('tripbook', 'Could not load the tags'), error)
+	}
+}
+</script>
+
+<template>
+	<NcModal :name="title" size="large" @close="form.close">
+		<form class="place-form-modal" :aria-label="title" @submit.prevent="form.submit">
+			<h2 class="place-form-modal__title">
+				{{ title }}
+			</h2>
+			<NcLoadingIcon v-if="loading" :size="44" />
+			<template v-else>
+				<PlaceForm
+					v-model:collectionIds="collectionIds"
+					:draft="draft"
+					:errors="errors"
+					:pendingPhotos="pendingPhotos"
+					:uploads="uploads"
+					@change="form.change"
+					@addPhotos="form.addPhotos" />
+				<NcNoteCard v-if="duplicates.length > 0" type="warning" :heading="t('tripbook', 'This place may already be in your library')">
+					{{ t('tripbook', 'Similar places nearby: {names}', { names: duplicateNames }) }}
+				</NcNoteCard>
+				<div class="place-form-modal__actions">
+					<NcButton variant="tertiary" @click="form.close">
+						{{ t('tripbook', 'Cancel') }}
+					</NcButton>
+					<NcButton type="submit" variant="primary" :disabled="saving || draft.name.trim() === ''">
+						{{ submitLabel }}
+					</NcButton>
+				</div>
+			</template>
+		</form>
+		<PlaceConflictDialog
+			:open="conflict !== null"
+			@reload="form.reloadConflict"
+			@overwrite="form.overwriteConflict" />
+	</NcModal>
+</template>
+
+<style scoped lang="scss">
+.place-form-modal {
+	display: flex;
+	flex-direction: column;
+	gap: calc(var(--default-grid-baseline) * 4);
+	padding: calc(var(--default-grid-baseline) * 4);
+
+	&__title {
+		margin: 0;
+	}
+
+	&__actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: calc(var(--default-grid-baseline) * 2);
+	}
+}
+</style>

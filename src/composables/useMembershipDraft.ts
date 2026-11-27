@@ -1,0 +1,45 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Tripbook contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import type { Membership } from '../api/types.ts'
+
+import { n } from '@nextcloud/l10n'
+import { ref, shallowRef } from 'vue'
+import { createMembership, deleteMembership, listMemberships } from '../api/memberships.ts'
+import { membershipChanges } from '../models/membershipChanges.ts'
+import { reportError } from '../reportError.ts'
+import { useStatsStore } from '../stores/stats.ts'
+
+/** The collections chosen in the place form; saved as memberships once the place is saved. */
+export function useMembershipDraft() {
+	const current = shallowRef<Membership[]>([])
+	const selectedIds = ref<string[]>([])
+
+	/** Starts from the collections place `placeId` belongs to. */
+	async function load(placeId: string): Promise<void> {
+		current.value = await listMemberships({ placeId })
+		selectedIds.value = current.value.map((membership) => membership.collectionId)
+	}
+
+	/** Joins and leaves collections to match the selection; failures are reported together. */
+	async function save(placeId: string): Promise<void> {
+		const { join, leave } = membershipChanges(current.value, selectedIds.value)
+		const results = await Promise.allSettled([
+			...join.map((collectionId) => createMembership(placeId, collectionId)),
+			...leave.map((membership) => deleteMembership(membership.id)),
+		])
+		if (results.length === 0) {
+			return
+		}
+		void useStatsStore().reload()
+		const failures = results.flatMap((result) => result.status === 'rejected' ? [result.reason] : [])
+		if (failures.length > 0) {
+			const message = n('tripbook', 'The place was saved, but %n collection could not be changed', 'The place was saved, but %n collections could not be changed', failures.length)
+			reportError(message, failures)
+		}
+	}
+
+	return { selectedIds, load, save }
+}

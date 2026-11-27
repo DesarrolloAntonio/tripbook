@@ -13,11 +13,13 @@ import NcAppSidebarTab from '@nextcloud/vue/components/NcAppSidebarTab'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import DeleteIcon from 'vue-material-design-icons/DeleteOutline.vue'
 import MapMarkerIcon from 'vue-material-design-icons/MapMarkerOutline.vue'
+import PencilIcon from 'vue-material-design-icons/PencilOutline.vue'
 import DeletePlaceDialog from './DeletePlaceDialog.vue'
 import PhotosTab from './PhotosTab.vue'
 import PlaceDetails from './PlaceDetails.vue'
 import RatingInput from './RatingInput.vue'
 import { photoPreviewUrl } from '../api/photos.ts'
+import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
 import { usePlaceSidebar } from '../composables/usePlaceSidebar.ts'
 import { categoryPlural } from '../models/place.ts'
 import { googleMapsUrl, openStreetMapUrl } from '../utils/mapLinks.ts'
@@ -30,6 +32,7 @@ const props = defineProps<{
 const COVER_SIZE = 1024
 
 const { place, travel, close, save, remove } = usePlaceSidebar(toRef(props, 'placeId'))
+const { editPlace } = usePlaceNavigation()
 
 const activeTab = ref('details')
 const confirmingDelete = ref(false)
@@ -59,6 +62,12 @@ const located = computed(() => place.value !== undefined && hasCoordinates(place
 			</div>
 		</template>
 		<template v-if="place" #secondary-actions>
+			<NcActionButton @click="editPlace(place.id)">
+				<template #icon>
+					<PencilIcon :size="20" />
+				</template>
+				{{ t('tripbook', 'Edit') }}
+			</NcActionButton>
 			<template v-if="located">
 				<NcActionLink :href="openStreetMapUrl(located.latitude, located.longitude)" target="_blank">
 					<template #icon>

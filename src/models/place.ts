@@ -11,6 +11,9 @@ export const MIN_RATING = 1
 
 export const MAX_RATING = 5
 
+/** PlaceValidator::MAX_LOCATION_TEXT_LENGTH */
+export const MAX_LOCATION_TEXT_LENGTH = 255
+
 /** The plural name of a category, as in "Hotels". */
 export function categoryPlural(category: Category): string {
 	const names: Record<Category, string> = {
