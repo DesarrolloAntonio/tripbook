@@ -9,13 +9,14 @@ import type { PlaceFilter } from '../api/places.ts'
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toRouteQuery } from '../models/placeQuery.ts'
-import { RouteName } from '../routeNames.ts'
+import { RouteName, VIEW_ROUTES } from '../routeNames.ts'
 import { placeFilterOf } from './useRoutePlaceQuery.ts'
 
 /** The filter a navigation item stands for; `{}` is "All places". */
 export type NavigationFilter = Pick<PlaceFilter, 'status' | 'category'>
 
-const GRID_ROUTES: readonly string[] = [RouteName.Places, RouteName.Place, RouteName.NewPlace]
+/** The grid and the pages opened over it. */
+const GRID_ROUTES: readonly unknown[] = Object.values(VIEW_ROUTES.grid)
 
 /**
  * Navigation items that filter the grid. They are not router links: a router link is active
@@ -28,7 +29,7 @@ export function useNavigationFilter() {
 
 	function isActive(filter: NavigationFilter): boolean {
 		const { status, category, tag, collection, minRating, maxDriveSeconds } = current.value
-		return GRID_ROUTES.includes(String(route.name))
+		return GRID_ROUTES.includes(route.name)
 			&& status === filter.status
 			&& category === filter.category
 			&& [tag, collection, minRating, maxDriveSeconds].every((other) => other === undefined)

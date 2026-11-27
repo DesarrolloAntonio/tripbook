@@ -7,16 +7,17 @@ import type { Membership } from '../api/types.ts'
 
 import { n, t } from '@nextcloud/l10n'
 import { ref, shallowRef } from 'vue'
-import { createMembership, deleteMembership, listMemberships } from '../api/memberships.ts'
+import { listMemberships } from '../api/memberships.ts'
 import { membershipChanges } from '../models/membershipChanges.ts'
 import { reportError } from '../reportError.ts'
-import { useStatsStore } from '../stores/stats.ts'
+import { useMembershipsStore } from '../stores/memberships.ts'
 
 /**
  * The collections chosen in the place form (`preselectedIds` at the start); saved as memberships
  * once the place is saved.
  */
 export function useMembershipDraft(preselectedIds: string[] = []) {
+	const memberships = useMembershipsStore()
 	const current = shallowRef<Membership[]>([])
 	const selectedIds = ref<string[]>(preselectedIds)
 	/** False when the current memberships are unknown: saving a selection then would guess. */
@@ -40,15 +41,7 @@ export function useMembershipDraft(preselectedIds: string[] = []) {
 			return
 		}
 		const { join, leave } = membershipChanges(current.value, selectedIds.value)
-		const results = await Promise.allSettled([
-			...join.map((collectionId) => createMembership(placeId, collectionId)),
-			...leave.map((membership) => deleteMembership(membership.id)),
-		])
-		if (results.length === 0) {
-			return
-		}
-		void useStatsStore().reload()
-		const failures = results.flatMap((result) => result.status === 'rejected' ? [result.reason] : [])
+		const failures = await memberships.change(placeId, join, leave)
 		if (failures.length > 0) {
 			const message = n('tripbook', 'The place was saved, but %n collection could not be changed', 'The place was saved, but %n collections could not be changed', failures.length)
 			reportError(message, failures)

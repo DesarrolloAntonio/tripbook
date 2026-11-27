@@ -5,7 +5,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { CATEGORIES } from '../../../src/api/types.ts'
-import { addCategoryIcons, CATEGORY_ICON_PATHS } from '../../../src/utils/categoryIcons.ts'
+import { addCategoryIcons, CATEGORY_ICON_PATHS, MARKER_ICON_SIZE } from '../../../src/utils/categoryIcons.ts'
 import { CLUSTER_LAYER, HOME_LAYER, mapLayers, POINT_ICON_LAYER, POINT_LAYER } from '../../../src/utils/mapLayers.ts'
 
 const COLORS = { planned: '#111111', visited: '#222222', home: '#333333', onMarker: '#ffffff' }
@@ -55,6 +55,19 @@ describe('category icons', () => {
 
 		expect(map.addImage.mock.calls.map(([name]) => name)).toEqual([...CATEGORIES])
 		expect(context.fillStyle).toBe('#ffffff')
+		vi.unstubAllGlobals()
+	})
+
+	it('draws the icons for the pixel density of the screen', () => {
+		vi.stubGlobal('Path2D', class {})
+		const context = { scale: vi.fn(), fill: vi.fn(), getImageData: vi.fn(() => ({}) as ImageData), fillStyle: '' }
+		vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D)
+		const map = { addImage: vi.fn() }
+
+		addCategoryIcons(map, '#ffffff', 2)
+
+		expect(context.getImageData).toHaveBeenCalledWith(0, 0, MARKER_ICON_SIZE * 2, MARKER_ICON_SIZE * 2)
+		expect(map.addImage).toHaveBeenCalledWith('general', expect.anything(), { pixelRatio: 2 })
 		vi.unstubAllGlobals()
 	})
 })

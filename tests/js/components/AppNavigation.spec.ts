@@ -16,9 +16,9 @@ import { aCollection, someStats } from '../fixtures.ts'
 vi.mock('../../../src/api/stats.ts')
 vi.mock('../../../src/api/collections.ts')
 
-async function mountNavigation() {
+async function mountNavigation(path = '/') {
 	const router = createRouter({ history: createMemoryHistory(), routes })
-	await router.push('/')
+	await router.push(path)
 	const wrapper = mount(AppNavigation, { global: { plugins: [router] } })
 	await flushPromises()
 	return wrapper
@@ -66,5 +66,11 @@ describe('AppNavigation', () => {
 
 		expect(itemNamed(wrapper, 'Visited').find('a').attributes('aria-current')).toBe('page')
 		expect(itemNamed(wrapper, 'All places').find('a').attributes('aria-current')).toBeUndefined()
+	})
+
+	it('keeps the item of the grid active while a place is edited over it', async () => {
+		const wrapper = await mountNavigation('/place/place-1/edit?status=visited')
+
+		expect(itemNamed(wrapper, 'Visited').find('a').attributes('aria-current')).toBe('page')
 	})
 })

@@ -8,10 +8,10 @@ import type { Membership } from '../api/types.ts'
 
 import { t } from '@nextcloud/l10n'
 import { computed, ref, watch } from 'vue'
-import { createMembership, deleteMembership, listMemberships } from '../api/memberships.ts'
+import { listMemberships } from '../api/memberships.ts'
 import { reportError } from '../reportError.ts'
 import { useCollectionsStore } from '../stores/collections.ts'
-import { useStatsStore } from '../stores/stats.ts'
+import { useMembershipsStore } from '../stores/memberships.ts'
 
 /**
  * The collections a place belongs to, and adding it to / removing it from one. They load at once
@@ -20,6 +20,7 @@ import { useStatsStore } from '../stores/stats.ts'
  */
 export function usePlaceMemberships(placeId: Ref<string>, { lazy = false } = {}) {
 	const collections = useCollectionsStore()
+	const membershipWrites = useMembershipsStore()
 	const memberships = ref<Membership[]>([])
 
 	const joined = computed(() => memberships.value.flatMap((membership) => collections.find(membership.collectionId) ?? []))
@@ -52,9 +53,8 @@ export function usePlaceMemberships(placeId: Ref<string>, { lazy = false } = {})
 
 	async function join(collectionId: string): Promise<void> {
 		try {
-			const created = await createMembership(placeId.value, collectionId)
+			const created = await membershipWrites.join(placeId.value, collectionId)
 			memberships.value = [...memberships.value, created]
-			void useStatsStore().reload()
 		} catch (error) {
 			reportError(t('tripbook', 'Could not add the place to the collection'), error)
 		}
@@ -66,9 +66,8 @@ export function usePlaceMemberships(placeId: Ref<string>, { lazy = false } = {})
 			return
 		}
 		try {
-			await deleteMembership(membership.id)
+			await membershipWrites.leave(membership)
 			memberships.value = memberships.value.filter((candidate) => candidate !== membership)
-			void useStatsStore().reload()
 		} catch (error) {
 			reportError(t('tripbook', 'Could not remove the place from the collection'), error)
 		}

@@ -8,7 +8,7 @@ import type { Collection, CollectionFields } from '../api/types.ts'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { createCollection, deleteCollection, listCollections, updateCollection } from '../api/collections.ts'
-import { ApiError, conflictingEntity, NOT_FOUND } from '../api/http.ts'
+import { conflictingEntity } from '../api/http.ts'
 
 /** All the user's collections, sorted by name. */
 export const useCollectionsStore = defineStore('collections', () => {
@@ -31,16 +31,12 @@ export const useCollectionsStore = defineStore('collections', () => {
 	}
 
 	/**
-	 * Saves the given fields based on the version last loaded. On a 412 the store takes the
-	 * server's collection (so a retry is based on it) and rethrows.
+	 * Saves the given fields based on `version`. On a 412 the store takes the server's
+	 * collection (so the next edit is based on it) and rethrows.
 	 */
-	async function update(id: string, fields: Partial<CollectionFields>): Promise<Collection> {
-		const current = find(id)
-		if (current === undefined) {
-			throw new ApiError(NOT_FOUND, `Unknown collection ${id}`)
-		}
+	async function update(id: string, fields: Partial<CollectionFields>, version: number): Promise<Collection> {
 		try {
-			const updated = await updateCollection(id, fields, current.version)
+			const updated = await updateCollection(id, fields, version)
 			replace(updated)
 			return updated
 		} catch (error) {

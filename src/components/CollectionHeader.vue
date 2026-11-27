@@ -10,31 +10,16 @@ import { t } from '@nextcloud/l10n'
 import InlineEditableText from './InlineEditableText.vue'
 import { useCollectionEditing } from '../composables/useCollectionEditing.ts'
 
-const props = defineProps<{
+defineProps<{
 	collection: Collection
 }>()
 
-const { change } = useCollectionEditing()
-
-function rename(text: string): void {
-	const name = text.trim()
-	if (name !== '' && name !== props.collection.name) {
-		void change(props.collection, { name })
-	}
-}
-
-function describe(text: string): void {
-	const trimmed = text.trim()
-	const description = trimmed === '' ? null : trimmed
-	if (description !== props.collection.description) {
-		void change(props.collection, { description })
-	}
-}
+const { rename, describe } = useCollectionEditing()
 </script>
 
 <template>
 	<header class="collection-header">
-		<InlineEditableText :value="collection.name" :label="t('tripbook', 'Collection name')" @save="rename">
+		<InlineEditableText :value="collection.name" :label="t('tripbook', 'Collection name')" @save="rename(collection, $event)">
 			<h2 class="collection-header__name">
 				{{ collection.name }}
 			</h2>
@@ -43,7 +28,7 @@ function describe(text: string): void {
 			:value="collection.description ?? ''"
 			:label="t('tripbook', 'Collection description')"
 			multiline
-			@save="describe">
+			@save="describe(collection, $event)">
 			<p v-if="collection.description" class="collection-header__description">
 				{{ collection.description }}
 			</p>

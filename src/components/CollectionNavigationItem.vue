@@ -22,18 +22,13 @@ const props = defineProps<{
 	count?: number
 }>()
 
-const { change, remove } = useCollectionEditing()
+const { rename, remove } = useCollectionEditing()
 const confirmingDelete = ref(false)
 
 const deleteButtons = computed(() => [
 	{ label: t('tripbook', 'Cancel') },
 	{ label: t('tripbook', 'Delete collection'), variant: 'error' as const, callback: () => remove(props.collection) },
 ])
-
-function rename(name: string): Promise<void> | undefined {
-	const trimmed = name.trim()
-	return trimmed === '' || trimmed === props.collection.name ? undefined : change(props.collection, { name: trimmed })
-}
 </script>
 
 <template>
@@ -42,7 +37,7 @@ function rename(name: string): Promise<void> | undefined {
 		:to="{ name: RouteName.Collection, params: { collectionId: props.collection.id } }"
 		editable
 		:editLabel="t('tripbook', 'Rename')"
-		@update:name="rename">
+		@update:name="rename(props.collection, $event)">
 		<template #icon>
 			<FolderIcon :size="20" />
 		</template>

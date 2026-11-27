@@ -5,7 +5,7 @@
 
 <script setup lang="ts">
 import { t } from '@nextcloud/l10n'
-import { computed, onMounted, reactive } from 'vue'
+import { computed, onMounted, reactive, useId } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcModal from '@nextcloud/vue/components/NcModal'
@@ -14,7 +14,6 @@ import AutofillPanel from './AutofillPanel.vue'
 import PlaceConflictDialog from './PlaceConflictDialog.vue'
 import PlaceForm from './PlaceForm.vue'
 import { usePlaceForm } from '../composables/usePlaceForm.ts'
-import { reportError } from '../reportError.ts'
 import { useSettingsStore } from '../stores/settings.ts'
 import { useTagsStore } from '../stores/tags.ts'
 
@@ -31,6 +30,7 @@ const autofill = reactive(form.autofill)
 const { config } = useSettingsStore()
 const tags = useTagsStore()
 
+const titleId = useId()
 const title = computed(() => form.isNew ? t('tripbook', 'New place') : t('tripbook', 'Edit place'))
 const submitLabel = computed(() => {
 	if (!form.isNew) {
@@ -41,22 +41,14 @@ const submitLabel = computed(() => {
 const duplicateNames = computed(() => duplicates.value.map((place) => place.name).join(', '))
 
 onMounted(async () => {
-	await Promise.all([form.load(), loadTags()])
+	await Promise.all([form.load(), tags.reload()])
 })
-
-async function loadTags(): Promise<void> {
-	try {
-		await tags.load()
-	} catch (error) {
-		reportError(t('tripbook', 'Could not load the tags'), error)
-	}
-}
 </script>
 
 <template>
-	<NcModal :name="title" size="large" @close="form.close">
-		<form class="place-form-modal" :aria-label="title" @submit.prevent="form.submit">
-			<h2 class="place-form-modal__title">
+	<NcModal :labelId="titleId" size="large" @close="form.close">
+		<form class="place-form-modal" :aria-labelledby="titleId" @submit.prevent="form.submit">
+			<h2 :id="titleId" class="place-form-modal__title">
 				{{ title }}
 			</h2>
 			<NcLoadingIcon v-if="loading" :size="44" />

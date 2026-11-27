@@ -5,11 +5,9 @@
 
 import type { Collection, CollectionFields } from '../api/types.ts'
 
-import { showInfo } from '@nextcloud/dialogs'
 import { t } from '@nextcloud/l10n'
 import { useRouter } from 'vue-router'
-import { conflictingEntity } from '../api/http.ts'
-import { reportError } from '../reportError.ts'
+import { reportError, reportSaveError } from '../reportError.ts'
 import { RouteName } from '../routeNames.ts'
 import { useCollectionsStore } from '../stores/collections.ts'
 import { useUiStore } from '../stores/ui.ts'
@@ -34,16 +32,28 @@ export function useCollectionEditing() {
 		}
 	}
 
-	/** Saves the changed fields; on a conflict the store already took the server's collection. */
+	/** Renames the collection to the trimmed `text`; a blank or unchanged name saves nothing. */
+	async function rename(collection: Collection, text: string): Promise<void> {
+		const name = text.trim()
+		if (name !== '' && name !== collection.name) {
+			await change(collection, { name })
+		}
+	}
+
+	/** Sets the trimmed `text` as the description; a blank one removes it. */
+	async function describe(collection: Collection, text: string): Promise<void> {
+		const trimmed = text.trim()
+		const description = trimmed === '' ? null : trimmed
+		if (description !== collection.description) {
+			await change(collection, { description })
+		}
+	}
+
 	async function change(collection: Collection, fields: Partial<CollectionFields>): Promise<void> {
 		try {
-			await collections.update(collection.id, fields)
+			await collections.update(collection.id, fields, collection.version)
 		} catch (error) {
-			if (conflictingEntity<Collection>(error, collection.id) === undefined) {
-				reportError(t('tripbook', 'Could not save the collection'), error)
-			} else {
-				showInfo(t('tripbook', 'Updated elsewhere, showing the latest version'))
-			}
+			reportSaveError(t('tripbook', 'Could not save the collection'), error, collection.id)
 		}
 	}
 
@@ -60,5 +70,5 @@ export function useCollectionEditing() {
 		}
 	}
 
-	return { create, change, remove }
+	return { create, rename, describe, remove }
 }

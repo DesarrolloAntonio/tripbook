@@ -9,8 +9,8 @@ import type { Place, PlaceFields } from '../api/types.ts'
 import { showInfo, showSuccess } from '@nextcloud/dialogs'
 import { t } from '@nextcloud/l10n'
 import { computed, watch } from 'vue'
-import { ApiError, conflictingEntity, NOT_FOUND } from '../api/http.ts'
-import { reportError } from '../reportError.ts'
+import { ApiError, NOT_FOUND } from '../api/http.ts'
+import { reportError, reportSaveError } from '../reportError.ts'
 import { usePlacesStore } from '../stores/places.ts'
 import { usePlaceNavigation } from './usePlaceNavigation.ts'
 
@@ -58,12 +58,7 @@ export function usePlaceSidebar(placeId: Ref<string>) {
 		try {
 			await places.update(id, fields, version)
 		} catch (error) {
-			// The store already holds the server's version of a conflicting place.
-			if (conflictingEntity<Place>(error, id) === undefined) {
-				reportError(t('tripbook', 'Could not save the place'), error)
-			} else {
-				showInfo(t('tripbook', 'Updated elsewhere, showing the latest version'))
-			}
+			reportSaveError(t('tripbook', 'Could not save the place'), error, id)
 		}
 	}
 

@@ -34,11 +34,11 @@ describe('collections store', () => {
 		expect(collections.sorted.map((collection) => collection.name)).toEqual(['Castles', 'Lakes'])
 	})
 
-	it('updates based on the loaded version and replaces the collection', async () => {
+	it('updates based on the given version and replaces the collection', async () => {
 		vi.mocked(updateCollection).mockResolvedValue(aCollection({ id: 'c1', name: 'Mountain lakes', version: 5 }))
 		const collections = await loadedStore()
 
-		await collections.update('c1', { name: 'Mountain lakes' })
+		await collections.update('c1', { name: 'Mountain lakes' }, 4)
 
 		expect(updateCollection).toHaveBeenCalledWith('c1', { name: 'Mountain lakes' }, 4)
 		expect(collections.find('c1')).toMatchObject({ name: 'Mountain lakes', version: 5 })
@@ -49,16 +49,9 @@ describe('collections store', () => {
 		vi.mocked(updateCollection).mockRejectedValue(new ApiError(412, undefined, latest))
 		const collections = await loadedStore()
 
-		await expect(collections.update('c1', { name: 'Mine' })).rejects.toMatchObject({ status: 412 })
+		await expect(collections.update('c1', { name: 'Mine' }, 4)).rejects.toMatchObject({ status: 412 })
 
 		expect(collections.find('c1')).toEqual(latest)
-	})
-
-	it('rejects an unknown collection like the server would', async () => {
-		const collections = await loadedStore()
-
-		await expect(collections.update('missing', { name: 'x' })).rejects.toMatchObject({ status: 404 })
-		expect(updateCollection).not.toHaveBeenCalled()
 	})
 
 	it('forgets a removed collection', async () => {

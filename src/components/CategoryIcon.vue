@@ -4,29 +4,17 @@
 -->
 
 <script setup lang="ts">
-import type { Component } from 'vue'
 import type { Category } from '../api/types.ts'
 
-import BedIcon from 'vue-material-design-icons/Bed.vue'
-import CastleIcon from 'vue-material-design-icons/Castle.vue'
-import CompassIcon from 'vue-material-design-icons/Compass.vue'
-import HikingIcon from 'vue-material-design-icons/Hiking.vue'
-import MapMarkerIcon from 'vue-material-design-icons/MapMarkerOutline.vue'
+import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
+import { CATEGORY_ICON_PATHS } from '../utils/categoryIcons.ts'
 
 defineProps<{
 	category: Category
 	size?: number
 }>()
-
-const ICONS: Record<Category, Component> = {
-	general: MapMarkerIcon,
-	place: CastleIcon,
-	hotel: BedIcon,
-	tour: CompassIcon,
-	route: HikingIcon,
-}
 </script>
 
 <template>
-	<component :is="ICONS[category]" :size="size ?? 20" />
+	<NcIconSvgWrapper :path="CATEGORY_ICON_PATHS[category]" :size="size ?? 20" />
 </template>
