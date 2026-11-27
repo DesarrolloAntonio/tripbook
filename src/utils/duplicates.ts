@@ -8,6 +8,9 @@ import { distanceInMeters } from './geo.ts'
 /** Places with similar names closer than this are probably the same place. */
 export const DUPLICATE_RADIUS_METERS = 1000
 
+/** Shorter names are inside too many others ("spa", "bar") to warn about containment. */
+const MIN_CONTAINED_LENGTH = 3
+
 /** What the duplicate rule compares: a name and, when known, the coordinates. */
 export interface NamedLocation {
 	name: string
@@ -26,14 +29,18 @@ export function normalizeName(name: string): string {
 		.trim()
 }
 
-/** Equal, or one contains the other, once normalized and without spaces ("Saint-Malo" = "Saintmalo"). */
+/**
+ * Equal, or one contains the other, once normalized and without spaces ("Saint-Malo" =
+ * "Saintmalo"); only names of at least MIN_CONTAINED_LENGTH characters count as contained.
+ */
 export function namesAreSimilar(a: string, b: string): boolean {
 	const compactA = normalizeName(a).replaceAll(' ', '')
 	const compactB = normalizeName(b).replaceAll(' ', '')
-	if (compactA === '' || compactB === '') {
+	const [shorter, longer] = compactA.length <= compactB.length ? [compactA, compactB] : [compactB, compactA]
+	if (shorter === '') {
 		return false
 	}
-	return compactA.includes(compactB) || compactB.includes(compactA)
+	return shorter === longer || (shorter.length >= MIN_CONTAINED_LENGTH && longer.includes(shorter))
 }
 
 function isLocated(place: NamedLocation): place is NamedLocation & { latitude: number, longitude: number } {

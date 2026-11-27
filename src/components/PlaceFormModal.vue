@@ -23,7 +23,7 @@ const props = defineProps<{
 
 // The form keeps its place for its whole life: App.vue keys it by the place.
 const form = usePlaceForm(props.placeId)
-const { draft, errors, loading, saving, conflict, duplicates, collectionIds, pendingPhotos, uploads } = form
+const { draft, errors, loading, saving, conflict, duplicates, collectionIds, collectionsEditable, pendingPhotos, uploads } = form
 const tags = useTagsStore()
 
 const title = computed(() => form.isNew ? t('tripbook', 'New place') : t('tripbook', 'Edit place'))
@@ -60,6 +60,7 @@ async function loadTags(): Promise<void> {
 					v-model:collectionIds="collectionIds"
 					:draft="draft"
 					:errors="errors"
+					:collectionsEditable="collectionsEditable"
 					:pendingPhotos="pendingPhotos"
 					:uploads="uploads"
 					@change="form.change"

@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { draftOf, emptyDraft, fieldsOf, fillBlankFields, locationPatch } from '../../../src/models/placeDraft.ts'
+import { changedFields, draftOf, emptyDraft, fieldsOf, fillBlankFields, locationPatch } from '../../../src/models/placeDraft.ts'
 import { aPlace } from '../fixtures.ts'
 
 describe('placeDraft', () => {
@@ -33,6 +33,15 @@ describe('placeDraft', () => {
 		const chosen = { ...emptyDraft(), category: 'hotel' as const }
 
 		expect(fillBlankFields(chosen, { category: 'place' }).category).toBe('hotel')
+	})
+
+	it('lists only the fields that differ from the base, tags compared by content', () => {
+		const base = draftOf(aPlace({ tags: ['iron'], rating: 3 }))
+
+		const changed = changedFields({ ...base, tags: ['iron'], description: 'Tall' }, base)
+
+		expect(changed).toEqual({ description: 'Tall' })
+		expect(changedFields({ ...base, tags: ['iron', 'paris'] }, base)).toEqual({ tags: ['iron', 'paris'] })
 	})
 
 	it('takes the coordinates and the address of a search result, and its name while none is typed', () => {

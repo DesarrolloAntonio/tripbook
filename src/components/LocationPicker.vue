@@ -13,6 +13,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
 import MapIcon from 'vue-material-design-icons/MapOutline.vue'
+import CoordinatesField from './CoordinatesField.vue'
 import MapCanvas from './MapCanvas.vue'
 import { useGeocodeSearch } from '../composables/useGeocodeSearch.ts'
 import { useSettingsStore } from '../stores/settings.ts'
@@ -26,15 +27,13 @@ const props = defineProps<{
 const emit = defineEmits<{
 	/** A search result was chosen. */
 	choose: [result: GeocodeResult]
-	/** A point was picked on the map. */
+	/** A point was picked on the map or typed in. */
 	pick: [point: LatLon]
 	clear: []
 }>()
 
 /** Close enough to recognize the surroundings of the pin. */
 const PIN_VIEW_ZOOM = 12
-
-const COORDINATE_DECIMALS = 5
 
 const settings = useSettingsStore()
 const { results, searching, search } = useGeocodeSearch()
@@ -46,9 +45,6 @@ const pin = computed<LatLon | null>(() => props.latitude !== null && props.longi
 const showsMap = computed(() => mapRequested.value || pin.value !== null)
 // The map reads it when it is created; later pins move the map themselves.
 const startPosition = computed(() => pin.value === null ? null : { ...pin.value, zoom: PIN_VIEW_ZOOM })
-const coordinatesText = computed(() => pin.value === null
-	? ''
-	: `${pin.value.lat.toFixed(COORDINATE_DECIMALS)}, ${pin.value.lon.toFixed(COORDINATE_DECIMALS)}`)
 
 function onChoose(result: GeocodeResult | null): void {
 	if (result !== null) {
@@ -78,7 +74,11 @@ function clear(): void {
 			@search="search"
 			@update:modelValue="onChoose" />
 		<div class="location-picker__row">
-			<span v-if="pin" class="location-picker__coordinates">{{ coordinatesText }}</span>
+			<CoordinatesField
+				class="location-picker__coordinates"
+				:pin="pin"
+				@pick="emit('pick', $event)"
+				@clear="clear" />
 			<NcButton v-if="!showsMap" variant="secondary" @click="mapRequested = true">
 				<template #icon>
 					<MapIcon :size="20" />
@@ -122,12 +122,12 @@ function clear(): void {
 	&__row {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: center;
+		align-items: flex-end;
 		gap: calc(var(--default-grid-baseline) * 2);
 	}
 
 	&__coordinates {
-		color: var(--color-text-maxcontrast);
+		flex: 1 1 calc(var(--default-grid-baseline) * 60);
 	}
 
 	&__map {

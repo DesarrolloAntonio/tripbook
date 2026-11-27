@@ -159,6 +159,72 @@ describe('PlaceForm', () => {
 		expect(uploadPhotoContent).toHaveBeenCalledWith('photo-1', expect.any(File), 'image/png', expect.any(Function))
 	})
 
+	it('saves a new place once, even when submitted again while its photos upload', async () => {
+		let finishUpload: () => void = () => {}
+		vi.mocked(createPlace).mockResolvedValue(aPlace({ id: 'new-place' }))
+		vi.mocked(createPhoto).mockResolvedValue(aPhoto({ id: 'photo-1', placeId: 'new-place' }))
+		vi.mocked(uploadPhotoContent).mockImplementation(() => new Promise((resolve) => {
+			finishUpload = () => resolve(aPhoto({ id: 'photo-1', placeId: 'new-place' }))
+		}))
+		const { wrapper } = await mountForm('/place/new')
+		wrapper.getComponent({ name: 'PhotoPicker' }).vm.$emit('pick', [new File(['pixels'], 'tower.png', { type: 'image/png' })])
+		await typeName(wrapper, 'Louvre')
+
+		await submit(wrapper)
+		expect(uploadPhotoContent).toHaveBeenCalled()
+		expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeDefined()
+		await submit(wrapper)
+		finishUpload()
+		await flushPromises()
+
+		expect(createPlace).toHaveBeenCalledOnce()
+	})
+
+	it('takes typed coordinates and explains invalid ones', async () => {
+		vi.mocked(createPlace).mockResolvedValue(aPlace({ id: 'new-place' }))
+		const { wrapper } = await mountForm('/place/new')
+		const coordinates = wrapper.getComponent({ name: 'CoordinatesField' }).find('input')
+
+		await coordinates.setValue('100, 2')
+		await coordinates.trigger('change')
+		expect(wrapper.text()).toContain('Enter a latitude from -90 to 90')
+		await coordinates.setValue('48.8584, 2.2945')
+		await coordinates.trigger('keydown', { key: 'Enter' })
+		await typeName(wrapper, 'Louvre')
+		await submit(wrapper)
+
+		expect(createPlace).toHaveBeenCalledWith(expect.objectContaining({ latitude: 48.8584, longitude: 2.2945 }))
+	})
+
+	it('uploads photos of an existing place at once and bases the save on the version they produced', async () => {
+		vi.mocked(createPhoto).mockResolvedValue(aPhoto({ id: 'photo-1' }))
+		vi.mocked(uploadPhotoContent).mockResolvedValue(aPhoto({ id: 'photo-1' }))
+		vi.mocked(updatePlace).mockResolvedValue(aPlace({ version: 6 }))
+		const { wrapper } = await mountForm('/place/place-1/edit')
+		await typeName(wrapper, 'Tour Eiffel')
+		vi.mocked(getPlace).mockResolvedValue(aPlace({ version: 5 }))
+
+		wrapper.getComponent({ name: 'PhotoPicker' }).vm.$emit('pick', [new File(['pixels'], 'tower.png', { type: 'image/png' })])
+		await flushPromises()
+		expect(createPhoto).toHaveBeenCalledWith('place-1', { position: 0 })
+		expect(wrapper.text()).not.toContain('Uploaded when the place is saved')
+		await submit(wrapper)
+
+		expect(updatePlace).toHaveBeenCalledWith('place-1', expect.objectContaining({ name: 'Tour Eiffel' }), 5)
+	})
+
+	it('does not offer to change the collections when they could not be loaded', async () => {
+		vi.mocked(listMemberships).mockRejectedValue(new ApiError(500))
+		vi.mocked(updatePlace).mockResolvedValue(aPlace({ version: 4 }))
+		const { wrapper } = await mountForm('/place/place-1/edit')
+
+		expect(selectLabelled(wrapper, 'Collections').props('disabled')).toBe(true)
+		await submit(wrapper)
+
+		expect(createMembership).not.toHaveBeenCalled()
+		expect(deleteMembership).not.toHaveBeenCalled()
+	})
+
 	it('saves the edit based on the version it loaded', async () => {
 		vi.mocked(updatePlace).mockResolvedValue(aPlace({ version: 4, name: 'Tour Eiffel' }))
 		const { wrapper, router } = await mountForm('/place/place-1/edit')
@@ -188,7 +254,8 @@ describe('PlaceForm', () => {
 	})
 
 	describe('when the place changed elsewhere', () => {
-		const latest = aPlace({ version: 7, name: 'Renamed elsewhere' })
+		// Also rated elsewhere, a field this edit does not touch.
+		const latest = aPlace({ version: 7, name: 'Renamed elsewhere', rating: 4 })
 
 		async function saveConflicting() {
 			vi.mocked(updatePlace).mockRejectedValueOnce(new ApiError(412, undefined, latest))
@@ -210,13 +277,13 @@ describe('PlaceForm', () => {
 			expect(wrapper.text()).not.toContain('This place changed elsewhere')
 		})
 
-		it('overwrites the server version with the local edits', async () => {
+		it('overwrites only the changed fields, keeping the other changes made elsewhere', async () => {
 			vi.mocked(updatePlace).mockResolvedValue(aPlace({ version: 8, name: 'My name' }))
 			const { wrapper, router } = await saveConflicting()
 
 			await clickButton(wrapper, 'Overwrite')
 
-			expect(updatePlace).toHaveBeenLastCalledWith('place-1', expect.objectContaining({ name: 'My name' }), 7)
+			expect(updatePlace).toHaveBeenLastCalledWith('place-1', expect.objectContaining({ name: 'My name', rating: 4 }), 7)
 			expect(router.currentRoute.value.name).toBe(RouteName.Place)
 		})
 	})

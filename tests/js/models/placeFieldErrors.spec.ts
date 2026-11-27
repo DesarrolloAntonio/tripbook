@@ -4,7 +4,8 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { fieldErrorMessages } from '../../../src/models/placeFieldErrors.ts'
+import { ApiError } from '../../../src/api/http.ts'
+import { fieldErrorMessages, fieldErrorsOf } from '../../../src/models/placeFieldErrors.ts'
 
 describe('fieldErrorMessages', () => {
 	it('explains each invalid field in the user language', () => {
@@ -24,5 +25,10 @@ describe('fieldErrorMessages', () => {
 
 	it('ignores fields the form does not show', () => {
 		expect(fieldErrorMessages({ coverPhotoId: 'must be null or a photo id' })).toEqual({})
+	})
+
+	it('has no field messages for a failure that is not about fields', () => {
+		expect(fieldErrorsOf(new ApiError(500))).toEqual({})
+		expect(fieldErrorsOf(new ApiError(400, 'Invalid', undefined, { tags: 'too many' }))).toEqual({ tags: 'Use up to 50 different tags of up to 64 characters' })
 	})
 })

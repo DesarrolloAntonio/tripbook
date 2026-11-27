@@ -95,6 +95,23 @@ export function fillBlankFields(draft: PlaceDraft, values: Partial<PlaceDraft>):
 	return filled
 }
 
+function sameValue(a: PlaceDraft[keyof PlaceDraft], b: PlaceDraft[keyof PlaceDraft]): boolean {
+	return Array.isArray(a) && Array.isArray(b)
+		? a.length === b.length && a.every((item, index) => item === b[index])
+		: a === b
+}
+
+/** The fields of `draft` that differ from `base`: what the user changed since the form loaded. */
+export function changedFields(draft: PlaceDraft, base: PlaceDraft): Partial<PlaceDraft> {
+	const changed: Partial<PlaceDraft> = {}
+	for (const field of Object.keys(draft) as Array<keyof PlaceDraft>) {
+		if (!sameValue(draft[field], base[field])) {
+			Object.assign(changed, { [field]: draft[field] })
+		}
+	}
+	return changed
+}
+
 /** "Eiffel Tower, Avenue Anatole France, Paris, France" → the name and the address after it. */
 function splitLabel(label: string): { name: string, address: string } {
 	const [name = '', ...address] = label.split(LABEL_SEPARATOR)

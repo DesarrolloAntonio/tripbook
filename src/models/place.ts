@@ -11,8 +11,14 @@ export const MIN_RATING = 1
 
 export const MAX_RATING = 5
 
-/** PlaceValidator::MAX_LOCATION_TEXT_LENGTH */
+// The limits of PlaceValidator, for messages and client-side shortening.
+export const MAX_NAME_LENGTH = 255
+
 export const MAX_LOCATION_TEXT_LENGTH = 255
+
+export const MAX_TAGS = 50
+
+export const MAX_TAG_LENGTH = 64
 
 /** The plural name of a category, as in "Hotels". */
 export function categoryPlural(category: Category): string {

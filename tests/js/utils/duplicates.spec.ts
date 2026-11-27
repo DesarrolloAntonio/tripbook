@@ -30,6 +30,12 @@ describe('namesAreSimilar', () => {
 		expect(namesAreSimilar('Eiffel Tower', 'Arc de Triomphe')).toBe(false)
 	})
 
+	it('matches a short name only when it is the whole name', () => {
+		expect(namesAreSimilar('Spa', 'spa!')).toBe(true)
+		expect(namesAreSimilar('Ba', 'Barcelona Cathedral')).toBe(false)
+		expect(namesAreSimilar('Bar', 'Barcelona Cathedral')).toBe(true)
+	})
+
 	it('does not match a name made only of punctuation', () => {
 		expect(namesAreSimilar('!!!', 'Eiffel Tower')).toBe(false)
 	})

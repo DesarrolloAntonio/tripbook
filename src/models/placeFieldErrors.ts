@@ -4,6 +4,8 @@
  */
 
 import { t } from '@nextcloud/l10n'
+import { ApiError } from '../api/http.ts'
+import { MAX_LOCATION_TEXT_LENGTH, MAX_NAME_LENGTH, MAX_RATING, MAX_TAG_LENGTH, MAX_TAGS, MIN_RATING } from './place.ts'
 
 /** Where the form shows an error: the coordinates share one place, "location". */
 export type FormErrorField = 'name' | 'location' | 'locationText' | 'category' | 'status' | 'rating' | 'tags' | 'link' | 'sourceUrl' | 'description'
@@ -28,13 +30,13 @@ const FORM_FIELD_OF: Record<string, FormErrorField> = {
 /** The server explains in English for API clients; the form says what to do, translated. */
 function messageFor(field: FormErrorField): string {
 	const messages: Record<FormErrorField, string> = {
-		name: t('tripbook', 'Enter a name of up to 255 characters'),
+		name: t('tripbook', 'Enter a name of up to {max} characters', { max: MAX_NAME_LENGTH }),
 		location: t('tripbook', 'Choose the location again: the coordinates are not valid'),
-		locationText: t('tripbook', 'Use at most 255 characters'),
+		locationText: t('tripbook', 'Use at most {max} characters', { max: MAX_LOCATION_TEXT_LENGTH }),
 		category: t('tripbook', 'Choose one of the categories'),
 		status: t('tripbook', 'Choose planned or visited'),
-		rating: t('tripbook', 'Choose from 1 to 5 stars'),
-		tags: t('tripbook', 'Use up to 50 different tags of up to 64 characters'),
+		rating: t('tripbook', 'Choose from {min} to {max} stars', { min: MIN_RATING, max: MAX_RATING }),
+		tags: t('tripbook', 'Use up to {count} different tags of up to {length} characters', { count: MAX_TAGS, length: MAX_TAG_LENGTH }),
 		link: t('tripbook', 'Enter a web address starting with http:// or https://'),
 		sourceUrl: t('tripbook', 'Enter a web address starting with http:// or https://'),
 		description: t('tripbook', 'The description is too long'),
@@ -52,4 +54,9 @@ export function fieldErrorMessages(errors: Record<string, string>): FieldErrors 
 		}
 	}
 	return messages
+}
+
+/** The field messages for a failed save: none unless the API refused some fields. */
+export function fieldErrorsOf(error: unknown): FieldErrors {
+	return error instanceof ApiError && error.errors !== undefined ? fieldErrorMessages(error.errors) : {}
 }

@@ -18,10 +18,10 @@ const loadMapView = () => import('./views/MapView.vue')
 export const routes: RouteRecordRaw[] = [
 	{ path: '/', name: RouteName.Places, component: PlacesView },
 	{ path: '/map', name: RouteName.Map, component: loadMapView },
-	// The same view as /map, with the sidebar open: the map stays under it and keeps its position in the query.
 	// The place form is a modal over either view; these keep the view under it.
 	{ path: '/map/place/new', name: RouteName.MapNewPlace, component: loadMapView },
 	{ path: '/map/place/:id/edit', name: RouteName.MapEditPlace, component: loadMapView },
+	// The same view as /map, with the sidebar open: the map stays under it and keeps its position in the query.
 	{ path: '/map/place/:id', name: RouteName.MapPlace, component: loadMapView },
 	{ path: '/place/new', name: RouteName.NewPlace, component: PlacesView },
 	{ path: '/place/:id/edit', name: RouteName.EditPlace, component: PlacesView },

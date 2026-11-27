@@ -21,6 +21,8 @@ const collectionIds = defineModel<string[]>('collectionIds', { required: true })
 const props = defineProps<{
 	draft: PlaceDraft
 	errors: FieldErrors
+	/** False when the place's collections could not be loaded. */
+	collectionsEditable: boolean
 	pendingPhotos: File[]
 	uploads: Upload[]
 }>()
@@ -39,13 +41,6 @@ const LINK_FIELDS = [
 
 <template>
 	<div class="place-form">
-		<NcTextField
-			:modelValue="draft.name"
-			:label="t('tripbook', 'Name')"
-			required
-			:error="Boolean(errors.name)"
-			:helperText="errors.name"
-			@update:modelValue="emit('change', { name: String($event) })" />
 		<LocationPicker
 			:latitude="draft.latitude"
 			:longitude="draft.longitude"
@@ -53,6 +48,13 @@ const LINK_FIELDS = [
 			@choose="emit('change', locationPatch(props.draft, $event))"
 			@pick="emit('change', { latitude: $event.lat, longitude: $event.lon })"
 			@clear="emit('change', { latitude: null, longitude: null })" />
+		<NcTextField
+			:modelValue="draft.name"
+			:label="t('tripbook', 'Name')"
+			required
+			:error="Boolean(errors.name)"
+			:helperText="errors.name"
+			@update:modelValue="emit('change', { name: String($event) })" />
 		<NcTextField
 			:modelValue="draft.locationText"
 			:label="t('tripbook', 'Address or area')"
@@ -63,6 +65,7 @@ const LINK_FIELDS = [
 			v-model:collectionIds="collectionIds"
 			:draft="draft"
 			:errors="errors"
+			:collectionsEditable="collectionsEditable"
 			@change="emit('change', $event)" />
 		<NcTextField
 			v-for="{ field, label } in LINK_FIELDS"

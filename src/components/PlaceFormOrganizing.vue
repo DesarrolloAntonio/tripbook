@@ -24,6 +24,7 @@ const collectionIds = defineModel<string[]>('collectionIds', { required: true })
 const props = defineProps<{
 	draft: PlaceDraft
 	errors: FieldErrors
+	collectionsEditable: boolean
 }>()
 
 const emit = defineEmits<{
@@ -82,6 +83,8 @@ function chooseCollections(chosen: Collection[]): void {
 			multiple
 			:inputLabel="t('tripbook', 'Collections')"
 			:placeholder="t('tripbook', 'Add to collections')"
+			:disabled="!collectionsEditable"
+			:helperText="collectionsEditable ? '' : t('tripbook', 'The collections could not be loaded; change them later from the place details')"
 			@update:modelValue="chooseCollections" />
 	</div>
 </template>

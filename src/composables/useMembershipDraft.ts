@@ -5,7 +5,7 @@
 
 import type { Membership } from '../api/types.ts'
 
-import { n } from '@nextcloud/l10n'
+import { n, t } from '@nextcloud/l10n'
 import { ref, shallowRef } from 'vue'
 import { createMembership, deleteMembership, listMemberships } from '../api/memberships.ts'
 import { membershipChanges } from '../models/membershipChanges.ts'
@@ -16,15 +16,26 @@ import { useStatsStore } from '../stores/stats.ts'
 export function useMembershipDraft() {
 	const current = shallowRef<Membership[]>([])
 	const selectedIds = ref<string[]>([])
+	/** False when the current memberships are unknown: saving a selection then would guess. */
+	const editable = ref(true)
 
 	/** Starts from the collections place `placeId` belongs to. */
 	async function load(placeId: string): Promise<void> {
-		current.value = await listMemberships({ placeId })
-		selectedIds.value = current.value.map((membership) => membership.collectionId)
+		try {
+			current.value = await listMemberships({ placeId })
+			selectedIds.value = current.value.map((membership) => membership.collectionId)
+			editable.value = true
+		} catch (error) {
+			editable.value = false
+			reportError(t('tripbook', 'Could not load the collections of the place'), error)
+		}
 	}
 
 	/** Joins and leaves collections to match the selection; failures are reported together. */
 	async function save(placeId: string): Promise<void> {
+		if (!editable.value) {
+			return
+		}
 		const { join, leave } = membershipChanges(current.value, selectedIds.value)
 		const results = await Promise.allSettled([
 			...join.map((collectionId) => createMembership(placeId, collectionId)),
@@ -41,5 +52,5 @@ export function useMembershipDraft() {
 		}
 	}
 
-	return { selectedIds, load, save }
+	return { selectedIds, editable, load, save }
 }
