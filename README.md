@@ -5,12 +5,22 @@
 # Tripbook
 
 A Nextcloud app (working name) to keep a personal library of travel places:
-places, collections, photos and travel times, with an offline-first sync API
-for mobile clients. Requires Nextcloud 35.
+places, collections, photos and travel times, with a web interface and an
+offline-first sync API for mobile clients. Requires Nextcloud 35.
+
+| | |
+|---|---|
+| ![The places grid](docs/screenshots/grid.png) | ![The map](docs/screenshots/map.png) |
+| ![A place in the sidebar](docs/screenshots/sidebar.png) | ![The place form](docs/screenshots/form.png) |
 
 ## What it does
 
-This repository contains the server side (there is no web interface yet):
+- **Web interface**: a grid of place cards with search, filters (category,
+  status, rating, tag, collection, maximum drive time) and sorting; a map of the
+  places with clusters; a sidebar with the details and photos of a place; a form
+  to create and edit places, with a search for the location and a map to pick it
+  on; collections in the navigation; and a settings dialog for the home point
+  and the photo folder. It is available in English and Spanish.
 
 - **Places and collections**: places with name, Markdown description,
   coordinates, category, status, rating, links and tags, grouped in collections.
@@ -27,12 +37,11 @@ This repository contains the server side (there is no web interface yet):
   generation. Suggested photos are imported by the server with their credit.
 - **Sync API** for offline-first clients (pull/push with per-field conflict
   detection, idempotent resends, tombstones) and a **REST API** for scripts
-  and a future web UI. Both are OCS endpoints under
+  and other clients. Both are OCS endpoints under
   `/ocs/v2.php/apps/tripbook/api/v1`; see [`docs/sync-protocol.md`](docs/sync-protocol.md)
   and [`openapi.json`](openapi.json).
 - Daily cleanup of old tombstones, push results, stale sync clients and
-  autofill drafts; all
-  of a user's data is removed when the user is deleted.
+  autofill drafts; all of a user's data is removed when the user is deleted.
 
 ## Configuration
 
@@ -50,7 +59,7 @@ Admin settings (app config, e.g. `occ config:app:set tripbook osrm_url --value=.
 | `wikipedia_fallback_lang` | `en` | Wikipedia language used when the user's language has no article. |
 
 All of them except `tombstone_days` are also in the **Tripbook** section of the
-administration settings. The page's content security policy lets the browser
+administration settings (**Administration settings > Tripbook**). The page's content security policy lets the browser
 connect to the style host and `map_extra_domains` (and load images and fonts from
 them), and load Wikimedia Commons images; nothing else.
 
@@ -59,11 +68,13 @@ them), and load Wikimedia Commons images; nothing else.
 - Replace the placeholder donation URL `https://github.com/sponsors/OWNER` in
   `Application::DONATION_URL` and in the `<donation>` element of
   `appinfo/info.xml` (a unit test checks that they match).
+- Have the Spanish translation (`l10n/es.json`) read by a native speaker.
+- Regenerate the screenshots (`npm run screenshots`) when the interface
+  changes.
 
 ## Privacy
 
-The app sends data to these external services, from the server (never from the
-user's browser or phone directly):
+The server sends data to these external services:
 
 - **OSRM** (travel times) receives the **coordinates of the user's home and of
   each place** with coordinates, whenever a place's coordinates or the home
@@ -80,6 +91,14 @@ user's browser or phone directly):
   details (website, coordinates, types, Commons names) and the geocoding result.
   Where that data goes depends on the provider the admin chose (a local model,
   or a hosted service such as OpenAI). No user data beyond the search is sent.
+
+The user's browser contacts two kinds of hosts directly, which the page's
+content security policy allows and nothing else: the **map style host**
+(`map_style_url` and `map_extra_domains`, by default OpenFreeMap), which sees the
+IP address and the area of the map being viewed, and **Wikimedia**
+(`upload.wikimedia.org`), from which it loads the thumbnails of the photo
+suggestions of the autofill. Photos of places are served by the Nextcloud
+server. Point `map_style_url` at a self-hosted style to keep map views private.
 
 Requests carry the User-Agent `Tripbook-Nextcloud-App/<version>` and no user
 name or other identifier, but the services see the server's IP address and can
@@ -106,6 +125,17 @@ composer, clones Nextcloud `stable35` into `~/nc35`, installs it with SQLite
 To look at the app in a browser instead, copy `.env.example` to `.env`, edit it
 and run `docker compose -f compose.dev.yaml up -d`.
 
+To fill an account with demo data (twelve well-known places with generated
+placeholder photos, three collections and a home), serve the install, for
+example with `php -S localhost:8089 -t ~/nc35`, and run:
+
+```bash
+php scripts/seed-demo.php http://localhost:8089     # NC_USER / NC_PASS, default admin / admin
+```
+
+The script can be run again: it only adds what is missing. Drive times appear
+once the background jobs have run (`occ background-job:worker`).
+
 ## Tests and checks
 
 ```bash
@@ -114,9 +144,36 @@ composer test:integration   # PHPUnit inside the Nextcloud in ~/nc35
 composer psalm              # static analysis (level 1)
 composer cs:check           # coding standard
 composer openapi            # regenerate openapi.json
+npm run lint                # ESLint
+npm run stylelint           # Stylelint
+npm run test                # Vitest unit tests (tests/js)
+npm run test:e2e            # Playwright end-to-end and accessibility tests (tests/e2e)
 ```
 
 `tests/bootstrap.php` finds Nextcloud through `NEXTCLOUD_ROOT` (default `~/nc35`).
+
+The end-to-end tests drive Chromium against the install in `~/nc35`, which
+Playwright serves with `php -S` on port 8089 (`E2E_PORT`). Build the app first
+(`npm run build`) and point `CHROMIUM_PATH` at a system Chromium if Playwright's
+own is not installed, for example
+`CHROMIUM_PATH=/usr/bin/chromium npm run test:e2e`. They create their own
+places and remove them afterwards, and stub the routing service and the web
+lookups; they are not part of the continuous integration, which has no
+Nextcloud install.
+
+### Translations
+
+Source strings are in English (`t()` and `n()` in `src/`, `IL10N` in `lib/`).
+`l10n/es.json` is the Spanish translation; edit it, then run `npm run l10n`,
+which lists the strings of the source that have no translation and regenerates
+`l10n/es.js` (the browser's copy). A unit test fails while a string is untranslated.
+
+### Screenshots
+
+With the demo data in the install and the server running,
+`CHROMIUM_PATH=/usr/bin/chromium npm run screenshots` writes the images of this
+file to `docs/screenshots/` (1440 x 900, light theme). It needs access to the
+map style host.
 
 ## License
 
