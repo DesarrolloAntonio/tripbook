@@ -1,0 +1,109 @@
+<!--
+  - SPDX-FileCopyrightText: 2026 Tripbook contributors
+  - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+
+<script setup lang="ts">
+import type { PlaceFilter } from '../api/places.ts'
+
+import { mdiFilterVariant } from '@mdi/js'
+import { t } from '@nextcloud/l10n'
+import { computed, onMounted, ref } from 'vue'
+import NcButton from '@nextcloud/vue/components/NcButton'
+import NcCounterBubble from '@nextcloud/vue/components/NcCounterBubble'
+import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
+import NcPopover from '@nextcloud/vue/components/NcPopover'
+import FilterSelect from './FilterSelect.vue'
+import { categoryFilterOptions, driveTimeOptions, ratingOptions, statusOptions } from '../models/filterOptions.ts'
+import { countPopoverFilters } from '../models/placeQuery.ts'
+import { useCollectionsStore } from '../stores/collections.ts'
+import { useTagsStore } from '../stores/tags.ts'
+
+const props = defineProps<{
+	filter: PlaceFilter
+	/** Drive times only make sense with a home. */
+	homeSet: boolean
+	/** A collection route fixes the collection, so it is not offered as a filter. */
+	collectionFixed?: boolean
+}>()
+
+const emit = defineEmits<{
+	apply: [change: Partial<PlaceFilter>]
+}>()
+
+const collections = useCollectionsStore()
+const tags = useTagsStore()
+
+const shown = ref(false)
+
+const activeCount = computed(() => countPopoverFilters(props.filter))
+const buttonLabel = computed(() => activeCount.value === 0
+	? t('tripbook', 'Filters')
+	: t('tripbook', 'Filters, {count} active', { count: activeCount.value }))
+const tagOptions = computed(() => tags.items.map(({ tag }) => ({ value: tag, label: tag })))
+const collectionOptions = computed(() => collections.sorted.map(({ id, name }) => ({ value: id, label: name })))
+
+onMounted(() => tags.reload())
+</script>
+
+<template>
+	<NcPopover v-model:shown="shown" popupRole="dialog" placement="bottom-start">
+		<template #trigger="{ attrs }">
+			<NcButton v-bind="attrs" :aria-label="buttonLabel">
+				<template #icon>
+					<NcIconSvgWrapper :path="mdiFilterVariant" />
+				</template>
+				{{ t('tripbook', 'Filters') }}
+				<NcCounterBubble v-if="activeCount > 0" class="filters-popover__count" :count="activeCount" />
+			</NcButton>
+		</template>
+		<div class="filters-popover" role="dialog" :aria-label="t('tripbook', 'Filters')">
+			<FilterSelect
+				:modelValue="filter.category"
+				:label="t('tripbook', 'Category')"
+				:options="categoryFilterOptions()"
+				@update:modelValue="emit('apply', { category: $event })" />
+			<FilterSelect
+				:modelValue="filter.status"
+				:label="t('tripbook', 'Status')"
+				:options="statusOptions()"
+				@update:modelValue="emit('apply', { status: $event })" />
+			<FilterSelect
+				:modelValue="filter.minRating"
+				:label="t('tripbook', 'Rating')"
+				:options="ratingOptions()"
+				@update:modelValue="emit('apply', { minRating: $event })" />
+			<FilterSelect
+				:modelValue="filter.tag"
+				:label="t('tripbook', 'Tag')"
+				:options="tagOptions"
+				@update:modelValue="emit('apply', { tag: $event })" />
+			<FilterSelect
+				v-if="!collectionFixed"
+				:modelValue="filter.collection"
+				:label="t('tripbook', 'Collection')"
+				:options="collectionOptions"
+				@update:modelValue="emit('apply', { collection: $event })" />
+			<FilterSelect
+				v-if="homeSet"
+				:modelValue="filter.maxDriveSeconds"
+				:label="t('tripbook', 'Max drive time')"
+				:options="driveTimeOptions()"
+				@update:modelValue="emit('apply', { maxDriveSeconds: $event })" />
+		</div>
+	</NcPopover>
+</template>
+
+<style scoped lang="scss">
+.filters-popover {
+	display: flex;
+	flex-direction: column;
+	gap: calc(var(--default-grid-baseline) * 3);
+	padding: calc(var(--default-grid-baseline) * 4);
+	min-width: calc(var(--default-grid-baseline) * 70);
+}
+
+.filters-popover__count {
+	margin-inline-start: calc(var(--default-grid-baseline) * 2);
+}
+</style>

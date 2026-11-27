@@ -9,6 +9,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import FiltersBar from '../../../src/components/FiltersBar.vue'
+import FiltersPopover from '../../../src/components/FiltersPopover.vue'
 import { listTags } from '../../../src/api/tags.ts'
 
 vi.mock('../../../src/api/tags.ts')
@@ -35,18 +36,32 @@ describe('FiltersBar', () => {
 		vi.useRealTimers()
 	})
 
-	it('hides the drive time filter when no home is set', async () => {
-		const wrapper = mountBar({ homeSet: false })
+	it('shows the search, the filters button and the sort on one row', async () => {
+		const wrapper = mountBar()
 		await flushPromises()
 
-		expect(wrapper.text()).not.toContain('Max drive time')
+		const row = wrapper.find('.filters-bar__row')
+		expect(row.find('input[type="text"]').exists()).toBe(true)
+		expect(row.text()).toContain('Filters')
+		expect(row.text()).toContain('Sort by')
 	})
 
-	it('shows the drive time filter when a home is set', async () => {
-		const wrapper = mountBar({ homeSet: true })
+	it('offers the drive time sort only when a home is set', async () => {
+		const withHome = mountBar({ homeSet: true })
+		const withoutHome = mountBar({ homeSet: false })
 		await flushPromises()
 
-		expect(wrapper.text()).toContain('Max drive time')
+		expect(withHome.findComponent({ name: 'NcSelect' }).props('options')).toContainEqual({ value: 'travel', label: 'Drive time' })
+		expect(withoutHome.findComponent({ name: 'NcSelect' }).props('options')).not.toContainEqual({ value: 'travel', label: 'Drive time' })
+	})
+
+	it('applies what the popover changes on top of the current filter', async () => {
+		const wrapper = mountBar({ filter: { status: 'visited' } })
+		await flushPromises()
+
+		wrapper.findComponent(FiltersPopover).vm.$emit('apply', { category: 'hotel' })
+
+		expect(wrapper.emitted('update:filter')).toEqual([[{ status: 'visited', category: 'hotel' }]])
 	})
 
 	it('tells how many places are hidden and clears the drive filter on request', async () => {

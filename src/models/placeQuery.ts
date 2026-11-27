@@ -29,6 +29,11 @@ export function activeFilterKeys(filter: PlaceFilter): FilterKey[] {
 	return FILTER_KEYS.filter((key) => filter[key] !== undefined)
 }
 
+/** How many active filters are chosen in the filters popover; the search has its own field. */
+export function countPopoverFilters(filter: PlaceFilter): number {
+	return activeFilterKeys(filter).filter((key) => key !== 'search').length
+}
+
 export function withoutFilter(filter: PlaceFilter, key: FilterKey): PlaceFilter {
 	return { ...filter, [key]: undefined }
 }

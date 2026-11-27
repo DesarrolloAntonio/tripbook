@@ -101,8 +101,11 @@ test('a user browses, filters, rates, maps, creates, uploads and collects', asyn
 	})
 
 	await test.step('filter by drive time', async () => {
+		await page.getByRole('button', { name: 'Filters' }).click()
 		await page.getByRole('combobox', { name: 'Max drive time' }).click()
 		await page.getByRole('option', { name: 'Up to 2 h' }).click()
+		await page.keyboard.press('Escape')
+		await expect(page.getByRole('combobox', { name: 'Max drive time' })).toBeHidden()
 
 		await expect(page.getByRole('link', { name: new RegExp(FAR) })).toBeHidden()
 		await expect(page.getByRole('link', { name: new RegExp(NEAR) })).toBeVisible()

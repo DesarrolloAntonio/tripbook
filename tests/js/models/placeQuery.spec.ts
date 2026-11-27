@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { activeFilterKeys, parsePlaceQuery, samePlaceQuery, toRouteQuery, withoutFilter } from '../../../src/models/placeQuery.ts'
+import { activeFilterKeys, countPopoverFilters, parsePlaceQuery, samePlaceQuery, toRouteQuery, withoutFilter } from '../../../src/models/placeQuery.ts'
 
 describe('placeQuery', () => {
 	it('parses every filter', () => {
@@ -54,6 +54,11 @@ describe('placeQuery', () => {
 	it('lists the active filters but not the sort', () => {
 		expect(activeFilterKeys({ sort: 'rating', order: 'desc', tag: 'spa', minRating: 3 })).toEqual(['minRating', 'tag'])
 		expect(activeFilterKeys({ sort: 'name' })).toEqual([])
+	})
+
+	it('counts the active filters that are chosen in the popover, not the search', () => {
+		expect(countPopoverFilters({ search: 'spa', category: 'hotel', maxDriveSeconds: 3600, sort: 'name' })).toBe(2)
+		expect(countPopoverFilters({ search: 'spa' })).toBe(0)
 	})
 
 	it('removes a filter and keeps the rest', () => {
