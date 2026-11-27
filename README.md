@@ -12,6 +12,7 @@ offline-first sync API for mobile clients. Requires Nextcloud 35.
 |---|---|
 | ![The places grid](docs/screenshots/grid.png) | ![The map](docs/screenshots/map.png) |
 | ![A place in the sidebar](docs/screenshots/sidebar.png) | ![The place form](docs/screenshots/form.png) |
+| ![The places grid in the dark theme](docs/screenshots/grid-dark.png) | |
 
 ## What it does
 
@@ -200,7 +201,7 @@ which lists the strings of the source that have no translation and regenerates
 
 With the demo data in the install and the server running,
 `CHROMIUM_PATH=/usr/bin/chromium npm run screenshots` writes the images of this
-file to `docs/screenshots/` (1440 x 900, light theme). It needs access to the
+file to `docs/screenshots/` (1440 x 900, light theme, plus the grid in the dark theme). It needs access to the
 map style host, and recalculates the drive times of the account through a
 local routing stub (straight-line distance x 1.3 at 80 km/h), which it
 configures with `occ`.

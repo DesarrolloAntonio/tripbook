@@ -5,7 +5,8 @@
 
 /*
  * Takes the screenshots of the README (docs/screenshots/) of a Nextcloud whose Tripbook holds the
- * demo data of scripts/seed-demo.php, in the light theme at 1440 x 900.
+ * demo data of scripts/seed-demo.php, at 1440 x 900: in the light theme, and the grid also in the
+ * dark one (Nextcloud's default theme follows the color scheme of the browser).
  *
  *   node scripts/take-screenshots.ts [nextcloud-url]     (default http://localhost:8089)
  *
@@ -15,7 +16,7 @@
  * configured with occ).
  */
 
-import type { Page } from '@playwright/test'
+import type { Browser, Page } from '@playwright/test'
 import type { LatLon } from '../src/utils/geo.ts'
 import type { StubRoute } from '../tests/e2e/support/routing.ts'
 
@@ -97,11 +98,11 @@ async function capture(page: Page, name: string): Promise<void> {
 	await page.screenshot({ path: join(OUTPUT_DIRECTORY, `${name}.png`) })
 }
 
-async function captureGrid(page: Page): Promise<void> {
+async function captureGrid(page: Page, name: string): Promise<void> {
 	await open(page, '/?sort=travel')
 	await page.getByRole('link', { name: /Neuschwanstein Castle/ }).waitFor()
 	await waitForVisibleImages(page)
-	await capture(page, 'grid')
+	await capture(page, name)
 }
 
 async function waitForMap(page: Page): Promise<void> {
@@ -145,19 +146,26 @@ async function captureForm(page: Page): Promise<void> {
 	await capture(page, 'form')
 }
 
+async function openSession(browser: Browser, baseURL: string, colorScheme: 'light' | 'dark'): Promise<Page> {
+	const page = await browser.newPage({ baseURL, viewport: VIEWPORT, colorScheme })
+	page.setDefaultTimeout(SLOW_SERVER_TIMEOUT_MS)
+	await login(page)
+	return page
+}
+
 async function main(): Promise<void> {
 	const baseURL = process.argv[2] ?? 'http://localhost:8089'
 	mkdirSync(OUTPUT_DIRECTORY, { recursive: true })
 	await computePlausibleDriveTimes(baseURL)
 	const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
 	try {
-		const page = await browser.newPage({ baseURL, viewport: VIEWPORT, colorScheme: 'light' })
-		page.setDefaultTimeout(SLOW_SERVER_TIMEOUT_MS)
-		await login(page)
-		await captureGrid(page)
-		await captureMap(page)
-		await captureSidebar(page)
-		await captureForm(page)
+		const light = await openSession(browser, baseURL, 'light')
+		await captureGrid(light, 'grid')
+		await captureMap(light)
+		await captureSidebar(light)
+		await captureForm(light)
+		const dark = await openSession(browser, baseURL, 'dark')
+		await captureGrid(dark, 'grid-dark')
 	} finally {
 		await browser.close()
 	}
