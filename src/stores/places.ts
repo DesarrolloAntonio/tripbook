@@ -3,16 +3,19 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import type { LimitedItems } from '../api/paging.ts'
 import type { NewPlace, PlaceFilter } from '../api/places.ts'
 import type { Place, PlaceFields, PlaceSummary, PlaceTravel } from '../api/types.ts'
 import type { ViewMode } from '../routeNames.ts'
+import type { ListedPlaces } from './listRequests.ts'
 
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import { conflictingEntity } from '../api/http.ts'
 import { fetchUpTo } from '../api/paging.ts'
 import { createPlace, deletePlace, getPlace, listPlaces, updatePlace } from '../api/places.ts'
-import { samePlaceQuery, toRouteQuery } from '../models/placeQuery.ts'
+import { toRouteQuery } from '../models/placeQuery.ts'
+import { createListRequests } from './listRequests.ts'
 import { useStatsStore } from './stats.ts'
 import { useTagsStore } from './tags.ts'
 
@@ -24,113 +27,79 @@ export const MAX_MAP_PLACES = 2000
 /** The server recalculates the drive time when the coordinates moved; until then it is pending. */
 const PENDING_TRAVEL: PlaceTravel = { durationS: null, distanceM: null, status: 'pending' }
 
+/** The drive time a listed place shows after an update, until the list is loaded again. */
 function travelAfterUpdate(before: PlaceSummary, after: Place): PlaceTravel | null {
+	if (after.latitude === null || after.longitude === null) {
+		return null
+	}
 	const moved = before.latitude !== after.latitude || before.longitude !== after.longitude
 	return moved ? PENDING_TRAVEL : before.travel
 }
 
 /**
  * The places of the grid (`items`, lazily paged for `query`) and of the map (`mapItems`: every
- * match of one filter, up to MAX_MAP_PLACES), plus full places cached by id. Edits and
- * removals keep both lists in sync.
+ * match of one filter, up to MAX_MAP_PLACES), plus full places cached by id. Each list has its
+ * own requests, so switching views never mixes their results. Edits and removals keep both
+ * lists in sync.
  */
 export const usePlacesStore = defineStore('places', () => {
 	const query = ref<PlaceFilter>({})
 	// shallowRef: hundreds of summaries are replaced, never mutated in place.
 	const items = shallowRef<PlaceSummary[]>([])
-	const hiddenNoTravel = ref(0)
-	const loading = ref(false)
-	const loaded = ref(false)
 	const hasMore = ref(true)
+	const grid = createListRequests()
 	const mapItems = shallowRef<PlaceSummary[]>([])
 	const mapTruncated = ref(false)
-	// The filter `mapItems` was loaded for; null before the first map load.
-	const mapQuery = shallowRef<PlaceFilter | null>(null)
+	const map = createListRequests()
 	const byId = ref<Record<string, Place>>({})
-	// Each reset starts a new generation; pages of an older one are dropped.
-	let generation = 0
 
 	const routeQuery = computed(() => toRouteQuery(query.value))
+	const loaded = computed(() => grid.loadedFor.value !== null)
 
 	function setQuery(filter: PlaceFilter): void {
 		query.value = filter
 	}
 
-	/** Starts a request; it stays current until a newer reset or map load supersedes it. */
-	function trackRequest(supersede: boolean): () => boolean {
-		if (supersede) {
-			generation++
-		}
-		const requested = generation
-		return () => requested === generation
-	}
-
-	/** Runs `work` while `loading`; a superseded request resolves silently, its failure included. */
-	async function settle(isCurrent: () => boolean, work: () => Promise<void>): Promise<void> {
-		loading.value = true
-		try {
-			await work()
-		} catch (error) {
-			if (isCurrent()) {
-				throw error
-			}
-		} finally {
-			if (isCurrent()) {
-				loading.value = false
-			}
-		}
-	}
-
 	/** Loads the next page, or the first one when `reset` (dropping what was listed). */
 	async function loadPage(reset: boolean): Promise<void> {
-		if (!reset && (loading.value || !hasMore.value)) {
+		if (!reset && (grid.loading.value || !hasMore.value)) {
 			return
 		}
-		const isCurrent = trackRequest(reset)
+		const filter = query.value
 		const offset = reset ? 0 : items.value.length
-		await settle(isCurrent, async () => {
-			const page = await listPlaces(query.value, PLACES_PAGE_SIZE, offset)
-			if (isCurrent()) {
-				items.value = reset ? page.items : [...items.value, ...page.items]
-				hiddenNoTravel.value = page.hiddenNoTravel
-				hasMore.value = page.items.length === PLACES_PAGE_SIZE
-				loaded.value = true
-			}
+		await grid.request(filter, reset, () => listPlaces(filter, PLACES_PAGE_SIZE, offset), (page) => {
+			items.value = reset ? page.items : [...items.value, ...page.items]
+			hasMore.value = page.items.length === PLACES_PAGE_SIZE
 		})
 	}
 
 	/** Loads every place matching `filter` for the map, instead of the grid's pages. */
 	async function loadAllForMap(filter: PlaceFilter): Promise<void> {
-		const isCurrent = trackRequest(true)
-		await settle(isCurrent, async () => {
-			let hidden = 0
-			const result = await fetchUpTo(async (limit, offset) => {
-				const page = await listPlaces(filter, limit, offset)
-				hidden = page.hiddenNoTravel
-				return page.items
-			}, MAX_MAP_PLACES)
-			if (isCurrent()) {
-				mapItems.value = result.items
-				mapTruncated.value = result.truncated
-				hiddenNoTravel.value = hidden
-				mapQuery.value = filter
-			}
+		await map.request(filter, true, () => listAllForMap(filter), (result) => {
+			mapItems.value = result.items
+			mapTruncated.value = result.truncated
 		})
+	}
+
+	async function listAllForMap(filter: PlaceFilter): Promise<LimitedItems<PlaceSummary> & ListedPlaces> {
+		let hiddenNoTravel = 0
+		const result = await fetchUpTo(async (limit, offset) => {
+			const page = await listPlaces(filter, limit, offset)
+			hiddenNoTravel = page.hiddenNoTravel
+			return page.items
+		}, MAX_MAP_PLACES)
+		return { ...result, hiddenNoTravel }
 	}
 
 	/** Lists the places of `view` again (if it was loaded), e.g. after creating one that may match its filter. */
 	async function relist(view: ViewMode): Promise<void> {
 		if (view === 'map') {
-			if (mapQuery.value !== null) {
-				await loadAllForMap(mapQuery.value)
+			if (map.loadedFor.value !== null) {
+				await loadAllForMap(map.loadedFor.value)
 			}
 		} else if (loaded.value) {
 			await loadPage(true)
 		}
-	}
-
-	function isMapLoadedFor(filter: PlaceFilter): boolean {
-		return mapQuery.value !== null && samePlaceQuery(filter, mapQuery.value)
 	}
 
 	/** The listed summary of a place (it carries the drive time), from either list. */
@@ -193,6 +162,17 @@ export const usePlacesStore = defineStore('places', () => {
 		patchLists((list) => list.map((item) => item.id === place.id ? { ...place, travel: travelAfterUpdate(item, place) } : item))
 	}
 
+	/** Drops a place taken out of a collection from the lists showing that collection. */
+	function dropFromCollection(placeId: string, collectionId: string): void {
+		const withoutPlace = (list: PlaceSummary[]) => list.filter((item) => item.id !== placeId)
+		if (grid.loadedFor.value?.collection === collectionId) {
+			items.value = withoutPlace(items.value)
+		}
+		if (map.loadedFor.value?.collection === collectionId) {
+			mapItems.value = withoutPlace(mapItems.value)
+		}
+	}
+
 	function patchLists(patch: (list: PlaceSummary[]) => PlaceSummary[]): void {
 		items.value = patch(items.value)
 		mapItems.value = patch(mapItems.value)
@@ -208,5 +188,30 @@ export const usePlacesStore = defineStore('places', () => {
 		byId.value = others
 	}
 
-	return { query, items, hiddenNoTravel, loading, loaded, hasMore, mapItems, mapTruncated, byId, routeQuery, setQuery, loadPage, loadAllForMap, relist, isMapLoadedFor, summaryOf, fetchOne, refresh, create, update, remove }
+	return {
+		query,
+		items,
+		hiddenNoTravel: grid.hiddenNoTravel,
+		loading: grid.loading,
+		loaded,
+		hasMore,
+		mapItems,
+		mapTruncated,
+		mapHiddenNoTravel: map.hiddenNoTravel,
+		byId,
+		routeQuery,
+		setQuery,
+		loadPage,
+		loadAllForMap,
+		relist,
+		isGridLoadedFor: grid.isLoadedFor,
+		isMapLoadedFor: map.isLoadedFor,
+		summaryOf,
+		fetchOne,
+		refresh,
+		create,
+		update,
+		remove,
+		dropFromCollection,
+	}
 })

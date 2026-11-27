@@ -174,6 +174,17 @@ describe('places store', () => {
 		expect(places.items[0]?.travel).toEqual({ durationS: null, distanceM: null, status: 'pending' })
 	})
 
+	it('shows no drive time once the coordinates are cleared', async () => {
+		vi.mocked(listPlaces).mockResolvedValue({ items: [aSummary({ id: 'p1', travel: { durationS: 60, distanceM: 900, status: 'ok' } })], hiddenNoTravel: 0 })
+		vi.mocked(updatePlace).mockResolvedValue(aPlace({ id: 'p1', version: 2, latitude: null, longitude: null }))
+		const places = usePlacesStore()
+		await places.loadPage(true)
+
+		await places.update('p1', { latitude: null, longitude: null }, 1)
+
+		expect(places.items[0]?.travel).toBeNull()
+	})
+
 	it('takes the server place when an update is out of date, and rethrows', async () => {
 		const conflict = new ApiError(412, undefined, aPlace({ id: 'p1', version: 5, name: 'Renamed elsewhere' }))
 		vi.mocked(listPlaces).mockResolvedValue({ items: [aSummary({ id: 'p1' })], hiddenNoTravel: 0 })

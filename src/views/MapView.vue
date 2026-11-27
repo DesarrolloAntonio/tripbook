@@ -58,7 +58,7 @@ function openPlace(id: string): Promise<unknown> {
 			<FiltersBar
 				:filter="filter"
 				:homeSet="settings.homeSet"
-				:hiddenNoTravel="places.hiddenNoTravel"
+				:hiddenNoTravel="places.mapHiddenNoTravel"
 				:collectionFixed="collectionFixed"
 				@update:filter="applyFilter" />
 			<ActiveFilterChips :filter="filter" @remove="applyFilter(withoutFilter(filter, $event))" />

@@ -9,7 +9,7 @@ import type { PlaceFilter } from '../api/places.ts'
 import { t } from '@nextcloud/l10n'
 import { watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { parsePlaceQuery, samePlaceQuery } from '../models/placeQuery.ts'
+import { parsePlaceQuery } from '../models/placeQuery.ts'
 import { reportError } from '../reportError.ts'
 import { usePlacesStore } from '../stores/places.ts'
 
@@ -35,7 +35,7 @@ export function useRoutePlaceQuery(scope: PlaceListScope = 'grid'): void {
 	const places = usePlacesStore()
 
 	function isLoadedFor(filter: PlaceFilter): boolean {
-		return scope === 'map' ? places.isMapLoadedFor(filter) : places.loaded && samePlaceQuery(filter, places.query)
+		return scope === 'map' ? places.isMapLoadedFor(filter) : places.isGridLoadedFor(filter)
 	}
 
 	async function load(filter: PlaceFilter): Promise<void> {

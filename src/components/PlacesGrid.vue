@@ -12,7 +12,7 @@ import PlaceCard from './PlaceCard.vue'
 import PlaceCardSkeleton from './PlaceCardSkeleton.vue'
 import { useIntersection } from '../composables/useIntersection.ts'
 
-defineProps<{
+const props = defineProps<{
 	places: PlaceSummary[]
 	homeSet: boolean
 	loading: boolean
@@ -27,7 +27,8 @@ const emit = defineEmits<{
 const SKELETON_COUNT = 6
 
 const end = ref<HTMLElement | null>(null)
-useIntersection(end, () => emit('reachEnd'))
+// A page that leaves the end in view asks for the next one; a failed load does not retry by itself.
+useIntersection(end, () => emit('reachEnd'), () => props.places.length)
 </script>
 
 <template>
