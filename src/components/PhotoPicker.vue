@@ -12,6 +12,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcProgressBar from '@nextcloud/vue/components/NcProgressBar'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import { PHOTO_ACCEPT } from '../models/photoFile.ts'
+import { ICON_SIZE } from '../models/ui.ts'
 
 defineProps<{
 	uploads: Upload[]
@@ -39,7 +40,7 @@ function pickFiles(): void {
 	<div class="photo-picker">
 		<NcButton @click="fileInput?.click()">
 			<template #icon>
-				<PlusIcon :size="20" />
+				<PlusIcon :size="ICON_SIZE" />
 			</template>
 			{{ t('tripbook', 'Add photos') }}
 		</NcButton>

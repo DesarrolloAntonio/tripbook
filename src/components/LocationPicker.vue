@@ -16,6 +16,7 @@ import MapIcon from 'vue-material-design-icons/MapOutline.vue'
 import CoordinatesField from './CoordinatesField.vue'
 import MapCanvas from './MapCanvas.vue'
 import { useGeocodeSearch } from '../composables/useGeocodeSearch.ts'
+import { ICON_SIZE } from '../models/ui.ts'
 import { useSettingsStore } from '../stores/settings.ts'
 
 const props = defineProps<{
@@ -81,13 +82,13 @@ function clear(): void {
 				@clear="clear" />
 			<NcButton v-if="!showsMap" variant="secondary" @click="mapRequested = true">
 				<template #icon>
-					<MapIcon :size="20" />
+					<MapIcon :size="ICON_SIZE" />
 				</template>
 				{{ t('tripbook', 'Pick on map') }}
 			</NcButton>
 			<NcButton v-if="showsMap" variant="tertiary" @click="clear">
 				<template #icon>
-					<CloseIcon :size="20" />
+					<CloseIcon :size="ICON_SIZE" />
 				</template>
 				{{ pin ? t('tripbook', 'Remove the location') : t('tripbook', 'Hide the map') }}
 			</NcButton>

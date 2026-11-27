@@ -24,6 +24,7 @@ import { CATEGORIES } from '../api/types.ts'
 import { useCollectionEditing } from '../composables/useCollectionEditing.ts'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
 import { categoryPlural } from '../models/place.ts'
+import { ICON_SIZE } from '../models/ui.ts'
 import { reportError } from '../reportError.ts'
 import { RouteName } from '../routeNames.ts'
 import { useCollectionsStore } from '../stores/collections.ts'
@@ -53,29 +54,29 @@ onMounted(async () => {
 	<NcAppNavigation :aria-label="t('tripbook', 'Places')">
 		<NcAppNavigationNew :text="t('tripbook', 'New place')" @click="createPlace">
 			<template #icon>
-				<PlusIcon :size="20" />
+				<PlusIcon :size="ICON_SIZE" />
 			</template>
 		</NcAppNavigationNew>
 
 		<template #list>
 			<FilterNavigationItem :name="t('tripbook', 'All places')" :filter="{}" :count="stats?.all">
 				<template #icon>
-					<AllPlacesIcon :size="20" />
+					<AllPlacesIcon :size="ICON_SIZE" />
 				</template>
 			</FilterNavigationItem>
 			<FilterNavigationItem :name="t('tripbook', 'Planned')" :filter="{ status: 'planned' }" :count="stats?.planned">
 				<template #icon>
-					<PlannedIcon :size="20" />
+					<PlannedIcon :size="ICON_SIZE" />
 				</template>
 			</FilterNavigationItem>
 			<FilterNavigationItem :name="t('tripbook', 'Visited')" :filter="{ status: 'visited' }" :count="stats?.visited">
 				<template #icon>
-					<VisitedIcon :size="20" />
+					<VisitedIcon :size="ICON_SIZE" />
 				</template>
 			</FilterNavigationItem>
 			<NcAppNavigationItem :name="t('tripbook', 'Map')" :to="{ name: RouteName.Map, query: places.routeQuery }">
 				<template #icon>
-					<MapIcon :size="20" />
+					<MapIcon :size="ICON_SIZE" />
 				</template>
 			</NcAppNavigationItem>
 
@@ -87,7 +88,7 @@ onMounted(async () => {
 				:count="stats?.collections[collection.id]" />
 			<NcAppNavigationNewItem :name="t('tripbook', 'New collection')" @newItem="createCollection">
 				<template #icon>
-					<PlusIcon :size="20" />
+					<PlusIcon :size="ICON_SIZE" />
 				</template>
 			</NcAppNavigationNewItem>
 
@@ -108,7 +109,7 @@ onMounted(async () => {
 			<ul class="app-navigation-entry__settings">
 				<NcAppNavigationItem :name="t('tripbook', 'Settings')" @click="ui.openSettings()">
 					<template #icon>
-						<CogIcon :size="20" />
+						<CogIcon :size="ICON_SIZE" />
 					</template>
 				</NcAppNavigationItem>
 			</ul>

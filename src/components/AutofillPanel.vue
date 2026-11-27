@@ -15,6 +15,7 @@ import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import AutofillSources from './AutofillSources.vue'
 import PhotoSuggestions from './PhotoSuggestions.vue'
+import { ICON_SIZE } from '../models/ui.ts'
 
 const props = defineProps<{
 	status: AutofillStatus
@@ -65,7 +66,7 @@ function start(): void {
 			</NcButton>
 		</div>
 		<div role="status">
-			<NcLoadingIcon v-if="running" :size="20" :name="t('tripbook', 'Looking it up…')" />
+			<NcLoadingIcon v-if="running" :size="ICON_SIZE" :name="t('tripbook', 'Looking it up…')" />
 			<p v-else-if="problem !== undefined" class="autofill-panel__problem">
 				{{ problem }}
 			</p>

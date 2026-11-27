@@ -22,7 +22,6 @@ describe('readMapColors', () => {
 	it('falls back for a variable the theme lacks', () => {
 		const colors = readMapColors(themed({}))
 
-		expect(colors.planned).toMatch(/^#/)
-		expect(colors.home).not.toBe(colors.planned)
+		expect(colors).toEqual({ planned: '#0082c9', visited: '#2d7b41', home: '#a37200', onMarker: '#ffffff' })
 	})
 })

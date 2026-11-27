@@ -8,7 +8,6 @@ import type { GeoJSONSource, MapLayerMouseEvent, Map as MapLibreMap } from 'mapl
 import type { MapPosition } from '../models/mapPosition.ts'
 import type { LatLon } from '../utils/geo.ts'
 import type { MappablePlace } from '../utils/mapPlacePopup.ts'
-import type { PopupPlace } from '../utils/mapPopup.ts'
 
 import { t } from '@nextcloud/l10n'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -19,7 +18,7 @@ import { reportError } from '../reportError.ts'
 import { addCategoryIcons } from '../utils/categoryIcons.ts'
 import { readMapColors } from '../utils/mapColors.ts'
 import { CLUSTER_LAYER, CLUSTER_OPTIONS, HOME_SOURCE, mapLayers, PLACES_SOURCE, POINT_LAYER } from '../utils/mapLayers.ts'
-import { attachPlacePopup, popupPlaceOf } from '../utils/mapPlacePopup.ts'
+import { attachPlacePopup, popupPlaceById } from '../utils/mapPlacePopup.ts'
 import { createPinMarker } from '../utils/pinMarker.ts'
 import { placesBounds, placesToGeoJson, pointToGeoJson } from '../utils/placeGeoJson.ts'
 
@@ -85,7 +84,7 @@ async function createMap(): Promise<void> {
 	map = new maplibre.Map({ container: container.value, style: props.styleUrl, center: [start.lon, start.lat], zoom: start.zoom, interactive: !props.staticView })
 	if (!props.staticView) {
 		map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'top-right')
-		hidePopup = attachPlacePopup(maplibre, map, POINT_LAYER, describePlace)
+		hidePopup = attachPlacePopup(maplibre, map, POINT_LAYER, (id) => popupPlaceById(props.places, props.home !== undefined, id))
 	}
 	map.on('load', onStyleLoaded)
 	map.on('moveend', announcePosition)
@@ -151,11 +150,6 @@ function announcePosition(): void {
 		const { lat, lng } = map.getCenter()
 		emit('move', { lat, lon: lng, zoom: map.getZoom() })
 	}
-}
-
-function describePlace(id: string): PopupPlace | undefined {
-	const place = props.places.find((candidate) => candidate.id === id)
-	return place && popupPlaceOf(place, props.home !== undefined)
 }
 
 function selectPlace(event: MapLayerMouseEvent): void {

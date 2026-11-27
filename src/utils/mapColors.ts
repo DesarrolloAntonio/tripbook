@@ -13,8 +13,8 @@ export interface MapColors {
 
 /**
  * The Nextcloud theme variable behind each color, with a fallback for a theme that lacks it.
- * The `element` variables are the saturated ones that hold against a map; `--color-success` and
- * `--color-warning` are pale tints meant as backgrounds.
+ * Markers are drawn on a busy map, so they use the saturated `--color-element-*` variables, not
+ * `--color-success` / `--color-warning`: those are pale tints made for backgrounds and would vanish.
  */
 const THEME_VARIABLES: Record<keyof MapColors, { variable: string, fallback: string }> = {
 	planned: { variable: '--color-primary-element', fallback: '#0082c9' },

@@ -15,6 +15,7 @@ import NcDialog from '@nextcloud/vue/components/NcDialog'
 import FolderIcon from 'vue-material-design-icons/FolderOutline.vue'
 import DeleteIcon from 'vue-material-design-icons/TrashCanOutline.vue'
 import { useCollectionEditing } from '../composables/useCollectionEditing.ts'
+import { ICON_SIZE } from '../models/ui.ts'
 import { RouteName } from '../routeNames.ts'
 
 const props = defineProps<{
@@ -39,7 +40,7 @@ const deleteButtons = computed(() => [
 		:editLabel="t('tripbook', 'Rename')"
 		@update:name="rename(props.collection, $event)">
 		<template #icon>
-			<FolderIcon :size="20" />
+			<FolderIcon :size="ICON_SIZE" />
 		</template>
 		<template v-if="props.count" #counter>
 			<NcCounterBubble :count="props.count" />
@@ -47,7 +48,7 @@ const deleteButtons = computed(() => [
 		<template #actions>
 			<NcActionButton closeAfterClick @click="confirmingDelete = true">
 				<template #icon>
-					<DeleteIcon :size="20" />
+					<DeleteIcon :size="ICON_SIZE" />
 				</template>
 				{{ t('tripbook', 'Delete') }}
 			</NcActionButton>

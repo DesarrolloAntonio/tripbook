@@ -7,6 +7,7 @@
 import { t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import HeartIcon from 'vue-material-design-icons/HeartOutline.vue'
+import { ICON_SIZE } from '../models/ui.ts'
 
 defineProps<{
 	version: string
@@ -34,7 +35,7 @@ defineProps<{
 			rel="noopener noreferrer"
 			variant="secondary">
 			<template #icon>
-				<HeartIcon :size="20" />
+				<HeartIcon :size="ICON_SIZE" />
 			</template>
 			{{ t('tripbook', 'Donate') }}
 		</NcButton>

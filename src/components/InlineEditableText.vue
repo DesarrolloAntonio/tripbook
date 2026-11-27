@@ -10,6 +10,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import PencilIcon from 'vue-material-design-icons/PencilOutline.vue'
+import { ICON_SIZE } from '../models/ui.ts'
 
 const props = defineProps<{
 	/** The text to edit. */
@@ -57,7 +58,7 @@ function save(): void {
 		<slot />
 		<NcButton variant="tertiary" :aria-label="t('tripbook', 'Edit {field}', { field: label })" @click="start">
 			<template #icon>
-				<PencilIcon :size="20" />
+				<PencilIcon :size="ICON_SIZE" />
 			</template>
 		</NcButton>
 	</div>

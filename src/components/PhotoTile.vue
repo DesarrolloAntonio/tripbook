@@ -16,6 +16,7 @@ import ArrowRightIcon from 'vue-material-design-icons/ArrowRight.vue'
 import DeleteIcon from 'vue-material-design-icons/DeleteOutline.vue'
 import ImageIcon from 'vue-material-design-icons/ImageOutline.vue'
 import { photoPreviewUrl } from '../api/photos.ts'
+import { ICON_SIZE } from '../models/ui.ts'
 
 const props = defineProps<{
 	photo: Photo
@@ -62,25 +63,25 @@ function commitCaption(): void {
 		<NcActions class="photo-tile__actions" :aria-label="t('tripbook', 'Photo actions')">
 			<NcActionButton v-if="!isCover" @click="emit('setCover')">
 				<template #icon>
-					<ImageIcon :size="20" />
+					<ImageIcon :size="ICON_SIZE" />
 				</template>
 				{{ t('tripbook', 'Set as cover') }}
 			</NcActionButton>
 			<NcActionButton v-if="!isFirst" @click="emit('move', -1)">
 				<template #icon>
-					<ArrowLeftIcon :size="20" />
+					<ArrowLeftIcon :size="ICON_SIZE" />
 				</template>
 				{{ t('tripbook', 'Move earlier') }}
 			</NcActionButton>
 			<NcActionButton v-if="!isLast" @click="emit('move', 1)">
 				<template #icon>
-					<ArrowRightIcon :size="20" />
+					<ArrowRightIcon :size="ICON_SIZE" />
 				</template>
 				{{ t('tripbook', 'Move later') }}
 			</NcActionButton>
 			<NcActionButton @click="emit('remove')">
 				<template #icon>
-					<DeleteIcon :size="20" />
+					<DeleteIcon :size="ICON_SIZE" />
 				</template>
 				{{ t('tripbook', 'Delete') }}
 			</NcActionButton>

@@ -22,8 +22,12 @@ const POPUP_OFFSET = 18
 
 const POPUP_COVER_SIZE = 160
 
-/** What the hover card tells about a place. Without a home there is no drive time to tell. */
-export function popupPlaceOf(place: MappablePlace, homeSet: boolean): PopupPlace {
+/** What the hover card tells about the place `id`, if the map has it. Without a home there is no drive time to tell. */
+export function popupPlaceById(places: readonly MappablePlace[], homeSet: boolean, id: string): PopupPlace | undefined {
+	const place = places.find((candidate) => candidate.id === id)
+	if (place === undefined) {
+		return undefined
+	}
 	return {
 		name: place.name,
 		detail: homeSet ? travelText(place.travel ?? null, true) : null,
