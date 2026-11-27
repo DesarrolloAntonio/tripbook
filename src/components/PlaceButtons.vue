@@ -7,13 +7,13 @@
 import type { Place } from '../api/types.ts'
 
 import { t } from '@nextcloud/l10n'
-import { computed } from 'vue'
+import { toRef } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import MapOutlineIcon from 'vue-material-design-icons/MapOutline.vue'
 import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
+import { useLocatedPlace } from '../composables/useLocatedPlace.ts'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
 import { ICON_SIZE } from '../models/ui.ts'
-import { hasCoordinates } from '../utils/placeGeoJson.ts'
 
 const props = defineProps<{
 	place: Place
@@ -21,7 +21,7 @@ const props = defineProps<{
 
 const { showOnMap } = usePlaceNavigation()
 
-const located = computed(() => hasCoordinates(props.place) ? props.place : undefined)
+const located = useLocatedPlace(toRef(props, 'place'))
 </script>
 
 <template>

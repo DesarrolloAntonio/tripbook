@@ -6,10 +6,10 @@
 <script setup lang="ts">
 import type { Place } from '../api/types.ts'
 
-import CategoryIcon from './CategoryIcon.vue'
+import NcAppSidebarHeader from '@nextcloud/vue/components/NcAppSidebarHeader'
+import CategoryBadge from './CategoryBadge.vue'
 import CoverOverlay from './CoverOverlay.vue'
-import PlaceCardCover from './PlaceCardCover.vue'
-import { categoryName } from '../models/place.ts'
+import PlaceCover from './PlaceCover.vue'
 
 defineProps<{
 	place: Place
@@ -17,53 +17,38 @@ defineProps<{
 
 /** The sidebar is wider than a card: its cover needs a sharper picture. */
 const HERO_PREVIEW_SIZE = { width: 800, height: 600 }
-const CATEGORY_ICON_SIZE = 16
 </script>
 
 <template>
 	<CoverOverlay class="place-hero">
-		<PlaceCardCover :place="place" :previewSize="HERO_PREVIEW_SIZE" />
+		<PlaceCover :place="place" :previewSize="HERO_PREVIEW_SIZE" />
 		<template #top>
-			<span class="place-hero__category">
-				<CategoryIcon :category="place.category" :size="CATEGORY_ICON_SIZE" />
-				{{ categoryName(place.category) }}
-			</span>
+			<CategoryBadge :category="place.category" />
 			<span class="place-hero__actions">
 				<slot name="actions" />
 			</span>
 		</template>
 		<template #bottom>
-			<h2 class="place-hero__name">
-				{{ place.name }}
-			</h2>
+			<!-- The sidebar focuses its header when it opens (and the `info` slot replaces its own). -->
+			<NcAppSidebarHeader class="place-hero__name" :name="place.name" />
 		</template>
 	</CoverOverlay>
 </template>
 
 <style scoped lang="scss">
-.place-hero {
-	&__category {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--default-grid-baseline);
-		padding: 0 calc(var(--default-grid-baseline) * 2);
-		border-radius: var(--border-radius-pill);
-		background-color: var(--color-main-background);
-		color: var(--color-main-text);
-		font-size: var(--font-size-small);
-	}
+@use '../styles/cover.scss';
 
+.place-hero {
 	// The close button of the sidebar sits in this corner, over the cover.
 	&__actions {
+		@include cover.chip;
 		margin-inline-end: calc(var(--default-clickable-area) + var(--default-grid-baseline));
-		border-radius: var(--border-radius-pill);
-		background-color: var(--color-main-background);
 	}
 
 	&__name {
 		margin: 0;
 		color: inherit; // Nextcloud colours headings; this one sits on the gradient.
-		font-size: 1.4em;
+		font-size: cover.$title-size-hero;
 		font-weight: bold;
 	}
 }

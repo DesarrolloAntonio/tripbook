@@ -70,10 +70,11 @@ const confirmingDelete = ref(false)
 </template>
 
 <style scoped lang="scss">
+@use '../styles/cover.scss';
+
 // The sidebar's own close button (not ours to change) lies over the cover: without a background it vanishes on a bright photo.
 :deep(.app-sidebar__close) {
-	border-radius: var(--border-radius-pill);
-	background-color: var(--color-main-background);
+	@include cover.chip;
 }
 
 .place-sidebar__summary {

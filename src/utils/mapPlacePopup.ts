@@ -40,7 +40,7 @@ export function popupPlaceById(places: readonly MappablePlace[], homeSet: boolea
  * leaves or the map moves. `describe` tells what to show for the id of a place. Returns how to hide it.
  */
 export function attachPlacePopup(maplibre: MapLibre, map: MapLibreMap, layer: string, describe: (id: string) => PopupPlace | undefined): () => void {
-	const popup = new maplibre.Popup({ closeButton: false, closeOnClick: false, offset: POPUP_OFFSET, className: 'place-popup' })
+	const popup = new maplibre.Popup({ closeButton: false, closeOnClick: false, offset: POPUP_OFFSET, className: 'map-popup' })
 	const hide = () => popup.remove()
 
 	map.on('mouseenter', layer, (event: MapLayerMouseEvent) => {

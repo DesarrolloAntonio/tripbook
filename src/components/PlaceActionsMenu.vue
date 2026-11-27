@@ -7,17 +7,17 @@
 import type { Place } from '../api/types.ts'
 
 import { t } from '@nextcloud/l10n'
-import { computed } from 'vue'
+import { toRef } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActionLink from '@nextcloud/vue/components/NcActionLink'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import DeleteIcon from 'vue-material-design-icons/DeleteOutline.vue'
 import MapMarkerIcon from 'vue-material-design-icons/MapMarkerOutline.vue'
 import PencilIcon from 'vue-material-design-icons/PencilOutline.vue'
+import { useLocatedPlace } from '../composables/useLocatedPlace.ts'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { googleMapsUrl, openStreetMapUrl } from '../utils/mapLinks.ts'
-import { hasCoordinates } from '../utils/placeGeoJson.ts'
 
 const props = defineProps<{
 	place: Place
@@ -29,7 +29,7 @@ defineEmits<{
 
 const { editPlace } = usePlaceNavigation()
 
-const located = computed(() => hasCoordinates(props.place) ? props.place : undefined)
+const located = useLocatedPlace(toRef(props, 'place'))
 </script>
 
 <template>

@@ -1,2 +1,23 @@
 // The shape of a place cover; the card, its skeleton and the sidebar hero share it.
 $cover-aspect: 4 / 3;
+
+// Nextcloud has no variable for the size of a heading, and these titles sit on a photo, not in the page flow.
+$title-size-card: 1.15em;
+$title-size-hero: 1.4em;
+
+// A pill laid over a photo: the theme background keeps whatever it holds legible on any picture.
+@mixin chip {
+	border-radius: var(--border-radius-pill);
+	background-color: var(--color-main-background);
+}
+
+// A chip with a short label (the category, the status).
+@mixin badge {
+	@include chip;
+	display: inline-flex;
+	align-items: center;
+	gap: var(--default-grid-baseline);
+	padding: 0 calc(var(--default-grid-baseline) * 2);
+	color: var(--color-main-text);
+	font-size: var(--font-size-small);
+}

@@ -7,8 +7,8 @@
 import type { PlaceFilter } from '../api/places.ts'
 
 import { mdiFilterVariant } from '@mdi/js'
-import { t } from '@nextcloud/l10n'
-import { computed, onMounted, ref } from 'vue'
+import { n, t } from '@nextcloud/l10n'
+import { computed, onMounted } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCounterBubble from '@nextcloud/vue/components/NcCounterBubble'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
@@ -34,12 +34,10 @@ const emit = defineEmits<{
 const collections = useCollectionsStore()
 const tags = useTagsStore()
 
-const shown = ref(false)
-
 const activeCount = computed(() => countPopoverFilters(props.filter))
 const buttonLabel = computed(() => activeCount.value === 0
 	? t('tripbook', 'Filters')
-	: t('tripbook', 'Filters, {count} active', { count: activeCount.value }))
+	: n('tripbook', 'Filters, %n active', 'Filters, %n active', activeCount.value))
 const tagOptions = computed(() => tags.items.map(({ tag }) => ({ value: tag, label: tag })))
 const collectionOptions = computed(() => collections.sorted.map(({ id, name }) => ({ value: id, label: name })))
 
@@ -47,7 +45,7 @@ onMounted(() => tags.reload())
 </script>
 
 <template>
-	<NcPopover v-model:shown="shown" popupRole="dialog" placement="bottom-start">
+	<NcPopover popupRole="dialog" placement="bottom-start">
 		<template #trigger="{ attrs }">
 			<NcButton v-bind="attrs" :aria-label="buttonLabel">
 				<template #icon>

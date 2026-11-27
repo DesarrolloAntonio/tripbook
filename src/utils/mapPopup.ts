@@ -23,7 +23,7 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: strin
 
 /** The content of the hover card of a place: cover, name and detail. */
 export function buildPopupContent({ name, detail, coverUrl }: PopupPlace): HTMLElement {
-	const card = element('div', 'map-popup')
+	const card = element('div', 'map-popup__card')
 	if (coverUrl !== null) {
 		const cover = element('img', 'map-popup__cover')
 		cover.src = coverUrl

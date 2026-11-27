@@ -53,7 +53,7 @@
     "Max drive time" : "Tiempo máximo en coche",
     "Show them" : "Mostrarlos",
     "Filters" : "Filtros",
-    "Filters, {count} active" : "Filtros, {count} activos",
+    "_Filters, %n active_::_Filters, %n active_" : ["Filtros, %n activo","Filtros, %n activos","Filtros, %n activos"],
     "_{n} place without a drive time is hidden_::_{n} places without a drive time are hidden_" : ["Se oculta {n} lugar sin tiempo en coche","Se ocultan {n} lugares sin tiempo en coche","Se ocultan {n} lugares sin tiempo en coche"],
     "No places match your filters" : "Ningún lugar coincide con tus filtros",
     "No places yet" : "Aún no hay lugares",

@@ -1,5 +1,5 @@
 // The hover card of a place on the map. MapLibre builds it inside the map, outside of any component's scope.
-.place-popup {
+.map-popup {
 	// The card is only a hint: it must not take the pointer from the place below it (that would flicker).
 	pointer-events: none;
 
@@ -17,34 +17,34 @@
 		border-bottom-color: var(--color-main-background);
 	}
 
-	.map-popup {
+	&__card {
 		display: flex;
 		flex-direction: column;
 		width: calc(var(--default-grid-baseline) * 40);
 		max-width: 100%;
+	}
 
-		&__cover {
-			width: 100%;
-			aspect-ratio: 16 / 9;
-			object-fit: cover;
-		}
+	&__cover {
+		width: 100%;
+		aspect-ratio: 16 / 9;
+		object-fit: cover;
+	}
 
-		&__name,
-		&__detail {
-			padding: 0 calc(var(--default-grid-baseline) * 3);
-		}
+	&__name,
+	&__detail {
+		padding: 0 calc(var(--default-grid-baseline) * 3);
+	}
 
-		&__name {
-			padding-top: calc(var(--default-grid-baseline) * 2);
+	&__name {
+		padding-top: calc(var(--default-grid-baseline) * 2);
 
-			&:last-child {
-				padding-bottom: calc(var(--default-grid-baseline) * 2);
-			}
-		}
-
-		&__detail {
+		&:last-child {
 			padding-bottom: calc(var(--default-grid-baseline) * 2);
-			color: var(--color-text-maxcontrast);
 		}
+	}
+
+	&__detail {
+		padding-bottom: calc(var(--default-grid-baseline) * 2);
+		color: var(--color-text-maxcontrast);
 	}
 }

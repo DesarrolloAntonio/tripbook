@@ -17,7 +17,7 @@ export type PlaceFeature = Feature<Point, PlaceFeatureProperties>
 /** [west, south, east, north] */
 export type Bounds = [number, number, number, number]
 
-type LocatedPlace = Place & { latitude: number, longitude: number }
+export type LocatedPlace = Place & { latitude: number, longitude: number }
 
 export function hasCoordinates(place: Place): place is LocatedPlace {
 	return place.latitude !== null && place.longitude !== null

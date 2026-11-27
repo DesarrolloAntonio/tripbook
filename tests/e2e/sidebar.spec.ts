@@ -35,6 +35,8 @@ test('a place opened from the grid shows in the sidebar, and closing returns to 
 
 	const sidebar = page.getByRole('complementary')
 	await expect(sidebar.getByRole('heading', { name: NAME })).toBeVisible()
+	// The keyboard continues in the sidebar that has just opened.
+	await expect(sidebar.getByRole('heading', { name: NAME })).toBeFocused()
 	await sidebar.getByRole('button', { name: 'Close sidebar' }).click()
 	await expect(sidebar).toBeHidden()
 	await expect(page).toHaveURL(/\/tripbook\/\?.*search=/)

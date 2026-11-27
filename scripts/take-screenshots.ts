@@ -33,6 +33,9 @@ const OUTPUT_DIRECTORY = join(dirname(fileURLToPath(import.meta.url)), '..', 'do
 const VIEWPORT = { width: 1440, height: 900 }
 const APP_PATH = '/index.php/apps/tripbook'
 
+/** Neuschwanstein Castle (from scripts/seed-demo.php): the map is centered on it, so that the middle of the map is the place to hover. */
+const MAP_FOCUS = { lat: 47.5576, lon: 10.7498, zoom: 7 }
+
 /** Time for the map to draw the tiles it has fetched. */
 const MAP_SETTLE_MS = 8000
 
@@ -110,9 +113,6 @@ async function waitForMap(page: Page): Promise<void> {
 	await page.waitForTimeout(MAP_SETTLE_MS)
 }
 
-/** The map is centered on this place, so that the middle of the map is the place to hover. */
-const MAP_FOCUS = { lat: 47.5576, lon: 10.7498, zoom: 7 }
-
 async function captureMap(page: Page): Promise<void> {
 	await open(page, `/map?lat=${MAP_FOCUS.lat}&lon=${MAP_FOCUS.lon}&z=${MAP_FOCUS.zoom}`)
 	await waitForMap(page)
@@ -121,7 +121,7 @@ async function captureMap(page: Page): Promise<void> {
 		throw new Error('The map has no canvas to hover')
 	}
 	await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2)
-	await page.locator('.place-popup img').waitFor()
+	await page.locator('.map-popup img').waitFor()
 	await waitForVisibleImages(page)
 	await capture(page, 'map')
 }
@@ -132,6 +132,8 @@ async function captureSidebar(page: Page): Promise<void> {
 	await page.getByRole('complementary').getByRole('heading', { name: 'Neuschwanstein Castle' }).waitFor()
 	await waitForVisibleImages(page)
 	await waitForMap(page)
+	// The click left the pointer over a card, which would show its hover ring.
+	await page.mouse.move(0, 0)
 	await capture(page, 'sidebar')
 }
 
@@ -164,6 +166,7 @@ async function main(): Promise<void> {
 		await captureMap(light)
 		await captureSidebar(light)
 		await captureForm(light)
+		await light.close()
 		const dark = await openSession(browser, baseURL, 'dark')
 		await captureGrid(dark, 'grid-dark')
 	} finally {

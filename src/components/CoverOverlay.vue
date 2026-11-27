@@ -33,8 +33,11 @@
 </template>
 
 <style scoped lang="scss">
-// Over a photo the theme colours do not apply: the gradient is the one place that is black on purpose.
-$shade: linear-gradient(transparent 40%, rgba(0, 0, 0, 0.72));
+// Over a photo the theme colours do not apply: the shade and the text on it are black and white on purpose.
+// The shade starts high enough for a title of two lines to be on it, even over a bright photo.
+$shade: linear-gradient(transparent 30%, rgba(0, 0, 0, 0.72));
+$on-photo-text: #fff;
+$on-photo-text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
 $padding: calc(var(--default-grid-baseline) * 3);
 
 .cover-overlay {
@@ -78,8 +81,8 @@ $padding: calc(var(--default-grid-baseline) * 3);
 
 	&__bottom {
 		align-self: end;
-		color: #fff;
-		text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+		color: $on-photo-text;
+		text-shadow: $on-photo-text-shadow;
 	}
 }
 </style>

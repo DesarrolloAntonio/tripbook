@@ -8,14 +8,13 @@ import type { PlaceSummary } from '../api/types.ts'
 
 import { n, t } from '@nextcloud/l10n'
 import { computed } from 'vue'
-import CategoryIcon from './CategoryIcon.vue'
+import CategoryBadge from './CategoryBadge.vue'
 import CoverOverlay from './CoverOverlay.vue'
-import PlaceCardCover from './PlaceCardCover.vue'
 import PlaceCardMenu from './PlaceCardMenu.vue'
+import PlaceCover from './PlaceCover.vue'
 import RatingStars from './RatingStars.vue'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
 import { statusLabel } from '../models/filterOptions.ts'
-import { categoryName } from '../models/place.ts'
 import { travelText } from '../utils/formatTravel.ts'
 
 const props = defineProps<{
@@ -37,14 +36,11 @@ const hiddenTagCount = computed(() => props.place.tags.length - visibleTags.valu
 <template>
 	<article class="place-card">
 		<CoverOverlay>
-			<PlaceCardCover :place="place" />
+			<PlaceCover :place="place" />
 			<template #top>
 				<span class="place-card__badges">
-					<span class="place-card__badge">
-						<CategoryIcon :category="place.category" :size="16" />
-						{{ categoryName(place.category) }}
-					</span>
-					<span class="place-card__badge">{{ statusLabel(place.status) }}</span>
+					<CategoryBadge :category="place.category" />
+					<span class="place-card__status">{{ statusLabel(place.status) }}</span>
 				</span>
 				<PlaceCardMenu class="place-card__menu" :placeId="place.id" />
 			</template>
@@ -81,8 +77,9 @@ const hiddenTagCount = computed(() => props.place.tags.length - visibleTags.valu
 
 <style scoped lang="scss">
 @use '../styles/card.scss';
+@use '../styles/cover.scss';
 
-$gap:calc(var(--default-grid-baseline) * 2);
+$space: calc(var(--default-grid-baseline) * 2);
 $chip-height: calc(var(--default-grid-baseline) * 6);
 
 .place-card {
@@ -139,27 +136,20 @@ $chip-height: calc(var(--default-grid-baseline) * 6);
 		gap: var(--default-grid-baseline);
 	}
 
-	&__badge {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--default-grid-baseline);
-		padding: 0 $gap;
-		border-radius: var(--border-radius-pill);
-		background-color: var(--color-main-background);
-		font-size: var(--font-size-small);
+	&__status {
+		@include cover.badge;
 	}
 
 	&__menu {
+		@include cover.chip;
 		position: relative;
 		z-index: 1;
-		border-radius: var(--border-radius-pill);
-		background-color: var(--color-main-background);
 	}
 
 	&__name {
 		margin: 0;
 		color: inherit; // Nextcloud colours headings; this one sits on the gradient.
-		font-size: var(--font-size-large, 1.15em);
+		font-size: cover.$title-size-card;
 		font-weight: bold;
 	}
 
@@ -171,7 +161,7 @@ $chip-height: calc(var(--default-grid-baseline) * 6);
 		display: flex;
 		flex: 1;
 		flex-direction: column;
-		gap: $gap;
+		gap: $space;
 		padding: calc(var(--default-grid-baseline) * 3);
 	}
 
@@ -180,7 +170,7 @@ $chip-height: calc(var(--default-grid-baseline) * 6);
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--default-grid-baseline) $gap;
+		gap: var(--default-grid-baseline) $space;
 		min-height: calc(var(--default-grid-baseline) * 5);
 		margin: 0;
 		color: var(--color-text-maxcontrast);
@@ -200,7 +190,7 @@ $chip-height: calc(var(--default-grid-baseline) * 6);
 		}
 
 		li {
-			padding: 0 $gap;
+			padding: 0 $space;
 			border-radius: var(--border-radius-pill);
 			background-color: var(--color-background-dark);
 			font-size: var(--font-size-small);
