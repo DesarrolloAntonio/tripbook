@@ -178,6 +178,20 @@ describe('PlaceSidebar', () => {
 		expect(router.currentRoute.value.query).toEqual({ category: 'hotel' })
 	})
 
+	it('opens the edit form of the place over the same view, keeping the filters', async () => {
+		const { wrapper, router } = await mountSidebar()
+
+		await wrapper.find('button[aria-label="Actions"]').trigger('click')
+		await flushPromises()
+		const menuItems = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+		menuItems.find((item) => item.textContent?.trim() === 'Edit')?.click()
+		await flushPromises()
+
+		expect(router.currentRoute.value.name).toBe(RouteName.EditPlace)
+		expect(router.currentRoute.value.params.id).toBe('place-1')
+		expect(router.currentRoute.value.query).toEqual({ category: 'hotel' })
+	})
+
 	it('sets the cover to the chosen photo, based on the place version it shows', async () => {
 		vi.mocked(listPhotos).mockResolvedValue([aPhoto({ id: 'photo-1' }), aPhoto({ id: 'photo-2', position: 1 })])
 		vi.mocked(updatePlace).mockResolvedValue(aPlace({ version: 2, coverPhotoId: 'photo-2' }))
