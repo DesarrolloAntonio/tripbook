@@ -101,12 +101,11 @@ final class CommonsImporter {
 	}
 
 	private static function isImageUrl(string $url): bool {
-		if (UrlField::validOrNull($url) === null) {
+		if (UrlField::validOrNull($url) === null || !UrlField::isHttpsOn($url, CommonsClient::IMAGE_HOST)) {
 			return false;
 		}
 		$parts = parse_url($url);
-		return UrlField::isHttpsOn($url, CommonsClient::IMAGE_HOST)
-			&& array_diff_key((array)$parts, array_flip(self::URL_PARTS)) === [];
+		return $parts !== false && array_diff_key($parts, array_flip(self::URL_PARTS)) === [];
 	}
 
 	/**

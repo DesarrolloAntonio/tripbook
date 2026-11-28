@@ -33,9 +33,15 @@ final class AutofillRequestRepository extends AssignedIdRepository {
 		);
 	}
 
-	/** @return list<AutofillRequest> */
-	public function findRunning(): array {
-		return iterator_to_array($this->findBy(['status' => AutofillRequest::RUNNING]), false);
+	/** @return list<string> ids of the running requests created at or before the cutoff */
+	public function runningIdsCreatedBefore(\DateTimeImmutable $cutoff): array {
+		$qb = $this->connection->getQueryBuilder();
+		$qb->select('id')
+			->from(self::TABLE)
+			->where($qb->expr()->eq('status', $qb->createNamedParameter(AutofillRequest::RUNNING)))
+			->andWhere($qb->expr()->lte('created_at', $qb->createNamedParameter($cutoff, IQueryBuilder::PARAM_DATETIME_IMMUTABLE)));
+		/** @var list<string> */
+		return $qb->executeQuery()->fetchFirstColumn();
 	}
 
 	public function deleteCreatedBefore(\DateTimeImmutable $cutoff): void {

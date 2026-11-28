@@ -122,17 +122,23 @@ final class AutofillService {
 	 * else failed. Clients poll them, so none may stay running.
 	 */
 	public function expireStale(): void {
-		$cutoff = $this->time->getTime() - AutofillRequest::RUNNING_TIMEOUT_SECONDS;
-		foreach ($this->requests->findRunning() as $request) {
-			if ($request->createdAt->getTimestamp() > $cutoff) {
-				continue;
-			}
-			$this->logger->warning('Autofill request {id} timed out', ['app' => Application::APP_ID, 'id' => $request->id]);
-			if ($request->draft === null) {
-				$this->save($request, AutofillRequest::FAILED, null);
-			} else {
-				$this->completeWithAi($request->id, []);
-			}
+		$cutoff = new \DateTimeImmutable('@' . ($this->time->getTime() - AutofillRequest::RUNNING_TIMEOUT_SECONDS));
+		foreach ($this->requests->runningIdsCreatedBefore($cutoff) as $id) {
+			$this->expire($id);
+		}
+	}
+
+	/** Re-reads the request: it may have finished since it was listed. */
+	private function expire(string $id): void {
+		$request = $this->runningRequest($id);
+		if ($request === null) {
+			return;
+		}
+		$this->logger->warning('Autofill request {id} timed out', ['app' => Application::APP_ID, 'id' => $id]);
+		if ($request->draft === null) {
+			$this->save($request, AutofillRequest::FAILED, null);
+		} else {
+			$this->completeWithAi($id, []);
 		}
 	}
 

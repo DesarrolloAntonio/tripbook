@@ -16,7 +16,6 @@ use OCA\Tripbook\Sync\Serializer;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
-use OCP\Files\LockNotAcquiredException;
 use OCP\Files\NotEnoughSpaceException;
 use OCP\Files\NotFoundException;
 use OCP\Files\NotPermittedException;
@@ -71,7 +70,7 @@ final class PhotoFiles {
 			return $this->write($userId, $placeId, $photoId, $mime, $stream);
 		} catch (NotEnoughSpaceException $e) {
 			throw new QuotaExceeded('No room for photo ' . $photoId, 0, $e);
-		} catch (LockedException|LockNotAcquiredException $e) {
+		} catch (LockedException $e) {
 			throw new FileLocked('Photo ' . $photoId . ' is locked', 0, $e);
 		}
 	}
@@ -79,21 +78,37 @@ final class PhotoFiles {
 	/**
 	 * @param resource $stream
 	 * @return array{File, bool}
-	 * @throws \InvalidArgumentException|NotPermittedException|\OCP\Files\GenericFileException|NotEnoughSpaceException|LockedException|LockNotAcquiredException
+	 * @throws \InvalidArgumentException|NotPermittedException|\OCP\Files\GenericFileException|NotEnoughSpaceException|LockedException
 	 */
 	private function write(string $userId, string $placeId, string $photoId, string $mime, $stream): array {
 		$extension = self::EXTENSIONS[$mime] ?? throw new \InvalidArgumentException('Unsupported photo type ' . $mime);
 		$folder = self::ensureFolder($this->photoFolder($userId), $placeId);
 		$name = $photoId . '.' . $extension;
-		if ($folder->nodeExists($name)) {
-			$file = $folder->get($name);
-			if (!$file instanceof File) {
-				throw new NotPermittedException('A folder is in the way of photo file ' . $name);
-			}
+		$existing = $folder->nodeExists($name) ? $folder->get($name) : null;
+		if ($existing !== null && !$existing instanceof File) {
+			throw new NotPermittedException('A folder is in the way of photo file ' . $name);
+		}
+		self::assertFits($folder, BoundedStream::size($stream) - ($existing?->getSize() ?? 0));
+		if ($existing !== null) {
+			$file = $existing;
 			$file->putContent($stream);
 			return [$file, false];
 		}
 		return [$folder->newFile($name, $stream), true];
+	}
+
+	/**
+	 * The storage's quota wrapper does not refuse a write that is too big: it truncates it or
+	 * fails with a generic error (NotEnoughSpaceException is rare), so the room is checked first.
+	 *
+	 * @throws QuotaExceeded
+	 */
+	private static function assertFits(Folder $folder, int|float $growth): void {
+		$free = $folder->getFreeSpace();
+		// Negative: unlimited or not known (FileInfo::SPACE_*).
+		if ($free >= 0 && $growth > $free) {
+			throw new QuotaExceeded('Needs ' . $growth . ' bytes, ' . $free . ' are free');
+		}
 	}
 
 	/** The photo's file, or null when it was deleted (or moved out of reach) in Files. */

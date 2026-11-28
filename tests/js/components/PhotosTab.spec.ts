@@ -10,7 +10,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import PhotosTab from '../../../src/components/PhotosTab.vue'
-import { createPhoto, deletePhoto, listPhotos, updatePhoto, uploadPhotoContent } from '../../../src/api/photos.ts'
+import { createPhoto, deletePhoto, listPhotos, photoPreviewUrl, updatePhoto, uploadPhotoContent } from '../../../src/api/photos.ts'
 import { getPlace } from '../../../src/api/places.ts'
 import { aPhoto, aPlace } from '../fixtures.ts'
 
@@ -87,6 +87,7 @@ describe('PhotosTab', () => {
 	})
 
 	it('stops at the first failed write of a reorder, shows the saved order and says so', async () => {
+		vi.mocked(photoPreviewUrl).mockImplementation((id) => `/preview/${id}`)
 		const wrapper = await mountTab()
 		vi.mocked(updatePhoto).mockResolvedValueOnce(aPhoto()).mockRejectedValueOnce(new Error('offline'))
 		const [first, , third] = wrapper.findAll('li')
@@ -100,7 +101,7 @@ describe('PhotosTab', () => {
 		expect(updatePhoto).toHaveBeenCalledTimes(2)
 		expect(showError).toHaveBeenCalledWith('Could not reorder the photos. The order shown is the saved one.')
 		expect(listPhotos).toHaveBeenCalledTimes(2)
-		expect(wrapper.findAll('li')).toHaveLength(3)
+		expect(wrapper.findAll('li').map((item) => item.find('img').attributes('src'))).toEqual(savedOrder.map((photo) => `/preview/${photo.id}`))
 	})
 
 	it('reloads the photos and the place after a write, since the place got a new version', async () => {

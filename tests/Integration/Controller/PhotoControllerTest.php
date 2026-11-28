@@ -7,10 +7,16 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Tests\Integration\Controller;
 
+use OCA\Tripbook\Db\PhotoRepository;
+use OCA\Tripbook\Service\PhotoFiles;
 use OCA\Tripbook\Service\PhotoService;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\Mutation;
 use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\Files\File;
+use OCP\Files\Folder;
+use OCP\Files\IRootFolder;
+use OCP\Files\Node;
 use OCP\IDBConnection;
 use OCP\IUserManager;
 use OCP\Server;
@@ -22,6 +28,8 @@ use PHPUnit\Framework\TestCase;
  */
 final class PhotoControllerTest extends TestCase {
 	private const array TABLES = ['tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users'];
+	/** Room left in the quota, less than the photo needs but enough for the folders. */
+	private const int ROOM_BYTES = 200;
 	private const string BASE = '/ocs/v2.php/apps/tripbook/api/v1/photos';
 
 	/** @var resource|null */
@@ -119,6 +127,19 @@ final class PhotoControllerTest extends TestCase {
 		return (string)ob_get_clean();
 	}
 
+	/** A PNG of several kilobytes (noise does not compress). */
+	private static function noisyPng(): string {
+		$image = imagecreatetruecolor(64, 64);
+		for ($x = 0; $x < 64; $x++) {
+			for ($y = 0; $y < 64; $y++) {
+				imagesetpixel($image, $x, $y, random_int(0, 0xFFFFFF));
+			}
+		}
+		ob_start();
+		imagepng($image);
+		return (string)ob_get_clean();
+	}
+
 	/**
 	 * @param list<string> $headers
 	 * @return array{status: int, type: string, body: string}
@@ -194,5 +215,40 @@ final class PhotoControllerTest extends TestCase {
 		$stored = Server::get(\OCA\Tripbook\Db\PhotoRepository::class)->findOwned($this->userId, $photo);
 		$this->assertNotNull($stored);
 		$this->assertNull($stored->fileId, 'rejected uploads store nothing');
+	}
+
+	public function testUploadOverTheQuotaIs507AndLeavesNoFile(): void {
+		$photo = $this->photo();
+		$user = Server::get(IUserManager::class)->get($this->userId);
+		$this->assertNotNull($user);
+		$used = Server::get(IRootFolder::class)->getUserFolder($this->userId)->getSize();
+		$user->setQuota((string)($used + self::ROOM_BYTES));
+
+		$upload = $this->request('PUT', '/' . $photo . '/content', self::noisyPng(), ['Content-Type: image/png']);
+
+		$this->assertSame(507, $upload['status'], $upload['body']);
+		$stored = Server::get(PhotoRepository::class)->findOwned($this->userId, $photo);
+		$this->assertNull($stored?->fileId);
+		$this->assertSame([], $this->storedPhotoFiles());
+	}
+
+	/** @return list<string> names of the files below the user's photo folder (the .nomedia marker aside) */
+	private function storedPhotoFiles(): array {
+		$root = Server::get(IRootFolder::class)->getUserFolder($this->userId);
+		return $root->nodeExists('Tripbook') ? self::filesBelow($root->get('Tripbook')) : [];
+	}
+
+	/** @return list<string> */
+	private static function filesBelow(Node $node): array {
+		if ($node instanceof File) {
+			return $node->getName() === PhotoFiles::NOMEDIA ? [] : [$node->getName()];
+		}
+		$names = [];
+		if ($node instanceof Folder) {
+			foreach ($node->getDirectoryListing() as $child) {
+				$names = [...$names, ...self::filesBelow($child)];
+			}
+		}
+		return $names;
 	}
 }
