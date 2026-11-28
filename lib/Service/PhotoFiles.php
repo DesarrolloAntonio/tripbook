@@ -9,13 +9,18 @@ namespace OCA\Tripbook\Service;
 
 use OCA\Tripbook\Db\Photo;
 use OCA\Tripbook\Db\UserStateRepository;
+use OCA\Tripbook\Exception\FileLocked;
+use OCA\Tripbook\Exception\QuotaExceeded;
 use OCA\Tripbook\Sync\AfterCommit;
 use OCA\Tripbook\Sync\Serializer;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\Files\LockNotAcquiredException;
+use OCP\Files\NotEnoughSpaceException;
 use OCP\Files\NotFoundException;
 use OCP\Files\NotPermittedException;
+use OCP\Lock\LockedException;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -57,9 +62,26 @@ final class PhotoFiles {
 	 * @param resource $stream
 	 * @return array{File, bool} the file and whether it was created by this call
 	 * @throws \InvalidArgumentException unsupported mime type
-	 * @throws NotPermittedException|\OCP\Files\GenericFileException|\OCP\Lock\LockedException
+	 * @throws QuotaExceeded the user's storage is full
+	 * @throws FileLocked
+	 * @throws NotPermittedException|\OCP\Files\GenericFileException
 	 */
 	public function store(string $userId, string $placeId, string $photoId, string $mime, $stream): array {
+		try {
+			return $this->write($userId, $placeId, $photoId, $mime, $stream);
+		} catch (NotEnoughSpaceException $e) {
+			throw new QuotaExceeded('No room for photo ' . $photoId, 0, $e);
+		} catch (LockedException|LockNotAcquiredException $e) {
+			throw new FileLocked('Photo ' . $photoId . ' is locked', 0, $e);
+		}
+	}
+
+	/**
+	 * @param resource $stream
+	 * @return array{File, bool}
+	 * @throws \InvalidArgumentException|NotPermittedException|\OCP\Files\GenericFileException|NotEnoughSpaceException|LockedException|LockNotAcquiredException
+	 */
+	private function write(string $userId, string $placeId, string $photoId, string $mime, $stream): array {
 		$extension = self::EXTENSIONS[$mime] ?? throw new \InvalidArgumentException('Unsupported photo type ' . $mime);
 		$folder = self::ensureFolder($this->photoFolder($userId), $placeId);
 		$name = $photoId . '.' . $extension;

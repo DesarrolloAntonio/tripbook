@@ -10,7 +10,9 @@ namespace OCA\Tripbook\Controller;
 use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\Db\PhotoRepository;
 use OCA\Tripbook\Db\PlaceRepository;
+use OCA\Tripbook\Exception\FileLocked;
 use OCA\Tripbook\Exception\NotFound;
+use OCA\Tripbook\Exception\QuotaExceeded;
 use OCA\Tripbook\Exception\TooLarge;
 use OCA\Tripbook\Exception\UpstreamFailed;
 use OCA\Tripbook\Exception\ValidationFailed;
@@ -121,13 +123,15 @@ final class PhotoCrudController extends OCSController {
 	 * @param string $pageUrl The file's page on Commons
 	 * @param string $author Who to credit; may be empty
 	 * @param string $license License name, e.g. "CC BY-SA 4.0"
-	 * @return DataResponse<Http::STATUS_CREATED, TripbookSyncPhoto, array{ETag: string}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_REQUEST_ENTITY_TOO_LARGE|Http::STATUS_BAD_GATEWAY, TripbookError, array{}>
+	 * @return DataResponse<Http::STATUS_CREATED, TripbookSyncPhoto, array{ETag: string}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_REQUEST_ENTITY_TOO_LARGE|Http::STATUS_BAD_GATEWAY|Http::STATUS_LOCKED|Http::STATUS_INSUFFICIENT_STORAGE, TripbookError, array{}>
 	 *
 	 * 201: Imported; the photo with its content, `ETag` is its version
 	 * 400: The URL is not on upload.wikimedia.org, no license, an invalid page URL, or the file is not a JPEG, PNG, WebP or HEIC image
 	 * 404: Unknown, deleted or other user's place
 	 * 413: The file is larger than 25 MB
+	 * 423: The photo's file is locked; try again later
 	 * 502: Wikimedia did not deliver the file
+	 * 507: The user's storage is full
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 100, period: 600)]
@@ -143,6 +147,8 @@ final class PhotoCrudController extends OCSController {
 			return RestEntities::error(Http::STATUS_REQUEST_ENTITY_TOO_LARGE, ['fullUrl' => 'must be at most ' . PhotoService::MAX_BYTES . ' bytes']);
 		} catch (UpstreamFailed) {
 			return RestEntities::error(Http::STATUS_BAD_GATEWAY, ['fullUrl' => 'could not be downloaded']);
+		} catch (QuotaExceeded|FileLocked $e) {
+			return RestEntities::fileNotWritable($e);
 		}
 		/** @var TripbookSyncPhoto $data Serializer rows have the documented shape */
 		$data = $this->photoService->toArray($photo);

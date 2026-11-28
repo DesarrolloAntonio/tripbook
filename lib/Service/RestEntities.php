@@ -8,6 +8,8 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Service;
 
 use OCA\Tripbook\Db\SyncRepository;
+use OCA\Tripbook\Exception\FileLocked;
+use OCA\Tripbook\Exception\QuotaExceeded;
 use OCA\Tripbook\ResponseDefinitions;
 use OCA\Tripbook\Sync\ApplyResult;
 use OCA\Tripbook\Sync\EntityWriter;
@@ -193,6 +195,17 @@ final class RestEntities {
 		/** @var mixed $version */
 		$version = $data['version'] ?? 0;
 		return new DataResponse($data, $status, ['ETag' => '"' . (is_int($version) ? $version : 0) . '"']);
+	}
+
+	/**
+	 * The answer to a photo file that could not be written.
+	 *
+	 * @return DataResponse<Http::STATUS_INSUFFICIENT_STORAGE|Http::STATUS_LOCKED, TripbookError, array{}>
+	 */
+	public static function fileNotWritable(QuotaExceeded|FileLocked $failure): DataResponse {
+		return $failure instanceof QuotaExceeded
+			? self::error(Http::STATUS_INSUFFICIENT_STORAGE, ['storage' => 'is full'])
+			: self::error(Http::STATUS_LOCKED, ['file' => 'is locked, try again later']);
 	}
 
 	/** @return DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}> */

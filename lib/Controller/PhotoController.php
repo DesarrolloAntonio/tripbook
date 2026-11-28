@@ -8,8 +8,11 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Controller;
 
 use OCA\Tripbook\AppInfo\Application;
+use OCA\Tripbook\Exception\FileLocked;
 use OCA\Tripbook\Exception\NotFound;
+use OCA\Tripbook\Exception\QuotaExceeded;
 use OCA\Tripbook\Exception\TooLarge;
+use OCA\Tripbook\Exception\UnreadableStream;
 use OCA\Tripbook\ResponseDefinitions;
 use OCA\Tripbook\Service\BoundedStream;
 use OCA\Tripbook\Service\CurrentUser;
@@ -60,13 +63,15 @@ final class PhotoController extends OCSController {
 	 * uploads per 10 minutes and user (more gives 429).
 	 *
 	 * @param string $id Photo id
-	 * @return DataResponse<Http::STATUS_OK, TripbookSyncPhoto, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_REQUEST_ENTITY_TOO_LARGE|Http::STATUS_UNSUPPORTED_MEDIA_TYPE, TripbookError, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TripbookSyncPhoto, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_REQUEST_ENTITY_TOO_LARGE|Http::STATUS_UNSUPPORTED_MEDIA_TYPE|Http::STATUS_LOCKED|Http::STATUS_INSUFFICIENT_STORAGE, TripbookError, array{}>
 	 *
 	 * 200: Content stored; the photo row
-	 * 400: Empty body or no Content-Length (chunked uploads are not supported)
+	 * 400: Empty or unreadable body, or no Content-Length (chunked uploads are not supported)
 	 * 404: Unknown, deleted or other user's photo
 	 * 413: Body larger than 25 MB
 	 * 415: Content-Type is not image/jpeg, image/png, image/webp or image/heic
+	 * 423: The photo's file is locked; try again later
+	 * 507: The user's storage is full
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 600, period: 600)]
@@ -92,20 +97,24 @@ final class PhotoController extends OCSController {
 		/** @psalm-suppress NoInterfaceProperties IRequest documents it: @property-read array|resource $put */
 		$body = $this->request->put;
 		if (!is_resource($body)) {
-			return RestEntities::error(Http::STATUS_BAD_REQUEST, ['body' => 'must be the image content']);
+			return self::emptyBody();
 		}
 		try {
 			$content = BoundedStream::copy($body, PhotoService::MAX_BYTES);
 		} catch (TooLarge) {
 			return self::tooLarge();
+		} catch (UnreadableStream) {
+			return self::emptyBody();
 		}
 		try {
 			if (BoundedStream::size($content) === 0) {
-				return RestEntities::error(Http::STATUS_BAD_REQUEST, ['body' => 'must be the image content']);
+				return self::emptyBody();
 			}
 			$photo = $this->photoService->storeContent($userId, $id, $mime, $content);
 		} catch (NotFound) {
 			return self::notFound();
+		} catch (QuotaExceeded|FileLocked $e) {
+			return RestEntities::fileNotWritable($e);
 		} finally {
 			// Files closes the stream it writes from; close it here on the other paths.
 			/** @psalm-suppress RedundantCondition psalm cannot know that storeContent() closed it */
@@ -147,6 +156,11 @@ final class PhotoController extends OCSController {
 			return self::notFound();
 		}
 		return new FileDisplayResponse($preview, Http::STATUS_OK, ['Content-Type' => $preview->getMimeType()]);
+	}
+
+	/** @return DataResponse<Http::STATUS_BAD_REQUEST, TripbookError, array{}> */
+	private static function emptyBody(): DataResponse {
+		return RestEntities::error(Http::STATUS_BAD_REQUEST, ['body' => 'must be the image content']);
 	}
 
 	/** @return DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}> */

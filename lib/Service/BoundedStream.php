@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Service;
 
 use OCA\Tripbook\Exception\TooLarge;
+use OCA\Tripbook\Exception\UnreadableStream;
 
 /**
  * Size-limited copies of streams whose length nobody vouches for (request bodies, downloads).
@@ -20,6 +21,7 @@ final class BoundedStream {
 	 * @param resource $source
 	 * @return resource the copy, rewound; the caller closes it
 	 * @throws TooLarge when $source has more than $maxBytes
+	 * @throws UnreadableStream when $source cannot be read to its end
 	 */
 	public static function copy($source, int $maxBytes) {
 		$copy = fopen('php://temp', 'w+b');
@@ -29,7 +31,7 @@ final class BoundedStream {
 		$size = stream_copy_to_stream($source, $copy, $maxBytes + 1);
 		if ($size === false) {
 			fclose($copy);
-			throw new \RuntimeException('Could not copy the stream');
+			throw new UnreadableStream('Could not copy the stream');
 		}
 		if ($size > $maxBytes) {
 			fclose($copy);

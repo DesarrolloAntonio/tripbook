@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Http;
 
 use OCA\Tripbook\Exception\TooLarge;
+use OCA\Tripbook\Exception\UnreadableStream;
 use OCA\Tripbook\Exception\UpstreamFailed;
 use OCA\Tripbook\Service\BoundedStream;
 use OCP\App\IAppManager;
@@ -55,7 +56,11 @@ final class FileDownloader {
 			if (is_numeric($declared) && (int)$declared > $maxBytes) {
 				throw new TooLarge('Declared ' . $declared . ' bytes, more than ' . $maxBytes);
 			}
-			return BoundedStream::copy($body, $maxBytes);
+			try {
+				return BoundedStream::copy($body, $maxBytes);
+			} catch (UnreadableStream $e) {
+				throw new UpstreamFailed('The download was cut off', 0, $e);
+			}
 		} finally {
 			if (is_resource($body)) {
 				fclose($body);
