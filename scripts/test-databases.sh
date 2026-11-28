@@ -21,7 +21,12 @@ DB_PASS=tripbook # development only
 SUDO=""
 if [ "$(id -u)" -ne 0 ]; then SUDO="sudo"; fi
 
+as_postgres() {
+	if [ -n "$SUDO" ]; then sudo -u postgres "$@"; else runuser -u postgres -- "$@"; fi
+}
+
 install_servers() {
+	$SUDO apt-get update
 	$SUDO apt-get install -y mariadb-server postgresql "php${PHP_VERSION}-mysql" "php${PHP_VERSION}-pgsql"
 	# Containers have no systemd; `service` works in both cases.
 	$SUDO service mariadb start
@@ -37,12 +42,12 @@ SQL
 }
 
 create_postgres_database() {
-	local psql=($SUDO -u postgres psql -v ON_ERROR_STOP=1 -tA)
-	if ! "${psql[@]}" -c "SELECT 1 FROM pg_roles WHERE rolname='${DB_USER}'" | grep -q 1; then
-		"${psql[@]}" -c "CREATE ROLE ${DB_USER} LOGIN PASSWORD '${DB_PASS}'"
+	psql() { as_postgres psql -v ON_ERROR_STOP=1 -tA "$@"; }
+	if ! psql -c "SELECT 1 FROM pg_roles WHERE rolname='${DB_USER}'" | grep -q 1; then
+		psql -c "CREATE ROLE ${DB_USER} LOGIN PASSWORD '${DB_PASS}'"
 	fi
-	if ! "${psql[@]}" -c "SELECT 1 FROM pg_database WHERE datname='${DB_NAME}'" | grep -q 1; then
-		"${psql[@]}" -c "CREATE DATABASE ${DB_NAME} OWNER ${DB_USER}"
+	if ! psql -c "SELECT 1 FROM pg_database WHERE datname='${DB_NAME}'" | grep -q 1; then
+		psql -c "CREATE DATABASE ${DB_NAME} OWNER ${DB_USER}"
 	fi
 }
 
@@ -60,7 +65,12 @@ install_nextcloud() {
 			--admin-user=admin --admin-pass=admin)
 	fi
 	local target="$dir/apps/tripbook"
-	if [ ! -e "$target" ] && [ ! -L "$target" ]; then
+	if [ -L "$target" ] && [ "$(readlink -f "$target")" = "$REPO_DIR" ]; then
+		:
+	elif [ -e "$target" ] || [ -L "$target" ]; then
+		echo "$target exists and is not a link to $REPO_DIR" >&2
+		exit 1
+	else
 		ln -s "$REPO_DIR" "$target"
 	fi
 	# Never `occ app:remove`: it deletes the repository through the symlink.

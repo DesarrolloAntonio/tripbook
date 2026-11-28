@@ -159,7 +159,7 @@ NEXTCLOUD_ROOT=~/nc35-pgsql composer test:integration       # PostgreSQL
 ```
 
 The script installs the servers and PHP drivers with apt, starts them, creates
-a database and user per server and installs one throwaway Nextcloud per
+a database and user per server (`tripbook` / `tripbook`, development only) and installs one throwaway Nextcloud per
 database (`~/nc35-mysql`, `~/nc35-pgsql`) with this repository linked as
 `apps/tripbook`. Never run `occ app:remove`: it deletes the repository through
 the symlink.
