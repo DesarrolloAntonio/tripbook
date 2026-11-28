@@ -221,6 +221,9 @@ OC.L10N.register(
     "Draft descriptions with AI" : "Redactar descripciones con IA",
     "Let the autofill draft a description with this server's text generation provider, when one is installed." : "Permite que el relleno automático redacte una descripción con el proveedor de generación de texto de este servidor, si hay uno instalado.",
     "Wikipedia fallback language" : "Idioma alternativo de Wikipedia",
-    "Language code (for example \"en\") of the Wikipedia edition used when there is no article in the user's language." : "Código de idioma (por ejemplo, «en») de la edición de Wikipedia que se usa cuando no hay artículo en el idioma del usuario."
+    "Language code (for example \"en\") of the Wikipedia edition used when there is no article in the user's language." : "Código de idioma (por ejemplo, «en») de la edición de Wikipedia que se usa cuando no hay artículo en el idioma del usuario.",
+    "Places to visit" : "Lugares por visitar",
+    "Open Tripbook" : "Abrir Tripbook",
+    "No places to visit yet" : "Aún no hay lugares por visitar"
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");
