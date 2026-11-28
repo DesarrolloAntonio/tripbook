@@ -25,6 +25,8 @@ final class PlaceSearch {
 	/** Places whose name, location text or description contain $term, by name; none for a blank term. */
 	public function find(string $userId, string $term, int $limit, int $offset): PlaceSearchPage {
 		$term = trim($term);
+		// A page of no places would never end a cursor walk.
+		$limit = max(1, $limit);
 		if ($term === '') {
 			return new PlaceSearchPage([], false);
 		}

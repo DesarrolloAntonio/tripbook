@@ -10,6 +10,7 @@ namespace OCA\Tripbook\Service;
 use OCA\Tripbook\Db\MembershipRepository;
 use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\ResponseDefinitions;
+use OCA\Tripbook\Sync\Validator\PlaceValidator;
 
 /**
  * Counts of the user's live places, for the filter badges of the web UI.
@@ -17,8 +18,6 @@ use OCA\Tripbook\ResponseDefinitions;
  * @psalm-import-type TripbookStats from ResponseDefinitions
  */
 final class PlaceStatistics {
-	private const string PLANNED = 'planned';
-	private const string VISITED = 'visited';
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
@@ -32,8 +31,8 @@ final class PlaceStatistics {
 		$byStatus = $this->places->countByStatus($userId);
 		return [
 			'all' => array_sum($byStatus),
-			'planned' => $byStatus[self::PLANNED] ?? 0,
-			'visited' => $byStatus[self::VISITED] ?? 0,
+			'planned' => $byStatus[PlaceValidator::STATUS_PLANNED] ?? 0,
+			'visited' => $byStatus[PlaceValidator::STATUS_VISITED] ?? 0,
 			'categories' => $this->places->countByCategory($userId),
 			'collections' => $this->memberships->countByCollection($userId),
 		];

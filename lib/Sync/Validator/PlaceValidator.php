@@ -18,8 +18,15 @@ use OCA\Tripbook\Sync\Uuid;
  * Pure (no DB) validation of place fields.
  */
 final class PlaceValidator implements EntityValidator {
-	public const array CATEGORIES = ['general', 'place', 'hotel', 'tour', 'route'];
-	public const array STATUSES = ['planned', 'visited'];
+	public const string CATEGORY_GENERAL = 'general';
+	public const string CATEGORY_PLACE = 'place';
+	public const string CATEGORY_HOTEL = 'hotel';
+	public const string CATEGORY_TOUR = 'tour';
+	public const string CATEGORY_ROUTE = 'route';
+	public const array CATEGORIES = [self::CATEGORY_GENERAL, self::CATEGORY_PLACE, self::CATEGORY_HOTEL, self::CATEGORY_TOUR, self::CATEGORY_ROUTE];
+	public const string STATUS_PLANNED = 'planned';
+	public const string STATUS_VISITED = 'visited';
+	public const array STATUSES = [self::STATUS_PLANNED, self::STATUS_VISITED];
 	public const int MIN_RATING = 1;
 	public const int MAX_RATING = 5;
 	public const int MAX_TAGS = 50;
@@ -87,7 +94,7 @@ final class PlaceValidator implements EntityValidator {
 
 	#[\Override]
 	public function defaults(): array {
-		return ['category' => 'general', 'status' => 'planned', 'tags' => []];
+		return ['category' => self::CATEGORY_GENERAL, 'status' => self::STATUS_PLANNED, 'tags' => []];
 	}
 
 	#[\Override]

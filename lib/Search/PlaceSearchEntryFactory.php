@@ -10,6 +10,7 @@ namespace OCA\Tripbook\Search;
 use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\Db\PhotoRepository;
 use OCA\Tripbook\Db\Place;
+use OCA\Tripbook\Sync\Validator\PlaceValidator;
 use OCP\IL10N;
 use OCP\IURLGenerator;
 use OCP\Search\SearchResultEntry;
@@ -62,11 +63,11 @@ final class PlaceSearchEntryFactory {
 
 	private function categoryName(string $category): string {
 		return match ($category) {
-			'general' => $this->l10n->t('General'),
-			'place' => $this->l10n->t('Place'),
-			'hotel' => $this->l10n->t('Hotel'),
-			'tour' => $this->l10n->t('Tour'),
-			'route' => $this->l10n->t('Route'),
+			PlaceValidator::CATEGORY_GENERAL => $this->l10n->t('General'),
+			PlaceValidator::CATEGORY_PLACE => $this->l10n->t('Place'),
+			PlaceValidator::CATEGORY_HOTEL => $this->l10n->t('Hotel'),
+			PlaceValidator::CATEGORY_TOUR => $this->l10n->t('Tour'),
+			PlaceValidator::CATEGORY_ROUTE => $this->l10n->t('Route'),
 			default => '',
 		};
 	}

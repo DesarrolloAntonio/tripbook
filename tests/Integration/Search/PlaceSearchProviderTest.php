@@ -12,6 +12,7 @@ use OCA\Tripbook\Search\PlaceSearchProvider;
 use OCA\Tripbook\Sync\AfterCommit;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\Mutation;
+use OCA\Tripbook\Sync\Validator\PlaceValidator;
 use OCA\Tripbook\Sync\VersionClock;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
@@ -126,6 +127,8 @@ final class PlaceSearchProviderTest extends TestCase {
 		$this->assertSame(['100% natural'], $this->titles($this->search('%')));
 		$this->assertSame(['a_b'], $this->titles($this->search('a_b')));
 		$this->assertSame(['Málaga'], $this->titles($this->search('málaga')));
+		// Not asserted: 'MÁLAGA' finds 'Málaga' on PostgreSQL and MySQL but not necessarily on SQLite,
+		// whose case folding covers ASCII only.
 	}
 
 	public function testBlankTermFindsNothing(): void {
@@ -184,6 +187,26 @@ final class PlaceSearchProviderTest extends TestCase {
 		$this->assertSame('', $entries[0]['thumbnailUrl']);
 		$this->assertFalse($entries[0]['rounded']);
 		$this->assertSame('Route', $this->serialize($this->search('sin sitio'))['entries'][0]['subline']);
+	}
+
+	public function testEveryCategoryHasALabel(): void {
+		foreach (PlaceValidator::CATEGORIES as $category) {
+			$this->place('Labelled ' . $category, ['category' => $category]);
+		}
+
+		foreach ($this->serialize($this->search('labelled', 10))['entries'] as $entry) {
+			$this->assertNotSame('', $entry['subline'], $entry['title'] . ' has no category label');
+		}
+	}
+
+	public function testALimitOfZeroStillAdvances(): void {
+		$this->place('Villa A');
+		$this->place('Villa B');
+
+		$page = $this->serialize($this->search('villa', 0));
+
+		$this->assertSame(['Villa A'], array_column($page['entries'], 'title'));
+		$this->assertSame(1, $page['cursor']);
 	}
 
 	public function testThumbnailIsTheCoverPreview(): void {
