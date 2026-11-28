@@ -488,7 +488,7 @@ final class TravelServiceTest extends TestCase {
 	public function testCursorDoesNotSkipPlacesBecauseALaterPlaceNeedsNoRequest(): void {
 		[$a, $b] = $this->okPlaces(2);
 		// Sorts after both: a place without coordinates, which needs no request even after the stop.
-		$bare = 'ffffffff-ffff-7fff-bfff-ffffffffffff';
+		$bare = 'ffffffff-ffff-7fff-bfff-' . bin2hex(random_bytes(6));
 		$created = $this->writer->apply($this->userId, new Mutation('place', $bare, 'upsert', null, ['name' => 'Bare']));
 		$this->assertSame('applied', $created->status);
 		$this->settings->update($this->userId, ['home' => ['lat' => 38.0, 'lon' => -2.0]]);

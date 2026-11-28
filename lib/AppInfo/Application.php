@@ -11,6 +11,7 @@ use OCA\Tripbook\Capabilities;
 use OCA\Tripbook\ConfigLexicon;
 use OCA\Tripbook\Listener\AutofillTaskListener;
 use OCA\Tripbook\Listener\UserDeletedListener;
+use OCA\Tripbook\Search\PlaceSearchProvider;
 use OCA\Tripbook\Settings\AdminSettings;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
@@ -45,6 +46,7 @@ class Application extends App implements IBootstrap {
 	public function register(IRegistrationContext $context): void {
 		$context->registerConfigLexicon(ConfigLexicon::class);
 		$context->registerDeclarativeSettings(AdminSettings::class);
+		$context->registerSearchProvider(PlaceSearchProvider::class);
 		$context->registerCapability(Capabilities::class);
 		$context->registerEventListener(UserDeletedEvent::class, UserDeletedListener::class);
 		$context->registerEventListener(TaskSuccessfulEvent::class, AutofillTaskListener::class);
