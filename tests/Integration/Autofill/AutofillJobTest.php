@@ -150,6 +150,7 @@ final class AutofillJobTest extends OcsHttpTestCase {
 			'server error' => ['down'],
 			'not JSON' => ['garbage'],
 			'no match' => ['empty'],
+			'only an impossible position' => ['badcoords'],
 		];
 	}
 

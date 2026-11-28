@@ -28,6 +28,10 @@ switch ($firstWord) {
 		header('Content-Type: application/json');
 		echo '[]';
 		break;
+	case 'badcoords':
+		header('Content-Type: application/json');
+		echo json_encode([['lat' => '95.0', 'lon' => '2.29', 'display_name' => 'Nowhere']], JSON_THROW_ON_ERROR);
+		break;
 	default:
 		header('Content-Type: application/json');
 		echo json_encode([[

@@ -16,6 +16,8 @@ use OCP\IAppConfig;
  */
 class NominatimClient {
 	public const int LIMIT = 5;
+	private const float MAX_LATITUDE = 90.0;
+	private const float MAX_LONGITUDE = 180.0;
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
@@ -42,12 +44,29 @@ class NominatimClient {
 			if (!is_array($item)) {
 				continue;
 			}
-			/** @var mixed $label */
-			$label = $item['display_name'] ?? null;
-			if (is_numeric($item['lat'] ?? null) && is_numeric($item['lon'] ?? null) && is_string($label)) {
-				$results[] = ['lat' => (float)$item['lat'], 'lon' => (float)$item['lon'], 'label' => $label];
+			$hit = self::hit($item);
+			if ($hit !== null) {
+				$results[] = $hit;
 			}
 		}
 		return $results;
+	}
+
+	/**
+	 * @param array<array-key, mixed> $item
+	 * @return array{lat: float, lon: float, label: string}|null null when the hit has no label or no valid position
+	 */
+	private static function hit(array $item): ?array {
+		/** @var mixed $label */
+		$label = $item['display_name'] ?? null;
+		if (!is_string($label) || trim($label) === '' || !is_numeric($item['lat'] ?? null) || !is_numeric($item['lon'] ?? null)) {
+			return null;
+		}
+		$lat = (float)$item['lat'];
+		$lon = (float)$item['lon'];
+		if (abs($lat) > self::MAX_LATITUDE || abs($lon) > self::MAX_LONGITUDE) {
+			return null;
+		}
+		return ['lat' => $lat, 'lon' => $lon, 'label' => $label];
 	}
 }
