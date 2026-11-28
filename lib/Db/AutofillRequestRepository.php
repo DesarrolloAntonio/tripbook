@@ -33,6 +33,11 @@ final class AutofillRequestRepository extends AssignedIdRepository {
 		);
 	}
 
+	/** @return list<AutofillRequest> */
+	public function findRunning(): array {
+		return iterator_to_array($this->findBy(['status' => AutofillRequest::RUNNING]), false);
+	}
+
 	public function deleteCreatedBefore(\DateTimeImmutable $cutoff): void {
 		$qb = $this->connection->getQueryBuilder();
 		$qb->delete(self::TABLE)

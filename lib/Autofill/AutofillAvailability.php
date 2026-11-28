@@ -28,9 +28,10 @@ final class AutofillAvailability {
 		return $this->config->getValueBool(Application::APP_ID, ConfigLexicon::AUTOFILL_ENABLED, true);
 	}
 
-	/** The admin allows the AI step and a provider for free text prompts serves this user. */
+	/** The autofill is on, the admin allows the AI step and a provider for free text prompts serves this user. */
 	public function isAiAvailableFor(string $userId): bool {
-		return $this->config->getValueBool(Application::APP_ID, ConfigLexicon::AUTOFILL_AI_ENABLED, true)
+		return $this->isEnabled()
+			&& $this->config->getValueBool(Application::APP_ID, ConfigLexicon::AUTOFILL_AI_ENABLED, true)
 			&& in_array(TextToText::ID, $this->taskProcessing->getAvailableTaskTypeIds(false, $userId), true);
 	}
 }

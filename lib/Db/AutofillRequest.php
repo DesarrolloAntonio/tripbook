@@ -26,6 +26,9 @@ final class AutofillRequest {
 	/** A finished draft is reused for the same search this long, then purged. */
 	public const int LIFETIME_SECONDS = 86400;
 
+	/** A request still running after this long lost its job or its AI task: it is finished as it is. */
+	public const int RUNNING_TIMEOUT_SECONDS = 1800;
+
 	#[Id]
 	#[Column(name: 'id', type: ColumnType::String, length: 36)]
 	public string $id;

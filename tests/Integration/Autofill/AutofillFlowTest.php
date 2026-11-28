@@ -16,9 +16,11 @@ use OCA\Tripbook\Autofill\CategoryMapper;
 use OCA\Tripbook\Autofill\CommonsClient;
 use OCA\Tripbook\Autofill\Facts;
 use OCA\Tripbook\Autofill\WikiClient;
+use OCA\Tripbook\BackgroundJob\ExpireAutofill;
 use OCA\Tripbook\BackgroundJob\RunAutofill;
 use OCA\Tripbook\ConfigLexicon;
 use OCA\Tripbook\Controller\AutofillController;
+use OCA\Tripbook\Db\AutofillRequest;
 use OCA\Tripbook\Db\AutofillRequestRepository;
 use OCA\Tripbook\Http\NominatimClient;
 use OCA\Tripbook\Listener\AutofillTaskListener;
@@ -107,6 +109,7 @@ final class AutofillFlowTest extends TestCase {
 		$this->ai = new AiDrafter($this->taskProcessing, $validator, new NullLogger());
 		$this->service = new AutofillService(
 			Server::get(AutofillRequestRepository::class),
+			$availability,
 			new AutofillPipeline(
 				new GeocodeService($this->nominatim, Server::get(ICacheFactory::class)),
 				$this->wiki,
@@ -367,6 +370,77 @@ final class AutofillFlowTest extends TestCase {
 		$this->runQueuedJobs();
 
 		$this->assertSame(['status' => 'failed', 'draft' => null, 'sources' => []], $this->fetch($id));
+	}
+
+	public function testAJobQueuedBeforeTheAutofillWasSwitchedOffFails(): void {
+		$this->withAi(false);
+		$this->wiki->expects($this->never())->method('lookup');
+		$id = $this->start($this->query);
+
+		$this->config->setValueBool(Application::APP_ID, ConfigLexicon::AUTOFILL_ENABLED, false);
+		$this->runQueuedJobs();
+
+		$this->assertSame(['status' => 'failed', 'draft' => null, 'sources' => []], $this->fetch($id));
+	}
+
+	public function testAiIsNotAvailableWhileTheAutofillIsOff(): void {
+		$this->withAi(true);
+		$availability = new AutofillAvailability($this->config, $this->taskProcessing);
+		$this->assertTrue($availability->isAiAvailableFor($this->userId));
+
+		$this->config->setValueBool(Application::APP_ID, ConfigLexicon::AUTOFILL_ENABLED, false);
+
+		$this->assertFalse($availability->isAiAvailableFor($this->userId));
+	}
+
+	public function testExpireEndsAStuckRunWithItsWebDraft(): void {
+		$this->withAi(true);
+		$this->wiki->method('lookup')->willReturn(self::facts());
+		$id = $this->start($this->query);
+		$this->runQueuedJobs(); // gathered, now waiting for an AI task that never reports
+		$this->backdate($id, AutofillRequest::RUNNING_TIMEOUT_SECONDS + 60);
+
+		$this->expire();
+
+		$this->assertBaseDraft($this->fetch($id));
+	}
+
+	public function testExpireFailsAStuckRunWithoutDraft(): void {
+		$id = $this->start($this->query); // its job never ran
+		$this->backdate($id, AutofillRequest::RUNNING_TIMEOUT_SECONDS + 60);
+
+		$this->expire();
+
+		$this->assertSame(['status' => 'failed', 'draft' => null, 'sources' => []], $this->fetch($id));
+	}
+
+	public function testExpireLeavesARecentRunAlone(): void {
+		$id = $this->start($this->query);
+		$this->backdate($id, AutofillRequest::RUNNING_TIMEOUT_SECONDS - 60);
+
+		$this->expire();
+
+		$this->assertSame('running', $this->fetch($id)['status']);
+	}
+
+	public function testAnExpiredRunIsNotReused(): void {
+		$first = $this->start($this->query);
+		$this->backdate($first, AutofillRequest::RUNNING_TIMEOUT_SECONDS + 60);
+
+		$this->assertNotSame($first, $this->start($this->query));
+	}
+
+	private function expire(): void {
+		$job = new ExpireAutofill(Server::get(ITimeFactory::class), $this->service);
+		$job->start($this->jobs);
+	}
+
+	private function backdate(string $id, int $seconds): void {
+		$qb = Server::get(IDBConnection::class)->getQueryBuilder();
+		$qb->update(AutofillRequestRepository::TABLE)
+			->set('created_at', $qb->createNamedParameter(new \DateTimeImmutable('@' . (time() - $seconds)), IQueryBuilder::PARAM_DATETIME_IMMUTABLE))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id)))
+			->executeStatement();
 	}
 
 	public function testDisabledReturns403(): void {

@@ -18,6 +18,7 @@
 	<background-jobs>
 		<job>OCA\Tripbook\BackgroundJob\RetryUnfinishedTravel</job>
 		<job>OCA\Tripbook\BackgroundJob\PurgeTombstones</job>
+		<job>OCA\Tripbook\BackgroundJob\ExpireAutofill</job>
 	</background-jobs>
 	<dependencies>
 		<nextcloud min-version="35" max-version="35"/>

@@ -29,6 +29,7 @@ final class AutofillService {
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		private readonly AutofillRequestRepository $requests,
+		private readonly AutofillAvailability $availability,
 		private readonly AutofillPipeline $pipeline,
 		private readonly AiDrafter $ai,
 		private readonly IJobList $jobs,
@@ -44,7 +45,7 @@ final class AutofillService {
 	public function start(string $userId, string $query, string $lang): string {
 		$query = SearchText::normalize($query);
 		$latest = $this->requests->findLatest($userId, $query, $lang);
-		if ($latest !== null && $latest->status !== AutofillRequest::FAILED && $this->isFresh($latest)) {
+		if ($latest !== null && $this->isReusable($latest)) {
 			return $latest->id;
 		}
 
@@ -67,11 +68,16 @@ final class AutofillService {
 	/**
 	 * Drafts a running request (from the background job). Without AI the request ends as done,
 	 * or as failed when nothing was found or the pipeline broke (the error is then rethrown).
-	 * With AI it stays running with what was gathered until the AI task ended.
+	 * With AI it stays running with what was gathered until the AI task ended. A request queued
+	 * before the admin switched the autofill off fails without any lookup.
 	 */
 	public function run(string $id): void {
 		$request = $this->runningRequest($id);
 		if ($request === null) {
+			return;
+		}
+		if (!$this->availability->isEnabled()) {
+			$this->save($request, AutofillRequest::FAILED, null);
 			return;
 		}
 		try {
@@ -110,6 +116,26 @@ final class AutofillService {
 		$this->save($request, AutofillRequest::DONE, $draft);
 	}
 
+	/**
+	 * Ends the requests that have been running longer than AutofillRequest::RUNNING_TIMEOUT_SECONDS
+	 * (a lost job, an AI task that never reported): done with the web draft when there is one,
+	 * else failed. Clients poll them, so none may stay running.
+	 */
+	public function expireStale(): void {
+		$cutoff = $this->time->getTime() - AutofillRequest::RUNNING_TIMEOUT_SECONDS;
+		foreach ($this->requests->findRunning() as $request) {
+			if ($request->createdAt->getTimestamp() > $cutoff) {
+				continue;
+			}
+			$this->logger->warning('Autofill request {id} timed out', ['app' => Application::APP_ID, 'id' => $request->id]);
+			if ($request->draft === null) {
+				$this->save($request, AutofillRequest::FAILED, null);
+			} else {
+				$this->completeWithAi($request->id, []);
+			}
+		}
+	}
+
 	private function runningRequest(string $id): ?AutofillRequest {
 		$request = $this->requests->find($id);
 		return $request?->status === AutofillRequest::RUNNING ? $request : null;
@@ -123,9 +149,12 @@ final class AutofillService {
 		$this->requests->update($request);
 	}
 
-	/** Rows outlive their lifetime until the daily purge. */
-	private function isFresh(AutofillRequest $request): bool {
-		return $this->time->getTime() - $request->createdAt->getTimestamp() < AutofillRequest::LIFETIME_SECONDS;
+	/** A failed or timed out request is tried again; rows outlive their lifetime until the daily purge. */
+	private function isReusable(AutofillRequest $request): bool {
+		$age = $this->time->getTime() - $request->createdAt->getTimestamp();
+		return $request->status !== AutofillRequest::FAILED
+			&& $age < AutofillRequest::LIFETIME_SECONDS
+			&& ($request->status !== AutofillRequest::RUNNING || $age < AutofillRequest::RUNNING_TIMEOUT_SECONDS);
 	}
 
 	private function now(): \DateTimeImmutable {
