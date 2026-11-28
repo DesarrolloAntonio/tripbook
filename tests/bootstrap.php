@@ -8,7 +8,11 @@ declare(strict_types=1);
 // The Nextcloud server checkout used for tests. scripts/dev-setup.sh installs it
 // in ~/nc35; set NEXTCLOUD_ROOT to use another location. An env var is used
 // instead of a relative path because PHP resolves the apps/tripbook symlink.
-$nextcloudRoot = getenv('NEXTCLOUD_ROOT') ?: (getenv('HOME') . '/nc35');
+function nextcloudRoot(): string {
+	return getenv('NEXTCLOUD_ROOT') ?: (getenv('HOME') . '/nc35');
+}
+
+$nextcloudRoot = nextcloudRoot();
 if (!is_file($nextcloudRoot . '/tests/bootstrap.php')) {
 	throw new RuntimeException('Nextcloud server not found in ' . $nextcloudRoot . ' (run scripts/dev-setup.sh or set NEXTCLOUD_ROOT)');
 }

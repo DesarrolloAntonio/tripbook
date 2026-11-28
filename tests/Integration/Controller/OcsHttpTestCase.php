@@ -37,7 +37,7 @@ abstract class OcsHttpTestCase extends TestCase {
 	protected string $password;
 
 	public static function setUpBeforeClass(): void {
-		$root = getenv('NEXTCLOUD_ROOT') ?: (getenv('HOME') . '/nc35');
+		$root = \nextcloudRoot();
 		$socket = stream_socket_server('tcp://127.0.0.1:0');
 		if ($socket === false) {
 			self::fail('no free port');

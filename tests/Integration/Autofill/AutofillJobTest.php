@@ -42,10 +42,11 @@ final class AutofillJobTest extends OcsHttpTestCase {
 	private const array PROXY_EXCLUDE = ['127.0.0.1'];
 
 	private static ?NominatimStub $nominatim = null;
-	private static string $originalNominatimUrl = '';
-	private static string $originalProxy = '';
-	/** @var list<string> */
-	private static array $originalProxyExclude = [];
+	/** @var array<string, mixed> system values this class changed, with their original (null: unset) */
+	private static array $originalSystemValues = [];
+	/** @var string|null the Nominatim URL setting before this class changed it (null: unset) */
+	private static ?string $originalNominatimUrl = null;
+	private static bool $nominatimUrlChanged = false;
 
 	/** @var list<string> */
 	private array $requestIds = [];
@@ -59,38 +60,63 @@ final class AutofillJobTest extends OcsHttpTestCase {
 
 	public static function setUpBeforeClass(): void {
 		parent::setUpBeforeClass();
-		self::$nominatim = NominatimStub::start();
-
-		$appConfig = Server::get(IAppConfig::class);
-		self::$originalNominatimUrl = $appConfig->getValueString(Application::APP_ID, ConfigLexicon::NOMINATIM_URL, ConfigLexicon::NOMINATIM_URL_DEFAULT);
-		$appConfig->setValueString(Application::APP_ID, ConfigLexicon::NOMINATIM_URL, self::$nominatim->url);
-
-		$config = Server::get(IConfig::class);
-		self::$originalProxy = $config->getSystemValueString('proxy', '');
-		/** @var list<string> $exclude */
-		$exclude = $config->getSystemValue('proxyexclude', []);
-		self::$originalProxyExclude = $exclude;
-		$config->setSystemValue('proxy', self::UNREACHABLE_PROXY);
-		$config->setSystemValue('proxyexclude', self::PROXY_EXCLUDE);
+		try {
+			self::$nominatim = NominatimStub::start();
+			self::overrideNominatimUrl(self::$nominatim->url);
+			self::overrideSystemValue('proxy', self::UNREACHABLE_PROXY);
+			self::overrideSystemValue('proxyexclude', self::PROXY_EXCLUDE);
+		} catch (\Throwable $e) {
+			self::restore();
+			throw $e;
+		}
 	}
 
 	public static function tearDownAfterClass(): void {
+		self::restore();
+	}
+
+	private static function overrideNominatimUrl(string $url): void {
+		$appConfig = Server::get(IAppConfig::class);
+		self::$originalNominatimUrl = $appConfig->hasKey(Application::APP_ID, ConfigLexicon::NOMINATIM_URL)
+			? $appConfig->getValueString(Application::APP_ID, ConfigLexicon::NOMINATIM_URL)
+			: null;
+		self::$nominatimUrlChanged = true;
+		$appConfig->setValueString(Application::APP_ID, ConfigLexicon::NOMINATIM_URL, $url);
+	}
+
+	/** @param string|list<string> $value */
+	private static function overrideSystemValue(string $key, string|array $value): void {
 		$config = Server::get(IConfig::class);
-		self::restoreSystemValue($config, 'proxy', self::$originalProxy, '');
-		self::restoreSystemValue($config, 'proxyexclude', self::$originalProxyExclude, []);
-		Server::get(IAppConfig::class)->setValueString(Application::APP_ID, ConfigLexicon::NOMINATIM_URL, self::$originalNominatimUrl);
+		/** @var mixed $original */
+		$original = $config->getSystemValue($key, null);
+		self::$originalSystemValues[$key] = $original;
+		$config->setSystemValue($key, $value);
+	}
+
+	/** Undoes whatever setUpBeforeClass() got to do, also when it failed halfway. */
+	private static function restore(): void {
+		$config = Server::get(IConfig::class);
+		foreach (self::$originalSystemValues as $key => $original) {
+			if ($original === null) {
+				$config->deleteSystemValue($key);
+			} else {
+				$config->setSystemValue($key, $original);
+			}
+		}
+		self::$originalSystemValues = [];
+
+		if (self::$nominatimUrlChanged) {
+			$appConfig = Server::get(IAppConfig::class);
+			if (self::$originalNominatimUrl === null) {
+				$appConfig->deleteKey(Application::APP_ID, ConfigLexicon::NOMINATIM_URL);
+			} else {
+				$appConfig->setValueString(Application::APP_ID, ConfigLexicon::NOMINATIM_URL, self::$originalNominatimUrl);
+			}
+			self::$nominatimUrlChanged = false;
+		}
 		self::$nominatim?->stop();
 		self::$nominatim = null;
 		parent::tearDownAfterClass();
-	}
-
-	/** @param string|list<string> $original */
-	private static function restoreSystemValue(IConfig $config, string $key, string|array $original, string|array $unset): void {
-		if ($original === $unset) {
-			$config->deleteSystemValue($key);
-		} else {
-			$config->setSystemValue($key, $original);
-		}
 	}
 
 	#[\Override]
@@ -137,7 +163,7 @@ final class AutofillJobTest extends OcsHttpTestCase {
 		$job = $this->queuedJob($id);
 
 		$output = [];
-		exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($this->nextcloudRoot() . '/occ') . ' background-job:execute --force-execute ' . (int)$job->getId() . ' 2>&1', $output, $exitCode);
+		exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(\nextcloudRoot() . '/occ') . ' background-job:execute --force-execute ' . (int)$job->getId() . ' 2>&1', $output, $exitCode);
 
 		$this->assertSame(0, $exitCode, implode("\n", $output));
 		$this->assertSame('done', $this->poll($id)['status']);
@@ -228,9 +254,5 @@ final class AutofillJobTest extends OcsHttpTestCase {
 		/** @var mixed $argument */
 		$argument = $job->getArgument();
 		return is_array($argument) && is_string($argument['id'] ?? null) ? $argument['id'] : '';
-	}
-
-	private function nextcloudRoot(): string {
-		return getenv('NEXTCLOUD_ROOT') ?: (getenv('HOME') . '/nc35');
 	}
 }

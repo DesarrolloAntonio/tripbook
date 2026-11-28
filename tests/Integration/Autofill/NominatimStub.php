@@ -52,6 +52,10 @@ final class NominatimStub {
 	private function waitUntilListening(int $port): void {
 		$deadline = microtime(true) + self::START_TIMEOUT_SECONDS;
 		while (microtime(true) < $deadline) {
+			if (!$this->isRunning()) {
+				$this->stop();
+				throw new \RuntimeException('The Nominatim stub exited while starting');
+			}
 			$probe = @fsockopen('127.0.0.1', $port, $errorCode, $errorMessage, 0.2);
 			if ($probe !== false) {
 				fclose($probe);
@@ -60,6 +64,10 @@ final class NominatimStub {
 			usleep(self::POLL_MICROSECONDS);
 		}
 		$this->stop();
-		throw new \RuntimeException('The Nominatim stub did not start');
+		throw new \RuntimeException('The Nominatim stub did not start in time');
+	}
+
+	private function isRunning(): bool {
+		return proc_get_status($this->process)['running'];
 	}
 }

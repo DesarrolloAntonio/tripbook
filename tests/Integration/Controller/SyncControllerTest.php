@@ -33,7 +33,7 @@ final class SyncControllerTest extends TestCase {
 	private string $password;
 
 	public static function setUpBeforeClass(): void {
-		$root = getenv('NEXTCLOUD_ROOT') ?: (getenv('HOME') . '/nc35');
+		$root = \nextcloudRoot();
 		$port = self::freePort();
 		$process = proc_open(
 			[PHP_BINARY, '-S', '127.0.0.1:' . $port, '-t', $root],

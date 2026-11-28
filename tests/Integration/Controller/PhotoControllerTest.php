@@ -33,7 +33,7 @@ final class PhotoControllerTest extends TestCase {
 	private string $password;
 
 	public static function setUpBeforeClass(): void {
-		$root = getenv('NEXTCLOUD_ROOT') ?: (getenv('HOME') . '/nc35');
+		$root = \nextcloudRoot();
 		$socket = stream_socket_server('tcp://127.0.0.1:0');
 		self::assertIsResource($socket);
 		$name = (string)stream_socket_get_name($socket, false);
