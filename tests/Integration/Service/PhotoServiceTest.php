@@ -16,6 +16,7 @@ use OCA\Tripbook\Sync\ApplyResult;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\Mutation;
 use OCA\Tripbook\Sync\PullService;
+use OCA\Tripbook\Sync\Uuid;
 use OCA\Tripbook\Sync\VersionClock;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\Files\File;
@@ -74,13 +75,6 @@ final class PhotoServiceTest extends TestCase {
 		}
 	}
 
-	private function uuid(): string {
-		$hex = bin2hex(random_bytes(16));
-		$hex[12] = '7';
-		$hex[16] = dechex(8 | (hexdec($hex[16]) & 3));
-		return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
-	}
-
 	/** @param array<string, mixed> $fields */
 	private function upsert(string $type, string $id, array $fields, ?string $userId = null): ApplyResult {
 		return $this->writer->apply($userId ?? $this->userId, new Mutation($type, $id, 'upsert', null, $fields));
@@ -97,13 +91,13 @@ final class PhotoServiceTest extends TestCase {
 	}
 
 	private function place(?string $userId = null): string {
-		$id = $this->uuid();
+		$id = Uuid::v7();
 		$this->assertSame('applied', $this->upsert('place', $id, ['name' => 'P'], $userId)->status);
 		return $id;
 	}
 
 	private function photo(string $placeId, ?string $userId = null): string {
-		$id = $this->uuid();
+		$id = Uuid::v7();
 		$result = $this->upsert('photo', $id, ['placeId' => $placeId], $userId);
 		$this->assertSame('applied', $result->status, json_encode($result->server) ?: '');
 		return $id;
@@ -211,7 +205,7 @@ final class PhotoServiceTest extends TestCase {
 		$deletedPhoto = $this->photo($this->place());
 		$this->delete('photo', $deletedPhoto);
 
-		foreach ([$otherPhoto, $this->uuid(), $deletedPhoto, 'not-a-uuid'] as $id) {
+		foreach ([$otherPhoto, Uuid::v7(), $deletedPhoto, 'not-a-uuid'] as $id) {
 			try {
 				$this->service->storeContent($this->userId, $id, 'image/png', self::stream(self::image('png', 0)));
 				$this->fail('expected NotFound for ' . $id);
@@ -239,7 +233,7 @@ final class PhotoServiceTest extends TestCase {
 		$deleted = $this->photo($placeA);
 		$this->delete('photo', $deleted);
 
-		foreach ([$photoB, $otherPhoto, $this->uuid(), $deleted, 'nope', 5] as $cover) {
+		foreach ([$photoB, $otherPhoto, Uuid::v7(), $deleted, 'nope', 5] as $cover) {
 			$result = $this->upsert('place', $placeA, ['coverPhotoId' => $cover]);
 			$this->assertSame('rejected', $result->status, (string)json_encode($cover));
 			$this->assertSame('validation', $result->reason);
@@ -269,7 +263,7 @@ final class PhotoServiceTest extends TestCase {
 		$this->assertNotNull($placeBefore);
 		$fieldVersions = $placeBefore->fieldVersions;
 
-		$photoId = $this->uuid();
+		$photoId = Uuid::v7();
 		$created = $this->upsert('photo', $photoId, ['placeId' => $placeId, 'caption' => 'Vista', 'position' => 2]);
 		$this->assertSame('applied', $created->status);
 		$this->assertSame(2, $created->server['position'] ?? null);
@@ -292,7 +286,7 @@ final class PhotoServiceTest extends TestCase {
 		$this->assertSame([$photoId], $page['deleted']['photos']);
 
 		// Photo rules.
-		$p = $this->uuid();
+		$p = Uuid::v7();
 		$this->assertSame('validation', $this->upsert('photo', $p, [])->reason, 'placeId required');
 		$this->assertSame('validation', $this->upsert('photo', $p, ['placeId' => $placeId, 'fileId' => 5])->reason);
 		$this->assertSame('validation', $this->upsert('photo', $p, ['placeId' => $placeId, 'mime' => 'image/png'])->reason);
@@ -300,7 +294,7 @@ final class PhotoServiceTest extends TestCase {
 		$this->assertSame('validation', $this->upsert('photo', $p, ['placeId' => $placeId, 'position' => '1'])->reason);
 		$this->assertSame('validation', $this->upsert('photo', $p, ['placeId' => $placeId, 'caption' => str_repeat('a', 513)])->reason);
 		$this->assertSame('not_found', $this->upsert('photo', $p, ['placeId' => $this->place($this->otherUserId)])->reason);
-		$this->assertSame('not_found', $this->upsert('photo', $p, ['placeId' => $this->uuid()])->reason);
+		$this->assertSame('not_found', $this->upsert('photo', $p, ['placeId' => Uuid::v7()])->reason);
 		$deadPlace = $this->place();
 		$this->delete('place', $deadPlace);
 		$this->assertSame('not_found', $this->upsert('photo', $p, ['placeId' => $deadPlace])->reason);

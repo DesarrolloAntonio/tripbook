@@ -13,6 +13,7 @@ use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Sync\ApplyResult;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\Mutation;
+use OCA\Tripbook\Sync\Uuid;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 use OCP\Server;
@@ -46,13 +47,6 @@ final class EntityWriterCollectionTest extends TestCase {
 		}
 	}
 
-	private function uuid(): string {
-		$hex = bin2hex(random_bytes(16));
-		$hex[12] = '7';
-		$hex[16] = dechex(8 | (hexdec($hex[16]) & 3));
-		return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
-	}
-
 	/** @param array<string, mixed> $fields */
 	private function upsert(string $type, string $id, array $fields, ?string $userId = null): ApplyResult {
 		return $this->writer->apply($userId ?? $this->userId, new Mutation($type, $id, 'upsert', null, $fields));
@@ -63,23 +57,23 @@ final class EntityWriterCollectionTest extends TestCase {
 	}
 
 	private function place(?string $userId = null): string {
-		$id = $this->uuid();
+		$id = Uuid::v7();
 		$this->assertSame('applied', $this->upsert('place', $id, ['name' => 'P'], $userId)->status);
 		return $id;
 	}
 
 	private function collection(?string $userId = null): string {
-		$id = $this->uuid();
+		$id = Uuid::v7();
 		$this->assertSame('applied', $this->upsert('collection', $id, ['name' => 'C'], $userId)->status);
 		return $id;
 	}
 
 	private function link(string $placeId, string $collectionId, ?string $id = null): ApplyResult {
-		return $this->upsert('membership', $id ?? $this->uuid(), ['placeId' => $placeId, 'collectionId' => $collectionId]);
+		return $this->upsert('membership', $id ?? Uuid::v7(), ['placeId' => $placeId, 'collectionId' => $collectionId]);
 	}
 
 	public function testCollectionValidationAndUpdate(): void {
-		$id = $this->uuid();
+		$id = Uuid::v7();
 		$this->assertSame('validation', $this->upsert('collection', $id, [])->reason);
 		$this->assertSame('validation', $this->upsert('collection', $id, ['name' => '   '])->reason);
 		$this->assertSame('validation', $this->upsert('collection', $id, ['name' => str_repeat('a', 256)])->reason);
@@ -100,7 +94,7 @@ final class EntityWriterCollectionTest extends TestCase {
 		$otherPlace = $this->place($this->otherUserId);
 		$otherCollection = $this->collection($this->otherUserId);
 
-		foreach ([[$otherPlace, $collection], [$place, $otherCollection], [$this->uuid(), $collection], [$place, $this->uuid()]] as [$p, $c]) {
+		foreach ([[$otherPlace, $collection], [$place, $otherCollection], [Uuid::v7(), $collection], [$place, Uuid::v7()]] as [$p, $c]) {
 			$result = $this->link($p, $c);
 			$this->assertSame('rejected', $result->status);
 			$this->assertSame('not_found', $result->reason);
@@ -118,7 +112,7 @@ final class EntityWriterCollectionTest extends TestCase {
 		$this->assertSame('applied', $ok->status);
 		$this->assertSame($okPlace, $ok->server['placeId'] ?? null);
 
-		$bad = $this->upsert('membership', $this->uuid(), ['placeId' => $okPlace]);
+		$bad = $this->upsert('membership', Uuid::v7(), ['placeId' => $okPlace]);
 		$this->assertSame('validation', $bad->reason);
 	}
 
@@ -126,7 +120,7 @@ final class EntityWriterCollectionTest extends TestCase {
 		$place = $this->place();
 		$collection = $this->collection();
 		$otherCollection = $this->collection();
-		$id = $this->uuid();
+		$id = Uuid::v7();
 		$created = $this->link($place, $collection, $id);
 		$this->assertSame('applied', $created->status);
 
@@ -143,11 +137,11 @@ final class EntityWriterCollectionTest extends TestCase {
 	public function testDuplicatePairReturnsExisting(): void {
 		$place = $this->place();
 		$collection = $this->collection();
-		$firstId = $this->uuid();
+		$firstId = Uuid::v7();
 		$first = $this->link($place, $collection, $firstId);
 		$this->assertSame('applied', $first->status);
 
-		$second = $this->link($place, $collection, $this->uuid());
+		$second = $this->link($place, $collection, Uuid::v7());
 		$this->assertSame('rejected', $second->status);
 		$this->assertSame('duplicate', $second->reason);
 		$this->assertNull($second->version);
@@ -158,12 +152,12 @@ final class EntityWriterCollectionTest extends TestCase {
 	public function testReAddAfterRemovalIsAllowed(): void {
 		$place = $this->place();
 		$collection = $this->collection();
-		$oldId = $this->uuid();
+		$oldId = Uuid::v7();
 		$this->assertSame('applied', $this->link($place, $collection, $oldId)->status);
 		$removed = $this->delete('membership', $oldId);
 		$this->assertSame('applied', $removed->status);
 
-		$newId = $this->uuid();
+		$newId = Uuid::v7();
 		$readded = $this->link($place, $collection, $newId);
 		$this->assertSame('applied', $readded->status);
 
@@ -187,12 +181,12 @@ final class EntityWriterCollectionTest extends TestCase {
 		$collection = $this->collection();
 		$p1 = $this->place();
 		$p2 = $this->place();
-		$m1 = $this->uuid();
-		$m2 = $this->uuid();
+		$m1 = Uuid::v7();
+		$m2 = Uuid::v7();
 		$this->link($p1, $collection, $m1);
 		$this->link($p2, $collection, $m2);
 		$otherCollection = $this->collection();
-		$unrelated = $this->uuid();
+		$unrelated = Uuid::v7();
 		$this->link($p1, $otherCollection, $unrelated);
 
 		$result = $this->delete('collection', $collection);
@@ -210,8 +204,8 @@ final class EntityWriterCollectionTest extends TestCase {
 		$place = $this->place();
 		$c1 = $this->collection();
 		$c2 = $this->collection();
-		$m1 = $this->uuid();
-		$m2 = $this->uuid();
+		$m1 = Uuid::v7();
+		$m2 = Uuid::v7();
 		$this->link($place, $c1, $m1);
 		$this->link($place, $c2, $m2);
 

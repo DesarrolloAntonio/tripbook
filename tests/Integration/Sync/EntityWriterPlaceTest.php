@@ -12,6 +12,7 @@ use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Sync\ApplyResult;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\Mutation;
+use OCA\Tripbook\Sync\Uuid;
 use OCA\Tripbook\Sync\VersionClock;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
@@ -48,13 +49,6 @@ final class EntityWriterPlaceTest extends TestCase {
 		}
 	}
 
-	private function uuid(): string {
-		$hex = bin2hex(random_bytes(16));
-		$hex[12] = '7';
-		$hex[16] = dechex(8 | (hexdec($hex[16]) & 3));
-		return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
-	}
-
 	/** @param array<string, mixed> $fields */
 	private function upsert(string $id, array $fields, ?int $baseVersion = null, ?string $userId = null, bool $abortOnConflict = false): ApplyResult {
 		return $this->writer->apply($userId ?? $this->userId, new Mutation('place', $id, 'upsert', $baseVersion, $fields), $abortOnConflict);
@@ -72,7 +66,7 @@ final class EntityWriterPlaceTest extends TestCase {
 
 	/** Creates a place and moves the clock to version 4 with three server edits of locationText. */
 	private function placeAtVersionFour(): string {
-		$id = $this->uuid();
+		$id = Uuid::v7();
 		$this->assertSame('applied', $this->upsert($id, ['name' => 'Original', 'description' => 'd0', 'rating' => 2])->status);
 		foreach (['a', 'b', 'c'] as $i => $text) {
 			$result = $this->upsert($id, ['locationText' => $text], $i + 1);
@@ -83,7 +77,7 @@ final class EntityWriterPlaceTest extends TestCase {
 	}
 
 	public function testCreateStampsVersionAndFieldVersions(): void {
-		$id = $this->uuid();
+		$id = Uuid::v7();
 		$result = $this->upsert($id, ['name' => '  Castle ', 'tags' => ['medieval'], 'latitude' => 41.5, 'longitude' => -3.25]);
 
 		$this->assertSame('applied', $result->status);
@@ -179,7 +173,7 @@ final class EntityWriterPlaceTest extends TestCase {
 	}
 
 	public function testNullBaseVersionConflictsOnDifferingFieldsOnly(): void {
-		$id = $this->uuid();
+		$id = Uuid::v7();
 		$this->upsert($id, ['name' => 'Same', 'rating' => 2]);
 		$result = $this->upsert($id, ['name' => 'Same', 'rating' => 3, 'description' => 'new']);
 		$this->assertSame('conflict', $result->status);
@@ -191,7 +185,7 @@ final class EntityWriterPlaceTest extends TestCase {
 	}
 
 	public function testNoOpUpsertDoesNotConsumeVersion(): void {
-		$id = $this->uuid();
+		$id = Uuid::v7();
 		$this->upsert($id, ['name' => 'Same', 'tags' => ['a']]);
 		$result = $this->upsert($id, ['name' => ' Same ', 'tags' => ['a']], 1);
 		$this->assertSame('applied', $result->status);
@@ -202,14 +196,14 @@ final class EntityWriterPlaceTest extends TestCase {
 	}
 
 	public function testUnchangedFieldsKeepTheirFieldVersion(): void {
-		$id = $this->uuid();
+		$id = Uuid::v7();
 		$this->upsert($id, ['name' => 'Same', 'rating' => 2]);
 		$this->upsert($id, ['name' => 'Same', 'rating' => 3], 1);
 		$this->assertSame(['name' => 1, 'rating' => 2], $this->load($id)->fieldVersions);
 	}
 
 	public function testUpsertOnTombstoneIsRejected(): void {
-		$id = $this->uuid();
+		$id = Uuid::v7();
 		$this->upsert($id, ['name' => 'Gone']);
 		$this->assertSame('applied', $this->delete($id)->status);
 
@@ -226,7 +220,7 @@ final class EntityWriterPlaceTest extends TestCase {
 
 	public function testUpsertWithBaseVersionOnMissingRowIsDeleted(): void {
 		// The client saw a server version of a row that no longer exists (tombstone purged).
-		$id = $this->uuid();
+		$id = Uuid::v7();
 		$result = $this->upsert($id, ['name' => 'Back'], 3);
 		$this->assertSame('rejected', $result->status);
 		$this->assertSame('deleted', $result->reason);
@@ -240,7 +234,7 @@ final class EntityWriterPlaceTest extends TestCase {
 	}
 
 	public function testOtherUsersIdLooksNotFound(): void {
-		$id = $this->uuid();
+		$id = Uuid::v7();
 		$this->upsert($id, ['name' => 'Mine'], null, $this->otherUserId);
 
 		foreach ([$this->upsert($id, ['name' => 'Stolen']), $this->delete($id)] as $result) {
@@ -282,13 +276,13 @@ final class EntityWriterPlaceTest extends TestCase {
 	}
 
 	public function testDeleteOfUnknownIdIsNotFound(): void {
-		$result = $this->delete($this->uuid());
+		$result = $this->delete(Uuid::v7());
 		$this->assertSame('rejected', $result->status);
 		$this->assertSame('not_found', $result->reason);
 	}
 
 	public function testInvalidIdRejected(): void {
-		foreach (['not-a-uuid', strtoupper($this->uuid()), '01890a5d-ac96-474b-bcce-b302099a8057'] as $id) {
+		foreach (['not-a-uuid', strtoupper(Uuid::v7()), '01890a5d-ac96-474b-bcce-b302099a8057'] as $id) {
 			foreach ([$this->upsert($id, ['name' => 'x']), $this->delete($id)] as $result) {
 				$this->assertSame('rejected', $result->status);
 				$this->assertSame('invalid_id', $result->reason);
@@ -298,7 +292,7 @@ final class EntityWriterPlaceTest extends TestCase {
 	}
 
 	public function testValidationRejected(): void {
-		$result = $this->upsert($this->uuid(), ['name' => 'x', 'rating' => 9, 'colour' => 'red']);
+		$result = $this->upsert(Uuid::v7(), ['name' => 'x', 'rating' => 9, 'colour' => 'red']);
 		$this->assertSame('rejected', $result->status);
 		$this->assertSame('validation', $result->reason);
 		$this->assertNull($result->version);
@@ -310,14 +304,14 @@ final class EntityWriterPlaceTest extends TestCase {
 	}
 
 	public function testUnknownTypeOrOpRejected(): void {
-		$type = $this->writer->apply($this->userId, new Mutation('spaceship', $this->uuid(), 'upsert', null, ['name' => 'x']));
+		$type = $this->writer->apply($this->userId, new Mutation('spaceship', Uuid::v7(), 'upsert', null, ['name' => 'x']));
 		$this->assertSame('rejected', $type->status);
 		$this->assertSame('validation', $type->reason);
 		$this->assertNotNull($type->server);
 		$this->assertIsArray($type->server['errors']);
 		$this->assertArrayHasKey('type', $type->server['errors']);
 
-		$op = $this->writer->apply($this->userId, new Mutation('place', $this->uuid(), 'merge', null, ['name' => 'x']));
+		$op = $this->writer->apply($this->userId, new Mutation('place', Uuid::v7(), 'merge', null, ['name' => 'x']));
 		$this->assertSame('rejected', $op->status);
 		$this->assertNotNull($op->server);
 		$this->assertIsArray($op->server['errors']);
@@ -344,7 +338,7 @@ final class EntityWriterPlaceTest extends TestCase {
 	}
 
 	public function testCoupledCoordinatesConflictTogether(): void {
-		$id = $this->uuid();
+		$id = Uuid::v7();
 		$this->upsert($id, ['name' => 'x', 'latitude' => 1.0, 'longitude' => 2.0]);
 		$this->upsert($id, ['longitude' => 3.0], 1);
 
@@ -357,7 +351,7 @@ final class EntityWriterPlaceTest extends TestCase {
 	}
 
 	public function testUpdateBumpsUpdatedAtButNotCreatedAt(): void {
-		$id = $this->uuid();
+		$id = Uuid::v7();
 		$created = $this->upsert($id, ['name' => 'x']);
 		$place = $this->load($id);
 		$place->updatedAt = new \DateTimeImmutable('2000-01-01 00:00:00');

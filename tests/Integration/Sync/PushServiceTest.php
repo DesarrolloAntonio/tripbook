@@ -14,6 +14,7 @@ use OCA\Tripbook\Exception\ValidationFailed;
 use OCA\Tripbook\Sync\AfterCommit;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\PushService;
+use OCA\Tripbook\Sync\Uuid;
 use OCA\Tripbook\Sync\VersionClock;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -42,7 +43,7 @@ final class PushServiceTest extends TestCase {
 		$suffix = bin2hex(random_bytes(6));
 		$this->userId = 'push-' . $suffix;
 		$this->otherUserId = 'push-other-' . $suffix;
-		$this->clientId = self::uuid();
+		$this->clientId = Uuid::v7();
 	}
 
 	protected function tearDown(): void {
@@ -57,13 +58,6 @@ final class PushServiceTest extends TestCase {
 				->where($qb->expr()->in('user_id', $qb->createNamedParameter([$this->userId, $this->otherUserId], IQueryBuilder::PARAM_STR_ARRAY)))
 				->executeStatement();
 		}
-	}
-
-	private static function uuid(): string {
-		$hex = bin2hex(random_bytes(16));
-		$hex[12] = '7';
-		$hex[16] = dechex(8 | (hexdec($hex[16]) & 3));
-		return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
 	}
 
 	/**
@@ -81,9 +75,9 @@ final class PushServiceTest extends TestCase {
 	}
 
 	public function testAppliesInOrderAndRecordsLastMutationId(): void {
-		$place = self::uuid();
-		$collection = self::uuid();
-		$membership = self::uuid();
+		$place = Uuid::v7();
+		$collection = Uuid::v7();
+		$membership = Uuid::v7();
 
 		$response = $this->push->push($this->userId, $this->clientId, [
 			self::mutation(5, 'place', $place, ['name' => 'Lago']),
@@ -110,7 +104,7 @@ final class PushServiceTest extends TestCase {
 	}
 
 	public function testReplayedBatchIsNotAppliedTwice(): void {
-		$place = self::uuid();
+		$place = Uuid::v7();
 		$batch = [
 			self::mutation(1, 'place', $place, ['name' => 'A']),
 			self::mutation(2, 'place', $place, ['name' => 'B'], 'upsert', 1),
@@ -136,20 +130,20 @@ final class PushServiceTest extends TestCase {
 	}
 
 	public function testLostResponseReplaysTheOriginalConflictDuplicateAndValidation(): void {
-		$place = self::uuid();
-		$collection = self::uuid();
-		$setup = $this->push->push($this->userId, self::uuid(), [
+		$place = Uuid::v7();
+		$collection = Uuid::v7();
+		$setup = $this->push->push($this->userId, Uuid::v7(), [
 			self::mutation(1, 'place', $place, ['name' => 'Server']),
 			self::mutation(2, 'collection', $collection, ['name' => 'C']),
-			self::mutation(3, 'membership', self::uuid(), ['placeId' => $place, 'collectionId' => $collection]),
+			self::mutation(3, 'membership', Uuid::v7(), ['placeId' => $place, 'collectionId' => $collection]),
 			self::mutation(4, 'place', $place, ['name' => 'Server 2'], 'upsert', 1),
 		]);
 		$this->assertSame(4, $setup['lastMutationId']);
 
 		$batch = [
 			self::mutation(1, 'place', $place, ['name' => 'Phone', 'rating' => 3], 'upsert', 1),
-			self::mutation(2, 'membership', self::uuid(), ['placeId' => $place, 'collectionId' => $collection]),
-			self::mutation(3, 'place', self::uuid(), ['name' => '']),
+			self::mutation(2, 'membership', Uuid::v7(), ['placeId' => $place, 'collectionId' => $collection]),
+			self::mutation(3, 'place', Uuid::v7(), ['name' => '']),
 		];
 		$first = $this->push->push($this->userId, $this->clientId, $batch);
 		$this->assertSame(['conflict', 'rejected', 'rejected'], array_column($first['results'], 'status'));
@@ -173,14 +167,14 @@ final class PushServiceTest extends TestCase {
 	}
 
 	public function testReplayWithoutStoredResultFallsBackToAlreadyApplied(): void {
-		$this->push->push($this->userId, $this->clientId, [self::mutation(1, 'place', self::uuid(), ['name' => 'A'])]);
+		$this->push->push($this->userId, $this->clientId, [self::mutation(1, 'place', Uuid::v7(), ['name' => 'A'])]);
 		// The stored result was purged (older than the retention).
 		$qb = $this->connection->getQueryBuilder();
 		$qb->delete('tripbook_push_results')
 			->where($qb->expr()->eq('client_id', $qb->createNamedParameter($this->clientId)))
 			->executeStatement();
 
-		$replay = $this->push->push($this->userId, $this->clientId, [self::mutation(1, 'place', self::uuid(), ['name' => 'A'])]);
+		$replay = $this->push->push($this->userId, $this->clientId, [self::mutation(1, 'place', Uuid::v7(), ['name' => 'A'])]);
 
 		$this->assertSame([[
 			'mutationId' => 1,
@@ -194,8 +188,8 @@ final class PushServiceTest extends TestCase {
 	}
 
 	public function testPartiallyAppliedBatchResumesAfterTheLastRecordedMutation(): void {
-		$a = self::uuid();
-		$b = self::uuid();
+		$a = Uuid::v7();
+		$b = Uuid::v7();
 		$this->push->push($this->userId, $this->clientId, [self::mutation(1, 'place', $a, ['name' => 'A'])]);
 
 		$response = $this->push->push($this->userId, $this->clientId, [
@@ -210,10 +204,10 @@ final class PushServiceTest extends TestCase {
 	}
 
 	public function testClientIdOfAnotherUserIsForbidden(): void {
-		$this->push->push($this->otherUserId, $this->clientId, [self::mutation(1, 'place', self::uuid(), ['name' => 'X'])]);
+		$this->push->push($this->otherUserId, $this->clientId, [self::mutation(1, 'place', Uuid::v7(), ['name' => 'X'])]);
 
 		try {
-			$this->push->push($this->userId, $this->clientId, [self::mutation(2, 'place', self::uuid(), ['name' => 'Y'])]);
+			$this->push->push($this->userId, $this->clientId, [self::mutation(2, 'place', Uuid::v7(), ['name' => 'Y'])]);
 			$this->fail('expected ClientForbidden');
 		} catch (ClientForbidden) {
 		}
@@ -228,9 +222,9 @@ final class PushServiceTest extends TestCase {
 	public function testNonIncreasingMutationIdsAreRejectedUpfront(): void {
 		try {
 			$this->push->push($this->userId, $this->clientId, [
-				self::mutation(1, 'place', self::uuid(), ['name' => 'A']),
-				self::mutation(3, 'place', self::uuid(), ['name' => 'B']),
-				self::mutation(3, 'place', self::uuid(), ['name' => 'C']),
+				self::mutation(1, 'place', Uuid::v7(), ['name' => 'A']),
+				self::mutation(3, 'place', Uuid::v7(), ['name' => 'B']),
+				self::mutation(3, 'place', Uuid::v7(), ['name' => 'C']),
 			]);
 			$this->fail('expected ValidationFailed');
 		} catch (ValidationFailed $e) {
@@ -245,9 +239,9 @@ final class PushServiceTest extends TestCase {
 	public function testRejectedMutationStillAdvancesCursor(): void {
 		$tooLong = str_repeat('x', 256);
 		$response = $this->push->push($this->userId, $this->clientId, [
-			self::mutation(1, 'place', self::uuid(), ['name' => $tooLong]),
+			self::mutation(1, 'place', Uuid::v7(), ['name' => $tooLong]),
 			self::mutation(2, 'place', 'not-a-uuid', ['name' => 'A']),
-			self::mutation(3, 'place', self::uuid(), [], 'delete'),
+			self::mutation(3, 'place', Uuid::v7(), [], 'delete'),
 		]);
 
 		$this->assertSame(['rejected', 'rejected', 'rejected'], array_column($response['results'], 'status'));
@@ -260,19 +254,19 @@ final class PushServiceTest extends TestCase {
 		$this->assertSame(0, $this->clock->current($this->userId));
 
 		// A rejected mutation is not retried: resending it replays the original rejection.
-		$replay = $this->push->push($this->userId, $this->clientId, [self::mutation(1, 'place', self::uuid(), ['name' => 'fixed'])]);
+		$replay = $this->push->push($this->userId, $this->clientId, [self::mutation(1, 'place', Uuid::v7(), ['name' => 'fixed'])]);
 		$this->assertSame('validation', $replay['results'][0]['reason']);
 		$this->assertTrue($replay['results'][0]['replayed']);
 		$this->assertSame(0, $this->clock->current($this->userId));
 	}
 
 	public function testConflictIsReportedWithServerStateAndRecorded(): void {
-		$place = self::uuid();
+		$place = Uuid::v7();
 		$this->push->push($this->userId, $this->clientId, [self::mutation(1, 'place', $place, ['name' => 'A'])]);
 		$this->push->push($this->userId, $this->clientId, [self::mutation(2, 'place', $place, ['name' => 'B'], 'upsert', 1)]);
 
 		// A second device that only saw version 1 renames it too and changes the rating.
-		$otherDevice = self::uuid();
+		$otherDevice = Uuid::v7();
 		$response = $this->push->push($this->userId, $otherDevice, [self::mutation(1, 'place', $place, ['name' => 'C', 'rating' => 4], 'upsert', 1)]);
 
 		$result = $response['results'][0];
@@ -307,7 +301,7 @@ final class PushServiceTest extends TestCase {
 	}
 
 	public function testUnexpectedErrorStopsTheBatchAndKeepsProgress(): void {
-		$a = self::uuid();
+		$a = Uuid::v7();
 		$logger = $this->createMock(LoggerInterface::class);
 		$logger->expects($this->once())->method('error');
 		// now() is called when the client is registered and each time a mutation is recorded
@@ -324,8 +318,8 @@ final class PushServiceTest extends TestCase {
 
 		$response = $push->push($this->userId, $this->clientId, [
 			self::mutation(1, 'place', $a, ['name' => 'A']),
-			self::mutation(2, 'place', self::uuid(), ['name' => 'B']),
-			self::mutation(3, 'place', self::uuid(), ['name' => 'C']),
+			self::mutation(2, 'place', Uuid::v7(), ['name' => 'B']),
+			self::mutation(3, 'place', Uuid::v7(), ['name' => 'C']),
 		]);
 
 		$this->assertSame([1], array_column($response['results'], 'mutationId'));
@@ -337,8 +331,8 @@ final class PushServiceTest extends TestCase {
 
 		// The client retries the rest.
 		$retry = $this->push->push($this->userId, $this->clientId, [
-			self::mutation(2, 'place', self::uuid(), ['name' => 'B']),
-			self::mutation(3, 'place', self::uuid(), ['name' => 'C']),
+			self::mutation(2, 'place', Uuid::v7(), ['name' => 'B']),
+			self::mutation(3, 'place', Uuid::v7(), ['name' => 'C']),
 		]);
 		$this->assertSame(['applied', 'applied'], array_column($retry['results'], 'status'));
 		$this->assertSame(3, $retry['lastMutationId']);
@@ -348,7 +342,7 @@ final class PushServiceTest extends TestCase {
 	 * @return iterable<string, array{array<array-key, mixed>, string}>
 	 */
 	public static function malformedBatches(): iterable {
-		$ok = ['mutationId' => 1, 'type' => 'place', 'id' => self::uuid(), 'op' => 'upsert', 'baseVersion' => null, 'fields' => ['name' => 'A']];
+		$ok = ['mutationId' => 1, 'type' => 'place', 'id' => Uuid::v7(), 'op' => 'upsert', 'baseVersion' => null, 'fields' => ['name' => 'A']];
 		$with = static fn (array $changes): array => [array_merge($ok, $changes)];
 		$without = static function (string $key) use ($ok): array {
 			$m = $ok;
@@ -388,7 +382,7 @@ final class PushServiceTest extends TestCase {
 	}
 
 	public function testClientIdMustBeAUuidV7(): void {
-		foreach (['', 'abc', strtoupper(self::uuid()), '6ba7b810-9dad-41d1-80b4-00c04fd430c8'] as $clientId) {
+		foreach (['', 'abc', strtoupper(Uuid::v7()), '6ba7b810-9dad-41d1-80b4-00c04fd430c8'] as $clientId) {
 			try {
 				$this->push->push($this->userId, $clientId, []);
 				$this->fail('expected ValidationFailed for ' . $clientId);
@@ -400,8 +394,8 @@ final class PushServiceTest extends TestCase {
 
 	public function testOptionalKeysDefault(): void {
 		$response = $this->push->push($this->userId, $this->clientId, [
-			['mutationId' => 1, 'type' => 'place', 'id' => self::uuid(), 'op' => 'upsert', 'fields' => ['name' => 'A']],
-			['mutationId' => 2, 'type' => 'place', 'id' => self::uuid(), 'op' => 'delete'],
+			['mutationId' => 1, 'type' => 'place', 'id' => Uuid::v7(), 'op' => 'upsert', 'fields' => ['name' => 'A']],
+			['mutationId' => 2, 'type' => 'place', 'id' => Uuid::v7(), 'op' => 'delete'],
 		]);
 
 		$this->assertSame(['applied', 'rejected'], array_column($response['results'], 'status'));

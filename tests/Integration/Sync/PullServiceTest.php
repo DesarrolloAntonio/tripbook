@@ -16,6 +16,7 @@ use OCA\Tripbook\Sync\ApplyResult;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\Mutation;
 use OCA\Tripbook\Sync\PullService;
+use OCA\Tripbook\Sync\Uuid;
 use OCA\Tripbook\Sync\VersionClock;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
@@ -54,16 +55,9 @@ final class PullServiceTest extends TestCase {
 		}
 	}
 
-	private function uuid(): string {
-		$hex = bin2hex(random_bytes(16));
-		$hex[12] = '7';
-		$hex[16] = dechex(8 | (hexdec($hex[16]) & 3));
-		return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
-	}
-
 	/** @param array<string, mixed> $fields */
 	private function upsert(string $type, array $fields, ?string $id = null, ?string $userId = null): string {
-		$id ??= $this->uuid();
+		$id ??= Uuid::v7();
 		$result = $this->writer->apply($userId ?? $this->userId, new Mutation($type, $id, 'upsert', null, $fields));
 		$this->assertSame(ApplyResult::APPLIED, $result->status, json_encode($result->server) ?: '');
 		return $id;
@@ -241,7 +235,7 @@ final class PullServiceTest extends TestCase {
 		$m = $this->link($places[0], $c);
 		$this->delete('place', $places[1]);
 		$this->rename($places[2], 'P2b');
-		$photoId = $this->uuid();
+		$photoId = Uuid::v7();
 		$this->withVersion(function (int $version) use ($photoId, $places): void {
 			$this->insertPhoto($photoId, $places[0], $version);
 		});

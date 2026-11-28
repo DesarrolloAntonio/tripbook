@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Tests\Integration\Controller;
 
+use OCA\Tripbook\Sync\Uuid;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 use OCP\IUserManager;
@@ -102,13 +103,6 @@ final class SyncControllerTest extends TestCase {
 		}
 	}
 
-	private static function uuid(): string {
-		$hex = bin2hex(random_bytes(16));
-		$hex[12] = '7';
-		$hex[16] = dechex(8 | (hexdec($hex[16]) & 3));
-		return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
-	}
-
 	/**
 	 * @param array<string, mixed>|null $body JSON body
 	 * @return array{status: int, meta: array<string, mixed>, data: mixed}
@@ -146,10 +140,10 @@ final class SyncControllerTest extends TestCase {
 	}
 
 	public function testPushAndPullEndToEnd(): void {
-		$clientId = self::uuid();
-		$place = self::uuid();
-		$collection = self::uuid();
-		$membership = self::uuid();
+		$clientId = Uuid::v7();
+		$place = Uuid::v7();
+		$collection = Uuid::v7();
+		$membership = Uuid::v7();
 		$batch = [
 			self::mutation(1, 'place', $place, ['name' => 'Lago', 'latitude' => 40.5, 'longitude' => -3.25, 'tags' => ['agua']]),
 			self::mutation(2, 'collection', $collection, ['name' => 'Norte']),
@@ -218,10 +212,10 @@ final class SyncControllerTest extends TestCase {
 	public function testTooManyMutationsIsBadRequest(): void {
 		$mutations = [];
 		for ($i = 1; $i <= 201; $i++) {
-			$mutations[] = self::mutation($i, 'place', self::uuid(), ['name' => 'P' . $i]);
+			$mutations[] = self::mutation($i, 'place', Uuid::v7(), ['name' => 'P' . $i]);
 		}
 
-		$response = $this->request('POST', '/push', ['clientId' => self::uuid(), 'mutations' => $mutations]);
+		$response = $this->request('POST', '/push', ['clientId' => Uuid::v7(), 'mutations' => $mutations]);
 
 		$this->assertSame(400, $response['status']);
 		$this->assertIsArray($response['data']);
@@ -235,10 +229,10 @@ final class SyncControllerTest extends TestCase {
 	public function testExactly200MutationsAreAccepted(): void {
 		$mutations = [];
 		for ($i = 1; $i <= 200; $i++) {
-			$mutations[] = self::mutation($i, 'collection', self::uuid(), ['name' => 'C' . $i]);
+			$mutations[] = self::mutation($i, 'collection', Uuid::v7(), ['name' => 'C' . $i]);
 		}
 
-		$response = $this->request('POST', '/push', ['clientId' => self::uuid(), 'mutations' => $mutations]);
+		$response = $this->request('POST', '/push', ['clientId' => Uuid::v7(), 'mutations' => $mutations]);
 
 		$this->assertSame(200, $response['status']);
 		$this->assertSame(200, $response['data']['lastMutationId'] ?? null);
@@ -246,7 +240,7 @@ final class SyncControllerTest extends TestCase {
 
 	public function testMalformedPushIsBadRequest(): void {
 		$response = $this->request('POST', '/push', ['clientId' => 'not-a-uuid', 'mutations' => [
-			['mutationId' => 1, 'type' => 'place', 'id' => self::uuid(), 'op' => 'merge', 'fields' => []],
+			['mutationId' => 1, 'type' => 'place', 'id' => Uuid::v7(), 'op' => 'merge', 'fields' => []],
 		]]);
 
 		$this->assertSame(400, $response['status']);
@@ -256,12 +250,12 @@ final class SyncControllerTest extends TestCase {
 	}
 
 	public function testClientOfAnotherUserIsForbidden(): void {
-		$clientId = self::uuid();
+		$clientId = Uuid::v7();
 		$first = $this->request('POST', '/push', ['clientId' => $clientId, 'mutations' => []], $this->otherUserId);
 		$this->assertSame(200, $first['status']);
 
 		$response = $this->request('POST', '/push', ['clientId' => $clientId, 'mutations' => [
-			self::mutation(1, 'place', self::uuid(), ['name' => 'X']),
+			self::mutation(1, 'place', Uuid::v7(), ['name' => 'X']),
 		]]);
 
 		$this->assertSame(403, $response['status']);
@@ -306,6 +300,6 @@ final class SyncControllerTest extends TestCase {
 
 	public function testRequiresLogin(): void {
 		$this->assertSame(401, $this->request('GET', '/pull', null, null, false)['status']);
-		$this->assertSame(401, $this->request('POST', '/push', ['clientId' => self::uuid(), 'mutations' => []], null, false)['status']);
+		$this->assertSame(401, $this->request('POST', '/push', ['clientId' => Uuid::v7(), 'mutations' => []], null, false)['status']);
 	}
 }

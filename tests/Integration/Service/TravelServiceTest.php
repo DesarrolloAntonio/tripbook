@@ -21,6 +21,7 @@ use OCA\Tripbook\Sync\AfterCommit;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\Mutation;
 use OCA\Tripbook\Sync\PullService;
+use OCA\Tripbook\Sync\Uuid;
 use OCA\Tripbook\Sync\VersionClock;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\IJobList;
@@ -91,16 +92,9 @@ final class TravelServiceTest extends TestCase {
 		}
 	}
 
-	private function uuid(): string {
-		$hex = bin2hex(random_bytes(16));
-		$hex[12] = '7';
-		$hex[16] = dechex(8 | (hexdec($hex[16]) & 3));
-		return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
-	}
-
 	/** @param array<string, mixed> $extra */
 	private function place(array $extra = [], ?string $userId = null): string {
-		$id = $this->uuid();
+		$id = Uuid::v7();
 		$result = $this->writer->apply($userId ?? $this->userId, new Mutation('place', $id, 'upsert', null, ['name' => 'P', ...$extra]));
 		$this->assertSame('applied', $result->status);
 		return $id;
@@ -187,7 +181,7 @@ final class TravelServiceTest extends TestCase {
 		$foreign = $this->place(['latitude' => 1.0, 'longitude' => 1.0], $this->otherUserId);
 		$this->service->refresh($this->userId, $foreign);
 		$this->assertNull($this->row($foreign));
-		$this->service->refresh($this->userId, $this->uuid());
+		$this->service->refresh($this->userId, Uuid::v7());
 	}
 
 	public function testFailureMarksFailed(): void {
@@ -283,7 +277,7 @@ final class TravelServiceTest extends TestCase {
 	}
 
 	public function testRolledBackWriteEnqueuesNothing(): void {
-		$id = $this->uuid();
+		$id = Uuid::v7();
 		$result = $this->writer->apply($this->userId, new Mutation('place', $id, 'upsert', null, ['name' => 'X', 'latitude' => 91.0, 'longitude' => 0.0]));
 		$this->assertNotSame('applied', $result->status);
 		$this->assertFalse($this->hasJob(['userId' => $this->userId, 'placeId' => $id]));

@@ -16,6 +16,7 @@ use OCA\Tripbook\Service\SettingsService;
 use OCA\Tripbook\Sync\AfterCommit;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\Mutation;
+use OCA\Tripbook\Sync\Uuid;
 use OCA\Tripbook\Sync\VersionClock;
 use OCP\Dashboard\Model\WidgetButton;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -57,16 +58,9 @@ final class PlannedPlacesWidgetTest extends TestCase {
 		}
 	}
 
-	private function uuid(): string {
-		$hex = bin2hex(random_bytes(16));
-		$hex[12] = '7';
-		$hex[16] = dechex(8 | (hexdec($hex[16]) & 3));
-		return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
-	}
-
 	/** @param array<string, mixed> $fields */
 	private function place(string $name, array $fields = [], ?string $userId = null, ?int $driveSeconds = null): string {
-		$id = $this->uuid();
+		$id = Uuid::v7();
 		$owner = $userId ?? $this->userId;
 		$result = $this->writer->apply($owner, new Mutation('place', $id, 'upsert', null, ['name' => $name, ...$fields]));
 		$this->assertSame('applied', $result->status, json_encode($result->server) ?: '');
@@ -149,7 +143,7 @@ final class PlannedPlacesWidgetTest extends TestCase {
 
 	public function testItemIconIsTheCoverPreview(): void {
 		$placeId = $this->place('Con foto');
-		$photoId = $this->uuid();
+		$photoId = Uuid::v7();
 		$result = $this->writer->apply($this->userId, new Mutation('photo', $photoId, 'upsert', null, ['placeId' => $placeId]));
 		$this->assertSame('applied', $result->status);
 		$seen = Server::get(VersionClock::class)->current($this->userId);

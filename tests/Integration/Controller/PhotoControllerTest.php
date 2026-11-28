@@ -12,6 +12,7 @@ use OCA\Tripbook\Service\PhotoFiles;
 use OCA\Tripbook\Service\PhotoService;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\Mutation;
+use OCA\Tripbook\Sync\Uuid;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\Files\File;
 use OCP\Files\Folder;
@@ -102,18 +103,11 @@ final class PhotoControllerTest extends TestCase {
 		}
 	}
 
-	private static function uuid(): string {
-		$hex = bin2hex(random_bytes(16));
-		$hex[12] = '7';
-		$hex[16] = dechex(8 | (hexdec($hex[16]) & 3));
-		return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
-	}
-
 	/** A place with one photo row (no content yet); returns the photo id. */
 	private function photo(?string $userId = null): string {
 		$writer = Server::get(EntityWriter::class);
-		$place = self::uuid();
-		$photo = self::uuid();
+		$place = Uuid::v7();
+		$photo = Uuid::v7();
 		$this->assertSame('applied', $writer->apply($userId ?? $this->userId, new Mutation('place', $place, 'upsert', null, ['name' => 'P']))->status);
 		$this->assertSame('applied', $writer->apply($userId ?? $this->userId, new Mutation('photo', $photo, 'upsert', null, ['placeId' => $place]))->status);
 		return $photo;
@@ -207,7 +201,7 @@ final class PhotoControllerTest extends TestCase {
 		$big = $this->request('PUT', '/' . $photo . '/content', str_repeat("\0", PhotoService::MAX_BYTES + 1), ['Content-Type: image/jpeg']);
 		$this->assertSame(413, $big['status'], $big['body']);
 
-		foreach ([$foreign, self::uuid()] as $id) {
+		foreach ([$foreign, Uuid::v7()] as $id) {
 			$this->assertSame(404, $this->request('PUT', '/' . $id . '/content', self::png(), ['Content-Type: image/png'])['status']);
 			$this->assertSame(404, $this->request('GET', '/' . $id . '/preview')['status']);
 		}

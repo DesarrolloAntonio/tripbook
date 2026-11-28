@@ -106,13 +106,6 @@ abstract class OcsHttpTestCase extends TestCase {
 		}
 	}
 
-	protected static function uuid(): string {
-		$hex = bin2hex(random_bytes(16));
-		$hex[12] = '7';
-		$hex[16] = dechex(8 | (hexdec($hex[16]) & 3));
-		return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
-	}
-
 	/**
 	 * @param string $path relative to the app's API base, or absolute when it starts with /ocs/
 	 * @param array<string, mixed>|string|null $body JSON body, or a raw body (send its Content-Type in $headers)

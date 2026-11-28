@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Tests\Integration\Controller;
 
+use OCA\Tripbook\Sync\Uuid;
+
 final class PhotoRestTest extends OcsHttpTestCase {
 	private function createPlace(?string $as = null): string {
 		$response = $this->request('POST', '/places', ['name' => 'Place'], [], $as);
@@ -77,7 +79,7 @@ final class PhotoRestTest extends OcsHttpTestCase {
 
 	public function testCreateTakesAClientId(): void {
 		$place = $this->createPlace();
-		$id = self::uuid();
+		$id = Uuid::v7();
 
 		$this->assertSame($id, $this->createPhoto($place, ['id' => $id])['id']);
 		$this->assertSame(409, $this->request('POST', '/places/' . $place . '/photos', ['id' => $id])['status']);
@@ -146,7 +148,7 @@ final class PhotoRestTest extends OcsHttpTestCase {
 		$deletedPlace = $this->createPlace();
 		$this->request('DELETE', '/places/' . $deletedPlace);
 
-		foreach ([$foreignPlace, $deletedPlace, self::uuid()] as $place) {
+		foreach ([$foreignPlace, $deletedPlace, Uuid::v7()] as $place) {
 			$this->assertSame(404, $this->request('GET', '/places/' . $place . '/photos')['status'], $place);
 			$this->assertSame(404, $this->request('POST', '/places/' . $place . '/photos', [])['status'], $place);
 		}
@@ -167,10 +169,10 @@ final class PhotoRestTest extends OcsHttpTestCase {
 
 	public function testPushWritesAttribution(): void {
 		$place = $this->createPlace();
-		$photoId = self::uuid();
+		$photoId = Uuid::v7();
 		$mutation = ['mutationId' => 1, 'type' => 'photo', 'id' => $photoId, 'op' => 'upsert', 'baseVersion' => null, 'fields' => ['placeId' => $place, 'attribution' => 'Pushed']];
 
-		$push = $this->request('POST', '/sync/push', ['clientId' => self::uuid(), 'mutations' => [$mutation]]);
+		$push = $this->request('POST', '/sync/push', ['clientId' => Uuid::v7(), 'mutations' => [$mutation]]);
 
 		$this->assertSame(200, $push['status'], json_encode($push['data']));
 		$this->assertSame('Pushed', $this->request('GET', '/places/' . $place . '/photos')['data'][0]['attribution']);

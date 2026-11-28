@@ -16,6 +16,7 @@ use OCA\Tripbook\Sync\ApplyResult;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\Mutation;
 use OCA\Tripbook\Sync\PullService;
+use OCA\Tripbook\Sync\Uuid;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\IJobList;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -56,16 +57,9 @@ final class PurgeTombstonesTest extends TestCase {
 		}
 	}
 
-	private function uuid(): string {
-		$hex = bin2hex(random_bytes(16));
-		$hex[12] = '7';
-		$hex[16] = dechex(8 | (hexdec($hex[16]) & 3));
-		return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
-	}
-
 	/** @param array<string, mixed> $fields */
 	private function upsert(string $userId, string $type, array $fields): string {
-		$id = $this->uuid();
+		$id = Uuid::v7();
 		$result = $this->writer->apply($userId, new Mutation($type, $id, 'upsert', null, $fields));
 		$this->assertSame(ApplyResult::APPLIED, $result->status);
 		return $id;
@@ -265,7 +259,7 @@ final class PurgeTombstonesTest extends TestCase {
 
 	private function autofillRequest(int $secondsAgo): string {
 		$request = new AutofillRequest();
-		$request->id = $this->uuid();
+		$request->id = Uuid::v7();
 		$request->userId = $this->userId;
 		$request->query = 'tower';
 		$request->lang = 'en';

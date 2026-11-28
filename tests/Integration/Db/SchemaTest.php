@@ -20,6 +20,7 @@ use OCA\Tripbook\Db\SyncClientRepository;
 use OCA\Tripbook\Db\Travel;
 use OCA\Tripbook\Db\TravelRepository;
 use OCA\Tripbook\Db\UserStateRepository;
+use OCA\Tripbook\Sync\Uuid;
 use OCP\IDBConnection;
 use OCP\Server;
 use PHPUnit\Framework\TestCase;
@@ -46,14 +47,9 @@ final class SchemaTest extends TestCase {
 		}
 	}
 
-	private function uuid(): string {
-		$hex = bin2hex(random_bytes(16));
-		return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
-	}
-
 	private function place(string $userId, int $version, ?string $id = null): Place {
 		$place = new Place();
-		$place->id = $id ?? $this->uuid();
+		$place->id = $id ?? Uuid::v7();
 		$place->userId = $userId;
 		$place->version = $version;
 		$place->fieldVersions = ['name' => 3];
@@ -140,7 +136,7 @@ final class SchemaTest extends TestCase {
 		$repo->insert($place);
 
 		$this->assertNull($repo->findOwned($this->otherUserId, $place->id));
-		$this->assertNull($repo->findOwned($this->userId, $this->uuid()));
+		$this->assertNull($repo->findOwned($this->userId, Uuid::v7()));
 	}
 
 	/** @param list<array{version: int, id: string}> $keys @return list<string> */
@@ -174,7 +170,7 @@ final class SchemaTest extends TestCase {
 	public function testCollectionRoundTripAndChangedSince(): void {
 		$repo = Server::get(CollectionRepository::class);
 		$c = new Collection();
-		$c->id = $this->uuid();
+		$c->id = Uuid::v7();
 		$c->userId = $this->userId;
 		$c->version = 4;
 		$c->fieldVersions = ['name' => 3];
@@ -197,7 +193,7 @@ final class SchemaTest extends TestCase {
 
 	private function membership(string $placeId, string $collectionId, int $version = 1): Membership {
 		$m = new Membership();
-		$m->id = $this->uuid();
+		$m->id = Uuid::v7();
 		$m->userId = $this->userId;
 		$m->version = $version;
 		$m->fieldVersions = [];
@@ -211,9 +207,9 @@ final class SchemaTest extends TestCase {
 
 	public function testMembershipRoundTripAndFinders(): void {
 		$repo = Server::get(MembershipRepository::class);
-		$p1 = $this->uuid();
-		$p2 = $this->uuid();
-		$c1 = $this->uuid();
+		$p1 = Uuid::v7();
+		$p2 = Uuid::v7();
+		$c1 = Uuid::v7();
 		$m1 = $this->membership($p1, $c1, 3);
 		$m2 = $this->membership($p2, $c1, 4);
 		$repo->insert($m1);
@@ -230,7 +226,7 @@ final class SchemaTest extends TestCase {
 		$pair = $repo->findLivePair($this->userId, $p2, $c1);
 		$this->assertNotNull($pair);
 		$this->assertSame($m2->id, $pair->id);
-		$this->assertNull($repo->findLivePair($this->userId, $p2, $this->uuid()));
+		$this->assertNull($repo->findLivePair($this->userId, $p2, Uuid::v7()));
 		$this->assertNull($repo->findLivePair($this->otherUserId, $p2, $c1));
 
 		$this->assertSame([$m2->id], self::keyIds($repo->findChangedKeys($this->userId, 3, null, 100, 10)));
@@ -240,8 +236,8 @@ final class SchemaTest extends TestCase {
 		// Uniqueness of live pairs is enforced by the entity writer, so that a pair can be
 		// re-added after its membership was tombstoned.
 		$repo = Server::get(MembershipRepository::class);
-		$placeId = $this->uuid();
-		$collectionId = $this->uuid();
+		$placeId = Uuid::v7();
+		$collectionId = Uuid::v7();
 		$repo->insert($this->membership($placeId, $collectionId));
 		$repo->insert($this->membership($placeId, $collectionId));
 
@@ -250,10 +246,10 @@ final class SchemaTest extends TestCase {
 
 	public function testPhotoRoundTripAndFinders(): void {
 		$repo = Server::get(PhotoRepository::class);
-		$placeId = $this->uuid();
+		$placeId = Uuid::v7();
 		$make = function (int $position, int $version, ?int $fileId) use ($placeId): Photo {
 			$p = new Photo();
-			$p->id = $this->uuid();
+			$p->id = Uuid::v7();
 			$p->userId = $this->userId;
 			$p->version = $version;
 			$p->fieldVersions = ['position' => 2];
@@ -293,7 +289,7 @@ final class SchemaTest extends TestCase {
 
 	public function testTravelCompositeKey(): void {
 		$repo = Server::get(TravelRepository::class);
-		$placeId = $this->uuid();
+		$placeId = Uuid::v7();
 		$t = new Travel();
 		$t->placeId = $placeId;
 		$t->userId = $this->userId;

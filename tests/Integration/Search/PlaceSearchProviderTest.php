@@ -12,6 +12,7 @@ use OCA\Tripbook\Search\PlaceSearchProvider;
 use OCA\Tripbook\Sync\AfterCommit;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\Mutation;
+use OCA\Tripbook\Sync\Uuid;
 use OCA\Tripbook\Sync\Validator\PlaceValidator;
 use OCA\Tripbook\Sync\VersionClock;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -60,13 +61,6 @@ final class PlaceSearchProviderTest extends TestCase {
 		}
 	}
 
-	private function uuid(): string {
-		$hex = bin2hex(random_bytes(16));
-		$hex[12] = '7';
-		$hex[16] = dechex(8 | (hexdec($hex[16]) & 3));
-		return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
-	}
-
 	/** @param array<string, mixed> $fields */
 	private function upsert(string $type, string $id, array $fields, ?IUser $user = null): void {
 		$result = $this->writer->apply(($user ?? $this->user)->getUID(), new Mutation($type, $id, 'upsert', null, $fields));
@@ -75,7 +69,7 @@ final class PlaceSearchProviderTest extends TestCase {
 
 	/** @param array<string, mixed> $fields */
 	private function place(string $name, array $fields = [], ?IUser $user = null): string {
-		$id = $this->uuid();
+		$id = Uuid::v7();
 		$this->upsert('place', $id, ['name' => $name, ...$fields], $user);
 		return $id;
 	}
@@ -213,7 +207,7 @@ final class PlaceSearchProviderTest extends TestCase {
 
 	public function testThumbnailIsTheCoverPreview(): void {
 		$placeId = $this->place('Con foto');
-		$photoId = $this->uuid();
+		$photoId = Uuid::v7();
 		$this->upsert('photo', $photoId, ['placeId' => $placeId]);
 		$seen = Server::get(VersionClock::class)->current($this->user->getUID());
 		$this->writer->apply($this->user->getUID(), new Mutation('place', $placeId, 'upsert', $seen, ['name' => 'Con foto', 'coverPhotoId' => $photoId]));

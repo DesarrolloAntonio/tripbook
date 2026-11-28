@@ -31,7 +31,7 @@ final class PlaceControllerTest extends OcsHttpTestCase {
 	}
 
 	public function testCrudRoundTrip(): void {
-		$id = self::uuid();
+		$id = Uuid::v7();
 		$created = $this->request('POST', '/places', ['id' => $id, 'name' => 'Lago', 'tags' => ['agua'], 'latitude' => 40.5, 'longitude' => -3.5]);
 		$this->assertSame(201, $created['status']);
 		$this->assertSame($id, $created['data']['id']);
@@ -106,7 +106,7 @@ final class PlaceControllerTest extends OcsHttpTestCase {
 	}
 
 	public function testPostStatusMapping(): void {
-		$id = self::uuid();
+		$id = Uuid::v7();
 		$this->createPlace(['id' => $id, 'name' => 'A']);
 		$this->assertSame(409, $this->request('POST', '/places', ['id' => $id, 'name' => 'B'])['status'], 'existing id');
 		$this->assertSame('A', $this->request('GET', '/places/' . $id)['data']['name']);
@@ -122,7 +122,7 @@ final class PlaceControllerTest extends OcsHttpTestCase {
 	}
 
 	public function testPostWithTombstoneIdIs404(): void {
-		$id = self::uuid();
+		$id = Uuid::v7();
 		$this->createPlace(['id' => $id, 'name' => 'A']);
 		$this->assertSame(200, $this->request('DELETE', '/places/' . $id)['status']);
 		$this->assertSame(404, $this->request('POST', '/places', ['id' => $id, 'name' => 'B'])['status']);

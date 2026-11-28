@@ -12,6 +12,7 @@ use OCA\Tripbook\Db\AutofillRequestRepository;
 use OCA\Tripbook\Listener\UserDeletedListener;
 use OCA\Tripbook\Service\SettingsService;
 use OCA\Tripbook\Sync\PushService;
+use OCA\Tripbook\Sync\Uuid;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 use OCP\IUserManager;
@@ -50,27 +51,20 @@ final class UserDeletedListenerTest extends TestCase {
 		}
 	}
 
-	private static function uuid(): string {
-		$hex = bin2hex(random_bytes(16));
-		$hex[12] = '7';
-		$hex[16] = dechex(8 | (hexdec($hex[16]) & 3));
-		return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
-	}
-
 	/** Rows of every kind: place, collection, membership, photo, travel, user state, client, push results. */
 	private function fill(string $userId): void {
-		$place = self::uuid();
-		$collection = self::uuid();
-		$response = Server::get(PushService::class)->push($userId, self::uuid(), [
+		$place = Uuid::v7();
+		$collection = Uuid::v7();
+		$response = Server::get(PushService::class)->push($userId, Uuid::v7(), [
 			['mutationId' => 1, 'type' => 'place', 'id' => $place, 'op' => 'upsert', 'baseVersion' => null, 'fields' => ['name' => 'P']],
 			['mutationId' => 2, 'type' => 'collection', 'id' => $collection, 'op' => 'upsert', 'baseVersion' => null, 'fields' => ['name' => 'C']],
-			['mutationId' => 3, 'type' => 'membership', 'id' => self::uuid(), 'op' => 'upsert', 'baseVersion' => null, 'fields' => ['placeId' => $place, 'collectionId' => $collection]],
-			['mutationId' => 4, 'type' => 'photo', 'id' => self::uuid(), 'op' => 'upsert', 'baseVersion' => null, 'fields' => ['placeId' => $place]],
+			['mutationId' => 3, 'type' => 'membership', 'id' => Uuid::v7(), 'op' => 'upsert', 'baseVersion' => null, 'fields' => ['placeId' => $place, 'collectionId' => $collection]],
+			['mutationId' => 4, 'type' => 'photo', 'id' => Uuid::v7(), 'op' => 'upsert', 'baseVersion' => null, 'fields' => ['placeId' => $place]],
 		]);
 		$this->assertSame(['applied', 'applied', 'applied', 'applied'], array_column($response['results'], 'status'));
 		Server::get(SettingsService::class)->update($userId, ['photoFolder' => 'Trips']);
 		$autofill = new AutofillRequest();
-		$autofill->id = self::uuid();
+		$autofill->id = Uuid::v7();
 		$autofill->userId = $userId;
 		$autofill->query = 'tower';
 		$autofill->lang = 'en';

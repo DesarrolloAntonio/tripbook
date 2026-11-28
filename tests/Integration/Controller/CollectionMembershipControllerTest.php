@@ -73,7 +73,7 @@ final class CollectionMembershipControllerTest extends OcsHttpTestCase {
 		$place = $this->request('POST', '/places', ['name' => 'Lago'])['data'];
 		$collection = $this->request('POST', '/collections', ['name' => 'Norte'])['data'];
 		$this->assertSame(400, $this->request('POST', '/memberships', ['placeId' => $place['id']])['status'], 'collectionId required');
-		$this->assertSame(404, $this->request('POST', '/memberships', ['placeId' => self::uuid(), 'collectionId' => $collection['id']])['status'], 'unknown place');
+		$this->assertSame(404, $this->request('POST', '/memberships', ['placeId' => Uuid::v7(), 'collectionId' => $collection['id']])['status'], 'unknown place');
 		$this->assertSame(404, $this->request('POST', '/memberships', ['placeId' => $place['id'], 'collectionId' => $collection['id']], [], $this->otherUserId)['status'], 'other user\'s ids');
 		$this->assertSame(400, $this->request('POST', '/memberships', ['id' => 'bad', 'placeId' => $place['id'], 'collectionId' => $collection['id']])['status']);
 	}
@@ -89,7 +89,7 @@ final class CollectionMembershipControllerTest extends OcsHttpTestCase {
 	public function testPostWithTombstoneIdIs404(): void {
 		$place = $this->request('POST', '/places', ['name' => 'Lago'])['data'];
 		$collection = $this->request('POST', '/collections', ['name' => 'Norte'])['data'];
-		$membershipId = self::uuid();
+		$membershipId = Uuid::v7();
 		$this->assertSame(201, $this->request('POST', '/memberships', ['id' => $membershipId, 'placeId' => $place['id'], 'collectionId' => $collection['id']])['status']);
 		$this->assertSame(200, $this->request('DELETE', '/memberships/' . $membershipId)['status']);
 		$this->assertSame(404, $this->request('POST', '/memberships', ['id' => $membershipId, 'placeId' => $place['id'], 'collectionId' => $collection['id']])['status']);

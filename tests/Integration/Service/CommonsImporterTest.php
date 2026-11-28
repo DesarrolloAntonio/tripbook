@@ -19,6 +19,7 @@ use OCA\Tripbook\Service\PhotoService;
 use OCA\Tripbook\Sync\AfterCommit;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\Mutation;
+use OCA\Tripbook\Sync\Uuid;
 use OCA\Tripbook\Sync\Validator\PhotoValidator;
 use OCP\App\IAppManager;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -62,7 +63,7 @@ final class CommonsImporterTest extends TestCase {
 		);
 		$this->userId = 'commons-' . bin2hex(random_bytes(6));
 		Server::get(IUserManager::class)->createUser($this->userId, 'Pw-' . bin2hex(random_bytes(16)));
-		$this->placeId = $this->uuid();
+		$this->placeId = Uuid::v7();
 		$result = Server::get(EntityWriter::class)->apply($this->userId, new Mutation('place', $this->placeId, Mutation::UPSERT, null, ['name' => 'Tower']));
 		$this->assertSame('applied', $result->status);
 	}
@@ -76,13 +77,6 @@ final class CommonsImporterTest extends TestCase {
 				->where($qb->expr()->eq('user_id', $qb->createNamedParameter($this->userId, IQueryBuilder::PARAM_STR)))
 				->executeStatement();
 		}
-	}
-
-	private function uuid(): string {
-		$hex = bin2hex(random_bytes(16));
-		$hex[12] = '7';
-		$hex[16] = dechex(8 | (hexdec($hex[16]) & 3));
-		return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
 	}
 
 	/** @return array{fullUrl: string, pageUrl: string, author: string, license: string} */
@@ -199,7 +193,7 @@ final class CommonsImporterTest extends TestCase {
 	public function testUnknownPlaceIsNotFound(): void {
 		$this->client->expects($this->never())->method('get');
 
-		$this->assertRejected(NotFound::class, fn () => $this->importer->import($this->userId, $this->uuid(), self::suggestion()));
+		$this->assertRejected(NotFound::class, fn () => $this->importer->import($this->userId, Uuid::v7(), self::suggestion()));
 	}
 
 	public function testImportsWithAttribution(): void {

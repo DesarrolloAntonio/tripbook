@@ -12,6 +12,7 @@ use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Sync\AfterCommit;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\Mutation;
+use OCA\Tripbook\Sync\Uuid;
 use OCP\IDBConnection;
 use OCP\Server;
 use PHPUnit\Framework\TestCase;
@@ -38,13 +39,6 @@ final class EntityWriterCommitFailureTest extends TestCase {
 		}
 	}
 
-	private static function uuid(): string {
-		$hex = bin2hex(random_bytes(16));
-		$hex[12] = '7';
-		$hex[16] = dechex(8 | (hexdec($hex[16]) & 3));
-		return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
-	}
-
 	/** An EntityWriter whose connection forwards everything to the real one except commit(), which fails. */
 	private function writerWithFailingCommit(): EntityWriter {
 		$real = $this->connection;
@@ -69,8 +63,8 @@ final class EntityWriterCommitFailureTest extends TestCase {
 
 	public function testFailedCommitDiscardsAfterCommitWork(): void {
 		$writer = Server::get(EntityWriter::class);
-		$placeId = self::uuid();
-		$photoId = self::uuid();
+		$placeId = Uuid::v7();
+		$photoId = Uuid::v7();
 		$this->assertSame('applied', $writer->apply($this->userId, new Mutation('place', $placeId, 'upsert', null, ['name' => 'P']))->status);
 		$this->assertSame('applied', $writer->apply($this->userId, new Mutation('photo', $photoId, 'upsert', null, ['placeId' => $placeId]))->status);
 		$photos = Server::get(PhotoRepository::class);
