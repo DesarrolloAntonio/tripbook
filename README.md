@@ -149,6 +149,21 @@ composer, clones Nextcloud `stable35` into `~/nc35`, installs it with SQLite
 (`admin` / `admin`, development only), links this repository as
 `~/nc35/apps/tripbook`, runs `composer install` and enables the app.
 
+To run the PHP suites on MariaDB and PostgreSQL as well (all other checks use
+SQLite):
+
+```bash
+bash scripts/test-databases.sh                              # idempotent
+NEXTCLOUD_ROOT=~/nc35-mysql composer test:integration       # MariaDB
+NEXTCLOUD_ROOT=~/nc35-pgsql composer test:integration       # PostgreSQL
+```
+
+The script installs the servers and PHP drivers with apt, starts them, creates
+a database and user per server and installs one throwaway Nextcloud per
+database (`~/nc35-mysql`, `~/nc35-pgsql`) with this repository linked as
+`apps/tripbook`. Never run `occ app:remove`: it deletes the repository through
+the symlink.
+
 To look at the app in a browser instead, copy `.env.example` to `.env`, edit it
 and run `docker compose -f compose.dev.yaml up -d`.
 
