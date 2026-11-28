@@ -10,13 +10,13 @@ import NcAppSidebarHeader from '@nextcloud/vue/components/NcAppSidebarHeader'
 import CategoryBadge from './CategoryBadge.vue'
 import CoverOverlay from './CoverOverlay.vue'
 import PlaceCover from './PlaceCover.vue'
+import { coverPreviewSize, HERO_PREVIEW_WIDTH } from '../utils/coverPreview.ts'
 
 defineProps<{
 	place: Place
 }>()
 
-/** The sidebar is wider than a card: its cover needs a sharper picture. */
-const HERO_PREVIEW_SIZE = { width: 800, height: 600 }
+const HERO_PREVIEW_SIZE = coverPreviewSize(HERO_PREVIEW_WIDTH)
 </script>
 
 <template>

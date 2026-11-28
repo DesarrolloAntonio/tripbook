@@ -5,16 +5,18 @@
 
 <script setup lang="ts">
 import type { PlaceSummary } from '../api/types.ts'
+import type { PreviewSize } from '../utils/coverPreview.ts'
 
 import { t } from '@nextcloud/l10n'
 import ImageOffIcon from 'vue-material-design-icons/ImageOffOutline.vue'
 import { photoPreviewUrl } from '../api/photos.ts'
+import { CARD_PREVIEW_WIDTH, coverPreviewSize } from '../utils/coverPreview.ts'
 
 withDefaults(defineProps<{
 	place: Pick<PlaceSummary, 'coverPhotoId'>
 	/** The size to ask the server for; larger covers (the sidebar) need a larger picture. */
-	previewSize?: { width: number, height: number }
-}>(), { previewSize: () => ({ width: 400, height: 300 }) })
+	previewSize?: PreviewSize
+}>(), { previewSize: () => coverPreviewSize(CARD_PREVIEW_WIDTH) })
 </script>
 
 <template>

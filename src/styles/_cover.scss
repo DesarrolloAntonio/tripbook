@@ -1,4 +1,5 @@
 // The shape of a place cover; the card, its skeleton and the sidebar hero share it.
+// Keep COVER_ASPECT in utils/coverPreview.ts the same: the preview sizes derive from it.
 $cover-aspect: 4 / 3;
 
 // Nextcloud has no variable for the size of a heading, and these titles sit on a photo, not in the page flow.
