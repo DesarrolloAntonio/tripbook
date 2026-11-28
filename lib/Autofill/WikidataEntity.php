@@ -17,6 +17,9 @@ final readonly class WikidataEntity {
 	private const string COMMONS_CATEGORY = 'P373';
 	private const string INSTANCE_OF = 'P31';
 
+	private const string RANK_PREFERRED = 'preferred';
+	private const string RANK_DEPRECATED = 'deprecated';
+
 	/** Where a statement keeps its value. */
 	private const array VALUE = ['mainsnak', 'datavalue', 'value'];
 
@@ -41,7 +44,7 @@ final readonly class WikidataEntity {
 		if ($claims === null) {
 			return null;
 		}
-		$coordinates = JsonNode::children($claims, self::COORDINATES)[0] ?? [];
+		$coordinates = self::statements($claims, self::COORDINATES)[0] ?? [];
 
 		return new self(
 			website: self::firstString($claims, self::WEBSITE),
@@ -57,7 +60,7 @@ final readonly class WikidataEntity {
 	 * @param array<array-key, mixed> $claims
 	 */
 	private static function firstString(array $claims, string $property): ?string {
-		$statement = JsonNode::children($claims, $property)[0] ?? [];
+		$statement = self::statements($claims, $property)[0] ?? [];
 		return JsonNode::string($statement, ...self::VALUE);
 	}
 
@@ -67,12 +70,31 @@ final readonly class WikidataEntity {
 	 */
 	private static function itemIds(array $claims, string $property): array {
 		$ids = [];
-		foreach (JsonNode::children($claims, $property) as $statement) {
+		foreach (self::statements($claims, $property) as $statement) {
 			$id = JsonNode::string($statement, ...[...self::VALUE, 'id']);
 			if ($id !== null) {
 				$ids[] = $id;
 			}
 		}
 		return $ids;
+	}
+
+	/**
+	 * The statements of a property that hold: the preferred ones when there are any, else the
+	 * others, never the deprecated ones (known to be wrong).
+	 *
+	 * @param array<array-key, mixed> $claims
+	 * @return list<array<array-key, mixed>>
+	 */
+	private static function statements(array $claims, string $property): array {
+		$current = array_values(array_filter(
+			JsonNode::children($claims, $property),
+			static fn (array $statement): bool => JsonNode::string($statement, 'rank') !== self::RANK_DEPRECATED,
+		));
+		$preferred = array_values(array_filter(
+			$current,
+			static fn (array $statement): bool => JsonNode::string($statement, 'rank') === self::RANK_PREFERRED,
+		));
+		return $preferred !== [] ? $preferred : $current;
 	}
 }
