@@ -194,7 +194,9 @@ final class PlaceSearchProviderTest extends TestCase {
 			$this->place('Labelled ' . $category, ['category' => $category]);
 		}
 
-		foreach ($this->serialize($this->search('labelled', 10))['entries'] as $entry) {
+		$entries = $this->serialize($this->search('labelled', 10))['entries'];
+		$this->assertCount(count(PlaceValidator::CATEGORIES), $entries);
+		foreach ($entries as $entry) {
 			$this->assertNotSame('', $entry['subline'], $entry['title'] . ' has no category label');
 		}
 	}

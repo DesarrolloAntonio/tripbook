@@ -35,6 +35,14 @@ final class UserState {
 	#[Column(name: 'home_lon', type: ColumnType::Float, nullable: true)]
 	public ?float $homeLon = null;
 
+	/**
+	 * @psalm-assert-if-true float $this->homeLat
+	 * @psalm-assert-if-true float $this->homeLon
+	 */
+	public function hasHome(): bool {
+		return $this->homeLat !== null && $this->homeLon !== null;
+	}
+
 	#[Column(name: 'home_label', type: ColumnType::String, length: 255, nullable: true)]
 	public ?string $homeLabel = null;
 

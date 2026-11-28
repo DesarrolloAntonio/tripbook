@@ -128,7 +128,7 @@ final class PlannedPlacesWidgetTest extends TestCase {
 		}
 
 		$this->assertCount(2, $this->titles(limit: 2));
-		$this->assertCount(1, $this->titles(limit: 0));
+		$this->assertSame([], $this->titles(limit: 0));
 	}
 
 	public function testItemShowsDriveTimeOrLocation(): void {
@@ -144,7 +144,7 @@ final class PlannedPlacesWidgetTest extends TestCase {
 		$this->assertEquals(['Timed' => '1 h 20 min', 'Located' => 'Ávila', 'Bare' => ''], $subtitles);
 		$this->assertSame('Timed', $items[0]->getTitle());
 		$this->assertStringEndsWith('/apps/tripbook/place/' . $withTime, $items[0]->getLink());
-		$this->assertStringEndsWith('app.svg', $items[0]->getIconUrl(), 'no cover: the app icon');
+		$this->assertStringEndsWith('app-dark.svg', $items[0]->getIconUrl(), 'no cover: the app icon');
 	}
 
 	public function testItemIconIsTheCoverPreview(): void {

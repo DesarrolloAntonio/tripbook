@@ -15,7 +15,6 @@ use OCP\Dashboard\IIconWidget;
 use OCP\Dashboard\Model\WidgetButton;
 use OCP\Dashboard\Model\WidgetItems;
 use OCP\IL10N;
-use OCP\IURLGenerator;
 
 /**
  * The places the user plans to visit, on the Nextcloud dashboard.
@@ -27,7 +26,6 @@ final class PlannedPlacesWidget implements IAPIWidgetV2, IIconWidget, IButtonWid
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		private readonly IL10N $l10n,
-		private readonly IURLGenerator $urls,
 		private readonly PlaceLinks $links,
 		private readonly PlannedPlaceItems $items,
 	) {
@@ -56,7 +54,7 @@ final class PlannedPlacesWidget implements IAPIWidgetV2, IIconWidget, IButtonWid
 
 	#[\Override]
 	public function getIconUrl(): string {
-		return $this->urls->getAbsoluteURL($this->urls->imagePath(Application::APP_ID, 'app-dark.svg'));
+		return $this->links->appIcon();
 	}
 
 	#[\Override]

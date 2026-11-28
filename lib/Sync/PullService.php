@@ -248,7 +248,7 @@ final class PullService {
 
 	/** @return Settings */
 	private static function settingsToArray(UserState $state): array {
-		$home = $state->homeLat !== null && $state->homeLon !== null
+		$home = $state->hasHome()
 			? ['lat' => $state->homeLat, 'lon' => $state->homeLon, 'label' => $state->homeLabel]
 			: null;
 		return ['home' => $home, 'photoFolder' => $state->photoFolder, 'version' => $state->settingsVersion];

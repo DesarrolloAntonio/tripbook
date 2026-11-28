@@ -36,7 +36,7 @@ final class PageConfig {
 			'mapStyleUrl' => $this->config->getValueString(Application::APP_ID, ConfigLexicon::MAP_STYLE_URL, ConfigLexicon::MAP_STYLE_URL_DEFAULT),
 			'autofillEnabled' => $this->autofill->isEnabled(),
 			'aiAvailable' => $this->autofill->isAiAvailableFor($userId),
-			'homeSet' => $this->userStates->find($userId)?->homeLat !== null,
+			'homeSet' => $this->userStates->find($userId)?->hasHome() === true,
 			'donationUrl' => Application::DONATION_URL,
 			'repositoryUrl' => Application::REPOSITORY_URL,
 			'documentationUrl' => Application::DOCUMENTATION_URL,

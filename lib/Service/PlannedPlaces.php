@@ -30,14 +30,17 @@ final class PlannedPlaces {
 	 * @return list<PlaceListRow>
 	 */
 	public function find(string $userId, int $limit): array {
+		if ($limit <= 0) {
+			return [];
+		}
 		$state = $this->states->find($userId);
-		$hasHome = $state !== null && $state->homeLat !== null && $state->homeLon !== null;
+		$hasHome = $state?->hasHome() === true;
 		$sort = $hasHome ? PlaceFilter::SORT_TRAVEL : PlaceFilter::SORT_UPDATED;
 		return $this->places->search($userId, new PlaceFilter(
 			status: PlaceValidator::STATUS_PLANNED,
 			sort: $sort,
 			order: PlaceFilter::defaultOrder($sort),
-			limit: max(1, $limit),
+			limit: $limit,
 		));
 	}
 }
