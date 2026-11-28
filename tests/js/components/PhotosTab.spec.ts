@@ -5,6 +5,7 @@
 
 import type { Photo } from '../../../src/api/types.ts'
 
+import { showError } from '@nextcloud/dialogs'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -83,6 +84,23 @@ describe('PhotosTab', () => {
 		expect(updatePhoto).toHaveBeenCalledTimes(2)
 		expect(updatePhoto).toHaveBeenNthCalledWith(1, 'b', { position: 0 }, 5)
 		expect(updatePhoto).toHaveBeenNthCalledWith(2, 'a', { position: 1 }, 4)
+	})
+
+	it('stops at the first failed write of a reorder, shows the saved order and says so', async () => {
+		const wrapper = await mountTab()
+		vi.mocked(updatePhoto).mockResolvedValueOnce(aPhoto()).mockRejectedValueOnce(new Error('offline'))
+		const [first, , third] = wrapper.findAll('li')
+		const savedOrder = [THREE_PHOTOS[2], THREE_PHOTOS[0], THREE_PHOTOS[1]].filter((photo): photo is Photo => photo !== undefined)
+		vi.mocked(listPhotos).mockResolvedValue(savedOrder)
+
+		await third?.trigger('dragstart')
+		await first?.trigger('drop')
+		await flushPromises()
+
+		expect(updatePhoto).toHaveBeenCalledTimes(2)
+		expect(showError).toHaveBeenCalledWith('Could not reorder the photos. The order shown is the saved one.')
+		expect(listPhotos).toHaveBeenCalledTimes(2)
+		expect(wrapper.findAll('li')).toHaveLength(3)
 	})
 
 	it('reloads the photos and the place after a write, since the place got a new version', async () => {

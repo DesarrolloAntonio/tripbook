@@ -148,7 +148,7 @@ OC.L10N.register(
     "Could not search for the place" : "No se pudo buscar el lugar",
     "Could not load the collections of the place" : "No se pudieron cargar las colecciones del lugar",
     "_The place was saved, but %n collection could not be changed_::_The place was saved, but %n collections could not be changed_" : ["El lugar se guardó, pero no se pudo cambiar %n colección","El lugar se guardó, pero no se pudieron cambiar %n colecciones","El lugar se guardó, pero no se pudieron cambiar %n colecciones"],
-    "Could not reorder the photos" : "No se pudieron reordenar las fotos",
+    "Could not reorder the photos. The order shown is the saved one." : "No se pudieron reordenar las fotos. El orden mostrado es el guardado.",
     "_Could not import %n photo_::_Could not import %n photos_" : ["No se pudo importar %n foto","No se pudieron importar %n fotos","No se pudieron importar %n fotos"],
     "Could not upload the photos" : "No se pudieron subir las fotos",
     "Could not load the place" : "No se pudo cargar el lugar",

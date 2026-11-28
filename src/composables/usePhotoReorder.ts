@@ -24,7 +24,7 @@ export function usePhotoReorder(photos: Ref<Photo[]>, write: (failureMessage: st
 		if (moved.length === 0) {
 			return Promise.resolve()
 		}
-		return write(t('tripbook', 'Could not reorder the photos'), async () => {
+		return write(t('tripbook', 'Could not reorder the photos. The order shown is the saved one.'), async () => {
 			// One after the other: each photo write stamps the place.
 			for (const { candidate, position } of moved) {
 				await updatePhoto(candidate.id, { position }, candidate.version)
