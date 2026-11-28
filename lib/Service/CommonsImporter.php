@@ -105,10 +105,8 @@ final class CommonsImporter {
 			return false;
 		}
 		$parts = parse_url($url);
-		return is_array($parts)
-			&& ($parts['scheme'] ?? null) === 'https'
-			&& ($parts['host'] ?? null) === CommonsClient::IMAGE_HOST
-			&& array_diff_key($parts, array_flip(self::URL_PARTS)) === [];
+		return UrlField::isHttpsOn($url, CommonsClient::IMAGE_HOST)
+			&& array_diff_key((array)$parts, array_flip(self::URL_PARTS)) === [];
 	}
 
 	/**

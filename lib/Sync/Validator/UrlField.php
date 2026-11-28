@@ -31,15 +31,25 @@ final class UrlField {
 			|| preg_match('/[\s\p{Z}\p{Cc}\\\\]/u', $value) === 1) {
 			throw new \DomainException($error);
 		}
-		$parts = parse_url($value);
-		$scheme = $parts === false ? '' : strtolower($parts['scheme'] ?? '');
-		$host = $parts === false ? '' : ($parts['host'] ?? '');
+		$scheme = self::scheme($value);
+		$host = (string)parse_url($value, PHP_URL_HOST);
 		if (!in_array($scheme, ['http', 'https'], true)
 			|| !str_starts_with(strtolower($value), $scheme . '://')
 			|| preg_match('/^(?:\[[0-9A-Fa-f:.]+\]|[^\/?#@\[\]<>"]+)$/u', $host) !== 1) {
 			throw new \DomainException($error);
 		}
 		return $value;
+	}
+
+	/** The scheme of a URL in lower case (schemes are case-insensitive), '' when it has none. */
+	public static function scheme(string $url): string {
+		return strtolower((string)parse_url($url, PHP_URL_SCHEME));
+	}
+
+	/** Whether $url is an https URL on one of the hosts (host names are case-insensitive too). */
+	public static function isHttpsOn(string $url, string ...$hosts): bool {
+		$host = parse_url($url, PHP_URL_HOST);
+		return self::scheme($url) === 'https' && is_string($host) && in_array(strtolower($host), $hosts, true);
 	}
 
 	/** The value when it is such a URL, else null. */

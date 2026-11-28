@@ -115,7 +115,7 @@ class CommonsClient {
 	 * @psalm-assert-if-true string $url
 	 */
 	private static function isOnHost(?string $url, string ...$hosts): bool {
-		return $url !== null && parse_url($url, PHP_URL_SCHEME) === 'https' && in_array(parse_url($url, PHP_URL_HOST), $hosts, true);
+		return $url !== null && UrlField::isHttpsOn($url, ...$hosts);
 	}
 
 	/**
