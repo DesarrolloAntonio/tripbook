@@ -13,6 +13,7 @@ use OCA\Tripbook\Exception\NotFound;
 use OCA\Tripbook\Sync\PhotoCascade;
 use OCA\Tripbook\Sync\RowStamper;
 use OCA\Tripbook\Sync\VersionClock;
+use OCP\Files\File;
 use OCP\Files\NotFoundException;
 use OCP\Files\SimpleFS\ISimpleFile;
 use OCP\IDBConnection;
@@ -65,8 +66,46 @@ final class PhotoService {
 		$photo = $this->find($userId, $photoId);
 
 		[$file, $created] = $this->files->store($userId, $photo->placeId, $photo->id, $mime, $stream);
-		$fileId = $file->getId();
 
+		try {
+			[$photo, $previousFileId] = $this->recordFile($userId, $photoId, $file->getId(), $mime);
+		} catch (\Throwable $e) {
+			if ($created) {
+				$this->files->trash($userId, $file->getId());
+			}
+			throw $e;
+		}
+		$this->afterRecorded($userId, $photo, $previousFileId);
+		return $photo;
+	}
+
+	/**
+	 * Makes a file that already exists in the user's Files the content of a photo (the file
+	 * stays where it is, e.g. after a user migration). Gives the photo and its place a new version.
+	 *
+	 * @throws NotFound unknown, deleted or other user's photo
+	 * @throws \InvalidArgumentException unsupported mime type (see PhotoFiles::EXTENSIONS)
+	 * @throws \LogicException when called inside a transaction
+	 */
+	public function attachFile(string $userId, string $photoId, File $file): void {
+		if ($this->connection->inTransaction()) {
+			throw new \LogicException('PhotoService::attachFile() cannot run inside a transaction');
+		}
+		$mime = $file->getMimeType();
+		if (!isset(PhotoFiles::EXTENSIONS[$mime])) {
+			throw new \InvalidArgumentException('Unsupported photo type ' . $mime);
+		}
+		[$photo, $previousFileId] = $this->recordFile($userId, $photoId, $file->getId(), $mime);
+		$this->afterRecorded($userId, $photo, $previousFileId);
+	}
+
+	/**
+	 * Records the file of a photo in a transaction of its own.
+	 *
+	 * @return array{Photo, ?int} the photo and the file id it had before
+	 * @throws NotFound
+	 */
+	private function recordFile(string $userId, string $photoId, int $fileId, string $mime): array {
 		$this->connection->beginTransaction();
 		try {
 			$version = $this->clock->next($userId);
@@ -81,18 +120,17 @@ final class PhotoService {
 			$this->connection->commit();
 		} catch (\Throwable $e) {
 			$this->connection->rollBack();
-			if ($created) {
-				$this->files->trash($userId, $fileId);
-			}
 			throw $e;
 		}
+		return [$photo, $previousFileId];
+	}
 
-		if ($previousFileId !== null && $previousFileId !== $fileId) {
+	private function afterRecorded(string $userId, Photo $photo, ?int $previousFileId): void {
+		if ($previousFileId !== null && $previousFileId !== $photo->fileId) {
 			$this->files->trash($userId, $previousFileId);
 		}
 		// A cover only shows in the previews of its place once it has content.
 		$this->previews->invalidate($photo->placeId);
-		return $photo;
 	}
 
 	/**

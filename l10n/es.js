@@ -225,6 +225,7 @@ OC.L10N.register(
     "Places to visit" : "Lugares por visitar",
     "Open Tripbook" : "Abrir Tripbook",
     "No places to visit yet" : "Aún no hay lugares por visitar",
-    "Tripbook places" : "Lugares de Tripbook"
+    "Tripbook places" : "Lugares de Tripbook",
+    "Places, collections, photo links and settings of Tripbook. The photo files move with the Files." : "Lugares, colecciones, enlaces a fotos y ajustes de Tripbook. Los archivos de las fotos viajan con Archivos."
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

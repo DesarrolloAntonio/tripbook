@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Db;
 
 use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\DB\QueryBuilder\IQueryBuilder;
 
 /**
  * Finders shared by the repositories of syncable entities.
@@ -29,6 +30,47 @@ abstract class SyncRepository extends AssignedIdRepository {
 		} catch (DoesNotExistException) {
 			return null;
 		}
+	}
+
+	/**
+	 * The user's live rows, ordered by id.
+	 *
+	 * @return list<T>
+	 */
+	public function findAllLive(string $userId): array {
+		$qb = $this->connection->getQueryBuilder();
+		$qb->select('id')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('deleted', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)))
+			->orderBy('id', 'ASC');
+		$result = $qb->executeQuery();
+		$ids = array_map(strval(...), $result->fetchFirstColumn());
+		$result->closeCursor();
+		return $this->findInOrder($userId, $ids);
+	}
+
+	public function countLive(string $userId): int {
+		return $this->count($userId, false);
+	}
+
+	/** Whether the user ever had a row here (a tombstone counts). */
+	public function hasAnyRow(string $userId): bool {
+		return $this->count($userId, true) > 0;
+	}
+
+	private function count(string $userId, bool $withTombstones): int {
+		$qb = $this->connection->getQueryBuilder();
+		$qb->select($qb->func()->count('*'))
+			->from($this->getTableName())
+			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
+		if (!$withTombstones) {
+			$qb->andWhere($qb->expr()->eq('deleted', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)));
+		}
+		$result = $qb->executeQuery();
+		$count = (int)$result->fetchOne();
+		$result->closeCursor();
+		return $count;
 	}
 
 	/**

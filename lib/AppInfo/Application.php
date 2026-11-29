@@ -16,6 +16,7 @@ use OCA\Tripbook\Listener\UserDeletedListener;
 use OCA\Tripbook\Reference\PlaceReferenceProvider;
 use OCA\Tripbook\Search\PlaceSearchProvider;
 use OCA\Tripbook\Settings\AdminSettings;
+use OCA\Tripbook\UserMigration\TripbookMigrator;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IBootstrap;
@@ -57,6 +58,7 @@ class Application extends App implements IBootstrap {
 		$context->registerReferenceProvider(PlaceReferenceProvider::class);
 		$context->registerEventListener(RenderReferenceEvent::class, RenderReferenceListener::class);
 		$context->registerCapability(Capabilities::class);
+		$context->registerUserMigrator(TripbookMigrator::class);
 		$context->registerEventListener(UserDeletedEvent::class, UserDeletedListener::class);
 		$context->registerEventListener(TaskSuccessfulEvent::class, AutofillTaskListener::class);
 		$context->registerEventListener(TaskFailedEvent::class, AutofillTaskListener::class);
