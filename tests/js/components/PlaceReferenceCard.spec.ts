@@ -15,6 +15,8 @@ function aReference(overrides: Partial<PlaceReference> = {}): PlaceReference {
 		name: 'Hotel Sol',
 		locationText: 'Segovia',
 		category: 'hotel',
+		categoryLabel: 'Hotel',
+		status: 'planned',
 		rating: 4,
 		coverUrl: 'https://cloud.example.org/photo/preview',
 		driveTime: '1 h 20 min',
@@ -41,7 +43,7 @@ describe('PlaceReferenceCard', () => {
 		const wrapper = mount(PlaceReferenceCard, { props: { place: aReference({ coverUrl: null }) } })
 
 		expect(wrapper.find('img').exists()).toBe(false)
-		expect(wrapper.find('.place-reference__cover--empty').attributes('aria-label')).toBe('No photo')
+		expect(wrapper.find('.place-reference__cover--empty').attributes('aria-hidden')).toBe('true')
 	})
 
 	it('leaves out what the place does not have', () => {

@@ -41,6 +41,7 @@ final class PhotoService {
 		private readonly PhotoCascade $cascade,
 		private readonly PhotoFiles $files,
 		private readonly IPreview $preview,
+		private readonly PlaceReferenceCache $previews,
 	) {
 	}
 
@@ -89,6 +90,8 @@ final class PhotoService {
 		if ($previousFileId !== null && $previousFileId !== $fileId) {
 			$this->files->trash($userId, $previousFileId);
 		}
+		// A cover only shows in the previews of its place once it has content.
+		$this->previews->invalidate($photo->placeId);
 		return $photo;
 	}
 

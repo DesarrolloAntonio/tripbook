@@ -13,6 +13,7 @@ use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Db\TravelRepository;
 use OCA\Tripbook\Db\UserStateRepository;
 use OCA\Tripbook\Http\OsrmClient;
+use OCA\Tripbook\Service\PlaceReferenceCache;
 use OCA\Tripbook\Service\SettingsService;
 use OCA\Tripbook\Service\Sleeper;
 use OCA\Tripbook\Service\TravelQueue;
@@ -64,6 +65,7 @@ final class TravelServiceTest extends TestCase {
 			$this->osrm,
 			$this->sleeper,
 			Server::get(TravelQueue::class),
+			Server::get(PlaceReferenceCache::class),
 		);
 		$suffix = bin2hex(random_bytes(6));
 		$this->userId = 'trav-' . $suffix;
@@ -307,14 +309,14 @@ final class TravelServiceTest extends TestCase {
 		$this->service->refresh($this->userId, $placeId);
 		$this->jobs->remove(RecalculateTravel::class, ['userId' => $this->userId, 'placeId' => $placeId]);
 
-		$retry = new RetryUnfinishedTravel(Server::get(ITimeFactory::class), $this->travel, Server::get(TravelQueue::class));
+		$retry = new RetryUnfinishedTravel(Server::get(ITimeFactory::class), $this->travel, Server::get(TravelQueue::class), Server::get(PlaceReferenceCache::class));
 		$retry->start($this->jobs);
 		$this->assertTrue($this->hasJob(['userId' => $this->userId, 'unfinishedOnly' => true]));
 
 		// Running it retries only the failed rows and succeeds now.
 		$osrm = $this->createMock(OsrmClient::class);
 		$osrm->method('route')->willReturn(['durationS' => 7, 'distanceM' => 8]);
-		$service = new TravelService($this->connection, Server::get(VersionClock::class), $this->travel, Server::get(PlaceRepository::class), Server::get(UserStateRepository::class), $osrm, $this->sleeper, Server::get(TravelQueue::class));
+		$service = new TravelService($this->connection, Server::get(VersionClock::class), $this->travel, Server::get(PlaceRepository::class), Server::get(UserStateRepository::class), $osrm, $this->sleeper, Server::get(TravelQueue::class), Server::get(PlaceReferenceCache::class));
 		$job = new RecalculateTravel(Server::get(ITimeFactory::class), $service);
 		$job->setArgument(['userId' => $this->userId, 'unfinishedOnly' => true]);
 		$job->start($this->jobs);
@@ -411,7 +413,7 @@ final class TravelServiceTest extends TestCase {
 	}
 
 	private function serviceWith(OsrmClient $osrm, Sleeper $sleeper): TravelService {
-		return new TravelService($this->connection, Server::get(VersionClock::class), $this->travel, Server::get(PlaceRepository::class), Server::get(UserStateRepository::class), $osrm, $sleeper, Server::get(TravelQueue::class));
+		return new TravelService($this->connection, Server::get(VersionClock::class), $this->travel, Server::get(PlaceRepository::class), Server::get(UserStateRepository::class), $osrm, $sleeper, Server::get(TravelQueue::class), Server::get(PlaceReferenceCache::class));
 	}
 
 	public function testBreakerLeavesExistingRowsUntouchedAndSchedulesDelayedContinuation(): void {

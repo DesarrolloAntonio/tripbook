@@ -8,17 +8,26 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Tests\Integration\Reference;
 
 use OCA\Tripbook\Db\PhotoRepository;
+use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Db\Travel;
 use OCA\Tripbook\Db\TravelRepository;
+use OCA\Tripbook\Db\UserStateRepository;
+use OCA\Tripbook\Http\OsrmClient;
 use OCA\Tripbook\Reference\PlaceReferenceProvider;
 use OCA\Tripbook\Reference\PlaceReferences;
 use OCA\Tripbook\Service\PlaceLinks;
+use OCA\Tripbook\Service\PlaceReferenceCache;
+use OCA\Tripbook\Service\SettingsService;
+use OCA\Tripbook\Service\Sleeper;
+use OCA\Tripbook\Service\TravelQueue;
+use OCA\Tripbook\Service\TravelService;
 use OCA\Tripbook\Sync\AfterCommit;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\Mutation;
 use OCA\Tripbook\Sync\Uuid;
 use OCA\Tripbook\Sync\VersionClock;
 use OCP\Collaboration\Reference\IReference;
+use OCP\Collaboration\Reference\IReferenceManager;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 use OCP\IURLGenerator;
@@ -188,6 +197,46 @@ final class PlaceReferenceProviderTest extends TestCase {
 		$this->assertNull($this->provider->resolveReference($this->link('new')));
 		$this->assertNull($this->provider->resolveReference($this->link('not-an-id')));
 		$this->assertNull($this->provider->resolveReference('just some text'));
+	}
+
+	/** What the pages of Nextcloud get: the manager caches a preview for an hour. */
+	private function resolveCached(string $link): ?IReference {
+		return Server::get(IReferenceManager::class)->resolveReference($link);
+	}
+
+	public function testRenameShowsInTheCachedPreview(): void {
+		$id = $this->place('Old name');
+		$link = $this->link($id);
+		$this->assertSame('Old name', $this->resolveCached($link)?->getTitle());
+
+		$this->writer->apply($this->user->getUID(), new Mutation('place', $id, 'upsert', Server::get(VersionClock::class)->current($this->user->getUID()), ['name' => 'New name']));
+
+		$this->assertSame('New name', $this->resolveCached($link)?->getTitle());
+	}
+
+	public function testDeletedPlaceLeavesTheCachedPreview(): void {
+		$id = $this->place('Soon gone');
+		$link = $this->link($id);
+		$this->assertSame(PlaceReferences::RICH_OBJECT_TYPE, $this->resolveCached($link)?->getRichObjectType());
+
+		$this->writer->apply($this->user->getUID(), new Mutation('place', $id, 'delete', null, []));
+
+		$this->assertNotSame(PlaceReferences::RICH_OBJECT_TYPE, $this->resolveCached($link)?->getRichObjectType());
+	}
+
+	public function testDriveTimeShowsInTheCachedPreviewOnceCalculated(): void {
+		$userId = $this->user->getUID();
+		Server::get(SettingsService::class)->update($userId, ['home' => ['lat' => 40.0, 'lon' => -3.0, 'label' => null]]);
+		$id = $this->place('Far away', ['latitude' => 41.0, 'longitude' => -4.0]);
+		$link = $this->link($id);
+		$this->assertNull($this->resolveCached($link)?->getRichObject()['driveTime']);
+		$osrm = $this->createStub(OsrmClient::class);
+		$osrm->method('route')->willReturn(['durationS' => 3600, 'distanceM' => 90000]);
+		$service = new TravelService($this->connection, Server::get(VersionClock::class), Server::get(TravelRepository::class), Server::get(PlaceRepository::class), Server::get(UserStateRepository::class), $osrm, $this->createStub(Sleeper::class), Server::get(TravelQueue::class), Server::get(PlaceReferenceCache::class));
+
+		$service->refresh($userId, $id);
+
+		$this->assertSame('1 h', $this->resolveCached($link)?->getRichObject()['driveTime']);
 	}
 
 	public function testNothingResolvesWithoutAUser(): void {

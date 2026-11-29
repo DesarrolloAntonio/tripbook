@@ -6,7 +6,6 @@
 <script setup lang="ts">
 import type { PlaceReference } from './placeReference.ts'
 
-import { t } from '@nextcloud/l10n'
 import CarIcon from 'vue-material-design-icons/Car.vue'
 import ImageOffIcon from 'vue-material-design-icons/ImageOffOutline.vue'
 import MapMarkerIcon from 'vue-material-design-icons/MapMarkerOutline.vue'
@@ -30,8 +29,7 @@ defineProps<{
 		<div
 			v-else
 			class="place-reference__cover place-reference__cover--empty"
-			role="img"
-			:aria-label="t('tripbook', 'No photo')">
+			aria-hidden="true">
 			<ImageOffIcon :size="ICON_SIZE" />
 		</div>
 		<div class="place-reference__body">

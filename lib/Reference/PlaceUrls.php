@@ -21,8 +21,8 @@ final class PlaceUrls {
 	private const string PLACE_PATH = '/(?:map/)?place/';
 	/** Looks like an id: the capture is checked as a UUID afterwards. */
 	private const string ID_PATTERN = '([0-9a-f-]{36})';
-	/** What a link may carry after the id without pointing elsewhere. */
-	private const string URL_SUFFIX = '(?:[?#].*)?';
+	/** What a link may carry after the id without pointing elsewhere: a trailing slash, a query, a fragment. */
+	private const string URL_SUFFIX = '/?(?:[?#].*)?';
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
@@ -32,6 +32,8 @@ final class PlaceUrls {
 
 	/** The id of the place a link of this instance points to; null for any other text. */
 	public function placeId(string $text): ?string {
+		// getAbsoluteURL() uses the host of the current request: a link with another trusted domain
+		// of the same instance is not recognized (the same limitation as the Deck provider).
 		$bases = array_map(fn (string $path): string => preg_quote($this->urls->getAbsoluteURL($path), '~'), self::APP_PATHS);
 		$pattern = '~^(?:' . implode('|', $bases) . ')' . self::PLACE_PATH . self::ID_PATTERN . self::URL_SUFFIX . '$~i';
 		if (preg_match($pattern, trim($text), $matches) !== 1) {

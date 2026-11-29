@@ -6,7 +6,7 @@
 import type { App } from 'vue'
 import type { PlaceReference } from './reference/placeReference.ts'
 
-import { registerWidget } from '@nextcloud/vue/functions/reference'
+import { registerWidget } from '@nextcloud/vue/functions/registerReference'
 import { createApp } from 'vue'
 import PlaceReferenceCard from './reference/PlaceReferenceCard.vue'
 import { PLACE_REFERENCE_TYPE } from './reference/placeReference.ts'

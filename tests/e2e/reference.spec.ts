@@ -7,10 +7,12 @@ import type { APIRequestContext } from '@playwright/test'
 
 import { expect, test } from '@playwright/test'
 import { login, openApp, PASSWORD, tripbookApi, USER } from './support/nextcloud.ts'
+import { solidPng } from './support/png.ts'
 
 const PLACE_NAME = `Reference test place ${Date.now()}`
 const WIDGET_TYPE = 'tripbook_place'
 const SCREENSHOT = process.env.REFERENCE_SCREENSHOT
+const COVER_SCREENSHOT = process.env.REFERENCE_COVER_SCREENSHOT
 
 let api: APIRequestContext | undefined
 let placeId = ''
@@ -62,6 +64,47 @@ test('a pasted place link resolves to a rich object and the widget draws it', as
 	if (SCREENSHOT) {
 		await card.screenshot({ path: SCREENSHOT })
 	}
+	await references.dispose()
+})
+
+test('the card shows a real cover next to the drive time', async ({ page, playwright, baseURL }, testInfo) => {
+	const photo = await api?.post(`places/${placeId}/photos`, { data: {} })
+	expect(photo?.status()).toBe(201)
+	const photoId = (await photo!.json()).ocs.data.id
+	const upload = await api?.put(`photos/${photoId}/content`, { data: solidPng(400, [200, 120, 40]), headers: { 'Content-Type': 'image/png' } })
+	expect(upload?.status()).toBe(200)
+	const etag = (await api?.get(`places/${placeId}`))?.headers().etag ?? ''
+	const cover = await api?.put(`places/${placeId}`, { data: { name: PLACE_NAME, coverPhotoId: photoId }, headers: { 'If-Match': etag } })
+	expect(cover?.status()).toBe(200)
+	const references = await playwright.request.newContext({
+		baseURL,
+		httpCredentials: { username: USER, password: PASSWORD, send: 'always' },
+		extraHTTPHeaders: { 'OCS-APIRequest': 'true', Accept: 'application/json' },
+	})
+	const link = `${baseURL}/index.php/apps/tripbook/place/${placeId}`
+	const resolved = await references.get('/ocs/v2.php/references/resolve', { params: { reference: link } })
+	const { richObject } = (await resolved.json()).ocs.data.references[link]
+	expect(richObject.coverUrl).toContain(`/photos/${photoId}/preview`)
+
+	await login(page)
+	await openApp(page)
+	await page.addScriptTag({ url: '/apps/tripbook/js/tripbook-reference.mjs', type: 'module' })
+	await page.addStyleTag({ url: '/apps/tripbook/css/tripbook-reference.css' })
+	await page.waitForFunction((type) => Boolean((window as unknown as { _vue_richtext_widgets?: Record<string, unknown> })._vue_richtext_widgets?.[type]), WIDGET_TYPE)
+	// The drive time needs a routing service; the card gets the text the server words it with.
+	await page.evaluate(({ type, richObject: rich }) => {
+		const host = document.createElement('div')
+		host.id = 'reference-host'
+		host.style.cssText = 'max-width: 420px; margin: 24px; background: var(--color-main-background);'
+		document.body.prepend(host)
+		const widgets = (window as unknown as { _vue_richtext_widgets: Record<string, { callback: (el: HTMLElement, props: unknown) => void }> })._vue_richtext_widgets
+		widgets[type]!.callback(host, { richObjectType: type, richObject: { ...rich, driveTime: '1 h 20 min' }, accessible: true, interactive: false })
+	}, { type: WIDGET_TYPE, richObject })
+
+	const card = page.locator('#reference-host a.place-reference')
+	await expect(card).toContainText('1 h 20 min')
+	await expect.poll(() => card.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
+	await card.screenshot({ path: COVER_SCREENSHOT ?? testInfo.outputPath('cover.png') })
 	await references.dispose()
 })
 

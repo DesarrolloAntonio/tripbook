@@ -60,6 +60,7 @@ final class TravelService {
 		private readonly OsrmClient $osrm,
 		private readonly Sleeper $sleeper,
 		private readonly TravelQueue $queue,
+		private readonly PlaceReferenceCache $previews,
 	) {
 	}
 
@@ -211,6 +212,8 @@ final class TravelService {
 			}
 			throw $e;
 		}
+		// The previews of the place show its drive time.
+		$this->previews->invalidate($placeId);
 	}
 
 	/** @param array{0: array{lat: float, lon: float}, 1: array{lat: float, lon: float}} $basis */

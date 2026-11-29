@@ -32,6 +32,8 @@ final class PlaceUrlsTest extends TestCase {
 		yield 'front controller' => [self::HOST . '/index.php/apps/tripbook/place/' . self::ID];
 		yield 'front controller on the map' => [self::HOST . '/index.php/apps/tripbook/map/place/' . self::ID];
 		yield 'query and fragment' => [self::HOST . '/apps/tripbook/place/' . self::ID . '?tab=photos#top'];
+		yield 'trailing slash' => [self::HOST . '/apps/tripbook/place/' . self::ID . '/'];
+		yield 'trailing slash and query' => [self::HOST . '/apps/tripbook/map/place/' . self::ID . '/?tab=photos'];
 		yield 'surrounding blanks' => ['  ' . self::HOST . '/apps/tripbook/place/' . self::ID . "\n"];
 		yield 'upper case id' => [self::HOST . '/apps/tripbook/place/' . strtoupper(self::ID)];
 	}

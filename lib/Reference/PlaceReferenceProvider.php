@@ -72,7 +72,7 @@ final class PlaceReferenceProvider extends ADiscoverableReferenceProvider implem
 		return $this->references->forPlace($userId, $placeId, $referenceText);
 	}
 
-	/** One entry per place, so that a rename or a deletion reaches every link to it. */
+	/** The place id, so that PlaceReferenceCache can drop every cached preview of a place (all users, all link forms) when it changes. */
 	#[\Override]
 	public function getCachePrefix(string $referenceId): string {
 		return $this->urls->placeId($referenceId) ?? $referenceId;
