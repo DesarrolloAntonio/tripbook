@@ -8,9 +8,8 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Search;
 
 use OCA\Tripbook\Db\Place;
+use OCA\Tripbook\Service\CategoryLabels;
 use OCA\Tripbook\Service\PlaceLinks;
-use OCA\Tripbook\Sync\Validator\PlaceValidator;
-use OCP\IL10N;
 use OCP\Search\SearchResultEntry;
 
 /**
@@ -21,7 +20,7 @@ final class PlaceSearchEntryFactory {
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
-		private readonly IL10N $l10n,
+		private readonly CategoryLabels $categories,
 		private readonly PlaceLinks $links,
 	) {
 	}
@@ -47,17 +46,6 @@ final class PlaceSearchEntryFactory {
 	}
 
 	private function subline(Place $place): string {
-		return implode(self::SUBLINE_SEPARATOR, array_filter([$place->locationText, $this->categoryName($place->category)]));
-	}
-
-	private function categoryName(string $category): string {
-		return match ($category) {
-			PlaceValidator::CATEGORY_GENERAL => $this->l10n->t('General'),
-			PlaceValidator::CATEGORY_PLACE => $this->l10n->t('Place'),
-			PlaceValidator::CATEGORY_HOTEL => $this->l10n->t('Hotel'),
-			PlaceValidator::CATEGORY_TOUR => $this->l10n->t('Tour'),
-			PlaceValidator::CATEGORY_ROUTE => $this->l10n->t('Route'),
-			default => '',
-		};
+		return implode(self::SUBLINE_SEPARATOR, array_filter([$place->locationText, $this->categories->name($place->category)]));
 	}
 }
