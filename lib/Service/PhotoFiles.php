@@ -16,7 +16,6 @@ use OCA\Tripbook\Sync\Serializer;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
-use OCP\Files\Node;
 use OCP\Files\NotEnoughSpaceException;
 use OCP\Files\NotFoundException;
 use OCP\Files\NotPermittedException;
@@ -134,24 +133,14 @@ final class PhotoFiles {
 		return ltrim((string)$this->userFolder($userId)->getRelativePath($file->getPath()), '/');
 	}
 
-	/**
-	 * The file at a path inside the user's Files. Files brought by the files migrator may sit
-	 * in an import folder of their own, so the top-level folders are tried after the path itself.
-	 */
+	/** The file at a path inside the user's Files, or null when there is none. */
 	public function findByPath(string $userId, string $path): ?File {
-		$userFolder = $this->userFolder($userId);
-		$candidates = [$userFolder, ...array_filter($userFolder->getDirectoryListing(), static fn (Node $node): bool => $node instanceof Folder)];
-		foreach ($candidates as $folder) {
-			try {
-				$node = $folder->get($path);
-			} catch (NotFoundException|NotPermittedException) {
-				continue;
-			}
-			if ($node instanceof File) {
-				return $node;
-			}
+		try {
+			$node = $this->userFolder($userId)->get($path);
+		} catch (NotFoundException|NotPermittedException) {
+			return null;
 		}
-		return null;
+		return $node instanceof File ? $node : null;
 	}
 
 	/**

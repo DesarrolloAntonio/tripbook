@@ -50,8 +50,7 @@ final class UserDataExporter {
 
 	/** @throws UserMigrationException */
 	public function export(string $userId, IExportDestination $destination, OutputInterface $output): void {
-		$this->write($destination, ExportLayout::META, [ExportLayout::META_SCHEMA_VERSION => ExportLayout::SCHEMA_VERSION]);
-		$this->write($destination, ExportLayout::SETTINGS, array_diff_key($this->settings->get($userId), array_flip(ExportLayout::BOOKKEEPING)));
+		$this->write($destination, ExportLayout::SETTINGS, array_intersect_key($this->settings->get($userId), array_flip(ExportLayout::SETTINGS_KEYS)));
 
 		$records = [
 			EntityType::Collection->value => $this->records($this->collections->findAllLive($userId)),
@@ -74,7 +73,7 @@ final class UserDataExporter {
 	}
 
 	/**
-	 * The photo's data, with the path of its file instead of the file id of the source server
+	 * The photo's data, with the path of its file instead of the file id and type of the source server
 	 * (null when the photo has no file, or it was deleted in Files).
 	 *
 	 * @return array<string, mixed>

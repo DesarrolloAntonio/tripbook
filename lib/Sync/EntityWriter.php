@@ -20,7 +20,6 @@ use OCA\Tripbook\Sync\Validator\CollectionValidator;
 use OCA\Tripbook\Sync\Validator\MembershipValidator;
 use OCA\Tripbook\Sync\Validator\PhotoValidator;
 use OCA\Tripbook\Sync\Validator\PlaceValidator;
-use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\DB\Exception as DbException;
 use OCP\IDBConnection;
 
@@ -189,7 +188,7 @@ final class EntityWriter {
 
 	/** @return array{ApplyResult, bool} */
 	private function create(EntityBinding $binding, string $userId, Mutation $mutation, int $version): array {
-		if ($this->existsForAnyUser($binding, $mutation->id)) {
+		if ($binding->repository->idExists($mutation->id)) {
 			return [ApplyResult::rejected(ApplyResult::REASON_NOT_FOUND), false];
 		}
 		try {
@@ -273,15 +272,6 @@ final class EntityWriter {
 			}
 		}
 		return array_values(array_filter(array_keys($fields), static fn (string $f): bool => isset($conflicting[$f])));
-	}
-
-	private function existsForAnyUser(EntityBinding $binding, string $id): bool {
-		try {
-			$binding->repository->findOneBy(['id' => $id]);
-			return true;
-		} catch (DoesNotExistException) {
-			return false;
-		}
 	}
 
 	private function read(object $entity, string $field): mixed {

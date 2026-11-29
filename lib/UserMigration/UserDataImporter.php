@@ -12,16 +12,12 @@ use OCA\Tripbook\Db\MembershipRepository;
 use OCA\Tripbook\Db\PhotoRepository;
 use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Exception\ValidationFailed;
-use OCA\Tripbook\Service\PhotoFiles;
-use OCA\Tripbook\Service\PhotoService;
 use OCA\Tripbook\Service\SettingsService;
-use OCA\Tripbook\Service\TravelQueue;
 use OCA\Tripbook\Sync\AfterCommit;
 use OCA\Tripbook\Sync\ApplyResult;
 use OCA\Tripbook\Sync\EntityType;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\Mutation;
-use OCP\Files\File;
 use OCP\IDBConnection;
 use OCP\UserMigration\IImportSource;
 use OCP\UserMigration\UserMigrationException;
@@ -32,14 +28,16 @@ use Symfony\Component\Console\Output\OutputInterface;
  * data yet, with the same ids.
  *
  * Everything goes through EntityWriter and SettingsService, so validation, versions and hooks
- * are those of any other write. The rows are written in one transaction: an import either
- * brings all the data or none. Photo files are looked up by their path in the user's Files
- * (the files migrator imports them) and, when the files migrator has not run yet, taken from
- * the export's copy of the Files; a photo whose file is nowhere is left out. Travel times
- * are recalculated in the background afterwards.
+ * are those of any other write (travel times are queued by the places' own hook). The settings
+ * and all the rows are written in one transaction: an import either brings all the data or
+ * none. The photos' files are linked later by a background job (PhotoFileLinker), because the
+ * files migrator imports the Files after this migrator.
  */
 final class UserDataImporter {
 	private const string ID = 'id';
+
+	/** @var array<string, CollectionRepository|PlaceRepository|MembershipRepository|PhotoRepository> entity type => repository */
+	private readonly array $repositories;
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
@@ -47,61 +45,62 @@ final class UserDataImporter {
 		private readonly AfterCommit $afterCommit,
 		private readonly EntityWriter $writer,
 		private readonly SettingsService $settings,
-		private readonly PhotoFiles $photoFiles,
-		private readonly PhotoService $photoService,
-		private readonly TravelQueue $travelQueue,
+		private readonly PhotoFileLinker $photoLinker,
 		private readonly PlaceRepository $places,
-		private readonly CollectionRepository $collections,
-		private readonly MembershipRepository $memberships,
-		private readonly PhotoRepository $photos,
+		CollectionRepository $collections,
+		MembershipRepository $memberships,
+		PhotoRepository $photos,
 	) {
+		$this->repositories = [
+			EntityType::Collection->value => $collections,
+			EntityType::Place->value => $places,
+			EntityType::Membership->value => $memberships,
+			EntityType::Photo->value => $photos,
+		];
 	}
 
-	/** @throws UserMigrationException the export is not readable or the account has data; nothing is imported */
+	/** @throws UserMigrationException the export is not readable or cannot be imported here; nothing is imported */
 	public function import(string $userId, IImportSource $source, OutputInterface $output): void {
-		$this->assertSupported($source);
-		$this->assertEmptyAccount($userId);
+		foreach ($this->repositories as $repository) {
+			if ($repository->hasAnyRow($userId)) {
+				throw new UserMigrationException('The account already has Tripbook data; import into an account without any');
+			}
+		}
 
 		$records = [];
 		foreach (EntityType::cases() as $type) {
 			$records[$type->value] = $this->readRecords($source, ExportLayout::entities($type));
 		}
-		$settings = $this->readObject($source, ExportLayout::SETTINGS);
+		$this->assertIdsFree($records);
+		[$records[EntityType::Photo->value], $paths] = $this->withoutPaths($records[EntityType::Photo->value]);
+		$settings = array_intersect_key($this->readObject($source, ExportLayout::SETTINGS), array_flip(ExportLayout::SETTINGS_KEYS));
 
-		[$photos, $contents, $skipped] = $this->withContent($userId, $source, $records[EntityType::Photo->value], $output);
-		$records[EntityType::Photo->value] = $photos;
+		$this->write($userId, $settings, $records);
+		$this->photoLinker->queue($userId, $paths);
 
-		$this->applySettings($userId, $settings);
-		$this->writeRows($userId, $records);
-		$linked = $this->linkContent($userId, $source, $contents, $output);
-
-		// The home may be unchanged (none), so make sure the travel times get calculated.
-		$this->travelQueue->enqueueUser($userId);
 		$output->writeln(sprintf(
-			'Imported %d collections, %d places, %d memberships and %d photos (%d with their file, %d skipped because the file is missing).',
+			'Imported %d collections, %d places, %d memberships and %d photos; %d photos will get their files in a background job once the import is finished.',
 			count($records[EntityType::Collection->value]),
 			count($records[EntityType::Place->value]),
 			count($records[EntityType::Membership->value]),
-			count($photos),
-			$linked,
-			$skipped,
+			count($records[EntityType::Photo->value]),
+			count($paths),
 		));
 	}
 
-	/** @throws UserMigrationException */
-	private function assertSupported(IImportSource $source): void {
-		$meta = $this->readObject($source, ExportLayout::META);
-		$version = $meta[ExportLayout::META_SCHEMA_VERSION] ?? null;
-		if ($version !== ExportLayout::SCHEMA_VERSION) {
-			throw new UserMigrationException('Unsupported Tripbook export version ' . json_encode($version) . ' (this server reads version ' . ExportLayout::SCHEMA_VERSION . ')');
-		}
-	}
-
-	/** @throws UserMigrationException */
-	private function assertEmptyAccount(string $userId): void {
-		foreach ([$this->places, $this->collections, $this->memberships, $this->photos] as $repository) {
-			if ($repository->hasAnyRow($userId)) {
-				throw new UserMigrationException('The account already has Tripbook data; import into an account without any');
+	/**
+	 * Row ids are unique on the whole server, so a row of another account (typically the source
+	 * of a move on the same server) blocks the import.
+	 *
+	 * @param array<string, list<array<string, mixed>>> $records
+	 * @throws UserMigrationException
+	 */
+	private function assertIdsFree(array $records): void {
+		foreach ($this->repositories as $type => $repository) {
+			foreach ($records[$type] as $record) {
+				if ($repository->idExists($this->idOf($record))) {
+					throw new UserMigrationException('The ' . $type . ' ' . $this->idOf($record) . ' already exists on this server (in another account); remove it from there before importing');
+				}
 			}
 		}
 	}
@@ -153,73 +152,46 @@ final class UserDataImporter {
 	}
 
 	/**
-	 * Finds where each photo's content is and leaves out the photos that have none: the file is
-	 * in the user's Files already (e.g. the files migrator ran first), or else the export
-	 * carries it (the files migrator has not run yet).
+	 * Splits the file paths off the photo records.
 	 *
 	 * @param list<array<string, mixed>> $photos
-	 * @return array{list<array<string, mixed>>, array<string, File|ExportedPhoto>, int} the photos to create, their content by photo id, the number left out
+	 * @return array{list<array<string, mixed>>, array<string, string>} the photo fields, and the paths by photo id (photos without a file have none)
+	 * @throws UserMigrationException
 	 */
-	private function withContent(string $userId, IImportSource $source, array $photos, OutputInterface $output): array {
-		$kept = [];
-		$contents = [];
-		$skipped = 0;
+	private function withoutPaths(array $photos): array {
+		$paths = [];
+		$fields = [];
 		foreach ($photos as $photo) {
 			/** @psalm-suppress MixedAssignment */
 			$path = $photo[ExportLayout::PHOTO_PATH] ?? null;
+			unset($photo[ExportLayout::PHOTO_PATH]);
 			if (is_string($path)) {
-				$content = $this->contentAt($userId, $source, $path, $photo['mime'] ?? null);
-				if ($content === null) {
-					$output->writeln('Skipping photo ' . $this->idOf($photo) . ': its file ' . $path . ' is neither in the account\'s Files nor in the export.');
-					$skipped++;
-					continue;
-				}
-				$contents[$this->idOf($photo)] = $content;
+				$paths[$this->idOf($photo)] = $path;
 			}
-			$kept[] = $photo;
+			$fields[] = $photo;
 		}
-		return [$kept, $contents, $skipped];
-	}
-
-	private function contentAt(string $userId, IImportSource $source, string $path, mixed $mime): File|ExportedPhoto|null {
-		$file = $this->photoFiles->findByPath($userId, $path);
-		if ($file !== null) {
-			return $file;
-		}
-		$archivePath = ExportLayout::FILES_MIGRATOR_ROOT . $path;
-		if (is_string($mime) && $source->pathExists($archivePath)) {
-			return new ExportedPhoto($archivePath, $mime);
-		}
-		return null;
-	}
-
-	/** @param array<string, mixed> $settings */
-	private function applySettings(string $userId, array $settings): void {
-		try {
-			$this->settings->update($userId, array_intersect_key($settings, ['home' => true, 'photoFolder' => true]));
-		} catch (ValidationFailed $e) {
-			throw new UserMigrationException('Invalid Tripbook settings: ' . json_encode($e->errors), 0, $e);
-		}
+		return [$fields, $paths];
 	}
 
 	/**
-	 * Collections, places, memberships and photos, in an order that satisfies their references.
-	 * A place's cover photo is set last, once the photo exists.
+	 * The settings, then collections, places, memberships and photos in an order that satisfies
+	 * their references; a place's cover photo is set last, once the photo exists.
 	 *
+	 * @param array<string, mixed> $settings
 	 * @param array<string, list<array<string, mixed>>> $records
 	 * @throws UserMigrationException nothing is written
 	 */
-	private function writeRows(string $userId, array $records): void {
+	private function write(string $userId, array $settings, array $records): void {
 		$mark = $this->afterCommit->mark();
 		$this->connection->beginTransaction();
 		try {
+			$this->applySettings($userId, $settings);
 			foreach ([EntityType::Collection, EntityType::Place, EntityType::Membership, EntityType::Photo] as $type) {
-				$withoutCover = $type === EntityType::Place;
 				foreach ($records[$type->value] as $record) {
-					$this->create($userId, $type, $record, $withoutCover);
+					$this->create($userId, $type, $record);
 				}
 			}
-			$this->setCovers($userId, $records[EntityType::Place->value], $records[EntityType::Photo->value]);
+			$this->setCovers($userId, $records[EntityType::Place->value]);
 			$this->connection->commit();
 		} catch (\Throwable $e) {
 			if ($this->connection->inTransaction()) {
@@ -233,77 +205,59 @@ final class UserDataImporter {
 		}
 	}
 
+	/** @param array<string, mixed> $settings */
+	private function applySettings(string $userId, array $settings): void {
+		try {
+			$this->settings->update($userId, $settings);
+		} catch (ValidationFailed $e) {
+			throw new UserMigrationException('Invalid Tripbook settings: ' . json_encode($e->errors), 0, $e);
+		}
+	}
+
 	/**
 	 * @param array<string, mixed> $record
 	 * @throws UserMigrationException
 	 */
-	private function create(string $userId, EntityType $type, array $record, bool $withoutCover): void {
+	private function create(string $userId, EntityType $type, array $record): void {
 		$id = $this->idOf($record);
-		unset($record[self::ID], $record[ExportLayout::PHOTO_PATH], $record['mime']);
-		if ($withoutCover) {
-			unset($record['coverPhotoId']);
+		unset($record[self::ID]);
+		if ($type === EntityType::Place) {
+			unset($record[ExportLayout::COVER_PHOTO_ID]);
 		}
 		$this->apply($userId, new Mutation($type->value, $id, Mutation::UPSERT, null, $record));
 	}
 
 	/**
 	 * @param list<array<string, mixed>> $places
-	 * @param list<array<string, mixed>> $photos
 	 * @throws UserMigrationException
 	 */
-	private function setCovers(string $userId, array $places, array $photos): void {
-		$imported = array_flip(array_map($this->idOf(...), $photos));
+	private function setCovers(string $userId, array $places): void {
 		foreach ($places as $place) {
 			/** @psalm-suppress MixedAssignment */
-			$cover = $place['coverPhotoId'] ?? null;
-			if (!is_string($cover) || !isset($imported[$cover])) {
+			$cover = $place[ExportLayout::COVER_PHOTO_ID] ?? null;
+			if (!is_string($cover)) {
 				continue;
 			}
 			$placeId = $this->idOf($place);
 			$row = $this->places->findOwned($userId, $placeId);
-			$this->apply($userId, new Mutation(EntityType::Place->value, $placeId, Mutation::UPSERT, $row?->version, ['coverPhotoId' => $cover]));
+			$this->apply($userId, new Mutation(EntityType::Place->value, $placeId, Mutation::UPSERT, $row?->version, [ExportLayout::COVER_PHOTO_ID => $cover]));
 		}
 	}
 
 	/** @throws UserMigrationException */
 	private function apply(string $userId, Mutation $mutation): void {
 		$result = $this->writer->apply($userId, $mutation);
-		if ($result->status !== ApplyResult::APPLIED || $result->version === null) {
+		if ($result->status !== ApplyResult::APPLIED) {
 			throw new UserMigrationException(sprintf('Could not import %s %s: %s', $mutation->type, $mutation->id, $this->describe($result)));
 		}
 	}
 
 	private function describe(ApplyResult $result): string {
 		return match ($result->reason) {
-			// Row ids are unique on the whole server.
-			ApplyResult::REASON_NOT_FOUND => 'the id is already used by another account on this server',
+			ApplyResult::REASON_NOT_FOUND => 'it refers to something that is not in the export',
 			ApplyResult::REASON_VALIDATION => (string)json_encode($result->server['errors'] ?? []),
 			default => $result->reason ?? ('conflict on ' . implode(', ', $result->conflictFields)),
 		};
-	}
-
-	/**
-	 * Gives the imported photos their content; content that cannot be used is reported and the
-	 * photo stays without it.
-	 *
-	 * @param array<string, File|ExportedPhoto> $contents by photo id
-	 * @return int how many photos got their content
-	 */
-	private function linkContent(string $userId, IImportSource $source, array $contents, OutputInterface $output): int {
-		$linked = 0;
-		foreach ($contents as $photoId => $content) {
-			try {
-				if ($content instanceof File) {
-					$this->photoService->attachFile($userId, $photoId, $content);
-				} else {
-					$this->photoService->storeContent($userId, $photoId, $content->mime, $source->getFileAsStream($content->path));
-				}
-				$linked++;
-			} catch (\InvalidArgumentException $e) {
-				$output->writeln('Photo ' . $photoId . ' has no content: ' . $e->getMessage());
-			}
-		}
-		return $linked;
 	}
 
 	/**

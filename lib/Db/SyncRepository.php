@@ -38,16 +38,20 @@ abstract class SyncRepository extends AssignedIdRepository {
 	 * @return list<T>
 	 */
 	public function findAllLive(string $userId): array {
-		$qb = $this->connection->getQueryBuilder();
-		$qb->select('id')
-			->from($this->getTableName())
-			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
-			->andWhere($qb->expr()->eq('deleted', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)))
-			->orderBy('id', 'ASC');
-		$result = $qb->executeQuery();
-		$ids = array_map(strval(...), $result->fetchFirstColumn());
-		$result->closeCursor();
-		return $this->findInOrder($userId, $ids);
+		return array_values(array_filter(
+			iterator_to_array($this->findBy(['userId' => $userId], ['id' => \SortDirection::Ascending]), false),
+			static fn (object $row): bool => !$row->deleted,
+		));
+	}
+
+	/** Whether any user has a row (a tombstone counts) with this id. */
+	public function idExists(string $id): bool {
+		try {
+			$this->findOneBy(['id' => $id]);
+			return true;
+		} catch (DoesNotExistException) {
+			return false;
+		}
 	}
 
 	public function countLive(string $userId): int {

@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Tests\Integration\UserMigration;
 
+use OCA\Tripbook\BackgroundJob\LinkPhotoFiles;
 use OCA\Tripbook\BackgroundJob\RecalculateTravel;
 use OCA\Tripbook\Db\PhotoRepository;
 use OCA\Tripbook\Db\PlaceRepository;
@@ -14,6 +15,7 @@ use OCA\Tripbook\Service\PhotoFiles;
 use OCA\Tripbook\Service\PhotoService;
 use OCA\Tripbook\Service\SettingsService;
 use OCA\Tripbook\Sync\AfterCommit;
+use OCA\Tripbook\Sync\EntityType;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\Mutation;
 use OCA\Tripbook\Sync\Uuid;
@@ -133,11 +135,13 @@ final class TripbookMigratorTest extends TestCase {
 		return $archive;
 	}
 
-	/** What the files migrator does: the source's Files arrive in the target's Files. */
-	private function copyFiles(): void {
+	/** What the files migrator does: the listed top-level folders of the source's Files arrive in the target's Files. */
+	private function copyFiles(string ...$folders): void {
 		$sourceFolder = $this->rootFolder->getUserFolder($this->source->getUID());
 		$targetFolder = $this->rootFolder->getUserFolder($this->target->getUID());
-		$this->copyInto($sourceFolder->get('Trips'), $targetFolder->newFolder('Trips'));
+		foreach ($folders as $name) {
+			$this->copyInto($sourceFolder->get($name), $targetFolder->newFolder($name));
+		}
 	}
 
 	private function copyInto(Folder $from, Folder $to): void {
@@ -161,12 +165,37 @@ final class TripbookMigratorTest extends TestCase {
 		return $output->fetch();
 	}
 
+	/** What the job list does once the whole user import has finished. */
+	private function runLinkJobs(): void {
+		$jobs = Server::get(IJobList::class);
+		foreach ($jobs->getJobs(LinkPhotoFiles::class, null, 0) as $job) {
+			$argument = $job->getArgument();
+			if (is_array($argument) && ($argument['userId'] ?? null) === $this->target->getUID()) {
+				$job->start($jobs);
+			}
+		}
+	}
+
+	/** @return array<string, ?int> file id of each photo of the target, by photo id */
+	private function targetFileIds(): array {
+		$fileIds = [];
+		foreach (Server::get(PhotoRepository::class)->findAllLive($this->target->getUID()) as $photo) {
+			$fileIds[$photo->id] = $photo->fileId;
+		}
+		return $fileIds;
+	}
+
+	private function targetPath(string $photoId): ?string {
+		return Server::get(PhotoFiles::class)->relativePath($this->target->getUID(), $this->targetFileIds()[$photoId]);
+	}
+
 	public function testRoundTripGivesTheTargetIdenticalData(): void {
 		$archive = $this->export();
-		$this->copyFiles();
+		$this->copyFiles('Trips');
 		$this->deleteSource();
 
 		$this->import($archive);
+		$this->runLinkJobs();
 
 		$again = new InMemoryArchive();
 		$this->migrator->export($this->target, $again, new BufferedOutput());
@@ -175,42 +204,67 @@ final class TripbookMigratorTest extends TestCase {
 		$this->assertSame($this->ids['coverPhoto'], $place?->coverPhotoId);
 	}
 
-	public function testPhotosAreRelinkedToTheImportedFilesAndTravelIsQueued(): void {
+	public function testPhotosAreLinkedByTheJobAndTravelIsQueued(): void {
 		$archive = $this->export();
-		$this->copyFiles();
+		$this->copyFiles('Trips');
 		$this->deleteSource();
 
 		$this->import($archive);
 
-		$photos = Server::get(PhotoRepository::class)->findAllLive($this->target->getUID());
-		$this->assertCount(3, $photos);
-		$byId = [];
-		foreach ($photos as $photo) {
-			$byId[$photo->id] = $photo;
-		}
-		$file = Server::get(PhotoFiles::class)->find($this->target->getUID(), $byId[$this->ids['coverPhoto']]->fileId);
-		$this->assertNotNull($file);
-		$this->assertSame('image/png', $byId[$this->ids['coverPhoto']]->mime);
-		$this->assertNull($byId[$this->ids['bareFilePhoto']]->fileId);
-		$this->assertTrue(Server::get(IJobList::class)->has(RecalculateTravel::class, ['userId' => $this->target->getUID()]));
+		$this->assertNull($this->targetFileIds()[$this->ids['coverPhoto']], 'the files are only linked once the import has finished');
+		$this->runLinkJobs();
+		$fileIds = $this->targetFileIds();
+		$this->assertNotNull($fileIds[$this->ids['coverPhoto']]);
+		$this->assertNotNull($fileIds[$this->ids['filePhoto']]);
+		$this->assertNull($fileIds[$this->ids['bareFilePhoto']]);
+		$this->assertTrue(Server::get(IJobList::class)->has(RecalculateTravel::class, ['userId' => $this->target->getUID(), 'placeId' => $this->ids['placeWithCover']]));
 	}
 
-	public function testPhotoFilesAreTakenFromTheExportWhenTheFilesWereNotImportedYet(): void {
-		$archive = $this->export();
+	public function testAPhotoFileMovedOrRenamedBeforeTheExportIsFoundAtItsNewPath(): void {
 		$sourceFolder = $this->rootFolder->getUserFolder($this->source->getUID());
-		foreach (['coverPhoto', 'filePhoto'] as $key) {
-			$photo = Server::get(PhotoRepository::class)->findOwned($this->source->getUID(), $this->ids[$key]);
-			$path = Server::get(PhotoFiles::class)->relativePath($this->source->getUID(), $photo?->fileId);
-			$this->assertNotNull($path);
-			$archive->files[ExportLayout::FILES_MIGRATOR_ROOT . $path] = (string)$sourceFolder->get($path)->getContent();
-		}
+		$photo = Server::get(PhotoRepository::class)->findOwned($this->source->getUID(), $this->ids['filePhoto']);
+		$file = Server::get(PhotoFiles::class)->find($this->source->getUID(), $photo?->fileId);
+		$this->assertNotNull($file);
+		$sourceFolder->newFolder('Holidays');
+		$file->move($sourceFolder->getPath() . '/Holidays/renamed.png');
+		$archive = $this->export();
+		$this->copyFiles('Trips', 'Holidays');
 		$this->deleteSource();
 
-		$report = $this->import($archive);
+		$this->import($archive);
+		$this->runLinkJobs();
 
-		$this->assertStringContainsString('2 with their file', $report);
-		$photo = Server::get(PhotoRepository::class)->findOwned($this->target->getUID(), $this->ids['coverPhoto']);
-		$this->assertNotNull(Server::get(PhotoFiles::class)->find($this->target->getUID(), $photo?->fileId));
+		$this->assertSame('Holidays/renamed.png', $this->targetPath($this->ids['filePhoto']));
+		$this->assertNotNull($this->targetPath($this->ids['coverPhoto']));
+	}
+
+	public function testAPhotoWhoseFileIsMissingStaysWithoutFileAndTheOthersAreLinked(): void {
+		$archive = $this->export();
+		$this->copyFiles('Trips');
+		$this->deleteSource();
+		$target = $this->rootFolder->getUserFolder($this->target->getUID());
+		$photos = $archive->files[ExportLayout::entities(EntityType::Photo)];
+		$missing = array_values(array_filter(array_column(json_decode($photos, true), 'path')))[0];
+		$target->get($missing)->delete();
+
+		$this->import($archive);
+		$this->runLinkJobs();
+
+		$fileIds = $this->targetFileIds();
+		$this->assertCount(3, $fileIds);
+		$this->assertSame(2, count(array_filter($fileIds, static fn (?int $id): bool => $id === null)));
+	}
+
+	public function testAFailureOfOnePhotoDoesNotStopTheOthers(): void {
+		$archive = $this->export();
+		$this->copyFiles('Trips');
+		$this->deleteSource();
+		$this->import($archive);
+		$this->writer->apply($this->target->getUID(), new Mutation('photo', $this->ids['coverPhoto'], Mutation::DELETE, null, []));
+
+		$this->runLinkJobs();
+
+		$this->assertNotNull($this->targetFileIds()[$this->ids['filePhoto']]);
 	}
 
 	public function testAnAccountWithTripbookDataIsRefused(): void {
@@ -226,24 +280,47 @@ final class TripbookMigratorTest extends TestCase {
 		}
 	}
 
-	public function testAnUnknownSchemaVersionIsRejected(): void {
+	public function testIdsStillUsedByAnotherAccountAreReportedBeforeAnythingIsWritten(): void {
 		$archive = $this->export();
-		$archive->files[ExportLayout::META] = json_encode([ExportLayout::META_SCHEMA_VERSION => ExportLayout::SCHEMA_VERSION + 1]);
 
 		try {
 			$this->import($archive);
-			$this->fail('The import must be rejected');
+			$this->fail('The import must be refused');
 		} catch (UserMigrationException $e) {
-			$this->assertStringContainsString('Unsupported Tripbook export version', $e->getMessage());
+			$this->assertStringContainsString('already exists on this server', $e->getMessage());
 		}
 		$this->assertSame([], Server::get(PlaceRepository::class)->findAllLive($this->target->getUID()));
 	}
 
-	public function testIdsStillUsedByAnotherAccountAreReported(): void {
+	public function testAFailedImportChangesNothingNotEvenTheSettings(): void {
 		$archive = $this->export();
+		$this->deleteSource();
+		$places = json_decode($archive->files[ExportLayout::entities(EntityType::Place)], true);
+		$places[1]['category'] = 'not-a-category';
+		$archive->files[ExportLayout::entities(EntityType::Place)] = json_encode($places);
+
+		try {
+			$this->import($archive);
+			$this->fail('The import must fail');
+		} catch (UserMigrationException $e) {
+			$this->assertStringContainsString('Could not import place', $e->getMessage());
+		}
+
+		$this->assertSame([], Server::get(PlaceRepository::class)->findAllLive($this->target->getUID()));
+		$settings = Server::get(SettingsService::class)->get($this->target->getUID());
+		$this->assertNull($settings['home']);
+		$this->assertSame('Tripbook', $settings['photoFolder']);
+	}
+
+	public function testAReferenceToSomethingNotInTheExportIsReportedGenerically(): void {
+		$archive = $this->export();
+		$this->deleteSource();
+		$memberships = json_decode($archive->files[ExportLayout::entities(EntityType::Membership)], true);
+		$memberships[0]['placeId'] = Uuid::v7();
+		$archive->files[ExportLayout::entities(EntityType::Membership)] = json_encode($memberships);
 
 		$this->expectException(UserMigrationException::class);
-		$this->expectExceptionMessage('another account');
+		$this->expectExceptionMessage('refers to something that is not in the export');
 		$this->import($archive);
 	}
 
@@ -252,20 +329,5 @@ final class TripbookMigratorTest extends TestCase {
 		$archive->setMigratorVersions([$this->migrator->getId() => $this->migrator->getVersion() + 1]);
 
 		$this->assertFalse($this->migrator->canImport($archive));
-	}
-
-	public function testAPhotoWhoseFileIsMissingIsSkippedAndReported(): void {
-		$archive = $this->export();
-		$this->deleteSource();
-
-		$report = $this->import($archive);
-
-		$photos = Server::get(PhotoRepository::class)->findAllLive($this->target->getUID());
-		$this->assertSame([$this->ids['bareFilePhoto']], array_column(array_map(static fn ($p): array => ['id' => $p->id], $photos), 'id'));
-		$this->assertStringContainsString('Skipping photo ' . $this->ids['coverPhoto'], $report);
-		$this->assertStringContainsString('2 skipped', $report);
-		$place = Server::get(PlaceRepository::class)->findOwned($this->target->getUID(), $this->ids['placeWithCover']);
-		$this->assertNotNull($place);
-		$this->assertNull($place->coverPhotoId);
 	}
 }

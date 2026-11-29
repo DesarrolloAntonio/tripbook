@@ -15,14 +15,11 @@ use OCA\Tripbook\Sync\EntityType;
  * Bump SCHEMA_VERSION whenever the files change in a way an older import cannot read.
  */
 final class ExportLayout {
+	/** The migrator's version: the user migration app refuses an export of a newer one. */
 	public const int SCHEMA_VERSION = 1;
 
 	public const string ROOT = 'tripbook/';
-	public const string META = self::ROOT . 'meta.json';
 	public const string SETTINGS = self::ROOT . 'settings.json';
-
-	/** Key of the schema version in META. */
-	public const string META_SCHEMA_VERSION = 'schemaVersion';
 
 	/** Key of a photo record that holds the photo file's path inside the user's Files. */
 	public const string PHOTO_PATH = 'path';
@@ -30,11 +27,14 @@ final class ExportLayout {
 	/** Row columns that belong to the database, not to the data. */
 	public const array BOOKKEEPING = ['version', 'deleted', 'createdAt', 'updatedAt'];
 
-	/** Photo columns that point at a file of the source server. */
-	public const array PHOTO_FILE_COLUMNS = ['fileId'];
+	/** Photo columns that describe the file of the source server (the importing server reads them from the file it links). */
+	public const array PHOTO_FILE_COLUMNS = ['fileId', 'mime'];
 
-	/** Where the files migrator keeps the user's Files in an export. */
-	public const string FILES_MIGRATOR_ROOT = 'files/files/';
+	/** Field of a place that points at one of its photos. */
+	public const string COVER_PHOTO_ID = 'coverPhotoId';
+
+	/** The settings that are exported and imported. */
+	public const array SETTINGS_KEYS = ['home', 'photoFolder'];
 
 	public static function entities(EntityType $type): string {
 		return self::ROOT . $type->value . 's.json';
