@@ -12,7 +12,11 @@ offline-first sync API for mobile clients. Requires Nextcloud 35.
 |---|---|
 | ![The places grid](docs/screenshots/grid.png) | ![The map](docs/screenshots/map.png) |
 | ![A place in the sidebar](docs/screenshots/sidebar.png) | ![The place form](docs/screenshots/form.png) |
-| ![The places grid in the dark theme](docs/screenshots/grid-dark.png) | |
+| ![The places grid in the dark theme](docs/screenshots/grid-dark.png) | ![The Places to visit dashboard widget](docs/screenshots/dashboard.png) |
+
+A place link pasted in Talk or Text shows as a card:
+
+![The preview card of a place link](docs/screenshots/reference.png)
 
 ## What it does
 
@@ -41,6 +45,11 @@ offline-first sync API for mobile clients. Requires Nextcloud 35.
   and other clients. Both are OCS endpoints under
   `/ocs/v2.php/apps/tripbook/api/v1`; see [`docs/sync-protocol.md`](docs/sync-protocol.md)
   and [`openapi.json`](openapi.json).
+- **Nextcloud integrations**: your places in the unified search; a "Places to
+  visit" dashboard widget with the planned places, their cover and drive time;
+  rich link previews for place links, and a Smart Picker entry to find and
+  insert them.
+- **Databases**: SQLite, MySQL/MariaDB and PostgreSQL, all tested.
 - Daily cleanup of old tombstones, push results, stale sync clients and
   autofill drafts; all of a user's data is removed when the user is deleted.
 

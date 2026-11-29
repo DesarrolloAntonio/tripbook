@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.9]
+
+### Added
+
+- Places in the Nextcloud unified search
+- "Places to visit" dashboard widget
+- Rich link previews for place links and a Smart Picker entry
+- Tested support for SQLite, MySQL/MariaDB and PostgreSQL
+
+## [0.1.0]
+
 ### Added
 
 - First release
