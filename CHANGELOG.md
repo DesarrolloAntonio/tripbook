@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-29
+
+### Added
+
+- Export and import of a user's Tripbook data with the Nextcloud User migration app
+- Release tooling: `scripts/build-release.sh`, app store publishing and end-to-end
+  GitHub workflows, and a release guide (`docs/RELEASING.md`)
+- Website, repository and screenshot entries in `appinfo/info.xml`
+
+### Fixed
+
+- Element order of `appinfo/info.xml` now follows the app store schema
+
 ## [0.1.9] - 2026-11-29
 
 ### Added

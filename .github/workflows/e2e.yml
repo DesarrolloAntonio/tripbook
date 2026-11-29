@@ -1,0 +1,96 @@
+# End-to-end tests (Playwright) against a Nextcloud server with Tripbook enabled, set up like
+# phpunit-sqlite.yml; the tests serve it with PHP's built-in web server (see playwright.config.ts).
+#
+# SPDX-FileCopyrightText: 2026 Tripbook contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: E2E
+
+on: pull_request
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        php-versions: ['8.3']
+        server-versions: ['stable35']
+
+    name: Playwright on NC ${{ matrix.server-versions }}
+
+    steps:
+      - name: Checkout server
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          submodules: true
+          repository: nextcloud/server
+          ref: ${{ matrix.server-versions }}
+          persist-credentials: false
+
+      - name: Checkout app
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          path: apps/tripbook
+          persist-credentials: false
+
+      - name: Read package.json node and npm engines version
+        uses: skjnldsv/read-package-engines-version-actions@06d6baf7d8f41934ab630e97d9e6c0bc9c9ac5e4 # v3
+        id: versions
+        with:
+          path: apps/tripbook
+          fallbackNode: '^24'
+          fallbackNpm: '^11.3'
+
+      - name: Set up node ${{ steps.versions.outputs.nodeVersion }}
+        uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: ${{ steps.versions.outputs.nodeVersion }}
+
+      - name: Set up npm ${{ steps.versions.outputs.npmVersion }}
+        run: npm i -g 'npm@${{ steps.versions.outputs.npmVersion }}'
+
+      - name: Set up php ${{ matrix.php-versions }}
+        uses: shivammathur/setup-php@44454db4f0199b8b9685a5d763dc37cbf79108e1 # v2.36.0
+        with:
+          php-version: ${{ matrix.php-versions }}
+          extensions: bz2, ctype, curl, dom, fileinfo, gd, iconv, intl, json, libxml, mbstring, openssl, pcntl, posix, session, simplexml, xmlreader, xmlwriter, zip, zlib, sqlite, pdo_sqlite
+          coverage: none
+          ini-file: development
+          ini-values: disable_functions=
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Nextcloud
+        run: |
+          mkdir -p data
+          php occ maintenance:install --verbose --database=sqlite --admin-user admin --admin-pass admin
+
+      - name: Build the app
+        working-directory: apps/tripbook
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+        run: |
+          npm ci
+          npm run build
+
+      - name: Enable the app
+        run: php occ app:enable --force tripbook
+
+      - name: Install the Playwright browser
+        working-directory: apps/tripbook
+        run: npx playwright install --with-deps chromium
+
+      - name: End-to-end tests
+        working-directory: apps/tripbook
+        env:
+          NEXTCLOUD_ROOT: ${{ github.workspace }}
+        run: npm run test:e2e

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 [package]
 before_cmds = [
-	"composer install --no-dev -a",
+	"rm -rf js css dist",
 	"npm ci",
 	"npm run build",
 ]

@@ -28,9 +28,11 @@
 /test-results
 /playwright-report
 /vendor-bin
-/vendor/bin
-/*.md
+/vendor
+/SECURITY.md
 /compose.dev.yaml
 /.env.example
-/SECURITY.md
 /REUSE.toml
+/docs
+/scripts
+/.superpowers

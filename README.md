@@ -49,6 +49,10 @@ A place link pasted in Talk or Text shows as a card:
   visit" dashboard widget with the planned places, their cover and drive time;
   rich link previews for place links, and a Smart Picker entry to find and
   insert them.
+- **Moving your data**: the Nextcloud *User migration* app exports and imports
+  your collections, places, photo links and home point together with your
+  files, so you can move to another Nextcloud server (import needs an account
+  without Tripbook data; travel times are recalculated afterwards).
 - **Databases**: SQLite, MySQL/MariaDB and PostgreSQL, all tested.
 - Daily cleanup of old tombstones, push results, stale sync clients and
   autofill drafts; autofill requests stuck for 30 minutes are ended every
@@ -102,7 +106,8 @@ keep waiting.
   set the real repository there and in the `<bugs>` element of
   `appinfo/info.xml` (also checked by a unit test).
 - **App store**: create the app signing certificate, register the app on
-  apps.nextcloud.com and sign the release.
+  apps.nextcloud.com and publish the release; the steps are in
+  [`docs/RELEASING.md`](docs/RELEASING.md).
 - **Spanish**: have the translation (`l10n/es.json`) read by a native speaker.
 - **Name**: confirm the final app name ("Tripbook" is a working name) before
   publishing.

@@ -1,0 +1,135 @@
+# Builds, signs and publishes a release to the Nextcloud app store when a GitHub release is published.
+# Based on the appstore-build-publish workflow of the Nextcloud organization template repository
+# (https://github.com/nextcloud/.github). It uses the same build script as local builds
+# (scripts/build-release.sh) and the documented app store API instead of third-party actions.
+#
+# Secrets: APP_PRIVATE_KEY (the key of the app certificate), APP_PUBLIC_CRT (the certificate signed
+# by the Nextcloud certificate authority) and APPSTORE_TOKEN (the apps.nextcloud.com API token).
+# See docs/RELEASING.md.
+#
+# SPDX-FileCopyrightText: 2021-2024 Nextcloud GmbH and Nextcloud contributors
+# SPDX-FileCopyrightText: 2026 Tripbook contributors
+# SPDX-License-Identifier: MIT
+
+name: Build and publish to the app store
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+env:
+  APP_ID: tripbook
+  APPSTORE_API: https://apps.nextcloud.com/api/v1/apps/releases
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout app
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          path: ${{ env.APP_ID }}
+          persist-credentials: false
+
+      - name: Check that the tag matches the version of the app
+        working-directory: ${{ env.APP_ID }}
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(sed -n 's|.*<version>\(.*\)</version>.*|\1|p' appinfo/info.xml)
+          if [ "v$version" != "$TAG" ] && [ "$version" != "$TAG" ]; then
+            echo "The tag $TAG does not match the version $version of appinfo/info.xml" >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Read package.json node and npm engines version
+        uses: skjnldsv/read-package-engines-version-actions@06d6baf7d8f41934ab630e97d9e6c0bc9c9ac5e4 # v3
+        id: versions
+        with:
+          path: ${{ env.APP_ID }}
+          fallbackNode: '^24'
+          fallbackNpm: '^11.3'
+
+      - name: Set up node ${{ steps.versions.outputs.nodeVersion }}
+        uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: ${{ steps.versions.outputs.nodeVersion }}
+
+      - name: Set up npm ${{ steps.versions.outputs.npmVersion }}
+        run: npm i -g 'npm@${{ steps.versions.outputs.npmVersion }}'
+
+      - name: Set up php
+        uses: shivammathur/setup-php@44454db4f0199b8b9685a5d763dc37cbf79108e1 # v2.36.0
+        with:
+          php-version: '8.3'
+          extensions: bz2, ctype, curl, dom, fileinfo, gd, iconv, intl, json, libxml, mbstring, openssl, pcntl, posix, session, simplexml, xmlreader, xmlwriter, zip, zlib, sqlite, pdo_sqlite
+          coverage: none
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build the tarball
+        working-directory: ${{ env.APP_ID }}
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+        run: scripts/build-release.sh
+
+      - name: Checkout server (for occ integrity:sign-app)
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          submodules: true
+          repository: nextcloud/server
+          ref: stable35
+          path: server
+          persist-credentials: false
+
+      - name: Set up Nextcloud
+        working-directory: server
+        run: |
+          mkdir -p data
+          php occ maintenance:install --verbose --database=sqlite --admin-user admin --admin-pass admin
+
+      - name: Sign the app
+        env:
+          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+          APP_PUBLIC_CRT: ${{ secrets.APP_PUBLIC_CRT }}
+        run: |
+          set -euo pipefail
+          umask 077
+          keys=$(mktemp -d)
+          printf '%s' "$APP_PRIVATE_KEY" > "$keys/$APP_ID.key"
+          printf '%s' "$APP_PUBLIC_CRT" > "$keys/$APP_ID.crt"
+          unsigned="$APP_ID/build/$APP_ID-$VERSION.tar.gz"
+          mkdir signing
+          tar -xzf "$unsigned" -C signing
+          php server/occ integrity:sign-app \
+            --privateKey="$keys/$APP_ID.key" \
+            --certificate="$keys/$APP_ID.crt" \
+            --path="$GITHUB_WORKSPACE/signing/$APP_ID"
+          tar -czf "$APP_ID-$VERSION.tar.gz" -C signing "$APP_ID"
+          openssl dgst -sha512 -sign "$keys/$APP_ID.key" "$APP_ID-$VERSION.tar.gz" | openssl base64 -A > "$APP_ID-$VERSION.signature"
+          rm -rf "$keys"
+
+      - name: Attach the tarball and its signature to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" "$APP_ID-$VERSION.tar.gz" "$APP_ID-$VERSION.signature" --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Publish to the app store
+        env:
+          APPSTORE_TOKEN: ${{ secrets.APPSTORE_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          download="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$APP_ID-$VERSION.tar.gz"
+          body=$(jq -n --arg download "$download" --rawfile signature "$APP_ID-$VERSION.signature" \
+            '{download: $download, signature: $signature, nightly: false}')
+          curl --fail-with-body --silent --show-error -X POST "$APPSTORE_API" \
+            -H "Authorization: Token $APPSTORE_TOKEN" \
+            -H 'Content-Type: application/json' \
+            -d "$body"
