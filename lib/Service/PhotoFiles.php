@@ -187,6 +187,7 @@ final class PhotoFiles {
 	 * the lazy user folder of a user whose `files` folder does not exist yet (never logged in),
 	 * creates only the last path segment, and falls back to "name (1)" when a file is in the way.
 	 *
+	 * @throws QuotaExceeded
 	 * @throws NotPermittedException
 	 */
 	private static function ensureFolder(Folder $folder, string $path): Folder {
@@ -198,7 +199,7 @@ final class PhotoFiles {
 				throw new NotPermittedException('Invalid photo folder ' . $path);
 			}
 			if (!$folder->nodeExists($segment)) {
-				$folder = $folder->newFolder($segment);
+				$folder = self::createFolder($folder, $segment);
 				continue;
 			}
 			$node = $folder->get($segment);
@@ -208,6 +209,21 @@ final class PhotoFiles {
 			$folder = $node;
 		}
 		return $folder;
+	}
+
+	/**
+	 * @throws QuotaExceeded the parent has no free space at all (creating a folder is refused as "not permitted")
+	 * @throws NotPermittedException
+	 */
+	private static function createFolder(Folder $parent, string $name): Folder {
+		try {
+			return $parent->newFolder($name);
+		} catch (NotPermittedException $e) {
+			if ($parent->getFreeSpace() === 0) {
+				throw new QuotaExceeded('No room for folder ' . $name, 0, $e);
+			}
+			throw $e;
+		}
 	}
 
 	private function userFolder(string $userId): Folder {

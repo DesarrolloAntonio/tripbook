@@ -226,6 +226,23 @@ final class PhotoControllerTest extends TestCase {
 		$this->assertSame([], $this->storedPhotoFiles());
 	}
 
+	public function testUploadWithNoRoomEvenForTheFolderIs507AndCreatesNothing(): void {
+		$photo = $this->photo();
+		$user = Server::get(IUserManager::class)->get($this->userId);
+		$this->assertNotNull($user);
+		$root = Server::get(IRootFolder::class)->getUserFolder($this->userId);
+		$user->setQuota((string)$root->getSize());
+
+		try {
+			$upload = $this->request('PUT', '/' . $photo . '/content', self::noisyPng(), ['Content-Type: image/png']);
+		} finally {
+			$user->setQuota('none');
+		}
+
+		$this->assertSame(507, $upload['status'], $upload['body']);
+		$this->assertFalse($root->nodeExists('Tripbook'), 'no photo folder is created');
+	}
+
 	/** @return list<string> names of the files below the user's photo folder (the .nomedia marker aside) */
 	private function storedPhotoFiles(): array {
 		$root = Server::get(IRootFolder::class)->getUserFolder($this->userId);
