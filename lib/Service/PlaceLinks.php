@@ -8,26 +8,35 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Service;
 
 use OCA\Tripbook\AppInfo\Application;
-use OCA\Tripbook\Db\PhotoRepository;
-use OCA\Tripbook\Db\Place;
+use OCA\Tripbook\Sync\Uuid;
 use OCP\IURLGenerator;
 
 /**
- * The absolute URLs that Nextcloud surfaces outside the app (unified search, dashboard) point to.
+ * The absolute URLs of the app that Nextcloud surfaces outside it (unified search, dashboard, link
+ * previews), and the way back: which place a pasted link points to.
  */
 final class PlaceLinks {
-	/** Nextcloud rounds a preview size up to a power of four (at least 64), so this is 256 px. */
-	private const int THUMBNAIL_SIZE = 256;
 	private const string APP_ROUTE = 'tripbook.page.index';
 	/** The route of /place/{id}: the framework appends the `place` postfix to the app route. */
 	private const string PLACE_ROUTE = self::APP_ROUTE . 'place';
 	/** The front end router shows the form to create a place at /place/new, which the server route /place/{id} serves. */
 	private const string NEW_PLACE_ID = 'new';
 
+	/** The app's pages, with and without the front controller in the path (both reach the app). */
+	private const array APP_PATHS = ['/apps/' . Application::APP_ID, '/index.php/apps/' . Application::APP_ID];
+	/**
+	 * What follows the app path in a link to a place: `/place/{id}` is the route PLACE_ROUTE, which
+	 * the front end router also serves as `/map/place/{id}` (the place on the map).
+	 */
+	private const string PLACE_PATH = '/(?:map/)?place/';
+	/** Looks like an id: the capture is checked as a UUID afterwards. */
+	private const string ID_PATTERN = '([0-9a-f-]{36})';
+	/** What a link may carry after the id without pointing elsewhere: a trailing slash, a query, a fragment. */
+	private const string URL_SUFFIX = '/?(?:[?#].*)?';
+
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		private readonly IURLGenerator $urls,
-		private readonly PhotoRepository $photos,
 	) {
 	}
 
@@ -45,25 +54,19 @@ final class PlaceLinks {
 
 	/** The dark glyph: Nextcloud inverts it itself where the background is dark. */
 	public function appIcon(): string {
-		return $this->urls->getAbsoluteURL($this->urls->imagePath(Application::APP_ID, 'app-dark.svg'));
+		return $this->urls->getAbsoluteURL($this->urls->imagePath(Application::APP_ID, Application::DARK_ICON));
 	}
 
-	/**
-	 * @param list<Place> $places of one user
-	 * @return array<string, string> the preview URL of the cover photo by place id; places without a usable cover are absent
-	 */
-	public function coverPreviews(string $userId, array $places): array {
-		$coverIds = array_values(array_filter(array_map(static fn (Place $place): ?string => $place->coverPhotoId, $places)));
-		$covers = $this->photos->findOwnedByIds($userId, $coverIds);
-
-		$previews = [];
-		foreach ($places as $place) {
-			$cover = $place->coverPhotoId === null ? null : ($covers[$place->coverPhotoId] ?? null);
-			// The preview of a deleted photo or one without content is a 404.
-			if ($cover !== null && !$cover->deleted && $cover->fileId !== null) {
-				$previews[$place->id] = $this->urls->linkToRouteAbsolute('ocs.tripbook.photo.preview', ['id' => $cover->id, 'x' => self::THUMBNAIL_SIZE, 'y' => self::THUMBNAIL_SIZE]);
-			}
+	/** The id of the place a link of this instance points to; null for any other text. */
+	public function placeIdIn(string $text): ?string {
+		// getAbsoluteURL() uses the host of the current request: a link with another trusted domain
+		// of the same instance is not recognized (the same limitation as the Deck provider).
+		$bases = array_map(fn (string $path): string => preg_quote($this->urls->getAbsoluteURL($path), '~'), self::APP_PATHS);
+		$pattern = '~^(?:' . implode('|', $bases) . ')' . self::PLACE_PATH . self::ID_PATTERN . self::URL_SUFFIX . '$~i';
+		if (preg_match($pattern, trim($text), $matches) !== 1) {
+			return null;
 		}
-		return $previews;
+		$id = strtolower($matches[1]);
+		return Uuid::isV7($id) ? $id : null;
 	}
 }

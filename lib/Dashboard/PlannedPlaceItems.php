@@ -9,6 +9,7 @@ namespace OCA\Tripbook\Dashboard;
 
 use OCA\Tripbook\Db\PlaceListRow;
 use OCA\Tripbook\Service\DriveTime;
+use OCA\Tripbook\Service\PlaceCovers;
 use OCA\Tripbook\Service\PlaceLinks;
 use OCA\Tripbook\Service\PlannedPlaces;
 use OCP\Dashboard\Model\WidgetItem;
@@ -24,13 +25,14 @@ final class PlannedPlaceItems {
 		private readonly IL10N $l10n,
 		private readonly PlannedPlaces $planned,
 		private readonly DriveTime $driveTime,
+		private readonly PlaceCovers $covers,
 		private readonly PlaceLinks $links,
 	) {
 	}
 
-	public function forUser(string $userId, int $limit): WidgetItems {
+	public function build(string $userId, int $limit): WidgetItems {
 		$rows = $this->planned->find($userId, $limit);
-		$previews = $this->links->coverPreviews($userId, array_map(static fn (PlaceListRow $row) => $row->place, $rows));
+		$previews = $this->covers->previews($userId, array_map(static fn (PlaceListRow $row) => $row->place, $rows));
 		$icon = $this->links->appIcon();
 
 		$items = array_map(
@@ -47,6 +49,6 @@ final class PlannedPlaceItems {
 	}
 
 	private function subtitle(PlaceListRow $row): string {
-		return $row->durationS === null ? ($row->place->locationText ?? '') : $this->driveTime->format($row->durationS);
+		return $this->driveTime->ofTravel($row->travelStatus, $row->durationS) ?? $row->place->locationText ?? '';
 	}
 }

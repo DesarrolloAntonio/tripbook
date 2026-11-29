@@ -5,24 +5,24 @@ declare(strict_types=1);
 // SPDX-FileCopyrightText: 2026 Tripbook contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-namespace OCA\Tripbook\Tests\Unit\Reference;
+namespace OCA\Tripbook\Tests\Unit\Service;
 
-use OCA\Tripbook\Reference\PlaceUrls;
+use OCA\Tripbook\Service\PlaceLinks;
 use OCA\Tripbook\Sync\Uuid;
 use OCP\IURLGenerator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-final class PlaceUrlsTest extends TestCase {
+final class PlaceLinksTest extends TestCase {
 	private const string HOST = 'https://cloud.example.org/nextcloud';
 	private const string ID = '0190a3f2-7c1e-7b52-9d3a-4f6e8a1b2c3d';
 
-	private PlaceUrls $urls;
+	private PlaceLinks $links;
 
 	protected function setUp(): void {
 		$generator = $this->createStub(IURLGenerator::class);
 		$generator->method('getAbsoluteURL')->willReturnCallback(static fn (string $path): string => self::HOST . $path);
-		$this->urls = new PlaceUrls($generator);
+		$this->links = new PlaceLinks($generator);
 	}
 
 	/** @return iterable<string, array{string}> */
@@ -40,7 +40,7 @@ final class PlaceUrlsTest extends TestCase {
 
 	#[DataProvider('placeLinks')]
 	public function testRecognizesLinksToAPlace(string $text): void {
-		$this->assertSame(self::ID, $this->urls->placeId($text));
+		$this->assertSame(self::ID, $this->links->placeIdIn($text));
 	}
 
 	/** @return iterable<string, array{string}> */
@@ -60,12 +60,12 @@ final class PlaceUrlsTest extends TestCase {
 
 	#[DataProvider('otherTexts')]
 	public function testIgnoresEverythingElse(string $text): void {
-		$this->assertNull($this->urls->placeId($text));
+		$this->assertNull($this->links->placeIdIn($text));
 	}
 
 	public function testGeneratedIdsAreRecognized(): void {
 		$id = Uuid::v7();
 
-		$this->assertSame($id, $this->urls->placeId(self::HOST . '/apps/tripbook/place/' . $id));
+		$this->assertSame($id, $this->links->placeIdIn(self::HOST . '/apps/tripbook/place/' . $id));
 	}
 }

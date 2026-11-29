@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Service;
 
+use OCA\Tripbook\Db\Travel;
 use OCP\IL10N;
 
 /**
@@ -20,6 +21,11 @@ final class DriveTime {
 	public function __construct(
 		private readonly IL10N $l10n,
 	) {
+	}
+
+	/** The drive time of a place; null unless its travel was calculated (a failed or pending one has no usable duration). */
+	public function ofTravel(?string $travelStatus, ?int $seconds): ?string {
+		return $travelStatus === Travel::OK && $seconds !== null ? $this->format($seconds) : null;
 	}
 
 	/** "1 h 40 min", "2 h" or "40 min"; rounded to the minute. */

@@ -26,7 +26,6 @@ final class PlaceReferenceProvider extends ADiscoverableReferenceProvider implem
 	public function __construct(
 		private readonly IL10N $l10n,
 		private readonly IUserSession $userSession,
-		private readonly PlaceUrls $urls,
 		private readonly PlaceReferences $references,
 		private readonly PlaceLinks $links,
 	) {
@@ -59,23 +58,23 @@ final class PlaceReferenceProvider extends ADiscoverableReferenceProvider implem
 
 	#[\Override]
 	public function matchReference(string $referenceText): bool {
-		return $this->urls->placeId($referenceText) !== null;
+		return $this->links->placeIdIn($referenceText) !== null;
 	}
 
 	#[\Override]
 	public function resolveReference(string $referenceText): ?IReference {
-		$placeId = $this->urls->placeId($referenceText);
+		$placeId = $this->links->placeIdIn($referenceText);
 		$userId = $this->userSession->getUser()?->getUID();
 		if ($placeId === null || $userId === null) {
 			return null;
 		}
-		return $this->references->forPlace($userId, $placeId, $referenceText);
+		return $this->references->build($userId, $placeId, $referenceText);
 	}
 
 	/** The place id, so that PlaceReferenceCache can drop every cached preview of a place (all users, all link forms) when it changes. */
 	#[\Override]
 	public function getCachePrefix(string $referenceId): string {
-		return $this->urls->placeId($referenceId) ?? $referenceId;
+		return $this->links->placeIdIn($referenceId) ?? $referenceId;
 	}
 
 	/** A preview shows what the user may see, so nobody shares another user's. */

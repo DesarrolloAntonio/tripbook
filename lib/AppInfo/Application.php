@@ -34,6 +34,8 @@ class Application extends App implements IBootstrap {
 	 * The project's repository (a placeholder until it is published, see README "Before
 	 * release"); its issues page is the `<bugs>` of info.xml.
 	 */
+	/** The icon in img/ that Nextcloud shows for the app outside it (the dark glyph; Nextcloud inverts it on dark backgrounds). */
+	public const string DARK_ICON = 'app-dark.svg';
 	public const string REPOSITORY_URL = 'https://github.com/tripbook-app/tripbook';
 	public const string DOCUMENTATION_URL = self::REPOSITORY_URL . '#readme';
 	/**

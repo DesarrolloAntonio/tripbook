@@ -70,7 +70,7 @@ final class PlannedPlacesWidget implements IAPIWidgetV2, IIconWidget, IButtonWid
 	/** $since is ignored: the list is short and always shown whole. */
 	#[\Override]
 	public function getItemsV2(string $userId, ?string $since = null, int $limit = self::DEFAULT_LIMIT): WidgetItems {
-		return $this->items->forUser($userId, $limit);
+		return $this->items->build($userId, $limit);
 	}
 
 	#[\Override]

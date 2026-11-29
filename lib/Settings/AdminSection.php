@@ -45,6 +45,6 @@ final class AdminSection implements IIconSection {
 
 	#[\Override]
 	public function getIcon(): string {
-		return $this->urls->imagePath(Application::APP_ID, 'app-dark.svg');
+		return $this->urls->imagePath(Application::APP_ID, Application::DARK_ICON);
 	}
 }

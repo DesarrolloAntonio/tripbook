@@ -8,19 +8,19 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Search;
 
 use OCA\Tripbook\Db\Place;
-use OCA\Tripbook\Service\CategoryLabels;
+use OCA\Tripbook\Service\PlaceCovers;
 use OCA\Tripbook\Service\PlaceLinks;
+use OCA\Tripbook\Service\PlaceSummary;
 use OCP\Search\SearchResultEntry;
 
 /**
  * Turns places into entries of the unified search.
  */
-final class PlaceSearchEntryFactory {
-	private const string SUBLINE_SEPARATOR = ' · ';
-
+final class PlaceSearchEntries {
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
-		private readonly CategoryLabels $categories,
+		private readonly PlaceCovers $covers,
+		private readonly PlaceSummary $summary,
 		private readonly PlaceLinks $links,
 	) {
 	}
@@ -29,23 +29,19 @@ final class PlaceSearchEntryFactory {
 	 * @param list<Place> $places of one user
 	 * @return list<SearchResultEntry>
 	 */
-	public function entries(string $userId, array $places): array {
-		$previews = $this->links->coverPreviews($userId, $places);
+	public function build(string $userId, array $places): array {
+		$previews = $this->covers->previews($userId, $places);
 		$icon = $this->links->appIcon();
 
 		return array_map(
 			fn (Place $place): SearchResultEntry => new SearchResultEntry(
 				$previews[$place->id] ?? '',
 				$place->name,
-				$this->subline($place),
+				$this->summary->line($place),
 				$this->links->place($place->id),
 				$icon,
 			),
 			$places,
 		);
-	}
-
-	private function subline(Place $place): string {
-		return implode(self::SUBLINE_SEPARATOR, array_filter([$place->locationText, $this->categories->name($place->category)]));
 	}
 }
