@@ -122,12 +122,9 @@ final class PlaceReferenceProviderTest extends TestCase {
 
 		$this->assertSame(PlaceReferences::RICH_OBJECT_TYPE, $reference->getRichObjectType());
 		$this->assertSame([
-			'id' => $id,
 			'name' => 'Hotel Sol',
 			'locationText' => 'Segovia',
 			'category' => 'hotel',
-			'categoryLabel' => 'Hotel',
-			'status' => 'visited',
 			'rating' => 4,
 			'coverUrl' => null,
 			'driveTime' => '1 h 20 min',

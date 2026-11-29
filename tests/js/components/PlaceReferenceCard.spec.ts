@@ -11,12 +11,9 @@ import PlaceReferenceCard from '../../../src/reference/PlaceReferenceCard.vue'
 
 function aReference(overrides: Partial<PlaceReference> = {}): PlaceReference {
 	return {
-		id: '0190a3f2-7c1e-7b52-9d3a-4f6e8a1b2c3d',
 		name: 'Hotel Sol',
 		locationText: 'Segovia',
 		category: 'hotel',
-		categoryLabel: 'Hotel',
-		status: 'planned',
 		rating: 4,
 		coverUrl: 'https://cloud.example.org/photo/preview',
 		driveTime: '1 h 20 min',

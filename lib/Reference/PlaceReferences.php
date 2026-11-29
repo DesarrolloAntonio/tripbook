@@ -18,8 +18,8 @@ use OCP\Collaboration\Reference\IReference;
 use OCP\Collaboration\Reference\Reference;
 
 /**
- * The preview of a place for a link to it: plain fields for clients that only know Open Graph
- * previews, and the rich object that the Tripbook reference widget draws its card from.
+ * The preview of a place for a link to it: plain fields (title, description, image) that clients
+ * without the Tripbook widget show, and the rich object the widget draws its card from.
  */
 final class PlaceReferences {
 	/** The type of the rich object; the front end registers its widget under the same name. */
@@ -54,12 +54,9 @@ final class PlaceReferences {
 		$reference->setImageUrl($coverUrl);
 		$reference->setUrl($url);
 		$reference->setRichObject(self::RICH_OBJECT_TYPE, [
-			'id' => $place->id,
 			'name' => $place->name,
 			'locationText' => $place->locationText,
 			'category' => $place->category,
-			'categoryLabel' => $categoryLabel,
-			'status' => $place->status,
 			'rating' => $place->rating,
 			'coverUrl' => $coverUrl,
 			'driveTime' => $driveTime,
