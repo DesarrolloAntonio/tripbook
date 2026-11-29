@@ -33,6 +33,8 @@ final class PlaceValidator implements EntityValidator {
 	public const int MAX_TAG_LENGTH = 64;
 	public const int MAX_DESCRIPTION_LENGTH = 100_000;
 	public const int MAX_LOCATION_TEXT_LENGTH = 255;
+	public const float MAX_LATITUDE = 90.0;
+	public const float MAX_LONGITUDE = 180.0;
 	/** Decimals kept of a coordinate (about 1 cm). */
 	public const int COORDINATE_DECIMALS = 7;
 
@@ -111,8 +113,8 @@ final class PlaceValidator implements EntityValidator {
 			'name' => $this->name($value),
 			'description' => $this->optionalString($value, self::MAX_DESCRIPTION_LENGTH),
 			'locationText' => $this->optionalString($value, self::MAX_LOCATION_TEXT_LENGTH),
-			'latitude' => $this->coordinate($value, 90.0),
-			'longitude' => $this->coordinate($value, 180.0),
+			'latitude' => $this->coordinate($value, self::MAX_LATITUDE),
+			'longitude' => $this->coordinate($value, self::MAX_LONGITUDE),
 			'category' => $this->oneOf($value, self::CATEGORIES),
 			'status' => $this->oneOf($value, self::STATUSES),
 			'rating' => $this->rating($value),

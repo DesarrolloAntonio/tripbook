@@ -9,6 +9,7 @@ namespace OCA\Tripbook\Http;
 
 use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\ConfigLexicon;
+use OCA\Tripbook\Sync\Validator\PlaceValidator;
 use OCP\IAppConfig;
 
 /**
@@ -16,8 +17,6 @@ use OCP\IAppConfig;
  */
 class NominatimClient {
 	public const int LIMIT = 5;
-	private const float MAX_LATITUDE = 90.0;
-	private const float MAX_LONGITUDE = 180.0;
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
@@ -64,7 +63,7 @@ class NominatimClient {
 		}
 		$lat = (float)$item['lat'];
 		$lon = (float)$item['lon'];
-		if (abs($lat) > self::MAX_LATITUDE || abs($lon) > self::MAX_LONGITUDE) {
+		if (abs($lat) > PlaceValidator::MAX_LATITUDE || abs($lon) > PlaceValidator::MAX_LONGITUDE) {
 			return null;
 		}
 		return ['lat' => $lat, 'lon' => $lon, 'label' => $label];
