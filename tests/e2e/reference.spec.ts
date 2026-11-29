@@ -40,7 +40,7 @@ test('a pasted place link resolves to a rich object and the widget draws it', as
 	expect(resolved.status()).toBe(200)
 	const reference = (await resolved.json()).ocs.data.references[link]
 	expect(reference.richObjectType).toBe(WIDGET_TYPE)
-	expect(reference.richObject).toMatchObject({ id: placeId, name: PLACE_NAME, locationText: 'Segovia', category: 'hotel', rating: 4 })
+	expect(reference.richObject).toMatchObject({ name: PLACE_NAME, locationText: 'Segovia', category: 'hotel', rating: 4 })
 
 	// Text and Talk load the script on RenderReferenceEvent; here the page loads it directly.
 	await login(page)

@@ -9,7 +9,7 @@ import { PLACE_REFERENCE_TYPE } from '../../src/reference/placeReference.ts'
 
 import '../../src/reference.ts'
 
-const aReference = () => ({ id: 'x', name: 'Hotel Sol', category: 'hotel', categoryLabel: 'Hotel', status: 'planned', locationText: null, rating: null, coverUrl: null, driveTime: null, url: 'https://cloud.example.org/p' })
+const aReference = () => ({ name: 'Hotel Sol', category: 'hotel', locationText: null, rating: null, coverUrl: null, driveTime: null, url: 'https://cloud.example.org/p' })
 
 describe('reference entry', () => {
 	it('registers the place widget, which renders the card and cleans up', () => {
