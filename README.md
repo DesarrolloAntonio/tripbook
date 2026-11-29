@@ -51,7 +51,8 @@ A place link pasted in Talk or Text shows as a card:
   insert them.
 - **Databases**: SQLite, MySQL/MariaDB and PostgreSQL, all tested.
 - Daily cleanup of old tombstones, push results, stale sync clients and
-  autofill drafts; all of a user's data is removed when the user is deleted.
+  autofill drafts; autofill requests stuck for 30 minutes are ended every
+  5 minutes; all of a user's data is removed when the user is deleted.
 
 ## Configuration
 
@@ -232,4 +233,5 @@ configures with `occ`.
 
 ## License
 
-AGPL-3.0-or-later.
+AGPL-3.0-or-later. The app icon is the `bag-suitcase` glyph of
+[Material Design Icons](https://pictogrammers.com/library/mdi/) by Pictogrammers (Apache-2.0).
