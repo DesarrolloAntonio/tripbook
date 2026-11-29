@@ -7,8 +7,17 @@
 These are the steps for the maintainer, once, to publish the app in the Nextcloud
 app store, and then for every release.
 
-The repository URL in the files uses the placeholder `tripbook-app/tripbook`;
-replace it everywhere with the real `owner/repo` (see "Placeholders" below).
+## Before the first release
+
+- [ ] **Repository**: replace the placeholder `tripbook-app/tripbook` with the
+  real `owner/repo` (see "Placeholders" below).
+- [ ] **Donation URL**: set `Application::DONATION_URL` (null hides the Donate
+  button) and add the same URL as `<donation>` to `appinfo/info.xml` (a unit
+  test checks that they agree).
+- [ ] **Name**: confirm the final app name ("Tripbook" is a working name).
+- [ ] **Spanish**: have `l10n/es.json` read by a native speaker.
+- [ ] **Screenshots**: regenerate them (`npm run screenshots`) if the interface
+  changed.
 
 ## One-time setup
 
@@ -71,18 +80,22 @@ In the repository, Settings, Secrets and variables, Actions, add:
    `build/tripbook-<version>.tar.gz`. It ships only what Nextcloud needs
    (`appinfo`, `lib`, `templates`, `img`, `l10n`, built `css`, `js` and `dist`,
    licences, README, CHANGELOG, `openapi.json`); the list is `SHIPPED_PATHS` in
-   the script.
+   the script, the single source of what ships. The built JavaScript and CSS
+   keep their source maps on purpose (they help debugging; the tarball stays
+   under 4 MB).
 4. Tag and publish a release on GitHub. The tag is the version, optionally with
-   a `v` prefix (`v0.2.0`); the workflow refuses a tag that differs from the
+   a `v` prefix (`v<version>`); the workflow refuses a tag that differs from the
    version in `appinfo/info.xml`:
 
    ```bash
-   git tag v0.2.0 && git push origin v0.2.0
-   gh release create v0.2.0 --title "0.2.0" --notes-file <(sed -n '/## \[0.2.0\]/,/## \[0.1.9\]/p' CHANGELOG.md)
+   git tag v<version> && git push origin v<version>
+   gh release create v<version> --title "<version>" --notes-file <(awk -v v="<version>" '/^## \[/ { if (found) exit; found = index($0, "[" v "]") } found' CHANGELOG.md)
    ```
 5. Publishing the release runs `.github/workflows/appstore-build-publish.yml`,
    which builds the tarball, signs it, attaches `tripbook-<version>.tar.gz` and
-   its signature to the release and uploads the release to the app store. Check
+   its signature to the release and uploads the release to the app store. A
+   GitHub **pre-release** is ignored by the workflow (nothing is built or
+   published); publish a normal release for that. Check
    the run in the Actions tab and the release on
    `https://apps.nextcloud.com/apps/tripbook`.
 
@@ -107,8 +120,8 @@ The repository `tripbook-app/tripbook` is a placeholder. Search and replace it
 (`git grep -n tripbook-app`) in:
 
 - `appinfo/info.xml` (website, bugs, repository and the screenshot URLs),
-- `lib/AppInfo/Application.php` (`REPOSITORY_URL`),
-- `README.md` (mentions the placeholder; edit the sentence too).
+- `lib/AppInfo/Application.php` (`REPOSITORY_URL`); a unit test checks that
+  `info.xml` agrees with it.
 
 Donation: when there is a donation page, set `Application::DONATION_URL` and add
 the same URL as `<donation>` to `appinfo/info.xml` (a unit test checks they

@@ -96,24 +96,6 @@ the provider (many run their tasks in background jobs too, which a
 finished without the AI's texts. The web form waits two minutes, then offers to
 keep waiting.
 
-## Before release
-
-- **Donation URL**: set `Application::DONATION_URL` (null hides the Donate
-  button) and add the same URL as `<donation>` to `appinfo/info.xml` (a unit
-  test checks that they agree).
-- **Repository and bug tracker**: `Application::REPOSITORY_URL`
-  (`https://github.com/tripbook-app/tripbook`) is a placeholder organisation;
-  set the real repository there and in the `<bugs>` element of
-  `appinfo/info.xml` (also checked by a unit test).
-- **App store**: create the app signing certificate, register the app on
-  apps.nextcloud.com and publish the release; the steps are in
-  [`docs/RELEASING.md`](docs/RELEASING.md).
-- **Spanish**: have the translation (`l10n/es.json`) read by a native speaker.
-- **Name**: confirm the final app name ("Tripbook" is a working name) before
-  publishing.
-- Regenerate the screenshots (`npm run screenshots`) when the interface
-  changes.
-
 ## Privacy
 
 The server sends data to these external services:
@@ -217,8 +199,11 @@ Playwright serves with `php -S` on port 8089 (`E2E_PORT`). Build the app first
 own is not installed, for example
 `CHROMIUM_PATH=/usr/bin/chromium npm run test:e2e`. They create their own
 places and remove them afterwards, and stub the routing service and the web
-lookups; they are not part of the continuous integration, which has no
-Nextcloud install.
+lookups. The continuous integration runs them too (`.github/workflows/e2e.yml`,
+against a Nextcloud server it sets up).
+
+Maintainers: releasing and publishing to the app store is described in
+[`docs/RELEASING.md`](docs/RELEASING.md).
 
 ### Translations
 

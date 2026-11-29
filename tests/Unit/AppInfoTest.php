@@ -27,6 +27,18 @@ final class AppInfoTest extends TestCase {
 		$this->assertSame(Application::REPOSITORY_URL . '/issues', (string)$this->info()->bugs);
 	}
 
+	public function testRepositoryLinksShareTheBaseOfTheRepositoryUrl(): void {
+		$info = $this->info();
+		$this->assertSame(Application::REPOSITORY_URL, (string)$info->website);
+		$this->assertSame(Application::REPOSITORY_URL . '.git', (string)$info->repository);
+
+		$rawBase = str_replace('https://github.com/', 'https://raw.githubusercontent.com/', Application::REPOSITORY_URL) . '/main/docs/screenshots/';
+		$this->assertNotEmpty($info->screenshot);
+		foreach ($info->screenshot as $screenshot) {
+			$this->assertStringStartsWith($rawBase, (string)$screenshot);
+		}
+	}
+
 	public function testNavigationEntryOpensThePageRoute(): void {
 		$this->assertSame('tripbook.page.index', (string)$this->info()->navigations->navigation->route);
 	}
