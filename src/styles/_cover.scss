@@ -5,6 +5,7 @@ $cover-aspect: 4 / 3;
 // Nextcloud has no variable for the size of a heading, and these titles sit on a photo, not in the page flow.
 $title-size-card: 1.15em;
 $title-size-hero: 1.4em;
+$title-size-banner: 1.8em;
 
 // A pill laid over a photo: the theme background keeps whatever it holds legible on any picture.
 @mixin chip {

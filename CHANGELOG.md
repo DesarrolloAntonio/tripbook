@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-11-30
+
+### Added
+
+- A banner over the unfiltered grid with the cover of one of the places and the place and collection counts
+
 ## [0.2.0] - 2026-11-29
 
 ### Added

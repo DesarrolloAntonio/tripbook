@@ -12,6 +12,9 @@ export const CARD_PREVIEW_WIDTH = 400
 /** The sidebar is wider than a card: its cover needs a sharper picture. */
 export const HERO_PREVIEW_WIDTH = 800
 
+/** The banner over the grid spans the whole content area. */
+export const BANNER_PREVIEW_WIDTH = 1600
+
 export interface PreviewSize {
 	width: number
 	height: number

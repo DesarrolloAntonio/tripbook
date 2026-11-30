@@ -5,12 +5,13 @@
 
 <script setup lang="ts">
 import { t } from '@nextcloud/l10n'
-import { computed } from 'vue'
+import { computed, ref, watchEffect } from 'vue'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import ActiveFilterChips from '../components/ActiveFilterChips.vue'
 import CollectionHeader from '../components/CollectionHeader.vue'
 import EmptyState from '../components/EmptyState.vue'
 import FiltersBar from '../components/FiltersBar.vue'
+import PlacesBanner from '../components/PlacesBanner.vue'
 import PlacesGrid from '../components/PlacesGrid.vue'
 import { usePlaceFilterEditing } from '../composables/usePlaceFilterEditing.ts'
 import { useRoutePlaceQuery } from '../composables/useRoutePlaceQuery.ts'
@@ -19,8 +20,11 @@ import { reportError } from '../reportError.ts'
 import { useCollectionsStore } from '../stores/collections.ts'
 import { usePlacesStore } from '../stores/places.ts'
 import { useSettingsStore } from '../stores/settings.ts'
+import { useStatsStore } from '../stores/stats.ts'
+import { pickBannerPlace } from '../utils/bannerPlace.ts'
 
 const places = usePlacesStore()
+const stats = useStatsStore()
 const collections = useCollectionsStore()
 const settings = useSettingsStore()
 const { filter, collectionId, collectionFixed, apply, clear } = usePlaceFilterEditing()
@@ -29,6 +33,13 @@ useRoutePlaceQuery()
 const collection = computed(() => collectionId.value === undefined ? undefined : collections.find(collectionId.value))
 const isEmpty = computed(() => places.loaded && places.items.length === 0)
 const isFiltered = computed(() => activeFilterKeys(filter.value).length > 0)
+
+const bannerPlaceId = ref<string>()
+const bannerPlace = computed(() => pickBannerPlace(places.items, bannerPlaceId.value))
+watchEffect(() => {
+	bannerPlaceId.value = bannerPlace.value?.id
+})
+const showBanner = computed(() => collection.value === undefined && !isFiltered.value && !isEmpty.value && stats.stats !== null)
 
 async function loadMore(): Promise<void> {
 	try {
@@ -48,6 +59,12 @@ async function loadMore(): Promise<void> {
 			:hiddenNoTravel="places.hiddenNoTravel"
 			:collectionFixed="collectionFixed"
 			@update:filter="apply" />
+		<!-- Under the search bar: the start of the content's first row belongs to the navigation toggle. -->
+		<PlacesBanner
+			v-if="showBanner && bannerPlace"
+			:place="bannerPlace"
+			:placeCount="stats.stats?.all ?? 0"
+			:collectionCount="collections.items.length" />
 		<ActiveFilterChips :filter="filter" @remove="apply(withoutFilter(filter, $event))" />
 		<EmptyState v-if="isEmpty" :filtered="isFiltered" @clearFilters="clear" />
 		<PlacesGrid
