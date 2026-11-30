@@ -126,6 +126,7 @@ OC.L10N.register(
     "Photos" : "Fotos",
     "_%n star_::_%n stars_" : ["%n estrella","%n estrellas","%n estrellas"],
     "Your next adventures" : "Tus próximas aventuras",
+    "Show {name}" : "Mostrar {name}",
     "{places} in {collections}" : "{places} en {collections}",
     "_%n place_::_%n places_" : ["%n lugar","%n lugares","%n lugares"],
     "_%n collection_::_%n collections_" : ["%n colección","%n colecciones","%n colecciones"],

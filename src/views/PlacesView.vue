@@ -21,7 +21,7 @@ import { useCollectionsStore } from '../stores/collections.ts'
 import { usePlacesStore } from '../stores/places.ts'
 import { useSettingsStore } from '../stores/settings.ts'
 import { useStatsStore } from '../stores/stats.ts'
-import { pickBannerPlace } from '../utils/bannerPlace.ts'
+import { pickBannerPlaces } from '../utils/bannerPlace.ts'
 
 const places = usePlacesStore()
 const stats = useStatsStore()
@@ -34,10 +34,14 @@ const collection = computed(() => collectionId.value === undefined ? undefined :
 const isEmpty = computed(() => places.loaded && places.items.length === 0)
 const isFiltered = computed(() => activeFilterKeys(filter.value).length > 0)
 
-const bannerPlaceId = ref<string>()
-const bannerPlace = computed(() => pickBannerPlace(places.items, bannerPlaceId.value))
+const bannerPlaceIds = ref<string[]>([])
+const bannerPlaces = computed(() => pickBannerPlaces(places.items, bannerPlaceIds.value))
 watchEffect(() => {
-	bannerPlaceId.value = bannerPlace.value?.id
+	const ids = bannerPlaces.value.map((place) => place.id)
+	// Only a real change: a new but equal array would pick again, endlessly.
+	if (ids.join() !== bannerPlaceIds.value.join()) {
+		bannerPlaceIds.value = ids
+	}
 })
 const showBanner = computed(() => collection.value === undefined && !isFiltered.value && !isEmpty.value && stats.stats !== null)
 
@@ -61,8 +65,8 @@ async function loadMore(): Promise<void> {
 			@update:filter="apply" />
 		<!-- Under the search bar: the start of the content's first row belongs to the navigation toggle. -->
 		<PlacesBanner
-			v-if="showBanner && bannerPlace"
-			:place="bannerPlace"
+			v-if="showBanner && bannerPlaces.length > 0"
+			:places="bannerPlaces"
 			:placeCount="stats.stats?.all ?? 0"
 			:collectionCount="collections.items.length" />
 		<ActiveFilterChips :filter="filter" @remove="apply(withoutFilter(filter, $event))" />

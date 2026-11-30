@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-11-30
+
+### Changed
+
+- The banner is a slideshow of up to five covers: it fades to the next one every few seconds,
+  holds while the pointer or the focus is on it, has dots to jump to a cover, and does not move
+  on its own for users who ask for reduced motion
+
 ## [0.2.1] - 2026-11-30
 
 ### Added

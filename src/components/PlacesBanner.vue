@@ -8,33 +8,67 @@ import type { PlaceSummary } from '../api/types.ts'
 import type { WithCover } from '../utils/bannerPlace.ts'
 
 import { n, t } from '@nextcloud/l10n'
-import { computed } from 'vue'
+import { computed, ref, watchEffect } from 'vue'
 import CoverOverlay from './CoverOverlay.vue'
 import { photoPreviewUrl } from '../api/photos.ts'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
+import { useSlideshow } from '../composables/useSlideshow.ts'
 import { BANNER_PREVIEW_WIDTH, coverPreviewSize } from '../utils/coverPreview.ts'
 
+type BannerPlace = WithCover<Pick<PlaceSummary, 'id' | 'name' | 'coverPhotoId'>>
+
 const props = defineProps<{
-	/** The place whose cover fills the banner. */
-	place: WithCover<Pick<PlaceSummary, 'id' | 'name' | 'coverPhotoId'>>
+	/** The places whose covers the banner shows in turn; at least one. */
+	places: BannerPlace[]
 	placeCount: number
 	collectionCount: number
 }>()
 
 const { placeLocation } = usePlaceNavigation()
+const { index, show, hold, release } = useSlideshow(computed(() => props.places.length))
 
 const previewSize = coverPreviewSize(BANNER_PREVIEW_WIDTH)
-const imageUrl = computed(() => photoPreviewUrl(props.place.coverPhotoId, previewSize.width, previewSize.height))
+const current = computed(() => props.places[index.value] ?? props.places[0])
 const summary = computed(() => t('tripbook', '{places} in {collections}', {
 	places: n('tripbook', '%n place', '%n places', props.placeCount),
 	collections: n('tripbook', '%n collection', '%n collections', props.collectionCount),
 }))
+
+// Only the covers shown so far and the next one are loaded, not every slide up front.
+const loaded = ref(new Set<string>())
+watchEffect(() => {
+	const next = props.places[(index.value + 1) % props.places.length]
+	for (const place of [current.value, next]) {
+		if (place !== undefined) {
+			loaded.value.add(place.id)
+		}
+	}
+})
+function imageUrl(place: BannerPlace): string {
+	return photoPreviewUrl(place.coverPhotoId, previewSize.width, previewSize.height)
+}
 </script>
 
 <template>
-	<section class="places-banner">
+	<section
+		class="places-banner"
+		:aria-label="t('tripbook', 'Your next adventures')"
+		aria-roledescription="carousel"
+		@mouseenter="hold"
+		@mouseleave="release"
+		@focusin="hold"
+		@focusout="release">
 		<CoverOverlay>
-			<img class="places-banner__image" :src="imageUrl" alt="">
+			<div class="places-banner__slides">
+				<template v-for="(place, slide) in places" :key="place.id">
+					<img
+						v-if="loaded.has(place.id)"
+						class="places-banner__image"
+						:class="{ 'places-banner__image--current': slide === index }"
+						:src="imageUrl(place)"
+						alt="">
+				</template>
+			</div>
 			<template #bottom>
 				<div class="places-banner__text">
 					<div>
@@ -45,9 +79,21 @@ const summary = computed(() => t('tripbook', '{places} in {collections}', {
 							{{ summary }}
 						</p>
 					</div>
-					<RouterLink class="places-banner__credit" :to="placeLocation(place.id)">
-						{{ place.name }}
-					</RouterLink>
+					<div v-if="current" class="places-banner__side">
+						<RouterLink class="places-banner__credit" :to="placeLocation(current.id)" aria-live="polite">
+							{{ current.name }}
+						</RouterLink>
+						<div v-if="places.length > 1" class="places-banner__dots">
+							<button
+								v-for="(place, slide) in places"
+								:key="place.id"
+								type="button"
+								class="places-banner__dot"
+								:aria-label="t('tripbook', 'Show {name}', { name: place.name })"
+								:aria-current="slide === index"
+								@click="show(slide)" />
+						</div>
+					</div>
 				</div>
 			</template>
 		</CoverOverlay>
@@ -58,6 +104,10 @@ const summary = computed(() => t('tripbook', '{places} in {collections}', {
 @use '../styles/cover.scss';
 
 $banner-height: clamp(140px, 22vw, 280px);
+$fade: 1s ease-in-out;
+// Over a photo the theme colours do not apply (see CoverOverlay).
+$dot-color: #fff;
+$dot-size: 8px;
 
 .places-banner {
 	// The search bar above and the grid below bring their own spacing.
@@ -65,10 +115,29 @@ $banner-height: clamp(140px, 22vw, 280px);
 	border-radius: var(--border-radius-container-large);
 	overflow: hidden;
 
-	&__image {
+	&__slides {
+		display: grid;
 		height: $banner-height;
-		object-fit: cover;
 		background-color: var(--color-background-dark);
+	}
+
+	&__image {
+		grid-area: 1 / 1;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		// The banner is a thin strip of the photo: travel photos have sky on top, the place lower down.
+		object-position: 50% 65%;
+		opacity: 0;
+		transition: opacity $fade;
+
+		&--current {
+			opacity: 1;
+		}
+
+		@media (prefers-reduced-motion: reduce) {
+			transition: none;
+		}
 	}
 
 	&__text {
@@ -89,6 +158,13 @@ $banner-height: clamp(140px, 22vw, 280px);
 		margin: 0;
 	}
 
+	&__side {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: var(--default-grid-baseline);
+	}
+
 	&__credit {
 		color: inherit;
 		font-size: var(--font-size-small);
@@ -99,6 +175,40 @@ $banner-height: clamp(140px, 22vw, 280px);
 		&:focus-visible {
 			opacity: 1;
 			text-decoration: underline;
+		}
+	}
+
+	&__dots {
+		display: flex;
+	}
+
+	&__dot {
+		// The button is the size of a click target; the dot is drawn inside it.
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: calc(var(--default-grid-baseline) * 6);
+		height: calc(var(--default-grid-baseline) * 6);
+		min-height: 0;
+		margin: 0;
+		padding: 0;
+		border: none;
+		background: none;
+
+		&::after {
+			content: '';
+			width: $dot-size;
+			height: $dot-size;
+			border-radius: 50%;
+			background-color: $dot-color;
+			opacity: 0.5;
+			transition: opacity 0.2s;
+		}
+
+		&[aria-current='true']::after,
+		&:hover::after,
+		&:focus-visible::after {
+			opacity: 1;
 		}
 	}
 }
