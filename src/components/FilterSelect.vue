@@ -39,3 +39,14 @@ function choose(value: T | null): void {
 	min-width: calc(var(--default-grid-baseline) * 40);
 }
 </style>
+
+<style lang="scss">
+// NcSelect mounts its open list on the body, under the layer of NcPopover (z-index 100000):
+// the lists of the filters popover must open over it. Unscoped, as the list is not inside the
+// component; an open list belongs on top of anything, so this holds for every select.
+$over-popover: 100001;
+
+.nc-select__dropdown.vs__dropdown-menu.vs__dropdown-menu--floating {
+	--vs-dropdown-z-index: #{$over-popover};
+}
+</style>

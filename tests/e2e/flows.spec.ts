@@ -102,6 +102,11 @@ test('a user browses, filters, rates, maps, creates, uploads and collects', asyn
 
 	await test.step('filter by drive time', async () => {
 		await page.getByRole('button', { name: 'Filters' }).click()
+		// The first list opens over the popover's own fields: it must be on top, not under the popover.
+		const category = page.getByRole('combobox', { name: 'Category' })
+		await category.click()
+		await page.getByRole('option').first().click({ trial: true })
+		await category.click()
 		await page.getByRole('combobox', { name: 'Max drive time' }).click()
 		await page.getByRole('option', { name: 'Up to 2 h' }).click()
 		await page.keyboard.press('Escape')
