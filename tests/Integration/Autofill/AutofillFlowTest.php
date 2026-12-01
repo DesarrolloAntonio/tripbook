@@ -279,7 +279,7 @@ final class AutofillFlowTest extends TestCase {
 		$this->assertSame(['iron', 'views'], $draft['tags']);
 		$this->assertSame('Paris, Île-de-France', $draft['locationText']);
 		$this->assertSame('Eiffel Tower', $draft['name']);
-		$this->assertSame([self::SUGGESTION], $draft['photoSuggestions']);
+		self::assertSameObject([self::SUGGESTION], $draft['photoSuggestions']);
 		self::assertSameObject(['name' => 'wikipedia', 'latitude' => 'osm', 'longitude' => 'osm', 'locationText' => 'ai', 'description' => 'ai', 'category' => 'wikidata', 'link' => 'wikidata', 'tags' => 'ai'], $draft['fieldSources']);
 		self::assertContainsObject(['kind' => 'ai', 'url' => null], $result['sources']);
 		self::assertContainsObject(['kind' => 'wikipedia', 'url' => 'https://en.wikipedia.org/wiki/Eiffel_Tower'], $result['sources']);
