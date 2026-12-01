@@ -36,6 +36,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
  * Whatever an upstream does, the request must end as done or failed, never stay running.
  */
 final class AutofillJobTest extends OcsHttpTestCase {
+	use AssertsJsonObjects;
+
 	/** Nothing listens here: the connection is refused at once. */
 	private const string UNREACHABLE_PROXY = '127.0.0.1:1';
 	/** Hosts the proxy is not used for: the stub. */
@@ -147,7 +149,7 @@ final class AutofillJobTest extends OcsHttpTestCase {
 		$this->assertSame(48.8582599, $result['draft']['latitude']);
 		$this->assertSame(2.2945006, $result['draft']['longitude']);
 		$this->assertSame('Eiffel Tower, Paris, France', $result['draft']['locationText']);
-		$this->assertSame(
+		self::assertSameObject(
 			['name' => 'osm', 'latitude' => 'osm', 'longitude' => 'osm', 'locationText' => 'osm'],
 			$result['draft']['fieldSources'],
 			'nothing came from Wikipedia, which is unreachable',

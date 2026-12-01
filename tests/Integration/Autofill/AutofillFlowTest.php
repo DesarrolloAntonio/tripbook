@@ -55,6 +55,8 @@ use Psr\Log\NullLogger;
  * job, which the test then runs itself.
  */
 final class AutofillFlowTest extends TestCase {
+	use AssertsJsonObjects;
+
 	private const array LOCATION = ['lat' => 48.8584, 'lon' => 2.2945, 'label' => 'Eiffel Tower, Paris, France'];
 	private const array SUGGESTION = [
 		'thumbUrl' => 'https://upload.wikimedia.org/thumb/tower.jpg',
@@ -229,7 +231,7 @@ final class AutofillFlowTest extends TestCase {
 		$result = $this->fetch($id);
 
 		$this->assertSame('done', $result['status']);
-		$this->assertSame([
+		self::assertSameObject([
 			'name' => 'Eiffel Tower',
 			'latitude' => 48.8584,
 			'longitude' => 2.2945,
@@ -278,7 +280,7 @@ final class AutofillFlowTest extends TestCase {
 		$this->assertSame('Paris, Île-de-France', $draft['locationText']);
 		$this->assertSame('Eiffel Tower', $draft['name']);
 		$this->assertSame([self::SUGGESTION], $draft['photoSuggestions']);
-		$this->assertSame(['name' => 'wikipedia', 'latitude' => 'osm', 'longitude' => 'osm', 'locationText' => 'ai', 'description' => 'ai', 'category' => 'wikidata', 'link' => 'wikidata', 'tags' => 'ai'], $draft['fieldSources']);
+		self::assertSameObject(['name' => 'wikipedia', 'latitude' => 'osm', 'longitude' => 'osm', 'locationText' => 'ai', 'description' => 'ai', 'category' => 'wikidata', 'link' => 'wikidata', 'tags' => 'ai'], $draft['fieldSources']);
 		$this->assertContains(['kind' => 'ai', 'url' => null], $result['sources']);
 		$this->assertContains(['kind' => 'wikipedia', 'url' => 'https://en.wikipedia.org/wiki/Eiffel_Tower'], $result['sources']);
 	}

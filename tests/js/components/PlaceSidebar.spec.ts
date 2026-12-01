@@ -20,6 +20,7 @@ import { routes } from '../../../src/router.ts'
 import { useCollectionsStore } from '../../../src/stores/collections.ts'
 import { usePlacesStore } from '../../../src/stores/places.ts'
 import { useUiStore } from '../../../src/stores/ui.ts'
+import { clickInBody } from '../bodyPopups.ts'
 import { aCollection, aPhoto, aPlace, aSummary } from '../fixtures.ts'
 
 vi.mock('@nextcloud/dialogs')
@@ -211,13 +212,9 @@ describe('PlaceSidebar', () => {
 		const { wrapper, router } = await mountSidebar()
 
 		await wrapper.find('button[aria-label="Actions"]').trigger('click')
-		await flushPromises()
-		// The actions menu is a popover rendered into the body.
-		const menuItems = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'))
-		menuItems.find((item) => item.textContent?.trim() === 'Delete')?.click()
-		await flushPromises()
+		await clickInBody('menuitem', 'Delete')
 		expect(deletePlace).not.toHaveBeenCalled()
-		expect(wrapper.text()).toContain('This cannot be undone')
+		await vi.waitFor(() => expect(wrapper.text()).toContain('This cannot be undone'))
 
 		const confirm = wrapper.findAll('button').find((button) => button.text() === 'Delete' && button.attributes('role') !== 'menuitem')
 		await confirm?.trigger('click')
@@ -233,10 +230,7 @@ describe('PlaceSidebar', () => {
 		const { wrapper, router } = await mountSidebar()
 
 		await wrapper.find('button[aria-label="Actions"]').trigger('click')
-		await flushPromises()
-		const menuItems = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'))
-		menuItems.find((item) => item.textContent?.trim() === 'Edit')?.click()
-		await flushPromises()
+		await clickInBody('menuitem', 'Edit')
 
 		expect(router.currentRoute.value.name).toBe(RouteName.EditPlace)
 		expect(router.currentRoute.value.params.id).toBe('place-1')

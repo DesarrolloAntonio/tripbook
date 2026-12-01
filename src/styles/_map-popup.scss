@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 // The hover card of a place on the map. MapLibre builds it inside the map, outside of any component's scope.
 .map-popup {
 	// The card is only a hint: it must not take the pointer from the place below it (that would flicker).

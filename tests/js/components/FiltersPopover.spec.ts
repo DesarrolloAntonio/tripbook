@@ -11,6 +11,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import FiltersPopover from '../../../src/components/FiltersPopover.vue'
 import { listTags } from '../../../src/api/tags.ts'
+import { bodyElement, clickInBody } from '../bodyPopups.ts'
 
 vi.mock('../../../src/api/tags.ts')
 
@@ -118,13 +119,9 @@ describe('FiltersPopover', () => {
 		await mountPopover({ filter: { status: 'visited' } })
 		await open()
 
-		const category = document.querySelector<HTMLInputElement>('input[type="search"], input[role="combobox"]')
-		expect(category).not.toBeNull()
-		category?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
-		await flushPromises()
-		const hotels = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((option) => option.textContent?.includes('Hotels'))
-		hotels?.click()
-		await flushPromises()
+		const category = await bodyElement<HTMLInputElement>('input[type="search"], input[role="combobox"]')
+		category.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+		await clickInBody('option', 'Hotels')
 
 		expect(wrapper?.emitted('apply')).toEqual([[{ category: 'hotel' }]])
 	})
