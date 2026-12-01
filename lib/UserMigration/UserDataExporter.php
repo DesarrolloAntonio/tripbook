@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\UserMigration;
 
+use OCA\Tripbook\Db\CategoryRepository;
 use OCA\Tripbook\Db\CollectionRepository;
 use OCA\Tripbook\Db\MembershipRepository;
 use OCA\Tripbook\Db\Photo;
@@ -21,7 +22,7 @@ use OCP\UserMigration\UserMigrationException;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * Writes a user's collections, places, memberships, photo records and settings (JSON files, see
+ * Writes a user's categories, collections, places, memberships, photo records and settings (JSON files, see
  * ExportLayout) into a user export. Not exported: travel times (recalculated on import),
  * tombstones, autofill requests and sync clients. Photo files are not exported either: the
  * files migrator exports them with the user's Files, and each photo record names its file by
@@ -39,12 +40,13 @@ final class UserDataExporter {
 		private readonly PhotoRepository $photos,
 		private readonly PhotoFiles $photoFiles,
 		private readonly SettingsService $settings,
+		private readonly CategoryRepository $categories,
 	) {
 	}
 
 	public function estimateKib(string $userId): int {
 		$records = $this->places->countLive($userId) + $this->collections->countLive($userId)
-			+ $this->memberships->countLive($userId) + $this->photos->countLive($userId);
+			+ $this->memberships->countLive($userId) + $this->photos->countLive($userId) + $this->categories->countLive($userId);
 		return $records * self::KIB_PER_RECORD;
 	}
 
@@ -57,6 +59,7 @@ final class UserDataExporter {
 			EntityType::Place->value => $this->records($this->places->findAllLive($userId)),
 			EntityType::Membership->value => $this->records($this->memberships->findAllLive($userId)),
 			EntityType::Photo->value => array_map(fn (Photo $photo): array => $this->photoRecord($userId, $photo), $this->photos->findAllLive($userId)),
+			EntityType::Category->value => $this->records($this->categories->findAllLive($userId)),
 		];
 		foreach (EntityType::cases() as $type) {
 			$this->write($destination, ExportLayout::entities($type), $records[$type->value]);

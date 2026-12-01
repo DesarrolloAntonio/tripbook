@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\UserMigration;
 
+use OCA\Tripbook\AppInfo\Application;
+use OCA\Tripbook\Db\CategoryRepository;
 use OCA\Tripbook\Db\CollectionRepository;
 use OCA\Tripbook\Db\MembershipRepository;
 use OCA\Tripbook\Db\PhotoRepository;
@@ -36,7 +38,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 final class UserDataImporter {
 	private const string ID = 'id';
 
-	/** @var array<string, CollectionRepository|PlaceRepository|MembershipRepository|PhotoRepository> entity type => repository */
+	/** @var array<string, CategoryRepository|CollectionRepository|PlaceRepository|MembershipRepository|PhotoRepository> entity type => repository */
 	private readonly array $repositories;
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
@@ -50,8 +52,10 @@ final class UserDataImporter {
 		CollectionRepository $collections,
 		MembershipRepository $memberships,
 		PhotoRepository $photos,
+		CategoryRepository $categories,
 	) {
 		$this->repositories = [
+			EntityType::Category->value => $categories,
 			EntityType::Collection->value => $collections,
 			EntityType::Place->value => $places,
 			EntityType::Membership->value => $memberships,
@@ -69,7 +73,7 @@ final class UserDataImporter {
 
 		$records = [];
 		foreach (EntityType::cases() as $type) {
-			$records[$type->value] = $this->readRecords($source, ExportLayout::entities($type));
+			$records[$type->value] = $this->hasFile($source, $type) ? $this->readRecords($source, ExportLayout::entities($type)) : [];
 		}
 		$this->assertIdsFree($records);
 		[$records[EntityType::Photo->value], $paths] = $this->withoutPaths($records[EntityType::Photo->value]);
@@ -79,13 +83,19 @@ final class UserDataImporter {
 		$this->photoLinker->queue($userId, $paths);
 
 		$output->writeln(sprintf(
-			'Imported %d collections, %d places, %d memberships and %d photos; %d photos will get their files in a background job once the import is finished.',
+			'Imported %d categories, %d collections, %d places, %d memberships and %d photos; %d photos will get their files in a background job once the import is finished.',
+			count($records[EntityType::Category->value]),
 			count($records[EntityType::Collection->value]),
 			count($records[EntityType::Place->value]),
 			count($records[EntityType::Membership->value]),
 			count($records[EntityType::Photo->value]),
 			count($paths),
 		));
+	}
+
+	private function hasFile(IImportSource $source, EntityType $type): bool {
+		return $type !== EntityType::Category
+			|| ($source->getMigratorVersion(Application::APP_ID) ?? 0) >= ExportLayout::FIRST_VERSION_WITH_CATEGORIES;
 	}
 
 	/**
@@ -174,7 +184,7 @@ final class UserDataImporter {
 	}
 
 	/**
-	 * The settings, then collections, places, memberships and photos in an order that satisfies
+	 * The settings, then categories, collections, places, memberships and photos in an order that satisfies
 	 * their references; a place's cover photo is set last, once the photo exists.
 	 *
 	 * @param array<string, mixed> $settings
@@ -186,7 +196,7 @@ final class UserDataImporter {
 		$this->connection->beginTransaction();
 		try {
 			$this->applySettings($userId, $settings);
-			foreach ([EntityType::Collection, EntityType::Place, EntityType::Membership, EntityType::Photo] as $type) {
+			foreach ([EntityType::Category, EntityType::Collection, EntityType::Place, EntityType::Membership, EntityType::Photo] as $type) {
 				foreach ($records[$type->value] as $record) {
 					$this->create($userId, $type, $record);
 				}

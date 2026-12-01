@@ -83,6 +83,17 @@ namespace OCA\Tripbook;
  *     description: ?string,
  * }
  *
+ * @psalm-type TripbookSyncCategory = array{
+ *     id: string,
+ *     version: int,
+ *     deleted: bool,
+ *     createdAt: string,
+ *     updatedAt: string,
+ *     name: string,
+ *     icon: string,
+ *     color: string,
+ * }
+ *
  * @psalm-type TripbookSyncMembership = array{
  *     id: string,
  *     version: int,
@@ -131,6 +142,7 @@ namespace OCA\Tripbook;
  *         collections: list<TripbookSyncCollection>,
  *         memberships: list<TripbookSyncMembership>,
  *         photos: list<TripbookSyncPhoto>,
+ *         categories: list<TripbookSyncCategory>,
  *         travel: list<TripbookSyncTravel>,
  *         settings: ?TripbookSyncSettings,
  *     },
@@ -139,6 +151,7 @@ namespace OCA\Tripbook;
  *         collections: list<string>,
  *         memberships: list<string>,
  *         photos: list<string>,
+ *         categories: list<string>,
  *     },
  * }
  *

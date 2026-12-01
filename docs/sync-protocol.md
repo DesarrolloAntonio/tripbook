@@ -24,7 +24,8 @@ explains the semantics.
   write of that user (all entity types share it). Timestamps (`createdAt`, `updatedAt`) are
   informative only and never used for sync.
 - Entity types: `place`, `collection`, `membership` (a place in a collection), `photo`
-  (see [Photos](#photos)), plus read-only `travel` and `settings` in pulls.
+  (see [Photos](#photos)), `category` (a category of the user's own, see
+  [Categories](#categories)), plus read-only `travel` and `settings` in pulls.
 
 ## Pull: `GET /pull?cursor=<int>&limit=<int>`
 
@@ -65,10 +66,15 @@ Response:
       "collectionId": "019a7c1e-6000-7000-8000-000000000001"
     }],
     "photos": [],
+    "categories": [{
+      "id": "019a7c1e-6000-7000-8000-000000000004", "version": 3, "deleted": false,
+      "createdAt": "2026-11-25T10:00:00+00:00", "updatedAt": "2026-11-25T10:00:00+00:00",
+      "name": "Restaurants", "icon": "silverware-fork-knife", "color": "red"
+    }],
     "travel": [{"placeId": "019a7c1e-5b2d-7c3e-9f00-1a2b3c4d5e6f", "durationS": 3600, "distanceM": 90000, "status": "ok", "version": 6}],
     "settings": {"home": {"lat": 40.25, "lon": -3.75, "label": null}, "photoFolder": "Tripbook", "version": 7}
   },
-  "deleted": {"places": ["019b0000-0000-7000-8000-000000000003"], "collections": [], "memberships": [], "photos": []}
+  "deleted": {"places": ["019b0000-0000-7000-8000-000000000003"], "collections": [], "memberships": [], "photos": [], "categories": []}
 }
 ```
 
@@ -97,19 +103,21 @@ membership was created, so the place now has a higher version and comes on a lat
 Pages are only consistent as a whole once `hasMore` is false.
 
 Clients therefore **store travel, membership and photo rows even when the referenced place
-or collection is not (yet) known locally**: no foreign-key constraints between these tables
+or collection is not (yet) known locally**, and places whose custom category is not known yet: no foreign-key constraints between these tables
 in the local database (no Room `ForeignKey`), and never drop such rows. The UI hides
 orphans (rows whose parent is unknown or deleted locally); the parent arrives on a later
 page of the same sync. Memberships and photos of a deleted place or collection are deleted
-by the server in the same version (cascade) and the travel row of a deleted place becomes
-`none`, so after a complete sync (`hasMore: false`) no orphan is left.
+by the server in the same version (cascade), the travel row of a deleted place becomes
+`none`, and the places of a deleted category move to `general` in the same version, so after
+a complete sync (`hasMore: false`) no orphan is left. Until then, show a place whose category
+is unknown as `general`.
 
 ### Reset
 
 ```json
 {"cursor": 0, "hasMore": false, "reset": true,
- "changes": {"places": [], "collections": [], "memberships": [], "photos": [], "travel": [], "settings": null},
- "deleted": {"places": [], "collections": [], "memberships": [], "photos": []}}
+ "changes": {"places": [], "collections": [], "memberships": [], "photos": [], "categories": [], "travel": [], "settings": null},
+ "deleted": {"places": [], "collections": [], "memberships": [], "photos": [], "categories": []}}
 ```
 
 `reset: true` means the client's cursor can no longer be served incrementally: it is newer
@@ -120,7 +128,7 @@ client wipes its synced state (keeping its outbox) and pulls again from cursor `
 ### Retention
 
 A daily server job physically deletes tombstones (deleted places, collections,
-memberships and photos) whose last change is older than `tombstone_days` (admin setting,
+memberships, photos and categories) whose last change is older than `tombstone_days` (admin setting,
 default 90 days) and raises the user's purge mark to the highest version it removed. A
 cursor of `0` is never reset by a purge, but **a client whose last successful pull is older
 than `tombstone_days` may get `reset: true`**: it can no longer be told what was deleted, so
@@ -182,7 +190,7 @@ Request body (JSON):
 - `mutations`: a list of at most **200** entries, applied in order.
   - `mutationId`: positive integer, strictly increasing within the batch and over the
     lifetime of the `clientId` (see the client guide).
-  - `type`: `place`, `collection`, `membership` or `photo`.
+  - `type`: `place`, `collection`, `membership`, `photo` or `category`.
   - `id`: the entity id (lowercase UUID v7).
   - `op`: `upsert` (create or update) or `delete`.
   - `baseVersion`: the row version the client's edit was based on (from the last pull or
@@ -228,7 +236,7 @@ Each result has:
 | `applied` / `null` | Written, or nothing to change (an identical upsert does not consume a version; `version` is the current one). Deleting an already deleted row is `applied` with the tombstone's version. | the row |
 | `applied` / `already_applied` | `mutationId <= lastMutationId` of this client, handled more than 30 days ago (its stored result was purged; see [Resent mutations](#resent-mutations)). Nothing is touched. `replayed: true`. | `null` |
 | `conflict` / `null` | Some submitted fields conflicted (see below); the others were applied. | the row after applying the rest |
-| `rejected` / `validation` | Invalid fields, unknown `type`. Nothing written. | `{"errors": {"field": "message"}}` |
+| `rejected` / `validation` | Invalid fields (a place `category` that is not a built-in one or a live category of the user included), unknown `type`. Nothing written. | `{"errors": {"field": "message"}}` |
 | `rejected` / `invalid_id` | `id` is not a lowercase UUID v7. | `null` |
 | `rejected` / `not_found` | Delete of an unknown id; an id that belongs to another user (indistinguishable from unknown); a membership whose place or collection is unknown or deleted; a new photo whose place is unknown or deleted. | `null` |
 | `rejected` / `deleted` | Upsert of a deleted row. Deleted rows are never resurrected. | the tombstone |
@@ -286,8 +294,29 @@ Highlights of the validation rules (shared by push and REST; a violation is
 | Field | Rules |
 |---|---|
 | `latitude`, `longitude` | `null` or numbers in -90..90 / -180..180, both set or both `null`. **Rounded to 7 decimals** (about 1 cm) before they are compared and stored: the server value may differ from the sent one in the last digits; store the value from `server`. |
+| `category` (place) | A built-in category (`general`, `place`, `hotel`, `tour`, `route`) or the id of a live category of the user (see [Categories](#categories)). Default `general`. |
 | `description` (place and collection) | `null` or a string of at most 100 000 characters (Markdown). |
 | `link`, `sourceUrl` | `null` or an absolute `http`/`https` URL with a host, at most 2048 bytes, without whitespace, control characters or backslashes. UTF-8 is allowed in the path, query and fragment, and in the host (IDN, e.g. `https://es.wikipedia.org/wiki/Peñíscola`). Stored exactly as sent (not punycode- or percent-encoded). |
+
+## Categories
+
+Besides the five built-in categories, which are fixed and which clients name and draw
+themselves, a user can have categories of their own (`type: "category"`). A place refers to
+one by putting its id in `category`.
+
+| Field | Rules |
+|---|---|
+| `name` | Required on create; 1 to 64 characters, trimmed. Need not be unique. |
+| `icon` | One key of the `icons` list of [`img/category-styles.json`](../img/category-styles.json): a [Material Design Icons](https://pictogrammers.com/library/mdi/) name such as `silverware-fork-knife`. Default: the first key. |
+| `color` | One key of the `colors` list of the same file, such as `red`. Default: the first key. Clients map each key to a colour of their own that carries a white icon. |
+
+- The lists only grow: a later version of the app may add keys, never remove one. Draw an
+  unknown key like the default.
+- **Deleting a category** moves its live places to `general`, with the version of the deletion
+  (a change of their `category` field, so a client edit of `category` based on an older
+  version conflicts). The places arrive in the same pull as the tombstone.
+- A place's `category` can only be set to a live category of the same user; keeping the
+  current value is always accepted.
 
 ## Photos
 
@@ -374,14 +403,15 @@ are ignored, any other unknown field is a `400`).
 
 | Method and path | Success | Notes |
 |---|---|---|
-| `GET /places` | `200` list | Filters `category`, `status`, `collection` (id; live memberships only), `tag` (exact, case-insensitive), `search` (case-insensitive text in name, locationText or description; `%` and `_` are literal), `minRating` (1..5; unrated places never match), `maxDriveSeconds` (>= 0; places without a drive time never match). `sort` is `name` (default), `updated`, `rating` or `travel`; `order` is `asc` or `desc` (default `desc` for `updated` and `rating`, else `asc`); unrated places and places without a drive time come last in either order and ties are ordered by id. Each item is a place row plus `travel`: `{durationS, distanceM, status}` of the requesting user, or `null` when none was calculated. The header `X-Tripbook-Hidden-No-Travel` is the number of places that `maxDriveSeconds` hid only because their drive time is unknown (`0` without that filter). |
+| `GET /places` | `200` list | Filters `category` (a built-in key or a category id), `status`, `collection` (id; live memberships only), `tag` (exact, case-insensitive), `search` (case-insensitive text in name, locationText or description; `%` and `_` are literal), `minRating` (1..5; unrated places never match), `maxDriveSeconds` (>= 0; places without a drive time never match). `sort` is `name` (default), `updated`, `rating` or `travel`; `order` is `asc` or `desc` (default `desc` for `updated` and `rating`, else `asc`); unrated places and places without a drive time come last in either order and ties are ordered by id. Each item is a place row plus `travel`: `{durationS, distanceM, status}` of the requesting user, or `null` when none was calculated. The header `X-Tripbook-Hidden-No-Travel` is the number of places that `maxDriveSeconds` hid only because their drive time is unknown (`0` without that filter). |
 | `GET /tags` | `200` list | `[{tag, count}]` over the live places; tags that differ only in case are one tag, shown in its most frequent spelling. Most used first, then by name. |
-| `GET /stats` | `200` | `{all, planned, visited, categories, collections}`: counts of the user's live places; `categories` by category, `collections` by collection id (live memberships); both are JSON objects, `{}` when empty. |
+| `GET /stats` | `200` | `{all, planned, visited, categories, collections}`: counts of the user's live places; `categories` by category (built-in key or custom category id), `collections` by collection id (live memberships); both are JSON objects, `{}` when empty. |
 | `GET /places/{id}` | `200` + `ETag` | |
 | `POST /places` | `201` + `ETag` | `id` optional (UUID v7); the server generates one when missing. |
 | `PUT /places/{id}` | `200` + `ETag` | Partial update: only the fields sent change. Requires `If-Match`. |
 | `DELETE /places/{id}` | `200` `{id, version}` | Cascades like a sync delete (photos, memberships). |
 | `GET/POST /collections`, `GET/PUT/DELETE /collections/{id}` | as places | List filter: `search` (name, description). |
+| `GET/POST /categories`, `GET/PUT/DELETE /categories/{id}` | as places | The user's own categories, listed by name. Deleting one moves its places to `general`. |
 | `GET/POST /memberships`, `GET/DELETE /memberships/{id}` | as places | No `PUT`: memberships are immutable (`405`). List filters: `placeId`, `collectionId`. Ordered by creation. |
 | `GET /places/{place}/photos` | `200` list | Live photos of the place ordered by `position`, then id. `404` for an unknown, deleted or foreign place. |
 | `POST /places/{place}/photos` | `201` + `ETag` | Like `POST /places`; the place is the one of the URL (a different `placeId` in the body is `400`). `404` for an unknown, deleted or foreign place. The image is uploaded afterwards ([Upload](#upload-put-photosidcontent)). |

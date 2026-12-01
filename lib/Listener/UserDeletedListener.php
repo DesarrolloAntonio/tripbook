@@ -28,6 +28,7 @@ final class UserDeletedListener implements IEventListener {
 		'tripbook_photos',
 		'tripbook_places',
 		'tripbook_collections',
+		'tripbook_categories',
 		'tripbook_travel',
 		PushResultStore::TABLE,
 		'tripbook_clients',

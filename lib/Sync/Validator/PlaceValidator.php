@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Sync\Validator;
 
+use OCA\Tripbook\Db\Category;
 use OCA\Tripbook\Db\Collection;
 use OCA\Tripbook\Db\Membership;
 use OCA\Tripbook\Db\Photo;
@@ -39,7 +40,7 @@ final class PlaceValidator implements EntityValidator {
 	public const int COORDINATE_DECIMALS = 7;
 
 	#[\Override]
-	public function validate(array $fields, Place|Collection|Membership|Photo|null $current): array {
+	public function validate(array $fields, Place|Collection|Membership|Photo|Category|null $current): array {
 		if ($current !== null && !$current instanceof Place) {
 			throw new \InvalidArgumentException('PlaceValidator only validates places');
 		}
@@ -86,7 +87,11 @@ final class PlaceValidator implements EntityValidator {
 		/** @psalm-suppress MixedAssignment */
 		foreach ($fields as $field => $value) {
 			try {
-				$valid[$field] = $this->normalize($field, $value);
+				$normalized = $this->normalize($field, $value);
+				// Whose category an id is needs the database (PlaceGuard): drafts keep built-in ones only.
+				if ($field !== 'category' || in_array($normalized, self::CATEGORIES, true)) {
+					$valid[$field] = $normalized;
+				}
 			} catch (\DomainException) {
 				// Left out of the draft: that is the purpose of this method.
 			}
@@ -115,7 +120,7 @@ final class PlaceValidator implements EntityValidator {
 			'locationText' => $this->optionalString($value, self::MAX_LOCATION_TEXT_LENGTH),
 			'latitude' => $this->coordinate($value, self::MAX_LATITUDE),
 			'longitude' => $this->coordinate($value, self::MAX_LONGITUDE),
-			'category' => $this->oneOf($value, self::CATEGORIES),
+			'category' => $this->category($value),
 			'status' => $this->oneOf($value, self::STATUSES),
 			'rating' => $this->rating($value),
 			'link', 'sourceUrl' => UrlField::validate($value),
@@ -162,6 +167,14 @@ final class PlaceValidator implements EntityValidator {
 		}
 		// Rounded, so that a value sent again compares equal to the stored one (no float churn).
 		return round((float)$value, self::COORDINATE_DECIMALS);
+	}
+
+	/** A built-in category, or the id of a custom one (PlaceGuard checks that it is a live category of the user). */
+	private function category(mixed $value): string {
+		if (!is_string($value) || (!in_array($value, self::CATEGORIES, true) && !Uuid::isV7($value))) {
+			throw new \DomainException('must be one of: ' . implode(', ', self::CATEGORIES) . ', or the id of one of your categories');
+		}
+		return $value;
 	}
 
 	/** @param list<string> $allowed */

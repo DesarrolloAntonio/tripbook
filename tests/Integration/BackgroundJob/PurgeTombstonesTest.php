@@ -26,7 +26,7 @@ use OCP\Server;
 use PHPUnit\Framework\TestCase;
 
 final class PurgeTombstonesTest extends TestCase {
-	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users', 'tripbook_clients', 'tripbook_push_results', 'tripbook_autofill'];
+	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users', 'tripbook_clients', 'tripbook_push_results', 'tripbook_autofill'];
 	private const int NOW = 1_800_000_000;
 	private const int DAY = 86400;
 
@@ -154,6 +154,19 @@ final class PurgeTombstonesTest extends TestCase {
 
 		$this->assertFalse($this->exists('tripbook_memberships', $membership));
 		$this->assertTrue($this->exists('tripbook_places', $place));
+	}
+
+	public function testPurgesCategoryTombstones(): void {
+		$old = $this->upsert($this->userId, 'category', ['name' => 'Old']);
+		$live = $this->upsert($this->userId, 'category', ['name' => 'Live']);
+		$this->delete($this->userId, 'category', $old);
+		$this->age('tripbook_categories', $old, 100);
+		$this->age('tripbook_categories', $live, 100);
+
+		$this->runJob();
+
+		$this->assertFalse($this->exists('tripbook_categories', $old));
+		$this->assertTrue($this->exists('tripbook_categories', $live));
 	}
 
 	public function testSetsPurgedVersionSoOldCursorsReset(): void {

@@ -34,7 +34,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Output\BufferedOutput;
 
 final class TripbookMigratorTest extends TestCase {
-	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users'];
+	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users'];
 
 	private IDBConnection $connection;
 	private EntityWriter $writer;
@@ -43,7 +43,7 @@ final class TripbookMigratorTest extends TestCase {
 	private IUser $source;
 	private IUser $target;
 
-	/** @var array{collection: string, placeWithCover: string, placeWithoutFile: string, coverPhoto: string, filePhoto: string, bareFilePhoto: string} */
+	/** @var array{collection: string, category: string, placeWithCover: string, placeWithoutFile: string, coverPhoto: string, filePhoto: string, bareFilePhoto: string} */
 	private array $ids;
 
 	protected function setUp(): void {
@@ -79,6 +79,7 @@ final class TripbookMigratorTest extends TestCase {
 		$uid = $this->source->getUID();
 		$this->ids = [
 			'collection' => Uuid::v7(),
+			'category' => Uuid::v7(),
 			'placeWithCover' => Uuid::v7(),
 			'placeWithoutFile' => Uuid::v7(),
 			'coverPhoto' => Uuid::v7(),
@@ -91,7 +92,8 @@ final class TripbookMigratorTest extends TestCase {
 			'locationText' => 'Pedraza, Segovia', 'category' => 'place', 'status' => 'planned', 'rating' => 5,
 			'link' => 'https://example.org', 'tags' => ['medieval', 'food'],
 		]);
-		$this->write($uid, 'place', $this->ids['placeWithoutFile'], ['name' => 'Anywhere']);
+		$this->write($uid, 'category', $this->ids['category'], ['name' => 'Viewpoints', 'icon' => 'binoculars', 'color' => 'teal']);
+		$this->write($uid, 'place', $this->ids['placeWithoutFile'], ['name' => 'Anywhere', 'category' => $this->ids['category']]);
 		$this->write($uid, 'membership', Uuid::v7(), ['placeId' => $this->ids['placeWithCover'], 'collectionId' => $this->ids['collection']]);
 		$this->write($uid, 'photo', $this->ids['coverPhoto'], ['placeId' => $this->ids['placeWithCover'], 'position' => 0, 'caption' => 'Square', 'attribution' => 'Someone']);
 		$this->write($uid, 'photo', $this->ids['filePhoto'], ['placeId' => $this->ids['placeWithCover'], 'position' => 1]);
@@ -322,6 +324,20 @@ final class TripbookMigratorTest extends TestCase {
 		$this->expectException(UserMigrationException::class);
 		$this->expectExceptionMessage('refers to something that is not in the export');
 		$this->import($archive);
+	}
+
+	public function testAnExportOfTheFirstVersionHasNoCategoriesAndIsStillImported(): void {
+		$archive = $this->export();
+		$this->deleteSource();
+		$archive->setMigratorVersions([$this->migrator->getId() => 1]);
+		unset($archive->files[ExportLayout::entities(EntityType::Category)]);
+		$places = json_decode($archive->files[ExportLayout::entities(EntityType::Place)], true);
+		$places = array_map(static fn (array $place): array => [...$place, 'category' => 'general'], $places);
+		$archive->files[ExportLayout::entities(EntityType::Place)] = json_encode($places);
+
+		$this->import($archive);
+
+		$this->assertCount(2, Server::get(PlaceRepository::class)->findAllLive($this->target->getUID()));
 	}
 
 	public function testANewerMigratorVersionCannotBeImported(): void {

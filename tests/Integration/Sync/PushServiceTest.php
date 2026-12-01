@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Tests\Integration\Sync;
 
+use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Db\PushResultStore;
 use OCA\Tripbook\Db\SyncClientRepository;
 use OCA\Tripbook\Exception\ClientForbidden;
@@ -25,7 +26,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 final class PushServiceTest extends TestCase {
-	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users', 'tripbook_clients', 'tripbook_push_results'];
+	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users', 'tripbook_clients', 'tripbook_push_results'];
 
 	private IDBConnection $connection;
 	private PushService $push;
@@ -101,6 +102,25 @@ final class PushServiceTest extends TestCase {
 		$this->assertNotNull($client);
 		$this->assertSame($this->userId, $client->userId);
 		$this->assertSame(9, $client->lastMutationId);
+	}
+
+	public function testCategoriesArePushedAndDeletingOneMovesItsPlacesToGeneral(): void {
+		$category = Uuid::v7();
+		$place = Uuid::v7();
+
+		$response = $this->push->push($this->userId, $this->clientId, [
+			self::mutation(1, 'category', $category, ['name' => 'Viewpoints', 'icon' => 'binoculars', 'color' => 'teal']),
+			self::mutation(2, 'place', $place, ['name' => 'Mirador', 'category' => $category]),
+			self::mutation(3, 'place', Uuid::v7(), ['name' => 'Elsewhere', 'category' => Uuid::v7()]),
+			self::mutation(4, 'category', $category, [], 'delete'),
+		]);
+
+		$this->assertSame(['applied', 'applied', 'rejected', 'applied'], array_column($response['results'], 'status'));
+		$this->assertSame('validation', $response['results'][2]['reason']);
+		$this->assertSame('binoculars', $response['results'][0]['server']['icon'] ?? null);
+		$moved = Server::get(PlaceRepository::class)->findOwned($this->userId, $place);
+		$this->assertSame('general', $moved?->category);
+		$this->assertSame($response['results'][3]['version'], $moved->version);
 	}
 
 	public function testReplayedBatchIsNotAppliedTwice(): void {
