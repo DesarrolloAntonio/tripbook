@@ -154,7 +154,7 @@ final class AutofillJobTest extends OcsHttpTestCase {
 			$result['draft']['fieldSources'],
 			'nothing came from Wikipedia, which is unreachable',
 		);
-		$this->assertSame(
+		self::assertSameObject(
 			[['kind' => 'osm', 'url' => 'https://www.openstreetmap.org/?mlat=48.8582599&mlon=2.2945006#map=17/48.8582599/2.2945006']],
 			$result['sources'],
 		);
