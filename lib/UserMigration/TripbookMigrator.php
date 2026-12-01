@@ -24,14 +24,14 @@ use Symfony\Component\Console\Output\OutputInterface;
 final class TripbookMigrator implements IMigrator, ISizeEstimationMigrator {
 	use TMigratorBasicVersionHandling;
 
-	protected int $version = ExportLayout::SCHEMA_VERSION;
-
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		private readonly UserDataExporter $exporter,
 		private readonly UserDataImporter $importer,
 		private readonly IL10N $l10n,
 	) {
+		// Set here: the trait declares the property with its own default.
+		$this->version = ExportLayout::SCHEMA_VERSION;
 	}
 
 	#[\Override]
@@ -65,6 +65,6 @@ final class TripbookMigrator implements IMigrator, ISizeEstimationMigrator {
 
 	#[\Override]
 	public function getDescription(): string {
-		return $this->l10n->t('Places, collections, photo links and settings of Tripbook. The photo files move with the Files.');
+		return $this->l10n->t('Places, categories, collections, photo links and settings of Tripbook. The photo files move with the Files.');
 	}
 }

@@ -12,7 +12,7 @@ use OCP\AppFramework\ORM\Attribute\Id;
 use OCP\DB\Schema\ColumnType;
 
 /**
- * Columns shared by every syncable row (places, collections, memberships, photos).
+ * Columns shared by every syncable row (places, collections, memberships, photos, categories).
  */
 trait SyncColumns {
 	/** Client-provided UUID v7 (lowercase). Must be set before insert. */

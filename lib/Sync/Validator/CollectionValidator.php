@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Sync\Validator;
 
+use OCA\Tripbook\Db\Category;
 use OCA\Tripbook\Db\Collection;
 use OCA\Tripbook\Db\Membership;
 use OCA\Tripbook\Db\Photo;
@@ -18,7 +19,7 @@ use OCA\Tripbook\Exception\ValidationFailed;
  */
 final class CollectionValidator implements EntityValidator {
 	#[\Override]
-	public function validate(array $fields, Place|Collection|Membership|Photo|null $current): array {
+	public function validate(array $fields, Place|Collection|Membership|Photo|Category|null $current): array {
 		if ($current !== null && !$current instanceof Collection) {
 			throw new \InvalidArgumentException('CollectionValidator only validates collections');
 		}

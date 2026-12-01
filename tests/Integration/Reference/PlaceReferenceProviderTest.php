@@ -38,7 +38,7 @@ use OCP\Server;
 use PHPUnit\Framework\TestCase;
 
 final class PlaceReferenceProviderTest extends TestCase {
-	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users'];
+	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users'];
 	private const int ONE_HOUR_TWENTY = 4800;
 
 	private IDBConnection $connection;
@@ -125,6 +125,7 @@ final class PlaceReferenceProviderTest extends TestCase {
 			'name' => 'Hotel Sol',
 			'locationText' => 'Segovia',
 			'category' => 'hotel',
+			'customCategory' => null,
 			'rating' => 4,
 			'coverUrl' => null,
 			'driveTime' => '1 h 20 min',
@@ -142,6 +143,38 @@ final class PlaceReferenceProviderTest extends TestCase {
 		$this->assertSame($this->canonicalLink($id), $reference->getUrl(), 'the canonical link, whichever form was pasted');
 		$this->assertNull($reference->getImageUrl());
 		$this->assertTrue($reference->getAccessible());
+	}
+
+	private function category(string $name, string $icon, string $color): string {
+		$id = Uuid::v7();
+		$result = $this->writer->apply($this->user->getUID(), new Mutation('category', $id, 'upsert', null, ['name' => $name, 'icon' => $icon, 'color' => $color]));
+		$this->assertSame('applied', $result->status, json_encode($result->server) ?: '');
+		return $id;
+	}
+
+	public function testCustomCategoryIsNamedAndDrawnInThePreview(): void {
+		$category = $this->category('Restaurants', 'silverware-fork-knife', 'red');
+		$id = $this->place('Casa Lucio', ['locationText' => 'Madrid', 'category' => $category]);
+
+		$reference = $this->resolve($this->link($id));
+
+		$this->assertSame('Madrid · Restaurants', $reference->getDescription());
+		$this->assertSame($category, $reference->getRichObject()['category']);
+		$this->assertSame(['name' => 'Restaurants', 'icon' => 'silverware-fork-knife', 'color' => 'red'], $reference->getRichObject()['customCategory']);
+	}
+
+	public function testCategoryChangesShowInTheCachedPreview(): void {
+		$userId = $this->user->getUID();
+		$category = $this->category('Restaurants', 'silverware-fork-knife', 'red');
+		$link = $this->link($this->place('Casa Lucio', ['category' => $category]));
+		$this->assertSame('Restaurants', $this->resolveCached($link)?->getDescription());
+
+		$this->writer->apply($userId, new Mutation('category', $category, 'upsert', Server::get(VersionClock::class)->current($userId), ['name' => 'Taverns']));
+		$this->assertSame('Taverns', $this->resolveCached($link)?->getDescription());
+
+		$this->writer->apply($userId, new Mutation('category', $category, 'delete', null, []));
+		$this->assertSame('General', $this->resolveCached($link)?->getDescription());
+		$this->assertNull($this->resolveCached($link)?->getRichObject()['customCategory']);
 	}
 
 	public function testPlaceWithoutOptionalFields(): void {

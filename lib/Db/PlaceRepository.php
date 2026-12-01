@@ -81,6 +81,14 @@ final class PlaceRepository extends SyncRepository {
 		return $lists;
 	}
 
+	/** @return list<Place> the user's live places in this category */
+	public function findLiveByCategory(string $userId, string $category): array {
+		return array_values(array_filter(
+			iterator_to_array($this->findBy(['userId' => $userId, 'category' => $category]), false),
+			static fn (Place $place): bool => !$place->deleted,
+		));
+	}
+
 	/** @return array<string, int> number of live places of the user per status */
 	public function countByStatus(string $userId): array {
 		return $this->countGroupedBy($userId, 'status');

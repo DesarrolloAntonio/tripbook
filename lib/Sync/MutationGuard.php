@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Sync;
 
+use OCA\Tripbook\Db\Category;
 use OCA\Tripbook\Db\Collection;
 use OCA\Tripbook\Db\Membership;
 use OCA\Tripbook\Db\Photo;
@@ -23,5 +24,5 @@ interface MutationGuard {
 	 * @param array<string, mixed> $fields normalized submitted fields
 	 * @return ApplyResult|null a rejected result (nothing is written), or null to continue
 	 */
-	public function check(string $userId, string $id, array $fields, Place|Collection|Membership|Photo|null $current): ?ApplyResult;
+	public function check(string $userId, string $id, array $fields, Place|Collection|Membership|Photo|Category|null $current): ?ApplyResult;
 }

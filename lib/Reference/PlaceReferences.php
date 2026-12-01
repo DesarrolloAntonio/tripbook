@@ -9,6 +9,7 @@ namespace OCA\Tripbook\Reference;
 
 use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Db\TravelRepository;
+use OCA\Tripbook\Service\CategoryLabels;
 use OCA\Tripbook\Service\DriveTime;
 use OCA\Tripbook\Service\PlaceCovers;
 use OCA\Tripbook\Service\PlaceLinks;
@@ -32,6 +33,7 @@ final class PlaceReferences {
 		private readonly PlaceCovers $covers,
 		private readonly PlaceSummary $summary,
 		private readonly DriveTime $driveTime,
+		private readonly CategoryLabels $categories,
 	) {
 	}
 
@@ -46,6 +48,8 @@ final class PlaceReferences {
 		$coverUrl = $this->covers->previews($userId, [$place])[$place->id] ?? null;
 		$travel = $this->travel->findByPlaceIds($userId, [$place->id])[$place->id] ?? null;
 		$driveTime = $this->driveTime->ofTravel($travel?->status, $travel?->durationS);
+		// The widget is drawn in other apps, without the user's categories at hand.
+		$customCategory = $this->categories->custom($userId, $place->category);
 
 		$reference = new Reference($referenceText);
 		$reference->setTitle($place->name);
@@ -56,6 +60,7 @@ final class PlaceReferences {
 			'name' => $place->name,
 			'locationText' => $place->locationText,
 			'category' => $place->category,
+			'customCategory' => $customCategory === null ? null : ['name' => $customCategory->name, 'icon' => $customCategory->icon, 'color' => $customCategory->color],
 			'rating' => $place->rating,
 			'coverUrl' => $coverUrl,
 			'driveTime' => $driveTime,

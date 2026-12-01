@@ -16,7 +16,10 @@ use OCA\Tripbook\Sync\EntityType;
  */
 final class ExportLayout {
 	/** The migrator's version: the user migration app refuses an export of a newer one. */
-	public const int SCHEMA_VERSION = 1;
+	public const int SCHEMA_VERSION = 2;
+
+	/** Exports of version 1 have no categories file: custom categories came with version 2. */
+	public const int FIRST_VERSION_WITH_CATEGORIES = 2;
 
 	public const string ROOT = 'tripbook/';
 	public const string SETTINGS = self::ROOT . 'settings.json';

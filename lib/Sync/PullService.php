@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Sync;
 
+use OCA\Tripbook\Db\CategoryRepository;
 use OCA\Tripbook\Db\CollectionRepository;
 use OCA\Tripbook\Db\MembershipRepository;
 use OCA\Tripbook\Db\PhotoRepository;
@@ -36,8 +37,8 @@ use OCP\IDBConnection;
  *     cursor: int,
  *     hasMore: bool,
  *     reset: bool,
- *     changes: array{places: list<Row>, collections: list<Row>, memberships: list<Row>, photos: list<Row>, travel: list<TravelRow>, settings: Settings|null},
- *     deleted: array{places: list<string>, collections: list<string>, memberships: list<string>, photos: list<string>}
+ *     changes: array{places: list<Row>, collections: list<Row>, memberships: list<Row>, photos: list<Row>, categories: list<Row>, travel: list<TravelRow>, settings: Settings|null},
+ *     deleted: array{places: list<string>, collections: list<string>, memberships: list<string>, photos: list<string>, categories: list<string>}
  * }
  */
 final class PullService {
@@ -59,6 +60,7 @@ final class PullService {
 		private readonly PhotoRepository $photos,
 		private readonly TravelRepository $travel,
 		private readonly PhotoFiles $photoFiles,
+		private readonly CategoryRepository $categories,
 	) {
 	}
 
@@ -160,12 +162,7 @@ final class PullService {
 
 		// 3. Hydrate only the page.
 		$page = self::page($top, $hasMore, false);
-		foreach ([
-			'places' => $this->places,
-			'collections' => $this->collections,
-			'memberships' => $this->memberships,
-			'photos' => $this->photos,
-		] as $name => $repository) {
+		foreach ($this->syncSources() as $name => $repository) {
 			$sourceKeys = $pageKeys[$name] ?? [];
 			$byId = $sourceKeys === [] ? [] : $repository->findOwnedByIds($userId, array_column($sourceKeys, 'id'));
 			foreach ($sourceKeys as $key) {
@@ -221,17 +218,26 @@ final class PullService {
 	}
 
 	/**
-	 * Every source of keys: the four sync tables and travel.
+	 * Every source of keys: the sync tables and travel.
 	 *
-	 * @return array{places: PlaceRepository, collections: CollectionRepository, memberships: MembershipRepository, photos: PhotoRepository, travel: TravelRepository}
+	 * @return array{places: PlaceRepository, collections: CollectionRepository, memberships: MembershipRepository, photos: PhotoRepository, categories: CategoryRepository, travel: TravelRepository}
 	 */
 	private function sources(): array {
+		return [...$this->syncSources(), self::TRAVEL => $this->travel];
+	}
+
+	/**
+	 * The tables of the syncable entities, by their name in a page.
+	 *
+	 * @return array{places: PlaceRepository, collections: CollectionRepository, memberships: MembershipRepository, photos: PhotoRepository, categories: CategoryRepository}
+	 */
+	private function syncSources(): array {
 		return [
 			'places' => $this->places,
 			'collections' => $this->collections,
 			'memberships' => $this->memberships,
 			'photos' => $this->photos,
-			self::TRAVEL => $this->travel,
+			'categories' => $this->categories,
 		];
 	}
 
@@ -260,8 +266,8 @@ final class PullService {
 			'cursor' => $cursor,
 			'hasMore' => $hasMore,
 			'reset' => $reset,
-			'changes' => ['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'travel' => [], 'settings' => null],
-			'deleted' => ['places' => [], 'collections' => [], 'memberships' => [], 'photos' => []],
+			'changes' => ['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => [], 'travel' => [], 'settings' => null],
+			'deleted' => ['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => []],
 		];
 	}
 }

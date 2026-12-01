@@ -47,8 +47,8 @@ final readonly class PlaceFilter {
 	/** @return array<string, string> the invalid criteria, by query parameter name */
 	public function errors(): array {
 		$errors = [];
-		if ($this->category !== null && !in_array($this->category, PlaceValidator::CATEGORIES, true)) {
-			$errors['category'] = 'must be one of: ' . implode(', ', PlaceValidator::CATEGORIES);
+		if ($this->category !== null && !in_array($this->category, PlaceValidator::CATEGORIES, true) && !Uuid::isV7($this->category)) {
+			$errors['category'] = 'must be one of: ' . implode(', ', PlaceValidator::CATEGORIES) . ', or a category id';
 		}
 		if ($this->status !== null && !in_array($this->status, PlaceValidator::STATUSES, true)) {
 			$errors['status'] = 'must be one of: ' . implode(', ', PlaceValidator::STATUSES);

@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Sync;
 
+use OCA\Tripbook\Db\Category;
 use OCA\Tripbook\Db\Collection;
 use OCA\Tripbook\Db\Membership;
 use OCA\Tripbook\Db\Photo;
@@ -30,14 +31,14 @@ final class TravelHook implements WriteHook, DeleteCascade {
 	}
 
 	#[\Override]
-	public function afterWrite(string $userId, Place|Collection|Membership|Photo $row, int $version, array $changed): void {
+	public function afterWrite(string $userId, Place|Collection|Membership|Photo|Category $row, int $version, array $changed): void {
 		if ($row instanceof Place && array_intersect(['latitude', 'longitude'], $changed) !== []) {
 			$this->queueAfterCommit($userId, $row->id);
 		}
 	}
 
 	#[\Override]
-	public function afterDelete(string $userId, Place|Collection|Membership|Photo $deleted, int $version): void {
+	public function afterDelete(string $userId, Place|Collection|Membership|Photo|Category $deleted, int $version): void {
 		if ($deleted instanceof Place) {
 			$this->queueAfterCommit($userId, $deleted->id);
 		}

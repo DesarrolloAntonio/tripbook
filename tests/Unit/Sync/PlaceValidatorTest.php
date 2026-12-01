@@ -148,6 +148,14 @@ final class PlaceValidatorTest extends TestCase {
 		$this->assertArrayHasKey('category', $this->errors(['name' => 'x', 'category' => null]));
 	}
 
+	public function testCategoryMayBeTheIdOfACustomCategory(): void {
+		// Whose category it is needs the database: PlaceGuard checks it.
+		$id = '019a7c1e-6000-7000-8000-000000000001';
+		$this->assertSame($id, $this->validator->validate(['name' => 'x', 'category' => $id], null)['category']);
+		$this->assertArrayHasKey('category', $this->errors(['name' => 'x', 'category' => strtoupper($id)]));
+		$this->assertArrayHasKey('category', $this->errors(['name' => 'x', 'category' => '019a7c1e-6000-4000-8000-000000000001']));
+	}
+
 	public function testStatus(): void {
 		foreach (['planned', 'visited'] as $status) {
 			$this->assertSame($status, $this->validator->validate(['name' => 'x', 'status' => $status], null)['status']);
@@ -280,5 +288,9 @@ final class PlaceValidatorTest extends TestCase {
 			['category' => 'hotel', 'latitude' => 40.1234568, 'link' => null],
 			$this->validator->validFields(['category' => 'hotel', 'status' => 'nope', 'latitude' => 40.12345678, 'link' => null, 'tags' => 'x', 'unknown' => 1]),
 		);
+	}
+
+	public function testValidFieldsKeepsOnlyBuiltInCategories(): void {
+		$this->assertSame([], $this->validator->validFields(['category' => '019a7c1e-6000-7000-8000-000000000001']));
 	}
 }

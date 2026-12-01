@@ -10,7 +10,6 @@ namespace OCA\Tripbook\Migration;
 use Closure;
 use OCP\DB\ISchemaWrapper;
 use OCP\DB\Schema\ColumnType;
-use OCP\DB\Schema\ITable;
 use OCP\DB\Types;
 use OCP\Migration\Attributes\CreateTable;
 use OCP\Migration\IOutput;
@@ -36,7 +35,7 @@ class Version1000Date20261201000000 extends SimpleMigrationStep {
 		}
 
 		$table = $schema->createTable('tripbook_places');
-		$this->addSyncColumns($table);
+		SyncTableColumns::add($table);
 		$table->addColumn('name', Types::STRING, ['notnull' => true, 'length' => 255]);
 		$table->addColumn('description', Types::TEXT, ['notnull' => false]);
 		$table->addColumn('latitude', Types::FLOAT, ['notnull' => false]);
@@ -53,14 +52,14 @@ class Version1000Date20261201000000 extends SimpleMigrationStep {
 		$table->addIndex(['user_id', 'version'], 'tripbook_places_uv');
 
 		$table = $schema->createTable('tripbook_collections');
-		$this->addSyncColumns($table);
+		SyncTableColumns::add($table);
 		$table->addColumn('name', Types::STRING, ['notnull' => true, 'length' => 255]);
 		$table->addColumn('description', Types::TEXT, ['notnull' => false]);
 		$table->setPrimaryKey(['id']);
 		$table->addIndex(['user_id', 'version'], 'tripbook_colls_uv');
 
 		$table = $schema->createTable('tripbook_memberships');
-		$this->addSyncColumns($table);
+		SyncTableColumns::add($table);
 		$table->addColumn('place_id', Types::STRING, ['notnull' => true, 'length' => 36]);
 		$table->addColumn('collection_id', Types::STRING, ['notnull' => true, 'length' => 36]);
 		$table->setPrimaryKey(['id']);
@@ -68,7 +67,7 @@ class Version1000Date20261201000000 extends SimpleMigrationStep {
 		$table->addUniqueIndex(['user_id', 'place_id', 'collection_id'], 'tripbook_membs_pair');
 
 		$table = $schema->createTable('tripbook_photos');
-		$this->addSyncColumns($table);
+		SyncTableColumns::add($table);
 		$table->addColumn('place_id', Types::STRING, ['notnull' => true, 'length' => 36]);
 		$table->addColumn('position', Types::INTEGER, ['notnull' => true]);
 		$table->addColumn('caption', Types::STRING, ['notnull' => false, 'length' => 512]);
@@ -107,19 +106,5 @@ class Version1000Date20261201000000 extends SimpleMigrationStep {
 		$table->addIndex(['user_id'], 'tripbook_clients_user');
 
 		return $schema;
-	}
-
-	/**
-	 * Columns shared by every syncable table.
-	 */
-	private function addSyncColumns(ITable $table): void {
-		$table->addColumn('id', Types::STRING, ['notnull' => true, 'length' => 36]);
-		$table->addColumn('user_id', Types::STRING, ['notnull' => true, 'length' => 64]);
-		$table->addColumn('version', Types::BIGINT, ['notnull' => true, 'default' => 0]);
-		$table->addColumn('field_versions', ColumnType::Json, ['notnull' => true]);
-		// Nextcloud requires boolean columns to be nullable (Oracle cannot store false in NOT NULL).
-		$table->addColumn('deleted', Types::BOOLEAN, ['notnull' => false, 'default' => false]);
-		$table->addColumn('created_at', Types::DATETIME_IMMUTABLE, ['notnull' => true]);
-		$table->addColumn('updated_at', Types::DATETIME_IMMUTABLE, ['notnull' => true]);
 	}
 }

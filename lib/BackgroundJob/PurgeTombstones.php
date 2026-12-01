@@ -33,7 +33,7 @@ use OCP\IDBConnection;
  */
 final class PurgeTombstones extends TimedJob {
 	/** Syncable tables that keep tombstones. */
-	private const array TABLES = ['tripbook_places', 'tripbook_collections', 'tripbook_memberships', 'tripbook_photos'];
+	private const array TABLES = ['tripbook_places', 'tripbook_collections', 'tripbook_memberships', 'tripbook_photos', 'tripbook_categories'];
 
 	/** A client unseen for this long loses its mutation record. */
 	public const int STALE_CLIENT_DAYS = 180;

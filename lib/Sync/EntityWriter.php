@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Sync;
 
+use OCA\Tripbook\Db\Category;
+use OCA\Tripbook\Db\CategoryRepository;
 use OCA\Tripbook\Db\Collection;
 use OCA\Tripbook\Db\CollectionRepository;
 use OCA\Tripbook\Db\Membership;
@@ -16,6 +18,7 @@ use OCA\Tripbook\Db\PhotoRepository;
 use OCA\Tripbook\Db\Place;
 use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Exception\ValidationFailed;
+use OCA\Tripbook\Sync\Validator\CategoryValidator;
 use OCA\Tripbook\Sync\Validator\CollectionValidator;
 use OCA\Tripbook\Sync\Validator\MembershipValidator;
 use OCA\Tripbook\Sync\Validator\PhotoValidator;
@@ -66,12 +69,16 @@ final class EntityWriter {
 		PhotoCascade $photoCascade,
 		TravelHook $travelHook,
 		ReferenceCacheHook $referenceCacheHook,
+		CategoryRepository $categories,
+		CategoryValidator $categoryValidator,
+		CategoryDeleteCascade $categoryCascade,
 	) {
 		$this->bindings = [
 			EntityType::Place->value => new EntityBinding($places, $placeValidator, static fn (): Place => new Place(), [$membershipCascade, $photoCascade, $travelHook, $referenceCacheHook], $placeGuard, [$travelHook, $referenceCacheHook]),
 			EntityType::Collection->value => new EntityBinding($collections, $collectionValidator, static fn (): Collection => new Collection(), [$membershipCascade]),
 			EntityType::Membership->value => new EntityBinding($memberships, $membershipValidator, static fn (): Membership => new Membership(), [], $membershipGuard),
 			EntityType::Photo->value => new EntityBinding($photos, $photoValidator, static fn (): Photo => new Photo(), [$photoCascade, $referenceCacheHook], $photoGuard, [$photoCascade, $referenceCacheHook]),
+			EntityType::Category->value => new EntityBinding($categories, $categoryValidator, static fn (): Category => new Category(), [$categoryCascade], null, [$referenceCacheHook]),
 		];
 	}
 
@@ -253,7 +260,7 @@ final class EntityWriter {
 	 * @param array<string, mixed> $fields normalized
 	 * @return list<string>
 	 */
-	private function conflictFields(EntityBinding $binding, Place|Collection|Membership|Photo $current, array $fields, ?int $baseVersion): array {
+	private function conflictFields(EntityBinding $binding, Place|Collection|Membership|Photo|Category $current, array $fields, ?int $baseVersion): array {
 		$conflicting = [];
 		/** @psalm-suppress MixedAssignment */
 		foreach ($fields as $field => $value) {

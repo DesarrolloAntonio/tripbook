@@ -33,7 +33,8 @@ final class Place {
 	#[Column(name: 'location_text', type: ColumnType::String, length: 255, nullable: true)]
 	public ?string $locationText = null;
 
-	#[Column(name: 'category', type: ColumnType::String, length: 16)]
+	/** A built-in category (PlaceValidator::CATEGORIES) or the id of one of the user's categories. */
+	#[Column(name: 'category', type: ColumnType::String, length: 36)]
 	public string $category;
 
 	#[Column(name: 'status', type: ColumnType::String, length: 16)]

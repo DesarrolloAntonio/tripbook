@@ -1,0 +1,41 @@
+{
+	"icons": [
+		"map-marker",
+		"silverware-fork-knife",
+		"food",
+		"coffee",
+		"glass-wine",
+		"home-city",
+		"tent",
+		"beach",
+		"pool",
+		"spa",
+		"pine-tree",
+		"waterfall",
+		"image-filter-hdr",
+		"binoculars",
+		"church",
+		"bank",
+		"camera",
+		"ferry",
+		"car",
+		"bike",
+		"ski",
+		"star",
+		"heart",
+		"flag"
+	],
+	"colors": [
+		"blue",
+		"teal",
+		"green",
+		"olive",
+		"amber",
+		"orange",
+		"red",
+		"pink",
+		"purple",
+		"brown",
+		"grey"
+	]
+}

@@ -59,7 +59,7 @@ final class PlaceController extends OCSController {
 	 * Live places of the user, each with the user's drive time (`travel`, null when none was
 	 * calculated). Filters combine with AND. Ties in the sort are ordered by id.
 	 *
-	 * @param ?string $category Only this category: general, place, hotel, tour or route
+	 * @param ?string $category Only this category: general, place, hotel, tour, route or the id of a custom category
 	 * @param ?string $status Only this status: planned or visited
 	 * @param ?string $collection Only places with a live membership in this collection id
 	 * @param ?string $tag Only places with this tag (exact, case-insensitive)

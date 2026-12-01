@@ -23,6 +23,6 @@ final class PlaceSummary {
 
 	/** "Segovia · Hotel · 1 h 20 min": the location, the category and, when known, the drive time. */
 	public function line(Place $place, ?string $driveTime = null): string {
-		return implode(self::SEPARATOR, array_filter([$place->locationText, $this->categories->name($place->category), $driveTime]));
+		return implode(self::SEPARATOR, array_filter([$place->locationText, $this->categories->name($place->userId, $place->category), $driveTime]));
 	}
 }

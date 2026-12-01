@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Sync;
 
+use OCA\Tripbook\Db\Category;
 use OCA\Tripbook\Db\Collection;
 use OCA\Tripbook\Db\Membership;
 use OCA\Tripbook\Db\MembershipRepository;
@@ -25,7 +26,7 @@ final class MembershipDeleteCascade implements DeleteCascade {
 	}
 
 	#[\Override]
-	public function afterDelete(string $userId, Place|Collection|Membership|Photo $deleted, int $version): void {
+	public function afterDelete(string $userId, Place|Collection|Membership|Photo|Category $deleted, int $version): void {
 		$rows = match (true) {
 			$deleted instanceof Place => $this->memberships->findByPlace($userId, $deleted->id),
 			$deleted instanceof Collection => $this->memberships->findByCollection($userId, $deleted->id),
