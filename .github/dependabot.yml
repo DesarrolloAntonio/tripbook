@@ -9,3 +9,8 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
+    ignore:
+      # Psalm 7 needs a newer PHP patch release than the PHP 8.3 the tools are pinned to
+      # (config.platform); move to it together with that pin, by hand.
+      - dependency-name: vimeo/psalm
+        update-types: ["version-update:semver-major"]
