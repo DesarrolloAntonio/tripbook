@@ -9,8 +9,6 @@ app store, and then for every release.
 
 ## Before the first release
 
-- [ ] **Repository**: replace the placeholder `tripbook-app/tripbook` with the
-  real `owner/repo` (see "Placeholders" below).
 - [ ] **Donation URL**: set `Application::DONATION_URL` (null hides the Donate
   button) and add the same URL as `<donation>` to `appinfo/info.xml` (a unit
   test checks that they agree).
@@ -114,14 +112,10 @@ In the repository, Settings, Secrets and variables, Actions, add:
 
   It prints `Verified OK`.
 
-## Placeholders
+## Repository and donation URLs
 
-The repository `tripbook-app/tripbook` is a placeholder. Search and replace it
-(`git grep -n tripbook-app`) in:
-
-- `appinfo/info.xml` (website, bugs, repository and the screenshot URLs),
-- `lib/AppInfo/Application.php` (`REPOSITORY_URL`); a unit test checks that
-  `info.xml` agrees with it.
+The repository URL lives in `appinfo/info.xml` (website, bugs, repository and the
+screenshot URLs) and `Application::REPOSITORY_URL`; a unit test checks that they agree.
 
 Donation: when there is a donation page, set `Application::DONATION_URL` and add
 the same URL as `<donation>` to `appinfo/info.xml` (a unit test checks they

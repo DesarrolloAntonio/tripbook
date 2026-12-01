@@ -14,15 +14,15 @@
 	<author>Tripbook contributors</author>
 	<namespace>Tripbook</namespace>
 	<category>organization</category>
-	<website>https://github.com/tripbook-app/tripbook</website>
-	<bugs>https://github.com/tripbook-app/tripbook/issues</bugs>
-	<repository type="git">https://github.com/tripbook-app/tripbook.git</repository>
-	<screenshot>https://raw.githubusercontent.com/tripbook-app/tripbook/main/docs/screenshots/grid.png</screenshot>
-	<screenshot>https://raw.githubusercontent.com/tripbook-app/tripbook/main/docs/screenshots/map.png</screenshot>
-	<screenshot>https://raw.githubusercontent.com/tripbook-app/tripbook/main/docs/screenshots/sidebar.png</screenshot>
-	<screenshot>https://raw.githubusercontent.com/tripbook-app/tripbook/main/docs/screenshots/form.png</screenshot>
-	<screenshot>https://raw.githubusercontent.com/tripbook-app/tripbook/main/docs/screenshots/grid-dark.png</screenshot>
-	<screenshot>https://raw.githubusercontent.com/tripbook-app/tripbook/main/docs/screenshots/dashboard.png</screenshot>
+	<website>https://github.com/DesarrolloAntonio/tripbook</website>
+	<bugs>https://github.com/DesarrolloAntonio/tripbook/issues</bugs>
+	<repository type="git">https://github.com/DesarrolloAntonio/tripbook.git</repository>
+	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/main/docs/screenshots/grid.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/main/docs/screenshots/map.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/main/docs/screenshots/sidebar.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/main/docs/screenshots/form.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/main/docs/screenshots/grid-dark.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/main/docs/screenshots/dashboard.png</screenshot>
 	<dependencies>
 		<nextcloud min-version="35" max-version="35"/>
 	</dependencies>
