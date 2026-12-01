@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import PhotosTab from '../../../src/components/PhotosTab.vue'
 import { createPhoto, deletePhoto, listPhotos, photoPreviewUrl, updatePhoto, uploadPhotoContent } from '../../../src/api/photos.ts'
 import { getPlace } from '../../../src/api/places.ts'
+import { clickInBody } from '../bodyPopups.ts'
 import { aPhoto, aPlace } from '../fixtures.ts'
 
 vi.mock('@nextcloud/dialogs')
@@ -39,10 +40,7 @@ async function mountTab(photos: Photo[] = THREE_PHOTOS, coverPhotoId: string | n
 /** Clicks an entry of a photo's actions menu (a popover rendered into the body). */
 async function chooseAction(wrapper: Awaited<ReturnType<typeof mountTab>>, photoIndex: number, label: string): Promise<void> {
 	await wrapper.findAll('button[aria-label="Photo actions"]')[photoIndex]?.trigger('click')
-	await flushPromises()
-	const items = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'))
-	items.find((item) => item.textContent?.trim() === label)?.click()
-	await flushPromises()
+	await clickInBody('menuitem', label)
 }
 
 describe('PhotosTab', () => {

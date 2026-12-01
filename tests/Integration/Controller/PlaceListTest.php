@@ -9,6 +9,8 @@ namespace OCA\Tripbook\Tests\Integration\Controller;
 
 use OCA\Tripbook\Db\Travel;
 use OCA\Tripbook\Db\TravelRepository;
+use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\IDBConnection;
 use OCP\Server;
 
 final class PlaceListTest extends OcsHttpTestCase {
@@ -25,6 +27,14 @@ final class PlaceListTest extends OcsHttpTestCase {
 			$this->storeTravel($id, $durationS, $travelStatus);
 		}
 		return $id;
+	}
+
+	private function backdateUpdates(): void {
+		$qb = Server::get(IDBConnection::class)->getQueryBuilder();
+		$qb->update('tripbook_places')
+			->set('updated_at', $qb->createNamedParameter(new \DateTimeImmutable('-1 hour'), IQueryBuilder::PARAM_DATETIME_IMMUTABLE))
+			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($this->userId)))
+			->executeStatement();
 	}
 
 	private function storeTravel(string $placeId, int $durationS, string $status): void {
@@ -107,6 +117,8 @@ final class PlaceListTest extends OcsHttpTestCase {
 	public function testSortUpdatedDefaultsDesc(): void {
 		$first = $this->createPlace('First');
 		$this->createPlace('Second');
+		// The time is stored to the second: both were created within it, and the update must come later.
+		$this->backdateUpdates();
 		$current = $this->request('GET', '/places/' . $first);
 		$this->request('PUT', '/places/' . $first, ['rating' => 2], ['If-Match: ' . $current['headers']['etag']]);
 
