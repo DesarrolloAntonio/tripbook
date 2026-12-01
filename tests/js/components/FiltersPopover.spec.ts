@@ -37,11 +37,12 @@ function filtersButton(): HTMLButtonElement {
 	return button
 }
 
-async function open(): Promise<void> {
+/** Opens the popover; returns its panel once it has appeared. */
+async function open(): Promise<HTMLElement> {
 	// A click by the mouse or keyboard focuses the button; the focus returns to it on close.
 	filtersButton().focus()
 	filtersButton().click()
-	await flushPromises()
+	return bodyElement('.filters-popover')
 }
 
 function panelText(): string {
@@ -106,12 +107,11 @@ describe('FiltersPopover', () => {
 
 	it('closes on Escape and gives the focus back to the button', async () => {
 		await mountPopover()
-		await open()
+		const panel = await open()
 
-		document.querySelector('.filters-popover')?.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', bubbles: true }))
-		await flushPromises()
+		panel.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', bubbles: true }))
 
-		expect(filtersButton().getAttribute('aria-expanded')).toBe('false')
+		await vi.waitFor(() => expect(filtersButton().getAttribute('aria-expanded')).toBe('false'))
 		expect(document.activeElement).toBe(filtersButton())
 	})
 
