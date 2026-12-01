@@ -251,7 +251,7 @@ final class AutofillFlowTest extends TestCase {
 				'link' => 'wikidata',
 			],
 		], $result['draft']);
-		$this->assertSame([
+		self::assertSameObject([
 			['kind' => 'osm', 'url' => 'https://www.openstreetmap.org/?mlat=48.8584&mlon=2.2945#map=17/48.8584/2.2945'],
 			['kind' => 'wikipedia', 'url' => 'https://en.wikipedia.org/wiki/Eiffel_Tower'],
 			['kind' => 'wikidata', 'url' => 'https://www.wikidata.org/wiki/Q243'],
@@ -281,8 +281,8 @@ final class AutofillFlowTest extends TestCase {
 		$this->assertSame('Eiffel Tower', $draft['name']);
 		$this->assertSame([self::SUGGESTION], $draft['photoSuggestions']);
 		self::assertSameObject(['name' => 'wikipedia', 'latitude' => 'osm', 'longitude' => 'osm', 'locationText' => 'ai', 'description' => 'ai', 'category' => 'wikidata', 'link' => 'wikidata', 'tags' => 'ai'], $draft['fieldSources']);
-		$this->assertContains(['kind' => 'ai', 'url' => null], $result['sources']);
-		$this->assertContains(['kind' => 'wikipedia', 'url' => 'https://en.wikipedia.org/wiki/Eiffel_Tower'], $result['sources']);
+		self::assertContainsObject(['kind' => 'ai', 'url' => null], $result['sources']);
+		self::assertContainsObject(['kind' => 'wikipedia', 'url' => 'https://en.wikipedia.org/wiki/Eiffel_Tower'], $result['sources']);
 	}
 
 	public function testAiFailureKeepsBaseDraft(): void {

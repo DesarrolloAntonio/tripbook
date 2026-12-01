@@ -18,6 +18,10 @@ trait AssertsJsonObjects {
 		self::assertSame(self::sortedKeys($expected), self::sortedKeys($actual), $message);
 	}
 
+	private static function assertContainsObject(array $expected, array $actual): void {
+		self::assertContains(self::sortedKeys($expected), array_map(static fn (mixed $item): mixed => is_array($item) ? self::sortedKeys($item) : $item, $actual));
+	}
+
 	private static function sortedKeys(array $value): array {
 		$sorted = array_map(static fn (mixed $item): mixed => is_array($item) ? self::sortedKeys($item) : $item, $value);
 		if (!array_is_list($sorted)) {
