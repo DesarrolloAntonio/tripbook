@@ -21,6 +21,14 @@ export async function blockingViolations(page: Page, scope: string): Promise<str
 		.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(' ')).join(' | ')}`)
 }
 
+/** How long a fading dialog may take to be fully drawn on a slow machine. */
+const SETTLE_TIMEOUT_MS = 10_000
+
+/**
+ * Checks until the page has settled: a dialog that is still fading in is half transparent, and
+ * its text then fails the colour contrast check (seen on GitHub's runners, where the fade may not
+ * even have started when the check first runs). A real violation still fails after the timeout.
+ */
 export async function expectAccessible(page: Page, scope: string): Promise<void> {
-	expect(await blockingViolations(page, scope)).toEqual([])
+	await expect.poll(() => blockingViolations(page, scope), { timeout: SETTLE_TIMEOUT_MS }).toEqual([])
 }
