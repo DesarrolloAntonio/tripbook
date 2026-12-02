@@ -55,6 +55,38 @@ final class CategoryValidatorTest extends TestCase {
 		$this->assertArrayHasKey('icon', $this->errors(['name' => 'Bars', 'icon' => null]));
 	}
 
+	/** @return array<string, array{string}> */
+	public static function emojis(): array {
+		return [
+			'with variation selector' => ['🍽️'],
+			'plain' => ['🏖'],
+			'flag' => ['🇪🇸'],
+			'joined family' => ['👨‍👩‍👧'],
+			'skin tone' => ['👍🏽'],
+		];
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider('emojis')]
+	public function testAnEmojiCanBeTheIcon(string $emoji): void {
+		$this->assertSame(['name' => 'Bars', 'icon' => $emoji], (new CategoryValidator())->validate(['name' => 'Bars', 'icon' => $emoji], null));
+	}
+
+	/** @return array<string, array{string}> */
+	public static function notEmojis(): array {
+		return [
+			'letters' => ['ab'],
+			'digit' => ['7'],
+			'emoji with text' => ['🍷 wine'],
+			'markup' => ['<b>'],
+			'too long' => [str_repeat('🍷', 11)],
+		];
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider('notEmojis')]
+	public function testOtherTextIsNotAnIcon(string $icon): void {
+		$this->assertArrayHasKey('icon', $this->errors(['name' => 'Bars', 'icon' => $icon]));
+	}
+
 	public function testUnknownFieldsAreRejected(): void {
 		$this->assertSame(['description' => 'unknown field'], $this->errors(['name' => 'Bars', 'description' => 'x']));
 	}

@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest'
 import categoryStyles from '../../../img/category-styles.json'
-import { CUSTOM_CATEGORY_ICON_PATHS, customIconImage, customIconPath } from '../../../src/utils/categoryIcons.ts'
+import { CUSTOM_CATEGORY_ICON_PATHS, customIconImage, customIconPath, isEmojiIcon } from '../../../src/utils/categoryIcons.ts'
 import { CATEGORY_PALETTE, categoryCssColor } from '../../../src/utils/mapColors.ts'
 
 // The server accepts exactly the keys of img/category-styles.json (CategoryStyles.php).
@@ -26,6 +26,17 @@ describe('the styles of custom categories', () => {
 
 	it('names the map images apart from the built-in categories', () => {
 		expect(customIconImage('coffee')).toBe('custom-coffee')
+	})
+
+	// The same cases as CategoryValidatorTest: both sides must agree on what an emoji icon is.
+	it('takes pictographs and flags as emoji icons, not other text', () => {
+		for (const emoji of ['🍽️', '🏖', '🇪🇸', '👨‍👩‍👧', '👍🏽']) {
+			expect(isEmojiIcon(emoji)).toBe(true)
+		}
+		for (const text of ['ab', '7', '🍷 wine', '<b>', '🍷'.repeat(11), 'coffee']) {
+			expect(isEmojiIcon(text)).toBe(false)
+		}
+		expect(customIconImage('🍷')).toBe('emoji-🍷')
 	})
 
 	it('uses the theme where it has a variable for the color', () => {

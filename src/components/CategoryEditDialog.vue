@@ -8,7 +8,9 @@ import type { Category } from '../api/types.ts'
 
 import { t } from '@nextcloud/l10n'
 import { computed, ref } from 'vue'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
+import NcEmojiPicker from '@nextcloud/vue/components/NcEmojiPicker'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import CategoryStylePicker from './CategoryStylePicker.vue'
@@ -16,32 +18,43 @@ import { useCategoryEditing } from '../composables/useCategoryEditing.ts'
 import { MAX_CATEGORY_NAME_LENGTH } from '../models/category.ts'
 import { categoryColorLabel, categoryIconLabel } from '../models/categoryStyleLabels.ts'
 import { ICON_SIZE } from '../models/ui.ts'
-import { CUSTOM_CATEGORY_ICONS, customIconPath } from '../utils/categoryIcons.ts'
+import { useCategoriesStore } from '../stores/categories.ts'
+import { CUSTOM_CATEGORY_ICONS, customIconPath, isEmojiIcon } from '../utils/categoryIcons.ts'
 import { CATEGORY_COLORS, categoryCssColor } from '../utils/mapColors.ts'
 
 const open = defineModel<boolean>('open', { required: true })
 
 const props = defineProps<{
-	category: Category
+	/** The category to edit; none to create a new one. */
+	category?: Category
 }>()
 
-const { change } = useCategoryEditing()
+const { create, change } = useCategoryEditing()
+const categories = useCategoriesStore()
 
-const name = ref(props.category.name)
-const icon = ref(props.category.icon)
-const color = ref(props.category.color)
+const name = ref(props.category?.name ?? '')
+const icon = ref(props.category?.icon ?? CUSTOM_CATEGORY_ICONS[0] ?? '')
+// A new category takes a color no other has yet, so that it can be told apart on the map.
+const color = ref(props.category?.color ?? categories.unusedColor())
 
 const iconChoices = CUSTOM_CATEGORY_ICONS.map((key) => ({ key, label: categoryIconLabel(key) }))
 const colorChoices = CATEGORY_COLORS.map((key) => ({ key, label: categoryColorLabel(key) }))
+const emoji = computed(() => isEmojiIcon(icon.value) ? icon.value : undefined)
 
 const buttons = computed(() => [
 	{ label: t('tripbook', 'Cancel') },
-	{ label: t('tripbook', 'Save'), type: 'submit' as const, variant: 'primary' as const, disabled: name.value.trim() === '' },
+	{
+		label: props.category === undefined ? t('tripbook', 'Create') : t('tripbook', 'Save'),
+		type: 'submit' as const,
+		variant: 'primary' as const,
+		disabled: name.value.trim() === '',
+	},
 ])
 
 /** Also reached with Enter in the name; a failure is reported, and the dialog closes either way. */
 async function save(): Promise<void> {
-	await change(props.category, { name: name.value.trim(), icon: icon.value, color: color.value })
+	const fields = { name: name.value.trim(), icon: icon.value, color: color.value }
+	await (props.category === undefined ? create(fields) : change(props.category, fields))
 	open.value = false
 }
 </script>
@@ -49,7 +62,7 @@ async function save(): Promise<void> {
 <template>
 	<NcDialog
 		v-model:open="open"
-		:name="t('tripbook', 'Edit category')"
+		:name="category === undefined ? t('tripbook', 'New category') : t('tripbook', 'Edit category')"
 		isForm
 		:buttons="buttons"
 		@submit="save">
@@ -67,6 +80,16 @@ async function save(): Promise<void> {
 				:choices="iconChoices">
 				<NcIconSvgWrapper :path="customIconPath(choice)" :size="ICON_SIZE" :style="{ color: categoryCssColor(color) }" />
 			</CategoryStylePicker>
+			<div class="category-edit__emoji">
+				<NcEmojiPicker :selectedEmoji="emoji" @select="icon = $event">
+					<NcButton :pressed="emoji !== undefined">
+						<template v-if="emoji !== undefined" #icon>
+							<span class="category-edit__emoji-glyph" aria-hidden="true">{{ emoji }}</span>
+						</template>
+						{{ emoji === undefined ? t('tripbook', 'Or choose an emoji') : t('tripbook', 'Emoji') }}
+					</NcButton>
+				</NcEmojiPicker>
+			</div>
 			<CategoryStylePicker
 				v-slot="{ choice }"
 				v-model="color"
@@ -85,6 +108,11 @@ async function save(): Promise<void> {
 	flex-direction: column;
 	gap: calc(var(--default-grid-baseline) * 4);
 	padding-bottom: calc(var(--default-grid-baseline) * 2);
+
+	&__emoji-glyph {
+		font-size: calc(var(--default-grid-baseline) * 5);
+		line-height: 1;
+	}
 
 	&__swatch {
 		width: calc(var(--default-grid-baseline) * 6);

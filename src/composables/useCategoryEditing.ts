@@ -21,14 +21,14 @@ export function useCategoryEditing() {
 	const route = useRoute()
 	const router = useRouter()
 
-	/** Creates a category (the server picks its icon and color) and shows its places; a blank name creates nothing. */
-	async function create(name: string): Promise<void> {
-		const trimmed = name.trim()
-		if (trimmed === '') {
+	/** Creates a category and shows its places; a blank name creates nothing. */
+	async function create(fields: CategoryFields): Promise<void> {
+		const name = fields.name.trim()
+		if (name === '') {
 			return
 		}
 		try {
-			const created = await categories.create(trimmed)
+			const created = await categories.create({ ...fields, name })
 			await router.push({ name: RouteName.Places, query: { category: created.id } })
 		} catch (error) {
 			reportError(t('tripbook', 'Could not create the category'), error)

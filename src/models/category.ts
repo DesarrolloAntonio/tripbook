@@ -6,7 +6,7 @@
 import type { BuiltInCategory, CategoryFields, CategoryKey } from '../api/types.ts'
 
 import { BUILT_IN_CATEGORIES } from '../api/types.ts'
-import { CATEGORY_ICON_PATHS, customIconImage, customIconPath } from '../utils/categoryIcons.ts'
+import { CATEGORY_ICON_PATHS, customIconImage, customIconPath, isEmojiIcon } from '../utils/categoryIcons.ts'
 import { categoryCssColor } from '../utils/mapColors.ts'
 import { categoryName, categoryPlural } from './place.ts'
 
@@ -16,8 +16,10 @@ export interface CategoryLook {
 	label: string
 	/** "Hotels": the navigation and the filters (a custom category keeps its name). */
 	plural: string
-	/** MDI SVG path. */
+	/** MDI SVG path; unused when the category has an emoji. */
 	iconPath: string
+	/** The emoji the category is drawn with instead of an icon, or null. */
+	emoji: string | null
 	/** The image of the map markers (addCategoryIcons). */
 	markerImage: string
 	/** A key of CATEGORY_COLORS; null for a built-in category, which the map colors by status. */
@@ -48,6 +50,7 @@ function builtInLook(category: BuiltInCategory): CategoryLook {
 		label: categoryName(category),
 		plural: categoryPlural(category),
 		iconPath: CATEGORY_ICON_PATHS[category],
+		emoji: null,
 		markerImage: category,
 		color: null,
 		builtIn: true,
@@ -55,7 +58,15 @@ function builtInLook(category: BuiltInCategory): CategoryLook {
 }
 
 function customLook({ name, icon, color }: CategoryFields): CategoryLook {
-	return { label: name, plural: name, iconPath: customIconPath(icon), markerImage: customIconImage(icon), color, builtIn: false }
+	return {
+		label: name,
+		plural: name,
+		iconPath: customIconPath(icon),
+		emoji: isEmojiIcon(icon) ? icon : null,
+		markerImage: customIconImage(icon),
+		color,
+		builtIn: false,
+	}
 }
 
 /**

@@ -5,7 +5,7 @@
 
 <script setup lang="ts">
 import { t } from '@nextcloud/l10n'
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
 import NcAppNavigationCaption from '@nextcloud/vue/components/NcAppNavigationCaption'
 import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
@@ -17,12 +17,12 @@ import CogIcon from 'vue-material-design-icons/Cog.vue'
 import AllPlacesIcon from 'vue-material-design-icons/MapMarkerMultipleOutline.vue'
 import MapIcon from 'vue-material-design-icons/MapOutline.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
+import CategoryEditDialog from './CategoryEditDialog.vue'
 import CategoryIcon from './CategoryIcon.vue'
 import CategoryNavigationItem from './CategoryNavigationItem.vue'
 import CollectionNavigationItem from './CollectionNavigationItem.vue'
 import FilterNavigationItem from './FilterNavigationItem.vue'
 import { BUILT_IN_CATEGORIES } from '../api/types.ts'
-import { useCategoryEditing } from '../composables/useCategoryEditing.ts'
 import { useCollectionEditing } from '../composables/useCollectionEditing.ts'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
 import { categoryLook } from '../models/category.ts'
@@ -37,7 +37,7 @@ import { useUiStore } from '../stores/ui.ts'
 
 const { createPlace } = usePlaceNavigation()
 const { create: createCollection } = useCollectionEditing()
-const { create: createCategory } = useCategoryEditing()
+const creatingCategory = ref(false)
 const statsStore = useStatsStore()
 const collections = useCollectionsStore()
 const categories = useCategoriesStore()
@@ -113,11 +113,13 @@ onMounted(async () => {
 				:key="category.id"
 				:category="category"
 				:count="stats?.categories[category.id]" />
-			<NcAppNavigationNewItem :name="t('tripbook', 'New category')" @newItem="createCategory">
+			<!-- A dialog rather than an inline name: a category also has an icon and a color to choose. -->
+			<NcAppNavigationItem :name="t('tripbook', 'New category')" @click="creatingCategory = true">
 				<template #icon>
 					<PlusIcon :size="ICON_SIZE" />
 				</template>
-			</NcAppNavigationNewItem>
+			</NcAppNavigationItem>
+			<CategoryEditDialog v-if="creatingCategory" v-model:open="creatingCategory" />
 		</template>
 
 		<template #footer>

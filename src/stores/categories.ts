@@ -11,6 +11,7 @@ import { computed, ref } from 'vue'
 import { createCategory, deleteCategory, listCategories, updateCategory } from '../api/categories.ts'
 import { conflictingEntity } from '../api/http.ts'
 import { categoryLook } from '../models/category.ts'
+import { CATEGORY_COLORS } from '../utils/mapColors.ts'
 
 /** The user's own categories, sorted by name; the built-in ones are fixed (models/category.ts). */
 export const useCategoriesStore = defineStore('categories', () => {
@@ -31,8 +32,8 @@ export const useCategoriesStore = defineStore('categories', () => {
 		items.value = await listCategories()
 	}
 
-	async function create(name: string): Promise<Category> {
-		const created = await createCategory({ name })
+	async function create(fields: CategoryFields): Promise<Category> {
+		const created = await createCategory(fields)
 		items.value = [...items.value, created]
 		return created
 	}
@@ -65,5 +66,12 @@ export const useCategoriesStore = defineStore('categories', () => {
 		items.value = items.value.map((item) => item.id === category.id ? category : item)
 	}
 
-	return { items, sorted, find, lookOf, load, create, update, remove }
+	/** The color for a new category: the first of the palette that no category has yet, so that they look apart. */
+	function unusedColor(): string {
+		const used = new Set(items.value.map(({ color }) => color))
+		// Once all are taken, they repeat in turn. The palette is never empty (img/category-styles.json).
+		return CATEGORY_COLORS.find((color) => !used.has(color)) ?? CATEGORY_COLORS[items.value.length % CATEGORY_COLORS.length] as string
+	}
+
+	return { items, sorted, find, lookOf, unusedColor, load, create, update, remove }
 })

@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-02
+
+### Changed
+
+- New categories are created in the same dialog as they are edited, so the icon and color are
+  chosen from the start, and a new category gets a color no other one has yet.
+- A category can have any emoji as its icon; cards, the navigation, filters and map markers show it.
+
 ## [0.3.0] - 2026-12-02
 
 ### Added

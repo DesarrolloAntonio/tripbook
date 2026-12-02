@@ -232,6 +232,8 @@ OC.L10N.register(
     "No places to visit yet" : "Aún no hay lugares por visitar",
     "Tripbook places" : "Lugares de Tripbook",
     "New category" : "Nueva categoría",
+    "Or choose an emoji" : "O elige un emoji",
+    "Emoji" : "Emoji",
     "Edit category" : "Editar categoría",
     "Icon" : "Icono",
     "Color" : "Color",

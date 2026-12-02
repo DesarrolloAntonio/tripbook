@@ -51,7 +51,7 @@ describe('category icons', () => {
 		const image = { width: 14, height: 14 } as ImageData
 		const context = { scale: vi.fn(), fill: vi.fn(), getImageData: vi.fn(() => image), fillStyle: '' }
 		vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D)
-		const map = { addImage: vi.fn() }
+		const map = { addImage: vi.fn(), hasImage: vi.fn(() => false), setMissingStyleImageResolver: vi.fn() }
 
 		addCategoryIcons(map, '#ffffff')
 
@@ -64,12 +64,30 @@ describe('category icons', () => {
 		vi.stubGlobal('Path2D', class {})
 		const context = { scale: vi.fn(), fill: vi.fn(), getImageData: vi.fn(() => ({}) as ImageData), fillStyle: '' }
 		vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D)
-		const map = { addImage: vi.fn() }
+		const map = { addImage: vi.fn(), hasImage: vi.fn(() => false), setMissingStyleImageResolver: vi.fn() }
 
 		addCategoryIcons(map, '#ffffff', 2)
 
 		expect(context.getImageData).toHaveBeenCalledWith(0, 0, MARKER_ICON_SIZE * 2, MARKER_ICON_SIZE * 2)
 		expect(map.addImage).toHaveBeenCalledWith('general', expect.anything(), { pixelRatio: 2 })
+		vi.unstubAllGlobals()
+	})
+
+	it('draws an emoji icon when a marker first asks for it', () => {
+		vi.stubGlobal('Path2D', class {})
+		const context = { scale: vi.fn(), fill: vi.fn(), fillText: vi.fn(), getImageData: vi.fn(() => ({}) as ImageData), fillStyle: '', font: '', textAlign: '', textBaseline: '' }
+		vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D)
+		const map = { addImage: vi.fn(), hasImage: vi.fn(() => false), setMissingStyleImageResolver: vi.fn() }
+		addCategoryIcons(map, '#ffffff', 1)
+		const [resolve] = map.setMissingStyleImageResolver.mock.calls[0] as [(id: string) => void]
+		map.addImage.mockClear()
+
+		resolve(customIconImage('🍷'))
+		resolve('some-other-image')
+
+		expect(context.fillText).toHaveBeenCalledWith('🍷', MARKER_ICON_SIZE / 2, MARKER_ICON_SIZE / 2)
+		expect(map.addImage).toHaveBeenCalledTimes(1)
+		expect(map.addImage).toHaveBeenCalledWith('emoji-🍷', expect.anything(), { pixelRatio: 1 })
 		vi.unstubAllGlobals()
 	})
 })
