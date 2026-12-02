@@ -3,7 +3,7 @@
     "info": {
         "title": "tripbook",
         "version": "0.0.1",
-        "description": "Travel places library with an offline-first sync API",
+        "description": "Your library of places to visit, with photos, maps and drive times",
         "license": {
             "name": "AGPL-3.0-or-later"
         }
