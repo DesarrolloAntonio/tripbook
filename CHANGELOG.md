@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-02
+
+### Fixed
+
+- In Chromium browsers (Chrome, Brave, Edge) the banner flickered while the pointer was over its dots
+
 ## [0.3.1] - 2026-12-02
 
 ### Changed
