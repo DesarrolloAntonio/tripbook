@@ -162,6 +162,12 @@ export const usePlacesStore = defineStore('places', () => {
 		patchLists((list) => list.map((item) => item.id === place.id ? { ...place, travel: travelAfterUpdate(item, place) } : item))
 	}
 
+	/** The server moved the places of a deleted category to general: the lists and the cached places are read again. */
+	async function reloadAfterCategoryRemoved(categoryId: string): Promise<void> {
+		const cached = Object.values(byId.value).filter((place) => place.category === categoryId)
+		await Promise.all([relist('grid'), relist('map'), ...cached.map((place) => refresh(place.id))])
+	}
+
 	/** Drops a place taken out of a collection from the lists showing that collection. */
 	function dropFromCollection(placeId: string, collectionId: string): void {
 		const withoutPlace = (list: PlaceSummary[]) => list.filter((item) => item.id !== placeId)
@@ -213,5 +219,6 @@ export const usePlacesStore = defineStore('places', () => {
 		update,
 		remove,
 		dropFromCollection,
+		reloadAfterCategoryRemoved,
 	}
 })

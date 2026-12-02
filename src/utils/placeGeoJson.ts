@@ -4,13 +4,20 @@
  */
 
 import type { Feature, FeatureCollection, Point } from 'geojson'
-import type { Category, Place, PlaceStatus } from '../api/types.ts'
+import type { CategoryKey, Place, PlaceStatus } from '../api/types.ts'
+import type { CategoryLook } from '../models/category.ts'
 
 export interface PlaceFeatureProperties {
 	id: string
 	status: PlaceStatus
-	category: Category
+	/** The marker icon (CategoryLook.markerImage). */
+	image: string
+	/** The marker color key of a custom category; absent for a built-in one (colored by status). */
+	color?: string
 }
+
+/** How the category of a place is drawn (the categories store's lookOf). */
+export type LookOf = (category: CategoryKey) => Pick<CategoryLook, 'markerImage' | 'color'>
 
 export type PlaceFeature = Feature<Point, PlaceFeatureProperties>
 
@@ -23,18 +30,19 @@ export function hasCoordinates(place: Place): place is LocatedPlace {
 	return place.latitude !== null && place.longitude !== null
 }
 
-function toFeature(place: LocatedPlace): PlaceFeature {
+function toFeature(place: LocatedPlace, lookOf: LookOf): PlaceFeature {
+	const { markerImage, color } = lookOf(place.category)
 	return {
 		type: 'Feature',
 		// GeoJSON order is longitude, latitude.
 		geometry: { type: 'Point', coordinates: [place.longitude, place.latitude] },
-		properties: { id: place.id, status: place.status, category: place.category },
+		properties: { id: place.id, status: place.status, image: markerImage, ...(color === null ? {} : { color }) },
 	}
 }
 
 /** The places that have coordinates, as map features. */
-export function placesToGeoJson(places: readonly Place[]): FeatureCollection<Point, PlaceFeatureProperties> {
-	return { type: 'FeatureCollection', features: places.filter(hasCoordinates).map(toFeature) }
+export function placesToGeoJson(places: readonly Place[], lookOf: LookOf): FeatureCollection<Point, PlaceFeatureProperties> {
+	return { type: 'FeatureCollection', features: places.filter(hasCoordinates).map((place) => toFeature(place, lookOf)) }
 }
 
 /** A single point as a collection, e.g. the home. */

@@ -16,6 +16,7 @@ import NcPopover from '@nextcloud/vue/components/NcPopover'
 import FilterSelect from './FilterSelect.vue'
 import { categoryFilterOptions, driveTimeOptions, ratingOptions, statusOptions } from '../models/filterOptions.ts'
 import { countPopoverFilters } from '../models/placeQuery.ts'
+import { useCategoriesStore } from '../stores/categories.ts'
 import { useCollectionsStore } from '../stores/collections.ts'
 import { useTagsStore } from '../stores/tags.ts'
 
@@ -31,6 +32,7 @@ const emit = defineEmits<{
 	apply: [change: Partial<PlaceFilter>]
 }>()
 
+const categories = useCategoriesStore()
 const collections = useCollectionsStore()
 const tags = useTagsStore()
 
@@ -59,7 +61,7 @@ onMounted(() => tags.reload())
 			<FilterSelect
 				:modelValue="filter.category"
 				:label="t('tripbook', 'Category')"
-				:options="categoryFilterOptions()"
+				:options="categoryFilterOptions(categories.sorted)"
 				@update:modelValue="emit('apply', { category: $event })" />
 			<FilterSelect
 				:modelValue="filter.status"

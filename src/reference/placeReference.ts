@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Category } from '../api/types.ts'
+import type { CategoryFields, CategoryKey } from '../api/types.ts'
 
 /** The type of the rich object PlaceReferences.php sends; the widget is registered under it. */
 export const PLACE_REFERENCE_TYPE = 'tripbook_place'
@@ -12,7 +12,12 @@ export const PLACE_REFERENCE_TYPE = 'tripbook_place'
 export interface PlaceReference {
 	name: string
 	locationText: string | null
-	category: Category
+	category: CategoryKey
+	/**
+	 * The user's category the place is in; null for a built-in one (the widget is drawn in other
+	 * apps, without the categories at hand). Absent from previews cached before custom categories.
+	 */
+	customCategory?: CategoryFields | null
 	rating: number | null
 	coverUrl: string | null
 	/** Already worded by the server ("1 h 20 min"); null without a known drive time. */

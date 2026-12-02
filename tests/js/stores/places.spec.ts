@@ -249,4 +249,22 @@ describe('places store', () => {
 
 		expect(listPlaces).not.toHaveBeenCalled()
 	})
+
+	it('reads the lists and the cached places of a deleted category again', async () => {
+		vi.mocked(listPlaces).mockResolvedValue({ items: [aSummary({ id: 'p1', category: 'k1' })], hiddenNoTravel: 0 })
+		vi.mocked(getPlace).mockImplementation(async (id) => aPlace({ id, category: id === 'p1' ? 'k1' : 'hotel' }))
+		const places = usePlacesStore()
+		await places.loadPage(true)
+		await places.fetchOne('p1')
+		await places.fetchOne('p2')
+		vi.mocked(listPlaces).mockResolvedValue({ items: [aSummary({ id: 'p1', category: 'general' })], hiddenNoTravel: 0 })
+		vi.mocked(getPlace).mockResolvedValue(aPlace({ id: 'p1', category: 'general', version: 9 }))
+		vi.mocked(getPlace).mockClear()
+
+		await places.reloadAfterCategoryRemoved('k1')
+
+		expect(places.items.map((item) => item.category)).toEqual(['general'])
+		expect(getPlace).toHaveBeenCalledExactlyOnceWith('p1')
+		expect(places.byId.p1).toMatchObject({ category: 'general', version: 9 })
+	})
 })

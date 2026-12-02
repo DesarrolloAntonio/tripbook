@@ -11,8 +11,8 @@ import { t } from '@nextcloud/l10n'
 import { computed } from 'vue'
 import NcChip from '@nextcloud/vue/components/NcChip'
 import { driveTimeLabel, ratingLabel, statusLabel } from '../models/filterOptions.ts'
-import { categoryPlural } from '../models/place.ts'
 import { activeFilterKeys } from '../models/placeQuery.ts'
+import { useCategoriesStore } from '../stores/categories.ts'
 import { useCollectionsStore } from '../stores/collections.ts'
 
 const props = defineProps<{
@@ -23,6 +23,7 @@ defineEmits<{
 	remove: [key: FilterKey]
 }>()
 
+const categories = useCategoriesStore()
 const collections = useCollectionsStore()
 
 /** The label of each active filter; a filter that is not set has none. */
@@ -30,7 +31,7 @@ const labels = computed((): Record<FilterKey, string | undefined> => {
 	const { search, category, status, minRating, tag, collection, maxDriveSeconds } = props.filter
 	return {
 		search: search === undefined ? undefined : t('tripbook', '“{search}”', { search }),
-		category: category === undefined ? undefined : categoryPlural(category),
+		category: category === undefined ? undefined : categories.lookOf(category).plural,
 		status: status === undefined ? undefined : statusLabel(status),
 		minRating: minRating === undefined ? undefined : ratingLabel(minRating),
 		tag,

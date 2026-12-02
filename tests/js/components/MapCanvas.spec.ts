@@ -7,11 +7,13 @@ import type { Mock } from 'vitest'
 
 import { showError } from '@nextcloud/dialogs'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import MapCanvas from '../../../src/components/MapCanvas.vue'
+import { useCategoriesStore } from '../../../src/stores/categories.ts'
 import { addCategoryIcons } from '../../../src/utils/categoryIcons.ts'
 import { CLUSTER_LAYER, HOME_SOURCE, PLACES_SOURCE, POINT_LAYER } from '../../../src/utils/mapLayers.ts'
-import { aSummary } from '../fixtures.ts'
+import { aCategory, aSummary } from '../fixtures.ts'
 
 type Handler = (event: unknown) => void
 
@@ -43,7 +45,7 @@ const fake = vi.hoisted(() => ({
 }))
 
 vi.mock('@nextcloud/dialogs')
-vi.mock('../../../src/utils/categoryIcons.ts', () => ({ addCategoryIcons: vi.fn() }))
+vi.mock('../../../src/utils/categoryIcons.ts', async (importOriginal) => ({ ...await importOriginal<object>(), addCategoryIcons: vi.fn() }))
 
 vi.mock('maplibre-gl/dist/maplibre-gl-worker.mjs?url', () => ({ default: '/worker.mjs' }))
 
@@ -179,6 +181,7 @@ async function mountCanvas(props: Partial<InstanceType<typeof MapCanvas>['$props
 
 describe('MapCanvas', () => {
 	beforeEach(() => {
+		setActivePinia(createPinia())
 		fake.instances.length = 0
 		fake.markers.length = 0
 		fake.popups.length = 0
@@ -189,6 +192,20 @@ describe('MapCanvas', () => {
 
 		const data = currentMap().sources.get(PLACES_SOURCE)?.data as { features: Array<{ properties: { id: string } }> }
 		expect(data.features.map((feature) => feature.properties.id)).toEqual(['with'])
+	})
+
+	it('draws a place of a custom category with its icon and color, and again when the category changes', async () => {
+		const categories = useCategoriesStore()
+		categories.items = [aCategory({ id: 'k1', icon: 'coffee', color: 'brown' })]
+		const wrapper = await mountCanvas({ places: [aSummary({ id: 'mine', category: 'k1' })] })
+		const properties = () => (currentMap().sources.get(PLACES_SOURCE)?.data as { features: Array<{ properties: object }> }).features[0]?.properties
+
+		expect(properties()).toMatchObject({ image: 'custom-coffee', color: 'brown' })
+
+		categories.items = [aCategory({ id: 'k1', icon: 'beach', color: 'teal' })]
+		await flushPromises()
+		expect(properties()).toMatchObject({ image: 'custom-beach', color: 'teal' })
+		wrapper.unmount()
 	})
 
 	it('registers the category icons in the marker text color', async () => {

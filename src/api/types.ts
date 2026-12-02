@@ -8,10 +8,13 @@
  * Dates are ISO 8601 UTC strings.
  */
 
-/** In display order; the same values as PlaceValidator::CATEGORIES. */
-export const CATEGORIES = ['general', 'place', 'hotel', 'tour', 'route'] as const
+/** The built-in categories in display order; the same values as PlaceValidator::CATEGORIES. */
+export const BUILT_IN_CATEGORIES = ['general', 'place', 'hotel', 'tour', 'route'] as const
 
-export type Category = typeof CATEGORIES[number]
+export type BuiltInCategory = typeof BUILT_IN_CATEGORIES[number]
+
+/** The category of a place: a built-in one, or the id of one of the user's categories. */
+export type CategoryKey = string
 
 export const PLACE_STATUSES = ['planned', 'visited'] as const
 
@@ -44,7 +47,7 @@ export interface PlaceFields {
 	latitude: number | null
 	longitude: number | null
 	locationText: string | null
-	category: Category
+	category: CategoryKey
 	status: PlaceStatus
 	rating: number | null
 	link: string | null
@@ -73,6 +76,15 @@ export interface CollectionFields {
 }
 
 export type Collection = SyncedRow & CollectionFields
+
+/** The fields of a category of the user's own; icon and color are keys of img/category-styles.json. */
+export interface CategoryFields {
+	name: string
+	icon: string
+	color: string
+}
+
+export type Category = SyncedRow & CategoryFields
 
 export interface Membership extends SyncedRow {
 	placeId: string
@@ -118,7 +130,8 @@ export interface Stats {
 	all: number
 	planned: number
 	visited: number
-	categories: Partial<Record<Category, number>>
+	/** Places per built-in category or category id. */
+	categories: Record<CategoryKey, number>
 	/** Places per collection id. */
 	collections: Record<string, number>
 }
@@ -150,7 +163,8 @@ export interface AutofillDraft {
 	latitude: number | null
 	longitude: number | null
 	locationText: string | null
-	category: Category
+	/** The autofill only suggests built-in categories. */
+	category: BuiltInCategory
 	description: string | null
 	tags: string[]
 	link: string | null

@@ -1,0 +1,35 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Tripbook contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import { describe, expect, it } from 'vitest'
+import categoryStyles from '../../../img/category-styles.json'
+import { CUSTOM_CATEGORY_ICON_PATHS, customIconImage, customIconPath } from '../../../src/utils/categoryIcons.ts'
+import { CATEGORY_PALETTE, categoryCssColor } from '../../../src/utils/mapColors.ts'
+
+// The server accepts exactly the keys of img/category-styles.json (CategoryStyles.php).
+describe('the styles of custom categories', () => {
+	it('draws every icon key the server accepts, and no other', () => {
+		expect(Object.keys(CUSTOM_CATEGORY_ICON_PATHS).sort()).toEqual([...categoryStyles.icons].sort())
+	})
+
+	it('has a color for every color key the server accepts, and no other', () => {
+		expect(Object.keys(CATEGORY_PALETTE).sort()).toEqual([...categoryStyles.colors].sort())
+	})
+
+	it('draws a key of a later version like the default', () => {
+		expect(customIconPath('rocket')).toBe(customIconPath('map-marker'))
+		expect(customIconImage('rocket')).toBe(customIconImage('map-marker'))
+		expect(categoryCssColor('turquoise')).toBe(categoryCssColor('blue'))
+	})
+
+	it('names the map images apart from the built-in categories', () => {
+		expect(customIconImage('coffee')).toBe('custom-coffee')
+	})
+
+	it('uses the theme where it has a variable for the color', () => {
+		expect(categoryCssColor('red')).toBe('var(--color-element-error, #c9302c)')
+		expect(categoryCssColor('teal')).toBe('#00796b')
+	})
+})

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Category } from '../api/types.ts'
+import type { BuiltInCategory } from '../api/types.ts'
 
 import { t } from '@nextcloud/l10n'
 
@@ -20,9 +20,9 @@ export const MAX_TAGS = 50
 
 export const MAX_TAG_LENGTH = 64
 
-/** The name of a category for one place, as in "Hotel" (cards, sidebar, form). */
-export function categoryName(category: Category): string {
-	const names: Record<Category, string> = {
+/** The name of a built-in category for one place, as in "Hotel" (cards, sidebar, form). */
+export function categoryName(category: BuiltInCategory): string {
+	const names: Record<BuiltInCategory, string> = {
 		general: t('tripbook', 'General'),
 		place: t('tripbook', 'Place'),
 		hotel: t('tripbook', 'Hotel'),
@@ -32,9 +32,9 @@ export function categoryName(category: Category): string {
 	return names[category]
 }
 
-/** The plural name of a category, as in "Hotels" (navigation and filters). */
-export function categoryPlural(category: Category): string {
-	const names: Record<Category, string> = {
+/** The plural name of a built-in category, as in "Hotels" (navigation and filters). */
+export function categoryPlural(category: BuiltInCategory): string {
+	const names: Record<BuiltInCategory, string> = {
 		general: t('tripbook', 'General'),
 		place: t('tripbook', 'Places'),
 		hotel: t('tripbook', 'Hotels'),

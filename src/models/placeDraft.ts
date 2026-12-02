@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Category, GeocodeResult, Place, PlaceFields, PlaceStatus } from '../api/types.ts'
+import type { CategoryKey, GeocodeResult, Place, PlaceFields, PlaceStatus } from '../api/types.ts'
 
 import { MAX_LOCATION_TEXT_LENGTH } from './place.ts'
 
@@ -14,7 +14,7 @@ export interface PlaceDraft {
 	latitude: number | null
 	longitude: number | null
 	locationText: string
-	category: Category
+	category: CategoryKey
 	status: PlaceStatus
 	rating: number | null
 	link: string

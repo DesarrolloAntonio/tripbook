@@ -22,6 +22,13 @@ describe('readMapColors', () => {
 	it('falls back for a variable the theme lacks', () => {
 		const colors = readMapColors(themed({}))
 
-		expect(colors).toEqual({ planned: '#0082c9', visited: '#2d7b41', home: '#a37200', onMarker: '#ffffff' })
+		expect(colors).toMatchObject({ planned: '#0082c9', visited: '#2d7b41', home: '#a37200', onMarker: '#ffffff' })
+		expect(colors.categories).toMatchObject({ red: '#c9302c', teal: '#00796b' })
+	})
+
+	it('reads the colors of the custom categories, from the theme where it has them', () => {
+		const colors = readMapColors(themed({ '--color-element-error': '#ee0000', '--color-element-success': '#445566' }))
+
+		expect(colors.categories).toMatchObject({ red: '#ee0000', green: '#445566', teal: '#00796b' })
 	})
 })

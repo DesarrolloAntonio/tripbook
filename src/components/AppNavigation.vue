@@ -18,15 +18,18 @@ import AllPlacesIcon from 'vue-material-design-icons/MapMarkerMultipleOutline.vu
 import MapIcon from 'vue-material-design-icons/MapOutline.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import CategoryIcon from './CategoryIcon.vue'
+import CategoryNavigationItem from './CategoryNavigationItem.vue'
 import CollectionNavigationItem from './CollectionNavigationItem.vue'
 import FilterNavigationItem from './FilterNavigationItem.vue'
-import { CATEGORIES } from '../api/types.ts'
+import { BUILT_IN_CATEGORIES } from '../api/types.ts'
+import { useCategoryEditing } from '../composables/useCategoryEditing.ts'
 import { useCollectionEditing } from '../composables/useCollectionEditing.ts'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
-import { categoryPlural } from '../models/place.ts'
+import { categoryLook } from '../models/category.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { reportError } from '../reportError.ts'
 import { RouteName } from '../routeNames.ts'
+import { useCategoriesStore } from '../stores/categories.ts'
 import { useCollectionsStore } from '../stores/collections.ts'
 import { usePlacesStore } from '../stores/places.ts'
 import { useStatsStore } from '../stores/stats.ts'
@@ -34,8 +37,10 @@ import { useUiStore } from '../stores/ui.ts'
 
 const { createPlace } = usePlaceNavigation()
 const { create: createCollection } = useCollectionEditing()
+const { create: createCategory } = useCategoryEditing()
 const statsStore = useStatsStore()
 const collections = useCollectionsStore()
+const categories = useCategoriesStore()
 const places = usePlacesStore()
 const ui = useUiStore()
 
@@ -43,7 +48,7 @@ const stats = computed(() => statsStore.stats)
 
 onMounted(async () => {
 	try {
-		await Promise.all([statsStore.load(), collections.load()])
+		await Promise.all([statsStore.load(), collections.load(), categories.load()])
 	} catch (error) {
 		reportError(t('tripbook', 'Could not load the navigation'), error)
 	}
@@ -94,15 +99,25 @@ onMounted(async () => {
 
 			<NcAppNavigationCaption :name="t('tripbook', 'Categories')" />
 			<FilterNavigationItem
-				v-for="category in CATEGORIES"
+				v-for="category in BUILT_IN_CATEGORIES"
 				:key="category"
-				:name="categoryPlural(category)"
+				:name="categoryLook(category).plural"
 				:filter="{ category }"
 				:count="stats?.categories[category]">
 				<template #icon>
-					<CategoryIcon :category="category" />
+					<CategoryIcon :look="categoryLook(category)" />
 				</template>
 			</FilterNavigationItem>
+			<CategoryNavigationItem
+				v-for="category in categories.sorted"
+				:key="category.id"
+				:category="category"
+				:count="stats?.categories[category.id]" />
+			<NcAppNavigationNewItem :name="t('tripbook', 'New category')" @newItem="createCategory">
+				<template #icon>
+					<PlusIcon :size="ICON_SIZE" />
+				</template>
+			</NcAppNavigationNewItem>
 		</template>
 
 		<template #footer>

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Collection, Membership, Photo, Place, PlaceSummary, Stats } from '../../src/api/types.ts'
+import type { Category, Collection, Membership, Photo, Place, PlaceSummary, Stats } from '../../src/api/types.ts'
 
 const CREATED_AT = '2026-11-25T10:00:00+00:00'
 
@@ -66,6 +66,20 @@ export function aCollection(overrides: Partial<Collection> = {}): Collection {
 		updatedAt: CREATED_AT,
 		name: 'Capitals',
 		description: null,
+		...overrides,
+	}
+}
+
+export function aCategory(overrides: Partial<Category> = {}): Category {
+	return {
+		id: 'category-1',
+		version: 1,
+		deleted: false,
+		createdAt: CREATED_AT,
+		updatedAt: CREATED_AT,
+		name: 'Restaurants',
+		icon: 'silverware-fork-knife',
+		color: 'red',
 		...overrides,
 	}
 }
