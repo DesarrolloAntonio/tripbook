@@ -32,7 +32,8 @@ final class AppInfoTest extends TestCase {
 		$this->assertSame(Application::REPOSITORY_URL, (string)$info->website);
 		$this->assertSame(Application::REPOSITORY_URL . '.git', (string)$info->repository);
 
-		$rawBase = str_replace('https://github.com/', 'https://raw.githubusercontent.com/', Application::REPOSITORY_URL) . '/main/docs/screenshots/';
+		// Pinned to the release's tag: the store shows a release with the screenshots of its own version.
+		$rawBase = str_replace('https://github.com/', 'https://raw.githubusercontent.com/', Application::REPOSITORY_URL) . '/v' . $info->version . '/docs/screenshots/';
 		$this->assertNotEmpty($info->screenshot);
 		foreach ($info->screenshot as $screenshot) {
 			$this->assertStringStartsWith($rawBase, (string)$screenshot);
