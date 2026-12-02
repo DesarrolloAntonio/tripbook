@@ -8,12 +8,14 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import AppNavigation from '../../../src/components/AppNavigation.vue'
+import { listCategories } from '../../../src/api/categories.ts'
 import { listCollections } from '../../../src/api/collections.ts'
 import { getStats } from '../../../src/api/stats.ts'
 import { routes } from '../../../src/router.ts'
 import { aCollection, someStats } from '../fixtures.ts'
 
 vi.mock('../../../src/api/stats.ts')
+vi.mock('../../../src/api/categories.ts')
 vi.mock('../../../src/api/collections.ts')
 
 async function mountNavigation(path = '/') {
@@ -39,6 +41,7 @@ describe('AppNavigation', () => {
 	beforeEach(() => {
 		setActivePinia(createPinia())
 		vi.mocked(getStats).mockResolvedValue(someStats())
+		vi.mocked(listCategories).mockResolvedValue([])
 		vi.mocked(listCollections).mockResolvedValue([aCollection({ id: 'collection-1', name: 'Capitals' })])
 	})
 

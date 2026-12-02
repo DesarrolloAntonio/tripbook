@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import AppNavigation from '../../../src/components/AppNavigation.vue'
 import CategoryNavigationItem from '../../../src/components/CategoryNavigationItem.vue'
@@ -48,6 +48,9 @@ async function pickFromMenu(wrapper: Awaited<ReturnType<typeof mountAt>>['wrappe
 	await clickInBody('menuitem', label)
 }
 
+// A component left mounted would keep reacting, and its pending steps land in the next test's stores.
+enableAutoUnmount(afterEach)
+
 describe('category management in the navigation', () => {
 	beforeEach(() => {
 		setActivePinia(createPinia())
@@ -82,12 +85,14 @@ describe('category management in the navigation', () => {
 		await pickFromMenu(wrapper, 'Delete')
 		await vi.waitFor(() => expect(buttonNamed('Delete category')).toBeDefined())
 		buttonNamed('Delete category')?.click()
-		await flushPromises()
 
+		// Waits for the whole deletion: a step still running would land in the next test's stores.
+		await vi.waitFor(() => {
+			expect(router.currentRoute.value.query).toEqual({ status: 'planned' })
+			expect(getStats).toHaveBeenCalled()
+		})
 		expect(deleteCategory).toHaveBeenCalledWith(VIEWPOINTS.id)
 		expect(useCategoriesStore().items).toEqual([])
-		expect(router.currentRoute.value.query).toEqual({ status: 'planned' })
-		expect(getStats).toHaveBeenCalled()
 	})
 
 	it('edits the name, icon and color in a dialog and saves only what changed', async () => {
@@ -98,13 +103,12 @@ describe('category management in the navigation', () => {
 		const camera = await bodyElement<HTMLInputElement>('input[type="radio"][aria-label="Photography"]')
 		expect(document.querySelector<HTMLInputElement>('input[type="radio"][aria-label="Viewpoint"]')?.checked).toBe(true)
 		camera.click()
-		document.querySelector<HTMLInputElement>('input[type="radio"][aria-label="Red"]')?.click()
+		;(await bodyElement<HTMLInputElement>('input[type="radio"][aria-label="Red"]')).click()
 		await flushPromises()
 		buttonNamed('Save')?.click()
-		await flushPromises()
 
+		await vi.waitFor(() => expect(useCategoriesStore().find(VIEWPOINTS.id)).toMatchObject({ icon: 'camera', color: 'red' }))
 		expect(updateCategory).toHaveBeenCalledWith(VIEWPOINTS.id, { icon: 'camera', color: 'red' }, 3)
-		expect(useCategoriesStore().find(VIEWPOINTS.id)).toMatchObject({ icon: 'camera', color: 'red' })
 	})
 
 	it('creates a category from the new category item and shows its places', async () => {

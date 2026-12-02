@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import AppNavigation from '../../../src/components/AppNavigation.vue'
 import CollectionNavigationItem from '../../../src/components/CollectionNavigationItem.vue'
+import { listCategories } from '../../../src/api/categories.ts'
 import { createCollection, deleteCollection, listCollections } from '../../../src/api/collections.ts'
 import { getStats } from '../../../src/api/stats.ts'
 import { RouteName } from '../../../src/routeNames.ts'
@@ -18,6 +19,7 @@ import { useUiStore } from '../../../src/stores/ui.ts'
 import { aCollection, someStats } from '../fixtures.ts'
 
 vi.mock('@nextcloud/dialogs')
+vi.mock('../../../src/api/categories.ts')
 vi.mock('../../../src/api/collections.ts')
 vi.mock('../../../src/api/stats.ts')
 
@@ -77,6 +79,7 @@ describe('collection management in the navigation', () => {
 
 	it('creates a collection from the new collection item and opens it', async () => {
 		vi.mocked(createCollection).mockResolvedValue(aCollection({ id: 'c2', name: 'Beaches' }))
+		vi.mocked(listCategories).mockResolvedValue([])
 		vi.mocked(listCollections).mockResolvedValue([])
 		vi.mocked(getStats).mockResolvedValue(someStats())
 		const { wrapper, router } = await mountAt('/', AppNavigation)
