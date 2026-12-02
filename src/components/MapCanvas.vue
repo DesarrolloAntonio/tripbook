@@ -15,6 +15,7 @@ import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import MapOffIcon from 'vue-material-design-icons/MapMarkerOffOutline.vue'
 import { logger } from '../logger.ts'
 import { reportError } from '../reportError.ts'
+import { useCategoriesStore } from '../stores/categories.ts'
 import { addCategoryIcons } from '../utils/categoryIcons.ts'
 import { readMapColors } from '../utils/mapColors.ts'
 import { CLUSTER_LAYER, CLUSTER_OPTIONS, HOME_SOURCE, mapLayers, PLACES_SOURCE, POINT_LAYER } from '../utils/mapLayers.ts'
@@ -49,6 +50,7 @@ const FIT_MAX_ZOOM = 14
 
 const WORLD_VIEW: MapPosition = { lat: 20, lon: 0, zoom: 1 }
 
+const categories = useCategoriesStore()
 const container = ref<HTMLElement | null>(null)
 /** MapLibre could not be loaded or started (e.g. no WebGL): the map says so instead. */
 const unavailable = ref(false)
@@ -101,14 +103,15 @@ onBeforeUnmount(() => {
 	map?.remove()
 })
 
-watch(() => [props.places, props.home], showData)
+// A category recolored or deleted changes the markers of its places.
+watch(() => [props.places, props.home, categories.items], showData)
 watch(() => props.pin, (pin) => pinMarker?.show(pin))
 
 function onStyleLoaded(): void {
 	if (map === undefined) {
 		return
 	}
-	map.addSource(PLACES_SOURCE, { type: 'geojson', data: placesToGeoJson(props.places), ...CLUSTER_OPTIONS })
+	map.addSource(PLACES_SOURCE, { type: 'geojson', data: placesToGeoJson(props.places, categories.lookOf), ...CLUSTER_OPTIONS })
 	map.addSource(HOME_SOURCE, { type: 'geojson', data: pointToGeoJson(props.home) })
 	const colors = readMapColors(getComputedStyle(container.value ?? document.body))
 	addCategoryIcons(map, colors.onMarker)
@@ -130,7 +133,7 @@ function showData(): void {
 	}
 	// The place under the pointer may be gone from the new list.
 	hidePopup?.()
-	map.getSource<GeoJSONSource>(PLACES_SOURCE)?.setData(placesToGeoJson(props.places))
+	map.getSource<GeoJSONSource>(PLACES_SOURCE)?.setData(placesToGeoJson(props.places, categories.lookOf))
 	map.getSource<GeoJSONSource>(HOME_SOURCE)?.setData(pointToGeoJson(props.home))
 	fitPlacesOnce()
 }

@@ -7,6 +7,8 @@
 import type { Option } from '../models/filterOptions.ts'
 
 import NcSelect from '@nextcloud/vue/components/NcSelect'
+import CategoryIcon from './CategoryIcon.vue'
+import { BADGE_ICON_SIZE } from '../models/ui.ts'
 
 /** The chosen value; `undefined` when nothing is chosen. */
 const model = defineModel<T | undefined>()
@@ -31,12 +33,31 @@ function choose(value: T | null): void {
 		:reduce="(option: Option<T>) => option.value"
 		:inputLabel="label"
 		:clearable="clearable ?? true"
-		@update:modelValue="choose" />
+		@update:modelValue="choose">
+		<template #option="option">
+			<span class="filter-select__option">
+				<CategoryIcon v-if="option.look" :look="option.look" :size="BADGE_ICON_SIZE" />
+				{{ option.label }}
+			</span>
+		</template>
+		<template #selected-option="option">
+			<span class="filter-select__option">
+				<CategoryIcon v-if="option.look" :look="option.look" :size="BADGE_ICON_SIZE" />
+				{{ option.label }}
+			</span>
+		</template>
+	</NcSelect>
 </template>
 
 <style scoped lang="scss">
 .filter-select {
 	min-width: calc(var(--default-grid-baseline) * 40);
+
+	&__option {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--default-grid-baseline);
+	}
 }
 </style>
 

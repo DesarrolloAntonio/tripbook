@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Category, Deleted, Place, PlaceFields, PlaceSort, PlaceStatus, PlaceSummary, SortOrder } from './types.ts'
+import type { CategoryKey, Deleted, Place, PlaceFields, PlaceSort, PlaceStatus, PlaceSummary, SortOrder } from './types.ts'
 
 import { ocs, ocsData, path } from './http.ts'
 
@@ -12,7 +12,8 @@ const HIDDEN_NO_TRAVEL_HEADER = 'x-tripbook-hidden-no-travel'
 /** The filters and sort of `GET /places`; unset means "any" (or the server default). */
 export interface PlaceFilter {
 	search?: string
-	category?: Category
+	/** A built-in category or a category id. */
+	category?: CategoryKey
 	status?: PlaceStatus
 	tag?: string
 	/** Collection id. */

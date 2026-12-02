@@ -15,6 +15,7 @@ import PlaceCover from './PlaceCover.vue'
 import RatingStars from './RatingStars.vue'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
 import { statusLabel } from '../models/filterOptions.ts'
+import { useCategoriesStore } from '../stores/categories.ts'
 import { travelText } from '../utils/formatTravel.ts'
 
 const props = defineProps<{
@@ -25,6 +26,7 @@ const props = defineProps<{
 const MAX_VISIBLE_TAGS = 3
 
 const { placeLocation } = usePlaceNavigation()
+const categories = useCategoriesStore()
 
 /** The place opens beside the view it is listed in, so the filters stay in the URL. */
 const target = computed(() => placeLocation(props.place.id))
@@ -39,7 +41,7 @@ const hiddenTagCount = computed(() => props.place.tags.length - visibleTags.valu
 			<PlaceCover :place="place" />
 			<template #top>
 				<span class="place-card__badges">
-					<CategoryBadge :category="place.category" />
+					<CategoryBadge :look="categories.lookOf(place.category)" />
 					<span class="place-card__status">{{ statusLabel(place.status) }}</span>
 				</span>
 				<PlaceCardMenu class="place-card__menu" :placeId="place.id" />

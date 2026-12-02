@@ -24,11 +24,14 @@ A place link pasted in Talk or Text shows as a card:
   status, rating, tag, collection, maximum drive time) and sorting; a map of the
   places with clusters; a sidebar with the details and photos of a place; a form
   to create and edit places, with a search for the location and a map to pick it
-  on; collections in the navigation; and a settings dialog for the home point
+  on; collections and categories in the navigation; and a settings dialog for the home point
   and the photo folder. It is available in English and Spanish.
 
 - **Places and collections**: places with name, Markdown description,
   coordinates, category, status, rating, links and tags, grouped in collections.
+- **Categories**: five built-in ones (general, place, hotel, tour, route) plus
+  your own, each with a name, an icon and a colour that the cards, filters and
+  map markers show; deleting one moves its places to General.
 - **Photos**: photo rows synced like any entity, image files stored in the
   user's Nextcloud Files (`Tripbook/` by default, hidden from the Photos and
   Memories timelines) with Nextcloud previews.
@@ -50,7 +53,7 @@ A place link pasted in Talk or Text shows as a card:
   rich link previews for place links, and a Smart Picker entry to find and
   insert them.
 - **Moving your data**: the Nextcloud *User migration* app exports and imports
-  your collections, places, photo links and home point together with your
+  your categories, collections, places, photo links and home point together with your
   files, so you can move to another Nextcloud server (import needs an account
   without Tripbook data; travel times are recalculated afterwards).
 - **Databases**: SQLite, MySQL/MariaDB and PostgreSQL, all tested.

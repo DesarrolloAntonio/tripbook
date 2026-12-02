@@ -4,7 +4,7 @@
 -->
 
 <script setup lang="ts">
-import type { Category, Collection } from '../api/types.ts'
+import type { CategoryKey, Collection } from '../api/types.ts'
 import type { PlaceDraft } from '../models/placeDraft.ts'
 import type { FieldErrors } from '../models/placeFieldErrors.ts'
 
@@ -15,6 +15,7 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import FilterSelect from './FilterSelect.vue'
 import RatingInput from './RatingInput.vue'
 import { categoryOptions } from '../models/filterOptions.ts'
+import { useCategoriesStore } from '../stores/categories.ts'
 import { useCollectionsStore } from '../stores/collections.ts'
 import { useTagsStore } from '../stores/tags.ts'
 
@@ -31,13 +32,14 @@ const emit = defineEmits<{
 	change: [patch: Partial<PlaceDraft>]
 }>()
 
+const categories = useCategoriesStore()
 const collections = useCollectionsStore()
 const tags = useTagsStore()
 
 const tagOptions = computed(() => tags.items.map(({ tag }) => tag))
 const chosenCollections = computed(() => collectionIds.value.flatMap((id) => collections.find(id) ?? []))
 
-function changeCategory(category: Category | undefined): void {
+function changeCategory(category: CategoryKey | undefined): void {
 	if (category !== undefined) {
 		emit('change', { category })
 	}
@@ -54,7 +56,7 @@ function chooseCollections(chosen: Collection[]): void {
 			<FilterSelect
 				:modelValue="draft.category"
 				:label="t('tripbook', 'Category')"
-				:options="categoryOptions()"
+				:options="categoryOptions(categories.sorted)"
 				:clearable="false"
 				@update:modelValue="changeCategory" />
 			<NcCheckboxRadioSwitch

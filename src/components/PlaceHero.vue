@@ -10,6 +10,7 @@ import NcAppSidebarHeader from '@nextcloud/vue/components/NcAppSidebarHeader'
 import CategoryBadge from './CategoryBadge.vue'
 import CoverOverlay from './CoverOverlay.vue'
 import PlaceCover from './PlaceCover.vue'
+import { useCategoriesStore } from '../stores/categories.ts'
 import { coverPreviewSize, HERO_PREVIEW_WIDTH } from '../utils/coverPreview.ts'
 
 defineProps<{
@@ -17,13 +18,15 @@ defineProps<{
 }>()
 
 const HERO_PREVIEW_SIZE = coverPreviewSize(HERO_PREVIEW_WIDTH)
+
+const categories = useCategoriesStore()
 </script>
 
 <template>
 	<CoverOverlay class="place-hero">
 		<PlaceCover :place="place" :previewSize="HERO_PREVIEW_SIZE" />
 		<template #top>
-			<CategoryBadge :category="place.category" />
+			<CategoryBadge :look="categories.lookOf(place.category)" />
 			<span class="place-hero__actions">
 				<slot name="actions" />
 			</span>

@@ -4,8 +4,15 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { categoryLook } from '../../../src/models/category.ts'
 import { placesBounds, placesToGeoJson, pointToGeoJson } from '../../../src/utils/placeGeoJson.ts'
-import { aSummary } from '../fixtures.ts'
+import { aCategory, aSummary } from '../fixtures.ts'
+
+const restaurants = aCategory({ id: 'k1', icon: 'coffee', color: 'brown' })
+
+function lookOf(key: string) {
+	return categoryLook(key, key === restaurants.id ? restaurants : undefined)
+}
 
 describe('placesToGeoJson', () => {
 	it('keeps only the places with coordinates, as longitude/latitude points', () => {
@@ -13,15 +20,21 @@ describe('placesToGeoJson', () => {
 			aSummary({ id: 'a', latitude: 48.8, longitude: 2.3, status: 'visited', category: 'hotel' }),
 			aSummary({ id: 'b', latitude: null, longitude: null }),
 			aSummary({ id: 'c', latitude: 40, longitude: null }),
-		])
+		], lookOf)
 
 		expect(collection.features).toEqual([
-			{ type: 'Feature', geometry: { type: 'Point', coordinates: [2.3, 48.8] }, properties: { id: 'a', status: 'visited', category: 'hotel' } },
+			{ type: 'Feature', geometry: { type: 'Point', coordinates: [2.3, 48.8] }, properties: { id: 'a', status: 'visited', image: 'hotel' } },
 		])
 	})
 
 	it('accepts the equator and the prime meridian', () => {
-		expect(placesToGeoJson([aSummary({ latitude: 0, longitude: 0 })]).features).toHaveLength(1)
+		expect(placesToGeoJson([aSummary({ latitude: 0, longitude: 0 })], lookOf).features).toHaveLength(1)
+	})
+
+	it('draws a place of a custom category with its icon and color', () => {
+		const [feature] = placesToGeoJson([aSummary({ id: 'a', category: 'k1' })], lookOf).features
+
+		expect(feature?.properties).toEqual({ id: 'a', status: 'planned', image: 'custom-coffee', color: 'brown' })
 	})
 })
 

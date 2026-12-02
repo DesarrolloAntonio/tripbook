@@ -14,6 +14,7 @@ function aReference(overrides: Partial<PlaceReference> = {}): PlaceReference {
 		name: 'Hotel Sol',
 		locationText: 'Segovia',
 		category: 'hotel',
+		customCategory: null,
 		rating: 4,
 		coverUrl: 'https://cloud.example.org/photo/preview',
 		driveTime: '1 h 20 min',
@@ -34,6 +35,19 @@ describe('PlaceReferenceCard', () => {
 		expect(wrapper.text()).toContain('1 h 20 min')
 		expect(wrapper.text()).toContain('Hotel')
 		expect(wrapper.find('.rating-stars').attributes('aria-label')).toBe('4 stars')
+	})
+
+	it('names a category of the user as the server sent it', () => {
+		const customCategory = { name: 'Restaurants', icon: 'silverware-fork-knife', color: 'red' }
+		const wrapper = mount(PlaceReferenceCard, { props: { place: aReference({ category: '0190a3f2-7c1e-7b52-9d3a-4f6e8a1b2c3e', customCategory }) } })
+
+		expect(wrapper.find('.category-badge').text()).toBe('Restaurants')
+	})
+
+	it('shows an unknown category as general in a preview cached before custom categories', () => {
+		const wrapper = mount(PlaceReferenceCard, { props: { place: aReference({ category: '0190a3f2-7c1e-7b52-9d3a-4f6e8a1b2c3e', customCategory: undefined }) } })
+
+		expect(wrapper.find('.category-badge').text()).toBe('General')
 	})
 
 	it('shows a placeholder without a cover', () => {

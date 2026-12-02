@@ -6,7 +6,8 @@
 import type { LocationQuery } from 'vue-router'
 import type { PlaceFilter } from '../api/places.ts'
 
-import { CATEGORIES, PLACE_SORTS, PLACE_STATUSES, SORT_ORDERS } from '../api/types.ts'
+import { PLACE_SORTS, PLACE_STATUSES, SORT_ORDERS } from '../api/types.ts'
+import { isCategoryKey } from './category.ts'
 import { MAX_RATING, MIN_RATING } from './place.ts'
 
 /*
@@ -41,7 +42,7 @@ export function withoutFilter(filter: PlaceFilter, key: FilterKey): PlaceFilter 
 export function parsePlaceQuery(query: LocationQuery): PlaceFilter {
 	return withoutUnset({
 		search: text(query.search),
-		category: oneOf(query.category, CATEGORIES),
+		category: categoryKey(query.category),
 		status: oneOf(query.status, PLACE_STATUSES),
 		tag: text(query.tag),
 		collection: text(query.collection),
@@ -78,6 +79,11 @@ function canonical(filter: PlaceFilter): string {
 /** A repeated URL key (an array) is not a valid single-value filter. */
 function text(value: QueryValue): string | undefined {
 	return typeof value === 'string' && value !== '' ? value : undefined
+}
+
+function categoryKey(value: QueryValue): string | undefined {
+	const raw = text(value)
+	return raw !== undefined && isCategoryKey(raw) ? raw : undefined
 }
 
 function oneOf<T extends string>(value: QueryValue, allowed: readonly T[]): T | undefined {

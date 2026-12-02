@@ -3,16 +3,20 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Category, PlaceSort, PlaceStatus, SortOrder } from '../api/types.ts'
+import type { Category, CategoryKey, PlaceSort, PlaceStatus, SortOrder } from '../api/types.ts'
+import type { CategoryLook } from './category.ts'
 
 import { n, t } from '@nextcloud/l10n'
-import { CATEGORIES, PLACE_STATUSES } from '../api/types.ts'
+import { BUILT_IN_CATEGORIES, PLACE_STATUSES } from '../api/types.ts'
 import { formatDuration } from '../utils/formatTravel.ts'
-import { categoryName, categoryPlural, MAX_RATING, MIN_RATING } from './place.ts'
+import { categoryLook } from './category.ts'
+import { MAX_RATING, MIN_RATING } from './place.ts'
 
 export interface Option<T> {
 	value: T
 	label: string
+	/** Drawn before the label: the icon of a category. */
+	look?: CategoryLook
 }
 
 const SECONDS_PER_HOUR = 3600
@@ -32,14 +36,22 @@ export function driveTimeLabel(maxSeconds: number): string {
 	return t('tripbook', 'Up to {duration}', { duration: formatDuration(maxSeconds) })
 }
 
+/** The built-in categories, then the user's own (`custom`, in the given order). */
+function categoryChoices(custom: readonly Category[]): { value: CategoryKey, look: CategoryLook }[] {
+	return [
+		...BUILT_IN_CATEGORIES.map((value) => ({ value, look: categoryLook(value) })),
+		...custom.map((category) => ({ value: category.id, look: categoryLook(category.id, category) })),
+	]
+}
+
 /** The categories to filter by, named in the plural ("Hotels"). */
-export function categoryFilterOptions(): Option<Category>[] {
-	return CATEGORIES.map((value) => ({ value, label: categoryPlural(value) }))
+export function categoryFilterOptions(custom: readonly Category[]): Option<CategoryKey>[] {
+	return categoryChoices(custom).map(({ value, look }) => ({ value, label: look.plural, look }))
 }
 
 /** The categories to choose one from, named in the singular ("Hotel"). */
-export function categoryOptions(): Option<Category>[] {
-	return CATEGORIES.map((value) => ({ value, label: categoryName(value) }))
+export function categoryOptions(custom: readonly Category[]): Option<CategoryKey>[] {
+	return categoryChoices(custom).map(({ value, look }) => ({ value, label: look.label, look }))
 }
 
 export function statusOptions(): Option<PlaceStatus>[] {

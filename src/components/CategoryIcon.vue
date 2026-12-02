@@ -4,17 +4,21 @@
 -->
 
 <script setup lang="ts">
-import type { Category } from '../api/types.ts'
+import type { CategoryLook } from '../models/category.ts'
 
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
-import { CATEGORY_ICON_PATHS } from '../utils/categoryIcons.ts'
+import { lookCssColor } from '../models/category.ts'
 
 defineProps<{
-	category: Category
+	look: CategoryLook
 	size?: number
 }>()
 </script>
 
 <template>
-	<NcIconSvgWrapper :path="CATEGORY_ICON_PATHS[category]" :size="size ?? 20" inline />
+	<NcIconSvgWrapper
+		:path="look.iconPath"
+		:size="size ?? 20"
+		:style="{ color: lookCssColor(look) }"
+		inline />
 </template>

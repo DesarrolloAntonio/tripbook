@@ -31,5 +31,8 @@ const navigation = useNavigationFilter()
 		<template v-if="props.count" #counter>
 			<NcCounterBubble :count="props.count" />
 		</template>
+		<template v-if="$slots.actions" #actions>
+			<slot name="actions" />
+		</template>
 	</NcAppNavigationItem>
 </template>

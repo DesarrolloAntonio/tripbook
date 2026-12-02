@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { AddLayerObject } from 'maplibre-gl'
+import type { AddLayerObject, ExpressionSpecification } from 'maplibre-gl'
 import type { MapColors } from './mapColors.ts'
 
 export const PLACES_SOURCE = 'places'
@@ -35,6 +35,13 @@ const MARKER_OUTLINE_WIDTH = 2
 
 const CLUSTER_LABEL_SIZE = 13
 
+/** A place in a custom category has the category's color (its `color` key); the others show their status. */
+function placeColor(colors: MapColors): ExpressionSpecification {
+	const byStatus: ExpressionSpecification = ['match', ['get', 'status'], 'visited', colors.visited, colors.planned]
+	// The typings only know matches of a fixed length.
+	return ['match', ['get', 'color'], ...Object.entries(colors.categories).flat(), byStatus] as unknown as ExpressionSpecification
+}
+
 /** The layers of the places source (clusters, their counts, single places) and of the home. */
 export function mapLayers(colors: MapColors): AddLayerObject[] {
 	return [
@@ -65,7 +72,7 @@ export function mapLayers(colors: MapColors): AddLayerObject[] {
 			source: PLACES_SOURCE,
 			filter: ['!', ['has', 'point_count']],
 			paint: {
-				'circle-color': ['match', ['get', 'status'], 'visited', colors.visited, colors.planned],
+				'circle-color': placeColor(colors),
 				'circle-radius': POINT_RADIUS,
 				'circle-stroke-width': MARKER_OUTLINE_WIDTH,
 				'circle-stroke-color': colors.onMarker,
@@ -76,8 +83,8 @@ export function mapLayers(colors: MapColors): AddLayerObject[] {
 			type: 'symbol',
 			source: PLACES_SOURCE,
 			filter: ['!', ['has', 'point_count']],
-			// The images are registered by category name (addCategoryIcons).
-			layout: { 'icon-image': ['get', 'category'], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+			// The images are registered by addCategoryIcons.
+			layout: { 'icon-image': ['get', 'image'], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
 		},
 		{
 			id: HOME_LAYER,

@@ -11,6 +11,7 @@ import ImageOffIcon from 'vue-material-design-icons/ImageOffOutline.vue'
 import MapMarkerIcon from 'vue-material-design-icons/MapMarkerOutline.vue'
 import CategoryBadge from '../components/CategoryBadge.vue'
 import RatingStars from '../components/RatingStars.vue'
+import { categoryLook } from '../models/category.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 
 defineProps<{
@@ -43,7 +44,7 @@ defineProps<{
 				{{ place.driveTime }}
 			</span>
 			<span class="place-reference__badges">
-				<CategoryBadge :category="place.category" />
+				<CategoryBadge :look="categoryLook(place.category, place.customCategory ?? undefined)" />
 				<RatingStars v-if="place.rating !== null" :rating="place.rating" />
 			</span>
 		</div>

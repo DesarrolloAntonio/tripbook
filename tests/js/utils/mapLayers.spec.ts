@@ -4,11 +4,11 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
-import { CATEGORIES } from '../../../src/api/types.ts'
-import { addCategoryIcons, CATEGORY_ICON_PATHS, MARKER_ICON_SIZE } from '../../../src/utils/categoryIcons.ts'
+import { BUILT_IN_CATEGORIES } from '../../../src/api/types.ts'
+import { addCategoryIcons, CATEGORY_ICON_PATHS, CUSTOM_CATEGORY_ICONS, customIconImage, MARKER_ICON_SIZE } from '../../../src/utils/categoryIcons.ts'
 import { CLUSTER_LAYER, HOME_LAYER, mapLayers, POINT_ICON_LAYER, POINT_LAYER } from '../../../src/utils/mapLayers.ts'
 
-const COLORS = { planned: '#111111', visited: '#222222', home: '#333333', onMarker: '#ffffff' }
+const COLORS = { planned: '#111111', visited: '#222222', home: '#333333', onMarker: '#ffffff', categories: { red: '#aa0000', teal: '#00aaaa' } }
 
 describe('mapLayers', () => {
 	const layers = mapLayers(COLORS)
@@ -21,14 +21,16 @@ describe('mapLayers', () => {
 	it('draws the category icon above the circle of a single place', () => {
 		const icons = layers.find((layer) => layer.id === POINT_ICON_LAYER)
 
-		expect(icons).toMatchObject({ type: 'symbol', layout: { 'icon-image': ['get', 'category'] } })
+		expect(icons).toMatchObject({ type: 'symbol', layout: { 'icon-image': ['get', 'image'] } })
 		expect(ids.indexOf(POINT_ICON_LAYER)).toBeGreaterThan(ids.indexOf(POINT_LAYER))
 	})
 
-	it('colors a place by its status', () => {
+	it('colors a place by the color of its custom category, else by its status', () => {
 		const circle = layers.find((layer) => layer.id === POINT_LAYER)
 
-		expect(circle).toMatchObject({ paint: { 'circle-color': ['match', ['get', 'status'], 'visited', '#222222', '#111111'] } })
+		expect(circle).toMatchObject({
+			paint: { 'circle-color': ['match', ['get', 'color'], 'red', '#aa0000', 'teal', '#00aaaa', ['match', ['get', 'status'], 'visited', '#222222', '#111111']] },
+		})
 	})
 
 	it('keeps clusters and the home apart', () => {
@@ -39,12 +41,12 @@ describe('mapLayers', () => {
 
 describe('category icons', () => {
 	it('has an icon path for every category', () => {
-		for (const category of CATEGORIES) {
+		for (const category of BUILT_IN_CATEGORIES) {
 			expect(CATEGORY_ICON_PATHS[category]).not.toBe('')
 		}
 	})
 
-	it('registers one image per category', () => {
+	it('registers one image per built-in category and per custom icon', () => {
 		vi.stubGlobal('Path2D', class {})
 		const image = { width: 14, height: 14 } as ImageData
 		const context = { scale: vi.fn(), fill: vi.fn(), getImageData: vi.fn(() => image), fillStyle: '' }
@@ -53,7 +55,7 @@ describe('category icons', () => {
 
 		addCategoryIcons(map, '#ffffff')
 
-		expect(map.addImage.mock.calls.map(([name]) => name)).toEqual([...CATEGORIES])
+		expect(map.addImage.mock.calls.map(([name]) => name)).toEqual([...BUILT_IN_CATEGORIES, ...CUSTOM_CATEGORY_ICONS.map(customIconImage)])
 		expect(context.fillStyle).toBe('#ffffff')
 		vi.unstubAllGlobals()
 	})
