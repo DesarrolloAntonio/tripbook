@@ -33,7 +33,7 @@ final class CategoryValidator implements EntityValidator {
 			try {
 				$normalized[$field] = match ($field) {
 					'name' => $this->name($value),
-					'icon' => $this->oneOf($value, CategoryStyles::icons()),
+					'icon' => $this->icon($value),
 					'color' => $this->oneOf($value, CategoryStyles::colors()),
 					default => throw new \DomainException('unknown field'),
 				};
@@ -49,6 +49,14 @@ final class CategoryValidator implements EntityValidator {
 			throw new ValidationFailed($errors);
 		}
 		return $normalized;
+	}
+
+	/** One of the icons of the list or an emoji. */
+	private function icon(mixed $value): string {
+		if (is_string($value) && CategoryStyles::isEmoji($value)) {
+			return $value;
+		}
+		return $this->oneOf($value, CategoryStyles::icons());
 	}
 
 	#[\Override]

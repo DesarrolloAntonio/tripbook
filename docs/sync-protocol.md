@@ -307,7 +307,7 @@ one by putting its id in `category`.
 | Field | Rules |
 |---|---|
 | `name` | Required on create; 1 to 64 characters, trimmed. Need not be unique. |
-| `icon` | One key of the `icons` list of [`img/category-styles.json`](../img/category-styles.json): a [Material Design Icons](https://pictogrammers.com/library/mdi/) name such as `silverware-fork-knife`. Default: the first key. |
+| `icon` | One key of the `icons` list of [`img/category-styles.json`](../img/category-styles.json): a [Material Design Icons](https://pictogrammers.com/library/mdi/) name such as `silverware-fork-knife`; or an emoji such as `🍷`: one sequence of pictographs (with variation selectors, skin tones and zero-width joiners) or a flag, at most 40 UTF-8 bytes. Default: the first key. Clients draw an emoji as text. |
 | `color` | One key of the `colors` list of the same file, such as `red`. Default: the first key. Clients map each key to a colour of their own that carries a white icon. |
 
 - The lists only grow: a later version of the app may add keys, never remove one. Draw an

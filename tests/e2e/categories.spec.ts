@@ -50,9 +50,10 @@ test('a category is created in the navigation, filters its places and, once dele
 	const card = page.locator('.place-card').filter({ has: page.getByRole('link', { name: PLACE }) })
 
 	await test.step('create the category', async () => {
-		await navigation.getByRole('button', { name: 'New category' }).click()
-		await navigation.getByRole('textbox', { name: 'New category' }).fill(CATEGORY)
-		await page.keyboard.press('Enter')
+		await navigation.getByText('New category').click()
+		const dialog = page.getByRole('dialog', { name: 'New category' })
+		await dialog.getByRole('textbox', { name: 'Name' }).fill(CATEGORY)
+		await dialog.getByRole('button', { name: 'Create' }).click()
 		await expect(navigation.getByRole('link', { name: CATEGORY })).toBeVisible()
 	})
 

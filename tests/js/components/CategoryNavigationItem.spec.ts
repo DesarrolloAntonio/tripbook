@@ -117,12 +117,15 @@ describe('category management in the navigation', () => {
 		vi.mocked(listCollections).mockResolvedValue([])
 		const { wrapper, router } = await mountAt('/', AppNavigation)
 
-		const newItems = wrapper.findAllComponents({ name: 'NcAppNavigationNewItem' })
-		newItems.at(-1)?.vm.$emit('newItem', ' Bars ')
+		await wrapper.findAll('.app-navigation-entry__name').find((name) => name.text() === 'New category')?.trigger('click')
+		const name = await bodyElement<HTMLInputElement>('.category-edit input[type="text"]')
+		name.value = ' Bars '
+		name.dispatchEvent(new Event('input'))
 		await flushPromises()
+		buttonNamed('Create')?.click()
 
-		expect(createCategory).toHaveBeenCalledWith({ name: 'Bars' })
-		expect(router.currentRoute.value.query).toEqual({ category: '019a7c1e-6000-7000-8000-000000000002' })
+		await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ category: '019a7c1e-6000-7000-8000-000000000002' }))
+		expect(createCategory).toHaveBeenCalledWith({ name: 'Bars', icon: 'map-marker', color: 'blue' })
 	})
 
 	it('lists the built-in categories and then the user\'s own', async () => {

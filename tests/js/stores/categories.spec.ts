@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createCategory, deleteCategory, listCategories, updateCategory } from '../../../src/api/categories.ts'
 import { ApiError } from '../../../src/api/http.ts'
 import { useCategoriesStore } from '../../../src/stores/categories.ts'
+import { CATEGORY_COLORS } from '../../../src/utils/mapColors.ts'
 import { aCategory } from '../fixtures.ts'
 
 vi.mock('../../../src/api/categories.ts')
@@ -38,13 +39,13 @@ describe('categories store', () => {
 	it('names and draws a built-in category', async () => {
 		const categories = await loadedStore()
 
-		expect(categories.lookOf('place')).toEqual({ label: 'Place', plural: 'Places', iconPath: mdiCastle, markerImage: 'place', color: null, builtIn: true })
+		expect(categories.lookOf('place')).toEqual({ label: 'Place', plural: 'Places', iconPath: mdiCastle, emoji: null, markerImage: 'place', color: null, builtIn: true })
 	})
 
 	it('names and draws a category of the user by its id', async () => {
 		const categories = await loadedStore()
 
-		expect(categories.lookOf('k2')).toEqual({ label: 'Restaurants', plural: 'Restaurants', iconPath: mdiSilverwareForkKnife, markerImage: 'custom-silverware-fork-knife', color: 'red', builtIn: false })
+		expect(categories.lookOf('k2')).toEqual({ label: 'Restaurants', plural: 'Restaurants', iconPath: mdiSilverwareForkKnife, emoji: null, markerImage: 'custom-silverware-fork-knife', color: 'red', builtIn: false })
 	})
 
 	it('shows a category it does not know as general, as the server moves the places of a deleted one there', async () => {
@@ -53,14 +54,30 @@ describe('categories store', () => {
 		expect(categories.lookOf('gone')).toMatchObject({ label: 'General', iconPath: mdiMapMarkerOutline, builtIn: true })
 	})
 
-	it('creates a category with the server defaults', async () => {
-		vi.mocked(createCategory).mockResolvedValue(aCategory({ id: 'k3', name: 'Bars', icon: 'map-marker', color: 'blue' }))
+	it('draws a category with an emoji by its emoji', () => {
+		const categories = useCategoriesStore()
+		categories.items = [aCategory({ id: 'k9', name: 'Wine', icon: '🍷', color: 'red' })]
+
+		expect(categories.lookOf('k9')).toMatchObject({ emoji: '🍷', markerImage: 'emoji-🍷', color: 'red' })
+	})
+
+	it('creates a category with the chosen name, icon and color', async () => {
+		vi.mocked(createCategory).mockResolvedValue(aCategory({ id: 'k3', name: 'Bars', icon: '🍷', color: 'red' }))
 		const categories = await loadedStore()
 
-		await categories.create('Bars')
+		await categories.create({ name: 'Bars', icon: '🍷', color: 'red' })
 
-		expect(createCategory).toHaveBeenCalledWith({ name: 'Bars' })
+		expect(createCategory).toHaveBeenCalledWith({ name: 'Bars', icon: '🍷', color: 'red' })
 		expect(categories.find('k3')?.name).toBe('Bars')
+	})
+
+	it('offers a color no category has yet for a new one, then repeats them in turn', async () => {
+		const categories = useCategoriesStore()
+		categories.items = [aCategory({ id: 'k1', color: 'blue' }), aCategory({ id: 'k2', color: 'teal' })]
+		expect(categories.unusedColor()).not.toMatch(/^(blue|teal)$/)
+
+		categories.items = CATEGORY_COLORS.map((color, index) => aCategory({ id: `k${index}`, color }))
+		expect(categories.unusedColor()).toBe(CATEGORY_COLORS[0])
 	})
 
 	it('updates based on the given version and takes the server category on a conflict', async () => {
