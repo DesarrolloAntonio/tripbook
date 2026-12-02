@@ -72,7 +72,9 @@ In the repository, Settings, Secrets and variables, Actions, add:
 
 1. Move the entries of `[Unreleased]` in `CHANGELOG.md` under a new version and
    date, and set the same version in `appinfo/info.xml`, `package.json` and
-   `package-lock.json` (the store reads the changelog from the tarball).
+   `package-lock.json` (the store reads the changelog from the tarball). The
+   `<screenshot>` URLs of `appinfo/info.xml` point to the tag `v<version>` too, and
+   the tag must be `v<version>` for them to resolve (a unit test checks the URLs).
 2. Run the checks (see the README), commit, and merge to `main`.
 3. Try the tarball locally: `scripts/build-release.sh` writes
    `build/tripbook-<version>.tar.gz`. It ships only what Nextcloud needs

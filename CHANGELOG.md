@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-02
+
+### Changed
+
+- App store listing: a full description in English and Spanish, documentation links, and
+  screenshots pinned to each release's tag
+
 ## [0.3.2] - 2026-12-02
 
 ### Fixed
