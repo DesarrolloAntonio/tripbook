@@ -11,6 +11,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-02
+
+### Added
+
+- Categories of your own next to the five built-in ones: create them from the navigation, give
+  them a name, an icon and a colour, and delete them (their places move to General). Cards,
+  the sidebar, filters, the place form, map markers, link previews and search results show
+  them.
+- Sync and REST API: the `category` entity (`/categories`); a place's `category` is a
+  built-in key or the id of one of the user's categories.
+
+### Changed
+
+- The user migration exports custom categories (export format 2; exports of 0.2 still import).
+
 ## [0.2.3] - 2026-11-30
 
 ### Fixed
