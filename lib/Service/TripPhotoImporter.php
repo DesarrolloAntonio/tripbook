@@ -113,7 +113,7 @@ final class TripPhotoImporter {
 			foreach (array_keys($images) as $fileId) {
 				$photo = $known[$fileId] ?? null;
 				if ($photo === null && isset($facts[$fileId])) {
-					$this->insert($userId, $tripId, $fileId, $facts[$fileId], $version);
+					$this->insert(self::row(Uuid::v7(), $userId, $tripId, $fileId, $facts[$fileId], false), $version);
 					$added++;
 				} elseif ($photo !== null && $photo->hidden) {
 					$photo->hidden = false;
@@ -136,17 +136,65 @@ final class TripPhotoImporter {
 		return new ImportResult($added, $restored, $skipped);
 	}
 
+	/**
+	 * Recreates trip photos of a user export with their ids and what was read when they were
+	 * first imported, once their files are in this server's Files. Photos of trips that are not
+	 * live trips of the user, and ids that already exist, are left out. One version for all.
+	 *
+	 * @param list<array{id: string, tripId: string, fileId: int, takenAt: ?string, latitude: ?float, longitude: ?float, hidden: bool}> $photos
+	 */
+	public function restore(string $userId, array $photos): void {
+		$this->connection->beginTransaction();
+		try {
+			$version = $this->clock->next($userId);
+			/** @var array<string, ?Trip> $trips by id, null when not a live trip of the user */
+			$trips = [];
+			/** @var array<string, Trip> $changed */
+			$changed = [];
+			foreach ($photos as $photo) {
+				$tripId = $photo['tripId'];
+				if (!array_key_exists($tripId, $trips)) {
+					$trip = $this->trips->findOwned($userId, $tripId);
+					$trips[$tripId] = $trip !== null && !$trip->deleted ? $trip : null;
+				}
+				$trip = $trips[$tripId];
+				if ($trip === null || $this->photos->idExists($photo['id'])) {
+					continue;
+				}
+				$facts = ['takenAt' => $photo['takenAt'], 'latitude' => $photo['latitude'], 'longitude' => $photo['longitude']];
+				$this->insert(self::row($photo['id'], $userId, $tripId, $photo['fileId'], $facts, $photo['hidden']), $version);
+				$changed[$tripId] = $trip;
+			}
+			foreach ($changed as $trip) {
+				$this->stampTrip($trip, $version, null);
+			}
+		} catch (\Throwable $e) {
+			$this->connection->rollBack();
+			throw $e;
+		}
+		if ($changed === []) {
+			// Nothing written: give the version back.
+			$this->connection->rollBack();
+		} else {
+			$this->connection->commit();
+		}
+	}
+
 	/** @param array{takenAt: ?string, latitude: ?float, longitude: ?float} $facts */
-	private function insert(string $userId, string $tripId, int $fileId, array $facts, int $version): void {
+	private static function row(string $id, string $userId, string $tripId, int $fileId, array $facts, bool $hidden): TripPhoto {
 		$photo = new TripPhoto();
-		$photo->id = Uuid::v7();
+		$photo->id = $id;
 		$photo->userId = $userId;
 		$photo->tripId = $tripId;
 		$photo->fileId = $fileId;
 		$photo->takenAt = $facts['takenAt'];
 		$photo->latitude = $facts['latitude'];
 		$photo->longitude = $facts['longitude'];
-		$photo->hidden = false;
+		$photo->hidden = $hidden;
+		return $photo;
+	}
+
+	private function insert(TripPhoto $photo, int $version): void {
 		$this->stamper->stamp($photo, $version, ['tripId', 'fileId', 'takenAt', 'latitude', 'longitude', 'hidden']);
 		$this->photos->insert($photo);
 	}

@@ -277,7 +277,7 @@ OC.L10N.register(
     "Purple" : "Morado",
     "Brown" : "Marrón",
     "Grey" : "Gris",
-    "Places, categories, collections, photo links and settings of Tripbook. The photo files move with the Files." : "Lugares, categorías, colecciones, enlaces a fotos y ajustes de Tripbook. Los archivos de las fotos viajan con Archivos.",
+    "Places, categories, collections, trips, photo links and settings of Tripbook. The photo files move with the Files." : "Lugares, categorías, colecciones, viajes, enlaces a fotos y ajustes de Tripbook. Los archivos de las fotos viajan con Archivos.",
     "Actions for {name}" : "Acciones de {name}",
     "Mark as planned" : "Marcar como planificado",
     "Mark as visited" : "Marcar como visitado",

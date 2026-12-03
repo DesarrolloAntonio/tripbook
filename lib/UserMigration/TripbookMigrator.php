@@ -65,6 +65,6 @@ final class TripbookMigrator implements IMigrator, ISizeEstimationMigrator {
 
 	#[\Override]
 	public function getDescription(): string {
-		return $this->l10n->t('Places, categories, collections, photo links and settings of Tripbook. The photo files move with the Files.');
+		return $this->l10n->t('Places, categories, collections, trips, photo links and settings of Tripbook. The photo files move with the Files.');
 	}
 }
