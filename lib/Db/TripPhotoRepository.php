@@ -20,4 +20,22 @@ final class TripPhotoRepository extends SyncRepository {
 			static fn (TripPhoto $photo): bool => !$photo->deleted,
 		));
 	}
+
+	/**
+	 * The trip's live photos (hidden ones included) of these files, keyed by file id.
+	 *
+	 * @param list<int> $fileIds
+	 * @return array<int, TripPhoto>
+	 */
+	public function findLiveByTripAndFiles(string $userId, string $tripId, array $fileIds): array {
+		$byFile = [];
+		foreach (array_chunk($fileIds, self::MAX_BATCH) as $chunk) {
+			foreach ($this->findBy(['userId' => $userId, 'tripId' => $tripId, 'fileId' => $chunk]) as $photo) {
+				if (!$photo->deleted) {
+					$byFile[$photo->fileId] = $photo;
+				}
+			}
+		}
+		return $byFile;
+	}
 }
