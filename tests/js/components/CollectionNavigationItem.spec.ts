@@ -51,9 +51,9 @@ async function askToDelete(wrapper: Awaited<ReturnType<typeof mountAt>>['wrapper
 
 describe('collection management in the navigation', () => {
 	beforeEach(() => {
-		vi.mocked(listTrips).mockResolvedValue([])
 		setActivePinia(createPinia())
 		vi.resetAllMocks()
+		vi.mocked(listTrips).mockResolvedValue([])
 		useCollectionsStore().items = [aCollection({ id: 'c1', name: 'Capitals' })]
 	})
 

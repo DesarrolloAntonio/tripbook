@@ -55,9 +55,9 @@ enableAutoUnmount(afterEach)
 
 describe('category management in the navigation', () => {
 	beforeEach(() => {
-		vi.mocked(listTrips).mockResolvedValue([])
 		setActivePinia(createPinia())
 		vi.resetAllMocks()
+		vi.mocked(listTrips).mockResolvedValue([])
 		useCategoriesStore().items = [VIEWPOINTS]
 		vi.mocked(getStats).mockResolvedValue(someStats())
 	})
