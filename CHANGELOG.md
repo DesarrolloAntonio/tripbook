@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Place cards: only the name lies over the photo, on two lines at most; the location moves under it
 - Place cards show a badge only for visited places; planned is the usual case and is no longer marked
+- A long category name stays on one line over the photo, cut with an ellipsis; hovering shows it whole
 
 ## [0.3.3] - 2026-12-02
 

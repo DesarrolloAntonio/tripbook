@@ -15,9 +15,10 @@ defineProps<{
 </script>
 
 <template>
-	<span class="category-badge">
+	<!-- One line: a long name is cut, and shown whole on hover. -->
+	<span class="category-badge" :title="look.label">
 		<CategoryIcon :look="look" :size="BADGE_ICON_SIZE" />
-		{{ look.label }}
+		<span class="category-badge__label">{{ look.label }}</span>
 	</span>
 </template>
 
@@ -26,5 +27,13 @@ defineProps<{
 
 .category-badge {
 	@include cover.badge;
+	min-width: 0;
+	max-width: 100%;
+
+	&__label {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 }
 </style>

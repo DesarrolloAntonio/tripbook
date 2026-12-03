@@ -73,6 +73,7 @@ $padding: calc(var(--default-grid-baseline) * 3);
 
 	&__top {
 		align-self: start;
+		min-width: 0; // A grid item is as wide as its content by default: this keeps it to the cover, so that long labels shrink.
 		display: flex;
 		align-items: flex-start;
 		justify-content: space-between;

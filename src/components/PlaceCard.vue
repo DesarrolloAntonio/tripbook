@@ -139,14 +139,16 @@ $chip-height: calc(var(--default-grid-baseline) * 6);
 		}
 	}
 
+	// One row: a long category is cut so that the status stays whole beside it.
 	&__badges {
 		display: flex;
-		flex-wrap: wrap;
+		min-width: 0;
 		gap: var(--default-grid-baseline);
 	}
 
 	&__status {
 		@include cover.badge;
+		flex-shrink: 0;
 	}
 
 	&__menu {
