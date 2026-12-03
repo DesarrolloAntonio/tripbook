@@ -257,4 +257,8 @@ export interface PageConfig {
 	documentationUrl: string
 	/** The installed version of the app. */
 	version: string
+	/** The Photos app is enabled for the user: its albums can fill a trip. */
+	photosEnabled: boolean
+	/** The Viewer app is enabled for the user: it shows the photos of a trip. */
+	viewerEnabled: boolean
 }

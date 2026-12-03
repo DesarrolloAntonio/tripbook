@@ -44,6 +44,8 @@ const CONFIG: PageConfig = {
 	repositoryUrl: 'https://example.org/repo',
 	documentationUrl: 'https://example.org/docs',
 	version: '1.2.3',
+	photosEnabled: false,
+	viewerEnabled: false,
 }
 
 function aSuggestion(name: string): PhotoSuggestion {

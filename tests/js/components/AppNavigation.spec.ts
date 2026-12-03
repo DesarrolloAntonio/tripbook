@@ -11,12 +11,14 @@ import AppNavigation from '../../../src/components/AppNavigation.vue'
 import { listCategories } from '../../../src/api/categories.ts'
 import { listCollections } from '../../../src/api/collections.ts'
 import { getStats } from '../../../src/api/stats.ts'
+import { listTrips } from '../../../src/api/trips.ts'
 import { routes } from '../../../src/router.ts'
 import { aCollection, someStats } from '../fixtures.ts'
 
 vi.mock('../../../src/api/stats.ts')
 vi.mock('../../../src/api/categories.ts')
 vi.mock('../../../src/api/collections.ts')
+vi.mock('../../../src/api/trips.ts')
 
 async function mountNavigation(path = '/') {
 	const router = createRouter({ history: createMemoryHistory(), routes })
@@ -39,6 +41,7 @@ function itemNamed(wrapper: Awaited<ReturnType<typeof mountNavigation>>, name: s
 
 describe('AppNavigation', () => {
 	beforeEach(() => {
+		vi.mocked(listTrips).mockResolvedValue([])
 		setActivePinia(createPinia())
 		vi.mocked(getStats).mockResolvedValue(someStats())
 		vi.mocked(listCategories).mockResolvedValue([])

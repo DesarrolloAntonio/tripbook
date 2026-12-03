@@ -13,6 +13,7 @@ import { createCategory, deleteCategory, listCategories, updateCategory } from '
 import { listCollections } from '../../../src/api/collections.ts'
 import { listPlaces } from '../../../src/api/places.ts'
 import { getStats } from '../../../src/api/stats.ts'
+import { listTrips } from '../../../src/api/trips.ts'
 import { routes } from '../../../src/router.ts'
 import { useCategoriesStore } from '../../../src/stores/categories.ts'
 import { useUiStore } from '../../../src/stores/ui.ts'
@@ -24,6 +25,7 @@ vi.mock('../../../src/api/categories.ts')
 vi.mock('../../../src/api/collections.ts')
 vi.mock('../../../src/api/places.ts')
 vi.mock('../../../src/api/stats.ts')
+vi.mock('../../../src/api/trips.ts')
 
 const VIEWPOINTS = aCategory({ id: '019a7c1e-6000-7000-8000-000000000001', name: 'Viewpoints', icon: 'binoculars', color: 'teal', version: 3 })
 
@@ -53,6 +55,7 @@ enableAutoUnmount(afterEach)
 
 describe('category management in the navigation', () => {
 	beforeEach(() => {
+		vi.mocked(listTrips).mockResolvedValue([])
 		setActivePinia(createPinia())
 		vi.resetAllMocks()
 		useCategoriesStore().items = [VIEWPOINTS]

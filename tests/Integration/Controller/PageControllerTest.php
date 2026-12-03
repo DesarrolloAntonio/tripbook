@@ -47,6 +47,7 @@ final class PageControllerTest extends OcsHttpTestCase {
 			['/apps/tripbook/collection/x'],
 			['/apps/tripbook/collection/x/place/y'],
 			['/apps/tripbook/collection/x/place/y/edit'],
+			['/apps/tripbook/trip/x'],
 		];
 	}
 
@@ -71,7 +72,13 @@ final class PageControllerTest extends OcsHttpTestCase {
 			'repositoryUrl' => Application::REPOSITORY_URL,
 			'documentationUrl' => Application::DOCUMENTATION_URL,
 			'version' => Server::get(IAppManager::class)->getAppVersion(Application::APP_ID),
+			'photosEnabled' => $this->appEnabled('photos'),
+			'viewerEnabled' => $this->appEnabled('viewer'),
 		], $config);
+	}
+
+	private function appEnabled(string $appId): bool {
+		return Server::get(IAppManager::class)->isEnabledForUser($appId, Server::get(IUserManager::class)->get($this->userId));
 	}
 
 	public function testHomeSetOnceTheUserChoseAHome(): void {

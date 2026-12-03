@@ -12,6 +12,7 @@ import CollectionNavigationItem from '../../../src/components/CollectionNavigati
 import { listCategories } from '../../../src/api/categories.ts'
 import { createCollection, deleteCollection, listCollections } from '../../../src/api/collections.ts'
 import { getStats } from '../../../src/api/stats.ts'
+import { listTrips } from '../../../src/api/trips.ts'
 import { RouteName } from '../../../src/routeNames.ts'
 import { routes } from '../../../src/router.ts'
 import { useCollectionsStore } from '../../../src/stores/collections.ts'
@@ -22,6 +23,7 @@ vi.mock('@nextcloud/dialogs')
 vi.mock('../../../src/api/categories.ts')
 vi.mock('../../../src/api/collections.ts')
 vi.mock('../../../src/api/stats.ts')
+vi.mock('../../../src/api/trips.ts')
 
 async function mountAt(url: string, component: typeof CollectionNavigationItem | typeof AppNavigation, props = {}) {
 	const router = createRouter({ history: createMemoryHistory(), routes })
@@ -49,6 +51,7 @@ async function askToDelete(wrapper: Awaited<ReturnType<typeof mountAt>>['wrapper
 
 describe('collection management in the navigation', () => {
 	beforeEach(() => {
+		vi.mocked(listTrips).mockResolvedValue([])
 		setActivePinia(createPinia())
 		vi.resetAllMocks()
 		useCollectionsStore().items = [aCollection({ id: 'c1', name: 'Capitals' })]
