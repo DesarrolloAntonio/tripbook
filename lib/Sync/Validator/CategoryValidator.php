@@ -8,10 +8,7 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Sync\Validator;
 
 use OCA\Tripbook\Db\Category;
-use OCA\Tripbook\Db\Collection;
-use OCA\Tripbook\Db\Membership;
-use OCA\Tripbook\Db\Photo;
-use OCA\Tripbook\Db\Place;
+use OCA\Tripbook\Db\SyncEntity;
 use OCA\Tripbook\Exception\ValidationFailed;
 
 /**
@@ -21,7 +18,7 @@ final class CategoryValidator implements EntityValidator {
 	public const int MAX_NAME_LENGTH = 64;
 
 	#[\Override]
-	public function validate(array $fields, Place|Collection|Membership|Photo|Category|null $current): array {
+	public function validate(array $fields, ?SyncEntity $current): array {
 		if ($current !== null && !$current instanceof Category) {
 			throw new \InvalidArgumentException('CategoryValidator only validates categories');
 		}

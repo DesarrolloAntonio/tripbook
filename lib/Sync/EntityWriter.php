@@ -17,6 +17,7 @@ use OCA\Tripbook\Db\Photo;
 use OCA\Tripbook\Db\PhotoRepository;
 use OCA\Tripbook\Db\Place;
 use OCA\Tripbook\Db\PlaceRepository;
+use OCA\Tripbook\Db\SyncEntity;
 use OCA\Tripbook\Exception\ValidationFailed;
 use OCA\Tripbook\Sync\Validator\CategoryValidator;
 use OCA\Tripbook\Sync\Validator\CollectionValidator;
@@ -260,7 +261,7 @@ final class EntityWriter {
 	 * @param array<string, mixed> $fields normalized
 	 * @return list<string>
 	 */
-	private function conflictFields(EntityBinding $binding, Place|Collection|Membership|Photo|Category $current, array $fields, ?int $baseVersion): array {
+	private function conflictFields(EntityBinding $binding, SyncEntity $current, array $fields, ?int $baseVersion): array {
 		$conflicting = [];
 		/** @psalm-suppress MixedAssignment */
 		foreach ($fields as $field => $value) {

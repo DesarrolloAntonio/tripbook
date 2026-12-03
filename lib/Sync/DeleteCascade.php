@@ -7,11 +7,8 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Sync;
 
-use OCA\Tripbook\Db\Category;
-use OCA\Tripbook\Db\Collection;
-use OCA\Tripbook\Db\Membership;
-use OCA\Tripbook\Db\Photo;
 use OCA\Tripbook\Db\Place;
+use OCA\Tripbook\Db\SyncEntity;
 
 /**
  * Extra work done when a row is tombstoned (e.g. a place's memberships and photos).
@@ -21,5 +18,5 @@ use OCA\Tripbook\Db\Place;
  * whole cascade shares the mutation's single version. Throwing rolls everything back.
  */
 interface DeleteCascade {
-	public function afterDelete(string $userId, Place|Collection|Membership|Photo|Category $deleted, int $version): void;
+	public function afterDelete(string $userId, SyncEntity $deleted, int $version): void;
 }

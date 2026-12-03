@@ -9,11 +9,10 @@ namespace OCA\Tripbook\Sync;
 
 use OCA\Tripbook\Db\Category;
 use OCA\Tripbook\Db\CategoryRepository;
-use OCA\Tripbook\Db\Collection;
-use OCA\Tripbook\Db\Membership;
 use OCA\Tripbook\Db\Photo;
 use OCA\Tripbook\Db\PhotoRepository;
 use OCA\Tripbook\Db\Place;
+use OCA\Tripbook\Db\SyncEntity;
 use OCA\Tripbook\Sync\Validator\PlaceValidator;
 
 /**
@@ -30,7 +29,7 @@ final class PlaceGuard implements MutationGuard {
 	}
 
 	#[\Override]
-	public function check(string $userId, string $id, array $fields, Place|Collection|Membership|Photo|Category|null $current): ?ApplyResult {
+	public function check(string $userId, string $id, array $fields, ?SyncEntity $current): ?ApplyResult {
 		$errors = [];
 		if (!$this->isValidCover($userId, $id, $fields['coverPhotoId'] ?? null, $current)) {
 			$errors['coverPhotoId'] = 'must be a live photo of this place';
@@ -41,7 +40,7 @@ final class PlaceGuard implements MutationGuard {
 		return $errors === [] ? null : ApplyResult::invalid($errors);
 	}
 
-	private function isValidCover(string $userId, string $placeId, mixed $photoId, Place|Collection|Membership|Photo|Category|null $current): bool {
+	private function isValidCover(string $userId, string $placeId, mixed $photoId, ?SyncEntity $current): bool {
 		if (!is_string($photoId)) {
 			return true; // absent or null (shape checked by PlaceValidator)
 		}
@@ -52,7 +51,7 @@ final class PlaceGuard implements MutationGuard {
 		return $photo !== null && !$photo->deleted && $photo->placeId === $placeId;
 	}
 
-	private function isValidCategory(string $userId, mixed $category, Place|Collection|Membership|Photo|Category|null $current): bool {
+	private function isValidCategory(string $userId, mixed $category, ?SyncEntity $current): bool {
 		if (!is_string($category) || in_array($category, PlaceValidator::CATEGORIES, true)) {
 			return true; // absent or built-in (shape checked by PlaceValidator)
 		}

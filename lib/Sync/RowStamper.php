@@ -7,11 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Sync;
 
-use OCA\Tripbook\Db\Category;
-use OCA\Tripbook\Db\Collection;
-use OCA\Tripbook\Db\Membership;
-use OCA\Tripbook\Db\Photo;
-use OCA\Tripbook\Db\Place;
+use OCA\Tripbook\Db\SyncEntity;
 use OCP\AppFramework\Utility\ITimeFactory;
 
 /**
@@ -38,7 +34,7 @@ final class RowStamper {
 	 *
 	 * @param list<string> $changedFields
 	 */
-	public function stamp(Place|Collection|Membership|Photo|Category $row, int $version, array $changedFields = []): void {
+	public function stamp(SyncEntity $row, int $version, array $changedFields = []): void {
 		$now = $this->now();
 		if (!(new \ReflectionProperty($row, 'createdAt'))->isInitialized($row)) {
 			$row->createdAt = $now;

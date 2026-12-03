@@ -12,6 +12,7 @@ use OCA\Tripbook\Db\Collection;
 use OCA\Tripbook\Db\Membership;
 use OCA\Tripbook\Db\Photo;
 use OCA\Tripbook\Db\Place;
+use OCA\Tripbook\Db\SyncEntity;
 use OCA\Tripbook\Db\SyncRepository;
 use OCA\Tripbook\Sync\Validator\EntityValidator;
 
@@ -21,7 +22,7 @@ use OCA\Tripbook\Sync\Validator\EntityValidator;
 final readonly class EntityBinding {
 	/**
 	 * @param SyncRepository<Place>|SyncRepository<Collection>|SyncRepository<Membership>|SyncRepository<Photo>|SyncRepository<Category> $repository
-	 * @param \Closure():(Place|Collection|Membership|Photo|Category) $factory new, empty entity
+	 * @param \Closure():SyncEntity $factory new, empty entity
 	 * @param list<DeleteCascade> $deleteCascades
 	 * @param list<WriteHook> $writeHooks run after a create or a change of a live row
 	 */
@@ -37,14 +38,14 @@ final readonly class EntityBinding {
 
 	/**
 	 * @throws \OCP\DB\Exception
-	 * @psalm-suppress PossiblyInvalidArgument a binding's factory builds its repository's entity class
+	 * @psalm-suppress ArgumentTypeCoercion a binding's factory builds its repository's entity class
 	 */
-	public function insert(Place|Collection|Membership|Photo|Category $row): void {
+	public function insert(SyncEntity $row): void {
 		$this->repository->insert($row);
 	}
 
-	/** @psalm-suppress PossiblyInvalidArgument rows come from this binding's repository or factory */
-	public function update(Place|Collection|Membership|Photo|Category $row): void {
+	/** @psalm-suppress ArgumentTypeCoercion rows come from this binding's repository or factory */
+	public function update(SyncEntity $row): void {
 		$this->repository->update($row);
 	}
 }

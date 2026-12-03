@@ -7,11 +7,8 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Sync\Validator;
 
-use OCA\Tripbook\Db\Category;
-use OCA\Tripbook\Db\Collection;
-use OCA\Tripbook\Db\Membership;
 use OCA\Tripbook\Db\Photo;
-use OCA\Tripbook\Db\Place;
+use OCA\Tripbook\Db\SyncEntity;
 use OCA\Tripbook\Exception\ValidationFailed;
 use OCA\Tripbook\Sync\Uuid;
 
@@ -26,7 +23,7 @@ final class PhotoValidator implements EntityValidator {
 	private const array SERVER_MANAGED = ['fileId', 'mime'];
 
 	#[\Override]
-	public function validate(array $fields, Place|Collection|Membership|Photo|Category|null $current): array {
+	public function validate(array $fields, ?SyncEntity $current): array {
 		if ($current !== null && !$current instanceof Photo) {
 			throw new \InvalidArgumentException('PhotoValidator only validates photos');
 		}
