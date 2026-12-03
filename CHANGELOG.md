@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Trips from your photos: pick a Photos album or a folder and Tripbook builds the trip page,
+  with a map of where the photos were taken, the photos day by day and a photo viewer.
+  The photos stay where they are in Files; deleting a trip never touches them
+- API: `/trips` and `/trip-photos`, and the `trip` and `tripPhoto` types in sync; capability `trips`
+- Export and import of a user's data include their trips
+
 ## [0.4.0] - 2026-12-03
 
 ### Added
