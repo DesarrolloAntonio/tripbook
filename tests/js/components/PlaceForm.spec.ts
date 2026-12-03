@@ -42,7 +42,6 @@ const CONFIG: PageConfig = {
 	documentationUrl: 'https://example.org/docs',
 	version: '1.2.3',
 	photosEnabled: false,
-	viewerEnabled: false,
 }
 
 function provideInitialState(key: string, value: unknown): void {

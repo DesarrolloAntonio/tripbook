@@ -17,6 +17,7 @@ import { logger } from '../logger.ts'
 import { reportError } from '../reportError.ts'
 import { useCategoriesStore } from '../stores/categories.ts'
 import { addCategoryIcons } from '../utils/categoryIcons.ts'
+import { loadMapLibre } from '../utils/loadMapLibre.ts'
 import { readMapColors } from '../utils/mapColors.ts'
 import { CLUSTER_LAYER, CLUSTER_OPTIONS, HOME_SOURCE, mapLayers, PLACES_SOURCE, POINT_LAYER } from '../utils/mapLayers.ts'
 import { attachPlacePopup, popupPlaceById } from '../utils/mapPlacePopup.ts'
@@ -71,14 +72,7 @@ onMounted(async () => {
 })
 
 async function createMap(): Promise<void> {
-	// MapLibre is large: it is fetched with the map, not with the app.
-	const [maplibre, worker] = await Promise.all([
-		import('maplibre-gl'),
-		import('maplibre-gl/dist/maplibre-gl-worker.mjs?url'),
-		import('maplibre-gl/dist/maplibre-gl.css'),
-	])
-	// The build has to ship the worker file itself; by default MapLibre looks for it next to its own chunk.
-	maplibre.setWorkerUrl(worker.default)
+	const maplibre = await loadMapLibre()
 	if (destroyed || container.value === null) {
 		return
 	}

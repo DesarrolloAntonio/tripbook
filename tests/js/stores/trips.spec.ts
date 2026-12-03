@@ -5,7 +5,7 @@
 
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createTrip, deleteTrip, getTrip, importPhotos, listTrips } from '../../../src/api/trips.ts'
+import { createTrip, deleteTrip, getTrip, importPhotos, listTrips, updateTrip } from '../../../src/api/trips.ts'
 import { useTripsStore } from '../../../src/stores/trips.ts'
 import { aTrip, aTripPhoto, aTripSummary } from '../fixtures.ts'
 
@@ -66,5 +66,21 @@ describe('trips store', () => {
 		expect(deleteTrip).toHaveBeenCalledWith('t1')
 		expect(trips.items).toEqual([])
 		expect(trips.current).toBeNull()
+	})
+
+	it('renames a trip in the list and on screen', async () => {
+		vi.mocked(listTrips).mockResolvedValue([aTripSummary({ id: 't1', name: 'Iceland', photoCount: 3 })])
+		vi.mocked(getTrip).mockResolvedValue({ ...aTrip({ id: 't1', name: 'Iceland', version: 4 }), photos: [aTripPhoto()] })
+		vi.mocked(updateTrip).mockResolvedValue(aTrip({ id: 't1', name: 'Iceland 2026', version: 5 }))
+		const trips = useTripsStore()
+		await trips.load()
+		await trips.open('t1')
+
+		await trips.rename('t1', 'Iceland 2026')
+
+		expect(updateTrip).toHaveBeenCalledWith('t1', { name: 'Iceland 2026' }, 4)
+		expect(trips.items[0]).toMatchObject({ name: 'Iceland 2026', photoCount: 3 })
+		expect(trips.current).toMatchObject({ name: 'Iceland 2026', version: 5 })
+		expect(trips.current?.photos).toHaveLength(1)
 	})
 })

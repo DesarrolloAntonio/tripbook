@@ -73,7 +73,6 @@ final class PageControllerTest extends OcsHttpTestCase {
 			'documentationUrl' => Application::DOCUMENTATION_URL,
 			'version' => Server::get(IAppManager::class)->getAppVersion(Application::APP_ID),
 			'photosEnabled' => $this->appEnabled('photos'),
-			'viewerEnabled' => $this->appEnabled('viewer'),
 		], $config);
 	}
 

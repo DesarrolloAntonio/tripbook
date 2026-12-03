@@ -24,7 +24,6 @@ const CONFIG: PageConfig = {
 	documentationUrl: 'https://example.org/docs',
 	version: '1.2.3',
 	photosEnabled: false,
-	viewerEnabled: false,
 }
 
 function settings(overrides: Partial<Settings> = {}): Settings {

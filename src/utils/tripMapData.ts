@@ -1,0 +1,94 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Tripbook contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import type { FeatureCollection, Point } from 'geojson'
+import type { AddLayerObject } from 'maplibre-gl'
+import type { TripPhoto } from '../api/types.ts'
+import type { MapColors } from './mapColors.ts'
+import type { Bounds } from './placeGeoJson.ts'
+
+export const PHOTOS_SOURCE = 'trip-photos'
+
+export const PHOTO_CLUSTER_LAYER = 'trip-photo-clusters'
+
+export const PHOTO_POINT_LAYER = 'trip-photo-points'
+
+const PHOTO_CLUSTER_COUNT_LAYER = 'trip-photo-cluster-counts'
+
+/** A glyph set that the default style (OpenFreeMap) provides. */
+const LABEL_FONT = ['Noto Sans Regular']
+
+const POINT_RADIUS = 7
+
+const OUTLINE_WIDTH = 2
+
+type LocatedPhoto = TripPhoto & { latitude: number, longitude: number }
+
+function locatedPhotos(photos: readonly TripPhoto[]): LocatedPhoto[] {
+	return photos.filter((photo): photo is LocatedPhoto => !photo.hidden && photo.latitude !== null && photo.longitude !== null)
+}
+
+/** The visible photos that have a position, as map features. */
+export function photosToGeoJson(photos: readonly TripPhoto[]): FeatureCollection<Point, { id: string }> {
+	return {
+		type: 'FeatureCollection',
+		features: locatedPhotos(photos).map((photo) => ({
+			type: 'Feature',
+			// GeoJSON order is longitude, latitude.
+			geometry: { type: 'Point', coordinates: [photo.longitude, photo.latitude] },
+			properties: { id: photo.id },
+		})),
+	}
+}
+
+/** The box around the visible located photos; null when none has a position. */
+export function photosBounds(photos: readonly TripPhoto[]): Bounds | null {
+	const located = locatedPhotos(photos)
+	if (located.length === 0) {
+		return null
+	}
+	const longitudes = located.map((photo) => photo.longitude)
+	const latitudes = located.map((photo) => photo.latitude)
+	return [Math.min(...longitudes), Math.min(...latitudes), Math.max(...longitudes), Math.max(...latitudes)]
+}
+
+/** Clusters with their counts and single photos, all in the theme's primary color. */
+export function photoLayers(colors: MapColors): AddLayerObject[] {
+	return [
+		{
+			id: PHOTO_CLUSTER_LAYER,
+			type: 'circle',
+			source: PHOTOS_SOURCE,
+			filter: ['has', 'point_count'],
+			paint: {
+				'circle-color': colors.planned,
+				// Bigger circles for bigger clusters: 14 px below 10 photos, 18 px below 50, 24 px beyond.
+				'circle-radius': ['step', ['get', 'point_count'], 14, 10, 18, 50, 24],
+				'circle-stroke-width': OUTLINE_WIDTH,
+				'circle-stroke-color': colors.onMarker,
+			},
+		},
+		{
+			id: PHOTO_CLUSTER_COUNT_LAYER,
+			type: 'symbol',
+			source: PHOTOS_SOURCE,
+			filter: ['has', 'point_count'],
+			layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': LABEL_FONT, 'text-size': 12 },
+			paint: { 'text-color': colors.onMarker },
+		},
+		{
+			id: PHOTO_POINT_LAYER,
+			type: 'circle',
+			source: PHOTOS_SOURCE,
+			filter: ['!', ['has', 'point_count']],
+			paint: {
+				'circle-color': colors.planned,
+				'circle-radius': POINT_RADIUS,
+				'circle-stroke-width': OUTLINE_WIDTH,
+				'circle-stroke-color': colors.onMarker,
+			},
+		},
+	]
+}

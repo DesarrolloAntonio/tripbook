@@ -7,7 +7,7 @@ import type { TripPhotoSource, TripSummary, TripWithPhotos } from '../api/types.
 
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { createTrip, deleteTrip, getTrip, importPhotos, listTrips } from '../api/trips.ts'
+import { createTrip, deleteTrip, getTrip, importPhotos, listTrips, updateTrip } from '../api/trips.ts'
 
 export interface CreatedTrip {
 	id: string
@@ -36,6 +36,18 @@ export const useTripsStore = defineStore('trips', () => {
 		return { id: trip.id, added: result.added + result.restored, skipped: result.skipped }
 	}
 
+	async function rename(id: string, name: string): Promise<void> {
+		const version = current.value?.id === id ? current.value.version : items.value.find((trip) => trip.id === id)?.version
+		if (version === undefined) {
+			return
+		}
+		const trip = await updateTrip(id, { name }, version)
+		items.value = items.value.map((item) => item.id === id ? { ...item, ...trip } : item)
+		if (current.value?.id === id) {
+			current.value = { ...current.value, ...trip }
+		}
+	}
+
 	async function remove(id: string): Promise<void> {
 		await deleteTrip(id)
 		items.value = items.value.filter((trip) => trip.id !== id)
@@ -44,5 +56,5 @@ export const useTripsStore = defineStore('trips', () => {
 		}
 	}
 
-	return { items, current, load, open, create, remove }
+	return { items, current, load, open, create, rename, remove }
 })
