@@ -82,6 +82,8 @@ function changeSort(sort: PlaceSort | undefined): void {
 				:options="sortOptions"
 				:clearable="false"
 				@update:modelValue="changeSort" />
+			<!-- Controls of the view under the filters, e.g. the card size of the grid. -->
+			<slot name="view" />
 		</div>
 		<DriveTimeHint
 			v-if="filter.maxDriveSeconds !== undefined && hiddenNoTravel > 0"

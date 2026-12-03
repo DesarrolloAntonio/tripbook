@@ -7,10 +7,12 @@
 import type { PlaceSummary } from '../api/types.ts'
 
 import { t } from '@nextcloud/l10n'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import PlaceCard from './PlaceCard.vue'
 import PlaceCardSkeleton from './PlaceCardSkeleton.vue'
+import { useCardSize } from '../composables/useCardSize.ts'
 import { useIntersection } from '../composables/useIntersection.ts'
+import { CARD_MIN_WIDTH_BASELINES } from '../models/cardSize.ts'
 
 const props = defineProps<{
 	places: PlaceSummary[]
@@ -26,6 +28,9 @@ const emit = defineEmits<{
 
 const SKELETON_COUNT = 6
 
+const { size } = useCardSize()
+const cardMinWidth = computed(() => `calc(var(--default-grid-baseline) * ${CARD_MIN_WIDTH_BASELINES[size.value]})`)
+
 const end = ref<HTMLElement | null>(null)
 // A page that leaves the end in view asks for the next one; a failed load does not retry by itself.
 useIntersection(end, () => emit('reachEnd'), () => props.places.length)
@@ -33,7 +38,11 @@ useIntersection(end, () => emit('reachEnd'), () => props.places.length)
 
 <template>
 	<div>
-		<ul class="places-grid" :aria-busy="loading" :aria-label="t('tripbook', 'Places')">
+		<ul
+			class="places-grid"
+			:style="{ '--card-min-width': cardMinWidth }"
+			:aria-busy="loading"
+			:aria-label="t('tripbook', 'Places')">
 			<li v-for="place in places" :key="place.id">
 				<PlaceCard :place="place" :homeSet="homeSet" />
 			</li>
@@ -50,7 +59,8 @@ useIntersection(end, () => emit('reachEnd'), () => props.places.length)
 <style scoped lang="scss">
 .places-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(calc(var(--default-grid-baseline) * 60), 1fr));
+	// Never wider than the grid itself, so that a large card still fits a phone.
+	grid-template-columns: repeat(auto-fill, minmax(min(var(--card-min-width), 100%), 1fr));
 	gap: calc(var(--default-grid-baseline) * 4);
 	margin: 0;
 	padding: calc(var(--default-grid-baseline) * 4);

@@ -296,6 +296,11 @@
     "Could not rename the tag" : "No se pudo renombrar la etiqueta",
     "Could not remove the tag" : "No se pudo quitar la etiqueta",
     "_Tag renamed on %n place_::_Tag renamed on %n places_" : ["Etiqueta renombrada en %n lugar","Etiqueta renombrada en %n lugares","Etiqueta renombrada en %n lugares"],
-    "_Tag removed from %n place_::_Tag removed from %n places_" : ["Etiqueta quitada de %n lugar","Etiqueta quitada de %n lugares","Etiqueta quitada de %n lugares"]
+    "_Tag removed from %n place_::_Tag removed from %n places_" : ["Etiqueta quitada de %n lugar","Etiqueta quitada de %n lugares","Etiqueta quitada de %n lugares"],
+    "Black" : "Negro",
+    "Card size" : "Tamaño de las tarjetas",
+    "Small" : "Pequeño",
+    "Medium" : "Mediano",
+    "Large" : "Grande"
 },"pluralForm" :"nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

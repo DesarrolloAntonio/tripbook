@@ -52,6 +52,7 @@ export const CATEGORY_PALETTE: Readonly<Record<string, ThemeColor>> = {
 	purple: { fallback: '#7b1fa2' },
 	brown: { fallback: '#795548' },
 	grey: { fallback: '#5c5c5c' },
+	black: { fallback: '#1f1f1f' },
 }
 
 function paletteColor(key: string): ThemeColor {

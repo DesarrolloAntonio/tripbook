@@ -5,6 +5,7 @@
 
 import { describe, expect, it } from 'vitest'
 import categoryStyles from '../../../img/category-styles.json'
+import { categoryColorLabel } from '../../../src/models/categoryStyleLabels.ts'
 import { CUSTOM_CATEGORY_ICON_PATHS, customIconImage, customIconPath, isEmojiIcon } from '../../../src/utils/categoryIcons.ts'
 import { CATEGORY_PALETTE, categoryCssColor } from '../../../src/utils/mapColors.ts'
 
@@ -16,6 +17,11 @@ describe('the styles of custom categories', () => {
 
 	it('has a color for every color key the server accepts, and no other', () => {
 		expect(Object.keys(CATEGORY_PALETTE).sort()).toEqual([...categoryStyles.colors].sort())
+	})
+
+	it('names every color key', () => {
+		expect(categoryStyles.colors.filter((color) => categoryColorLabel(color) === color)).toEqual([])
+		expect(categoryColorLabel('black')).toBe('Black')
 	})
 
 	it('draws a key of a later version like the default', () => {

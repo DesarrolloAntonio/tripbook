@@ -50,6 +50,7 @@ export function categoryColorLabel(color: string): string {
 		purple: t('tripbook', 'Purple'),
 		brown: t('tripbook', 'Brown'),
 		grey: t('tripbook', 'Grey'),
+		black: t('tripbook', 'Black'),
 	}
 	return labels[color] ?? color
 }

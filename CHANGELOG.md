@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tags in the settings: rename, merge or remove a tag on every place at once, and a hint for
   tags written alike (“pueblo-bonito” and “pueblo bonito”) that merges them in one click
 - API: `POST /tags/rename` and `POST /tags/remove`
+- Card size: small, medium or large cards in the grid, remembered by the browser; small cards show the category as its icon
+- Black for categories
 - The menu of a place card marks it as visited or planned, edits it and deletes it, besides
   adding it to collections
 

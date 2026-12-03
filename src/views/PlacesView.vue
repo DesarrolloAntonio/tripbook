@@ -8,6 +8,7 @@ import { t } from '@nextcloud/l10n'
 import { computed, ref, watchEffect } from 'vue'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import ActiveFilterChips from '../components/ActiveFilterChips.vue'
+import CardSizeMenu from '../components/CardSizeMenu.vue'
 import CollectionHeader from '../components/CollectionHeader.vue'
 import EmptyState from '../components/EmptyState.vue'
 import FiltersBar from '../components/FiltersBar.vue'
@@ -62,7 +63,11 @@ async function loadMore(): Promise<void> {
 			:homeSet="settings.homeSet"
 			:hiddenNoTravel="places.hiddenNoTravel"
 			:collectionFixed="collectionFixed"
-			@update:filter="apply" />
+			@update:filter="apply">
+			<template #view>
+				<CardSizeMenu />
+			</template>
+		</FiltersBar>
 		<!-- Under the search bar: the start of the content's first row belongs to the navigation toggle. -->
 		<PlacesBanner
 			v-if="showBanner && bannerPlaces.length > 0"

@@ -90,6 +90,8 @@ const hiddenTagCount = computed(() => props.place.tags.length - visibleTags.valu
 
 $space: calc(var(--default-grid-baseline) * 2);
 $chip-height: calc(var(--default-grid-baseline) * 6);
+// Narrower cards show the category as its icon only; container queries take no CSS variables.
+$small-card: 240px;
 
 .place-card {
 	position: relative;
@@ -102,6 +104,7 @@ $chip-height: calc(var(--default-grid-baseline) * 6);
 	color: var(--color-main-text);
 
 	@include card.ring;
+	container-type: inline-size; // The badges below adapt to the card's width (the card size the user picked).
 
 	&:hover,
 	&:focus-within {
@@ -149,6 +152,19 @@ $chip-height: calc(var(--default-grid-baseline) * 6);
 	&__status {
 		@include cover.badge;
 		flex-shrink: 0;
+	}
+
+	// A small card has no room for the category name beside the status: its icon stands for it
+	// (the name stays for screen readers and in the tooltip).
+	@container (width < #{$small-card}) {
+		:deep(.category-badge__label) {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
 	}
 
 	&__menu {
