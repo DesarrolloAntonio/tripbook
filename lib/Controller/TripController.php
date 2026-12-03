@@ -1,0 +1,212 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Tripbook\Controller;
+
+use OCA\Tripbook\AppInfo\Application;
+use OCA\Tripbook\Db\TripPhotoRepository;
+use OCA\Tripbook\Db\TripRepository;
+use OCA\Tripbook\Exception\NotFound;
+use OCA\Tripbook\Exception\ValidationFailed;
+use OCA\Tripbook\ResponseDefinitions;
+use OCA\Tripbook\Service\CurrentUser;
+use OCA\Tripbook\Service\RestEntities;
+use OCA\Tripbook\Service\TripPhotoImporter;
+use OCA\Tripbook\Service\TripPhotos;
+use OCA\Tripbook\Sync\EntityType;
+use OCA\Tripbook\Sync\Serializer;
+use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\Attribute\ApiRoute;
+use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\RequestHeader;
+use OCP\AppFramework\Http\DataResponse;
+use OCP\AppFramework\OCSController;
+use OCP\IRequest;
+
+/**
+ * REST API for trips and for adding photos to them. Same semantics as the places API.
+ *
+ * Writable fields: name (required on create), startDate, endDate, notes and coverPhotoId, sent
+ * as a JSON object body. The photos of a trip are files of the user's Files, added with
+ * POST /trips/{id}/photos; see TripPhotoController for changing them.
+ *
+ * @psalm-import-type TripbookSyncTrip from ResponseDefinitions
+ * @psalm-import-type TripbookSyncTripPhoto from ResponseDefinitions
+ * @psalm-import-type TripbookTrip from ResponseDefinitions
+ * @psalm-import-type TripbookTripWithPhotos from ResponseDefinitions
+ * @psalm-import-type TripbookTripImport from ResponseDefinitions
+ * @psalm-import-type TripbookDeleted from ResponseDefinitions
+ * @psalm-import-type TripbookError from ResponseDefinitions
+ *
+ * @psalm-suppress UnusedClass routed by the framework (#[ApiRoute])
+ */
+final class TripController extends OCSController {
+	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
+	public function __construct(
+		IRequest $request,
+		private readonly RestEntities $rest,
+		private readonly CurrentUser $currentUser,
+		private readonly TripRepository $trips,
+		private readonly TripPhotoRepository $tripPhotoRows,
+		private readonly TripPhotos $photos,
+		private readonly TripPhotoImporter $importer,
+	) {
+		parent::__construct(Application::APP_ID, $request);
+	}
+
+	/**
+	 * List trips
+	 *
+	 * Live trips of the user, the latest created first, with how many visible photos each has
+	 * and when the first and the last were taken.
+	 *
+	 * @return DataResponse<Http::STATUS_OK, list<TripbookTrip>, array{}>
+	 *
+	 * 200: The trips
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/trips')]
+	public function index(): DataResponse {
+		$userId = $this->currentUser->id();
+		$summaries = $this->tripPhotoRows->summaries($userId);
+		$rows = [];
+		foreach (array_reverse($this->trips->findAllLive($userId)) as $trip) {
+			$rows[] = [...Serializer::toArray($trip), ...($summaries[$trip->id] ?? ['photoCount' => 0, 'firstTakenAt' => null, 'lastTakenAt' => null])];
+		}
+		/** @var list<TripbookTrip> $rows Serializer rows have the documented shape */
+		return new DataResponse($rows);
+	}
+
+	/**
+	 * Get a trip with its photos
+	 *
+	 * The photos are the live ones, hidden ones included (`hidden: true`), in the order they were
+	 * taken; photos without a date come last.
+	 *
+	 * @param string $id Trip id
+	 * @return DataResponse<Http::STATUS_OK, TripbookTripWithPhotos, array{ETag: string}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 *
+	 * 200: The trip; `ETag` is its version
+	 * 404: Unknown, deleted or other user's trip
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/trips/{id}')]
+	public function show(string $id): DataResponse {
+		$userId = $this->currentUser->id();
+		$trip = $this->trips->findOwned($userId, $id);
+		if ($trip === null || $trip->deleted) {
+			return RestEntities::notFound();
+		}
+		/** @var TripbookTripWithPhotos $data Serializer rows have the documented shape */
+		$data = [...Serializer::toArray($trip), 'photos' => array_map(Serializer::toArray(...), $this->photos->ofTrip($userId, $id))];
+		return new DataResponse($data, Http::STATUS_OK, ['ETag' => '"' . $trip->version . '"']);
+	}
+
+	/**
+	 * Create a trip
+	 *
+	 * The body is the trip's fields; `id` is optional (a lowercase UUID v7).
+	 *
+	 * @return DataResponse<Http::STATUS_CREATED, TripbookSyncTrip, array{ETag: string}>|DataResponse<Http::STATUS_CONFLICT, TripbookSyncTrip, array{ETag: string}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 *
+	 * 201: Created; `ETag` is its version
+	 * 400: Invalid field or id; `errors` names the fields
+	 * 404: The id belongs to another user
+	 * 409: The id already exists; the body is the existing trip
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/trips')]
+	public function create(): DataResponse {
+		/** @var DataResponse<Http::STATUS_CREATED, TripbookSyncTrip, array{ETag: string}>|DataResponse<Http::STATUS_CONFLICT, TripbookSyncTrip, array{ETag: string}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, TripbookError, array{}> */
+		return $this->rest->create(EntityType::Trip->value, $this->trips, $this->request);
+	}
+
+	/**
+	 * Update a trip
+	 *
+	 * Only the fields sent change. `If-Match` is required (the version last read, `"3"` or
+	 * `3`); a sent field changed since then gives 412 with the current trip and nothing is
+	 * applied.
+	 *
+	 * @param string $id Trip id
+	 * @return DataResponse<Http::STATUS_OK, TripbookSyncTrip, array{ETag: string}>|DataResponse<Http::STATUS_PRECONDITION_FAILED, TripbookSyncTrip, array{ETag: string}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_PRECONDITION_REQUIRED, TripbookError, array{}>
+	 *
+	 * 200: Updated (or nothing to change); `ETag` is the version
+	 * 400: Invalid field, or `If-Match` is not a version number
+	 * 404: Unknown, deleted or other user's trip
+	 * 412: A sent field changed after the `If-Match` version; the body is the current trip
+	 * 428: No `If-Match` header
+	 */
+	#[NoAdminRequired]
+	#[RequestHeader(name: 'if-match', description: 'Version of the trip the update is based on, e.g. "3"')]
+	#[ApiRoute(verb: 'PUT', url: '/api/v1/trips/{id}')]
+	public function update(string $id): DataResponse {
+		/** @var DataResponse<Http::STATUS_OK, TripbookSyncTrip, array{ETag: string}>|DataResponse<Http::STATUS_PRECONDITION_FAILED, TripbookSyncTrip, array{ETag: string}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_PRECONDITION_REQUIRED, TripbookError, array{}> */
+		return $this->rest->update(EntityType::Trip->value, $this->trips, $this->request, $this->request->getHeader('if-match'), $id);
+	}
+
+	/**
+	 * Delete a trip
+	 *
+	 * Also deletes its photos from the trip; the files stay in Files.
+	 *
+	 * @param string $id Trip id
+	 * @return DataResponse<Http::STATUS_OK, TripbookDeleted, array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 *
+	 * 200: Deleted; `version` is the version of the deletion
+	 * 404: Unknown, already deleted or other user's trip
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'DELETE', url: '/api/v1/trips/{id}')]
+	public function destroy(string $id): DataResponse {
+		/** @var DataResponse<Http::STATUS_OK, TripbookDeleted, array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}> */
+		return $this->rest->delete(EntityType::Trip->value, $this->trips, $id);
+	}
+
+	/**
+	 * Add photos to a trip
+	 *
+	 * Either the files of a Photos album (`fileIds`, with the album's name in `album`) or every
+	 * image under a folder (`folderId`). The files are referenced, not copied. Files that are not
+	 * images the user can read are skipped; files the trip already has are left alone, and
+	 * hidden ones are shown again.
+	 *
+	 * @param string $id Trip id
+	 * @param ?list<int> $fileIds Files to add, at most 2000
+	 * @param ?string $album Name of the Photos album the files come from
+	 * @param ?int $folderId Folder whose images (subfolders included) to add
+	 * @return DataResponse<Http::STATUS_OK, TripbookTripImport, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 *
+	 * 200: Imported; the counts and the trip after the import
+	 * 400: Neither or both of `fileIds` and `folderId`, or too many files
+	 * 404: Unknown, deleted or other user's trip, or a folder the user does not have
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/trips/{id}/photos')]
+	public function importPhotos(string $id, ?array $fileIds = null, ?string $album = null, ?int $folderId = null): DataResponse {
+		if (($fileIds === null) === ($folderId === null)) {
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, ['fileIds' => 'send either fileIds or folderId']);
+		}
+		$userId = $this->currentUser->id();
+		try {
+			$result = $fileIds !== null
+				? $this->importer->importFiles($userId, $id, array_map(intval(...), $fileIds), $album)
+				: $this->importer->importFolder($userId, $id, (int)$folderId);
+		} catch (ValidationFailed $e) {
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, $e->errors);
+		} catch (NotFound) {
+			return RestEntities::notFound();
+		}
+		$trip = $this->trips->findOwned($userId, $id);
+		if ($trip === null) {
+			return RestEntities::notFound();
+		}
+		/** @var TripbookSyncTrip $row Serializer rows have the documented shape */
+		$row = Serializer::toArray($trip);
+		return new DataResponse(['added' => $result->added, 'restored' => $result->restored, 'skipped' => $result->skipped, 'trip' => $row]);
+	}
+}

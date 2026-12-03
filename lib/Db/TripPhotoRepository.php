@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Db;
 
+use OCP\DB\QueryBuilder\IQueryBuilder;
+
 /**
  * @template-extends SyncRepository<TripPhoto>
  */
@@ -37,5 +39,35 @@ final class TripPhotoRepository extends SyncRepository {
 			}
 		}
 		return $byFile;
+	}
+
+	/**
+	 * Visible photos of each of the user's trips: how many, and when the first and the last were
+	 * taken. Trips without visible photos are absent.
+	 *
+	 * @return array<string, array{photoCount: int, firstTakenAt: ?string, lastTakenAt: ?string}> by trip id
+	 */
+	public function summaries(string $userId): array {
+		$qb = $this->connection->getQueryBuilder();
+		$qb->select('trip_id')
+			->selectAlias($qb->func()->count('*'), 'photo_count')
+			->selectAlias($qb->func()->min('taken_at'), 'first_taken_at')
+			->selectAlias($qb->func()->max('taken_at'), 'last_taken_at')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('deleted', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)))
+			->andWhere($qb->expr()->eq('hidden', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)))
+			->groupBy('trip_id');
+		$result = $qb->executeQuery();
+		$summaries = [];
+		while (($row = $result->fetchAssociative()) !== false) {
+			$summaries[(string)$row['trip_id']] = [
+				'photoCount' => (int)$row['photo_count'],
+				'firstTakenAt' => $row['first_taken_at'] === null ? null : (string)$row['first_taken_at'],
+				'lastTakenAt' => $row['last_taken_at'] === null ? null : (string)$row['last_taken_at'],
+			];
+		}
+		$result->closeCursor();
+		return $summaries;
 	}
 }

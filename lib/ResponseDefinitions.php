@@ -151,6 +151,23 @@ namespace OCA\Tripbook;
  *     hidden: bool,
  * }
  *
+ * @psalm-type TripbookTrip = TripbookSyncTrip&array{
+ *     photoCount: int,
+ *     firstTakenAt: ?string,
+ *     lastTakenAt: ?string,
+ * }
+ *
+ * @psalm-type TripbookTripWithPhotos = TripbookSyncTrip&array{
+ *     photos: list<TripbookSyncTripPhoto>,
+ * }
+ *
+ * @psalm-type TripbookTripImport = array{
+ *     added: int,
+ *     restored: int,
+ *     skipped: int,
+ *     trip: TripbookSyncTrip,
+ * }
+ *
  * @psalm-type TripbookSyncTravel = array{
  *     placeId: string,
  *     durationS: ?int,

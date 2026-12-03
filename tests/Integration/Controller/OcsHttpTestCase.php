@@ -20,7 +20,7 @@ use PHPUnit\Framework\TestCase;
  * users per test and removes them and their rows afterwards.
  */
 abstract class OcsHttpTestCase extends TestCase {
-	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users', 'tripbook_clients', 'tripbook_push_results'];
+	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_trips', 'tripbook_trip_photos', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users', 'tripbook_clients', 'tripbook_push_results'];
 	protected const string BASE = '/ocs/v2.php/apps/tripbook/api/v1';
 
 	/** @var resource|null */
@@ -127,6 +127,15 @@ abstract class OcsHttpTestCase extends TestCase {
 		/** @var array{ocs: array{data: mixed}} $json */
 		$json = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
 		return ['status' => $status, 'headers' => $responseHeaders, 'data' => $json['ocs']['data'], 'body' => $raw];
+	}
+
+	/**
+	 * GET a binary response of the API (e.g. a preview), not decoded.
+	 *
+	 * @return array{status: int, headers: array<string, string>, body: string}
+	 */
+	protected function binary(string $path, ?string $user = null): array {
+		return $this->send('GET', self::$origin . self::BASE . $path, ['OCS-APIRequest: true'], null, $user);
 	}
 
 	/**

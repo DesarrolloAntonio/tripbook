@@ -1,0 +1,56 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Tripbook\Service;
+
+use OCA\Tripbook\Db\TripPhoto;
+use OCA\Tripbook\Db\TripPhotoRepository;
+use OCA\Tripbook\Exception\NotFound;
+use OCP\Files\File;
+use OCP\Files\IRootFolder;
+use OCP\Files\NotFoundException;
+use OCP\Files\NotPermittedException;
+use OCP\Files\SimpleFS\ISimpleFile;
+use OCP\IPreview;
+
+/**
+ * Reading the photos of a trip: in the order they were taken, and their previews, made from
+ * the referenced files (gone when the user deleted or moved the file out of reach).
+ */
+final class TripPhotos {
+	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
+	public function __construct(
+		private readonly TripPhotoRepository $photos,
+		private readonly IRootFolder $rootFolder,
+		private readonly IPreview $preview,
+	) {
+	}
+
+	/** @return list<TripPhoto> live photos (hidden ones included) by when they were taken, undated last */
+	public function ofTrip(string $userId, string $tripId): array {
+		$photos = $this->photos->findLiveByTrip($userId, $tripId);
+		usort($photos, static fn (TripPhoto $a, TripPhoto $b): int => [$a->takenAt === null, $a->takenAt, $a->id] <=> [$b->takenAt === null, $b->takenAt, $b->id]);
+		return $photos;
+	}
+
+	/** @throws NotFound unknown, deleted or other user's photo, file gone, or no preview */
+	public function preview(string $userId, string $photoId, int $width, int $height): ISimpleFile {
+		$photo = $this->photos->findOwned($userId, $photoId);
+		if ($photo === null || $photo->deleted) {
+			throw new NotFound('Trip photo ' . $photoId . ' not found');
+		}
+		try {
+			$file = $this->rootFolder->getUserFolder($userId)->getFirstNodeById($photo->fileId);
+			if (!$file instanceof File || !$this->preview->isAvailable($file)) {
+				throw new NotFound('Trip photo ' . $photoId . ' has no file to preview');
+			}
+			return $this->preview->getPreview($file, $width, $height, false, IPreview::MODE_FILL);
+		} catch (NotFoundException|NotPermittedException $e) {
+			throw new NotFound('No preview for trip photo ' . $photoId, 0, $e);
+		}
+	}
+}
