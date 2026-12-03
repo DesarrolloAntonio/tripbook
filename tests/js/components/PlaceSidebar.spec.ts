@@ -57,6 +57,8 @@ async function mountSidebar(
 ) {
 	vi.mocked(getPlace).mockImplementation(load)
 	const router = createRouter({ history: createMemoryHistory(), routes })
+	// As in the app (createAppRouter): the UI store knows which place is open.
+	router.afterEach((route) => useUiStore().followRoute(route))
 	await router.push(url)
 	const wrapper = mount(PlaceSidebar, {
 		props: { placeId: place.id },

@@ -8,6 +8,7 @@ import type { PlaceSummary } from '../api/types.ts'
 
 import { n, t } from '@nextcloud/l10n'
 import { computed } from 'vue'
+import VisitedIcon from 'vue-material-design-icons/CheckCircleOutline.vue'
 import CategoryBadge from './CategoryBadge.vue'
 import CoverOverlay from './CoverOverlay.vue'
 import PlaceCardMenu from './PlaceCardMenu.vue'
@@ -15,6 +16,7 @@ import PlaceCover from './PlaceCover.vue'
 import RatingStars from './RatingStars.vue'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
 import { statusLabel } from '../models/filterOptions.ts'
+import { BADGE_ICON_SIZE } from '../models/ui.ts'
 import { useCategoriesStore } from '../stores/categories.ts'
 import { travelText } from '../utils/formatTravel.ts'
 
@@ -42,9 +44,13 @@ const hiddenTagCount = computed(() => props.place.tags.length - visibleTags.valu
 			<template #top>
 				<span class="place-card__badges">
 					<CategoryBadge :look="categories.lookOf(place.category)" />
-					<span class="place-card__status">{{ statusLabel(place.status) }}</span>
+					<!-- Only the exception is marked: most places are planned. -->
+					<span v-if="place.status === 'visited'" class="place-card__status">
+						<VisitedIcon :size="BADGE_ICON_SIZE" />
+						{{ statusLabel(place.status) }}
+					</span>
 				</span>
-				<PlaceCardMenu class="place-card__menu" :placeId="place.id" />
+				<PlaceCardMenu class="place-card__menu" :place="place" />
 			</template>
 			<template #bottom>
 				<h3 class="place-card__name">

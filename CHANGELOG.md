@@ -11,9 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-03
+
+### Added
+
+- Tags in the settings: rename, merge or remove a tag on every place at once, and a hint for
+  tags written alike (“pueblo-bonito” and “pueblo bonito”) that merges them in one click
+- API: `POST /tags/rename` and `POST /tags/remove`
+- The menu of a place card marks it as visited or planned, edits it and deletes it, besides
+  adding it to collections
+
 ### Changed
 
 - Place cards: only the name lies over the photo, on two lines at most; the location moves under it
+- Place cards show a badge only for visited places; planned is the usual case and is no longer marked
 
 ## [0.3.3] - 2026-12-02
 

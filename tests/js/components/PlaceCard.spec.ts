@@ -87,9 +87,18 @@ describe('PlaceCard', () => {
 	})
 
 	it('puts the actions menu in the corner of the cover', async () => {
-		const wrapper = await mountCard(aSummary())
+		const wrapper = await mountCard(aSummary({ name: 'Cascada' }))
 
-		expect(wrapper.find('.cover-overlay__top button[aria-label="Add to collection"]').exists()).toBe(true)
+		expect(wrapper.find('.cover-overlay__top .place-card__menu button[aria-label="Actions for Cascada"]').exists()).toBe(true)
+	})
+
+	it('marks only visited places', async () => {
+		const visited = await mountCard(aSummary({ status: 'visited' }))
+		const planned = await mountCard(aSummary({ status: 'planned' }))
+
+		expect(visited.find('.place-card__status').text()).toBe('Visited')
+		expect(planned.find('.place-card__status').exists()).toBe(false)
+		expect(planned.text()).not.toContain('Planned')
 	})
 
 	it('shows the drive time and the stars on one meta line', async () => {

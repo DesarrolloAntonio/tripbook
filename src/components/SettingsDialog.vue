@@ -13,6 +13,7 @@ import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import LocationPicker from './LocationPicker.vue'
 import SettingsAbout from './SettingsAbout.vue'
+import SettingsTags from './SettingsTags.vue'
 import { useSettingsForm } from '../composables/useSettingsForm.ts'
 import { useSettingsStore } from '../stores/settings.ts'
 import { useUiStore } from '../stores/ui.ts'
@@ -68,6 +69,10 @@ onMounted(load)
 					{{ t('tripbook', 'Save folder') }}
 				</NcButton>
 			</form>
+		</NcAppSettingsSection>
+
+		<NcAppSettingsSection id="tags" :name="t('tripbook', 'Tags')">
+			<SettingsTags />
 		</NcAppSettingsSection>
 
 		<NcAppSettingsSection id="about" :name="t('tripbook', 'About')">

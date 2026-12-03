@@ -81,6 +81,15 @@ final class PlaceRepository extends SyncRepository {
 		return $lists;
 	}
 
+	/** @return list<Place> the user's live places carrying $tag, compared ignoring case */
+	public function findLiveWithTag(string $userId, string $tag): array {
+		$wanted = mb_strtolower($tag);
+		return array_values(array_filter(
+			$this->findAllLive($userId),
+			static fn (Place $place): bool => in_array($wanted, array_map(mb_strtolower(...), $place->tags), true),
+		));
+	}
+
 	/** @return list<Place> the user's live places in this category */
 	public function findLiveByCategory(string $userId, string $category): array {
 		return array_values(array_filter(

@@ -65,6 +65,10 @@ namespace OCA\Tripbook;
  *     count: int,
  * }
  *
+ * @psalm-type TripbookTagRewrite = array{
+ *     places: int,
+ * }
+ *
  * @psalm-type TripbookStats = array{
  *     all: int,
  *     planned: int,

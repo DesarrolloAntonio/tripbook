@@ -15,6 +15,7 @@ import { conflictingEntity } from '../api/http.ts'
 import { fetchUpTo } from '../api/paging.ts'
 import { createPlace, deletePlace, getPlace, listPlaces, updatePlace } from '../api/places.ts'
 import { toRouteQuery } from '../models/placeQuery.ts'
+import { sameTag } from '../models/tags.ts'
 import { createListRequests } from './listRequests.ts'
 import { useStatsStore } from './stats.ts'
 import { useTagsStore } from './tags.ts'
@@ -163,8 +164,18 @@ export const usePlacesStore = defineStore('places', () => {
 	}
 
 	/** The server moved the places of a deleted category to general: the lists and the cached places are read again. */
-	async function reloadAfterCategoryRemoved(categoryId: string): Promise<void> {
-		const cached = Object.values(byId.value).filter((place) => place.category === categoryId)
+	function reloadAfterCategoryRemoved(categoryId: string): Promise<void> {
+		return reloadAfterServerChange((place) => place.category === categoryId)
+	}
+
+	/** The server renamed or removed a tag on its places: the lists and the cached places are read again. */
+	function reloadAfterTagRewrite(tag: string): Promise<void> {
+		return reloadAfterServerChange((place) => place.tags.some((candidate) => sameTag(candidate, tag)))
+	}
+
+	/** The server changed many places at once; `changed` tells the cached ones it may have changed. */
+	async function reloadAfterServerChange(changed: (place: Place) => boolean): Promise<void> {
+		const cached = Object.values(byId.value).filter(changed)
 		await Promise.all([relist('grid'), relist('map'), ...cached.map((place) => refresh(place.id))])
 	}
 
@@ -220,5 +231,6 @@ export const usePlacesStore = defineStore('places', () => {
 		remove,
 		dropFromCollection,
 		reloadAfterCategoryRemoved,
+		reloadAfterTagRewrite,
 	}
 })
