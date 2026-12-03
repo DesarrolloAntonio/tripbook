@@ -78,12 +78,12 @@ describe('PlaceCard', () => {
 		expect(wrapper.text()).toContain('+2')
 	})
 
-	it('puts the name and the location over the cover', async () => {
+	it('puts only the name over the cover and the location under it', async () => {
 		const wrapper = await mountCard(aSummary({ name: 'Cascada', locationText: 'Teruel' }))
 
 		const overlay = wrapper.find('.cover-overlay__bottom')
-		expect(overlay.text()).toContain('Cascada')
-		expect(overlay.text()).toContain('Teruel')
+		expect(overlay.text()).toBe('Cascada')
+		expect(wrapper.find('.place-card__body').text()).toContain('Teruel')
 	})
 
 	it('puts the actions menu in the corner of the cover', async () => {

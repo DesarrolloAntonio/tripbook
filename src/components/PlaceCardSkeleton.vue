@@ -7,6 +7,7 @@
 	<div class="place-card-skeleton" aria-hidden="true">
 		<div class="place-card-skeleton__cover" />
 		<div class="place-card-skeleton__body">
+			<div class="place-card-skeleton__line place-card-skeleton__line--location" />
 			<div class="place-card-skeleton__line place-card-skeleton__line--meta" />
 			<div class="place-card-skeleton__line place-card-skeleton__line--chips" />
 		</div>
@@ -42,6 +43,10 @@
 		height: calc(var(--default-grid-baseline) * 3);
 		border-radius: var(--border-radius-small);
 		background-color: var(--color-background-dark);
+
+		&--location {
+			width: 60%;
+		}
 
 		&--meta {
 			height: calc(var(--default-grid-baseline) * 5);

@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Place cards: only the name lies over the photo, on two lines at most; the location moves under it
+
 ## [0.3.3] - 2026-12-02
 
 ### Changed

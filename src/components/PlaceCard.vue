@@ -53,12 +53,13 @@ const hiddenTagCount = computed(() => props.place.tags.length - visibleTags.valu
 						{{ place.name }}
 					</RouterLink>
 				</h3>
-				<p v-if="place.locationText" class="place-card__location">
-					{{ place.locationText }}
-				</p>
 			</template>
 		</CoverOverlay>
 		<div class="place-card__body">
+			<!-- Always there, so that cards without a location are as tall as the others. -->
+			<p class="place-card__location">
+				{{ place.locationText }}
+			</p>
 			<p class="place-card__meta">
 				<span v-if="travel">{{ travel }}</span>
 				<RatingStars v-if="place.rating !== null" :rating="place.rating" />
@@ -153,10 +154,21 @@ $chip-height: calc(var(--default-grid-baseline) * 6);
 		color: inherit; // Nextcloud colours headings; this one sits on the gradient.
 		font-size: cover.$title-size-card;
 		font-weight: bold;
+
+		// Two lines at most, so that a long name does not cover the photo.
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
 	}
 
 	&__location {
+		min-height: 1lh;
 		margin: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	&__body {
