@@ -5,7 +5,7 @@
 
 <script setup lang="ts">
 import { t } from '@nextcloud/l10n'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcRichText from '@nextcloud/vue/components/NcRichText'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
@@ -17,6 +17,17 @@ defineProps<{
 }>()
 
 const previewing = ref(false)
+
+const MIN_ROWS = 6
+const MAX_ROWS = 16
+/** Roughly the characters of a row in the form; only to guess how many rows wrapped lines take. */
+const CHARACTERS_PER_ROW = 90
+
+/** Tall enough for the text, within limits; the user can still drag it taller. */
+const rows = computed(() => {
+	const needed = description.value.split('\n').reduce((total, line) => total + Math.max(1, Math.ceil(line.length / CHARACTERS_PER_ROW)), 0)
+	return Math.min(MAX_ROWS, Math.max(MIN_ROWS, needed + 1))
+})
 </script>
 
 <template>
@@ -38,6 +49,7 @@ const previewing = ref(false)
 			v-else
 			v-model="description"
 			:label="t('tripbook', 'Description (Markdown)')"
+			:rows="rows"
 			resize="vertical"
 			:error="Boolean(error)"
 			:helperText="error" />
