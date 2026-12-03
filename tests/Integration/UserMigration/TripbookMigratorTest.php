@@ -170,11 +170,20 @@ final class TripbookMigratorTest extends TestCase {
 	/** What the job list does once the whole user import has finished. */
 	private function runLinkJobs(): void {
 		$jobs = Server::get(IJobList::class);
-		foreach ($jobs->getJobs(LinkPhotoFiles::class, null, 0) as $job) {
+		// The job list hands out one shared instance per class, re-armed for each row, so read
+		// every row first and start them afterwards.
+		$queued = [];
+		foreach ($jobs->getJobsIterator(LinkPhotoFiles::class, null, 0) as $job) {
 			$argument = $job->getArgument();
 			if (is_array($argument) && ($argument['userId'] ?? null) === $this->target->getUID()) {
-				$job->start($jobs);
+				$queued[] = [$job->getId(), $argument];
 			}
+		}
+		foreach ($queued as [$id, $argument]) {
+			$job = Server::get(LinkPhotoFiles::class);
+			$job->setId($id);
+			$job->setArgument($argument);
+			$job->start($jobs);
 		}
 	}
 
