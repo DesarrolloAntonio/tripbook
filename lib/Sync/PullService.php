@@ -14,6 +14,8 @@ use OCA\Tripbook\Db\PhotoRepository;
 use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Db\Travel;
 use OCA\Tripbook\Db\TravelRepository;
+use OCA\Tripbook\Db\TripPhotoRepository;
+use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Db\UserState;
 use OCA\Tripbook\Db\UserStateRepository;
 use OCA\Tripbook\Service\PhotoFiles;
@@ -37,8 +39,8 @@ use OCP\IDBConnection;
  *     cursor: int,
  *     hasMore: bool,
  *     reset: bool,
- *     changes: array{places: list<Row>, collections: list<Row>, memberships: list<Row>, photos: list<Row>, categories: list<Row>, travel: list<TravelRow>, settings: Settings|null},
- *     deleted: array{places: list<string>, collections: list<string>, memberships: list<string>, photos: list<string>, categories: list<string>}
+ *     changes: array{places: list<Row>, collections: list<Row>, memberships: list<Row>, photos: list<Row>, categories: list<Row>, trips: list<Row>, tripPhotos: list<Row>, travel: list<TravelRow>, settings: Settings|null},
+ *     deleted: array{places: list<string>, collections: list<string>, memberships: list<string>, photos: list<string>, categories: list<string>, trips: list<string>, tripPhotos: list<string>}
  * }
  */
 final class PullService {
@@ -61,6 +63,8 @@ final class PullService {
 		private readonly TravelRepository $travel,
 		private readonly PhotoFiles $photoFiles,
 		private readonly CategoryRepository $categories,
+		private readonly TripRepository $trips,
+		private readonly TripPhotoRepository $tripPhotos,
 	) {
 	}
 
@@ -220,7 +224,7 @@ final class PullService {
 	/**
 	 * Every source of keys: the sync tables and travel.
 	 *
-	 * @return array{places: PlaceRepository, collections: CollectionRepository, memberships: MembershipRepository, photos: PhotoRepository, categories: CategoryRepository, travel: TravelRepository}
+	 * @return array{places: PlaceRepository, collections: CollectionRepository, memberships: MembershipRepository, photos: PhotoRepository, categories: CategoryRepository, trips: TripRepository, tripPhotos: TripPhotoRepository, travel: TravelRepository}
 	 */
 	private function sources(): array {
 		return [...$this->syncSources(), self::TRAVEL => $this->travel];
@@ -229,7 +233,7 @@ final class PullService {
 	/**
 	 * The tables of the syncable entities, by their name in a page.
 	 *
-	 * @return array{places: PlaceRepository, collections: CollectionRepository, memberships: MembershipRepository, photos: PhotoRepository, categories: CategoryRepository}
+	 * @return array{places: PlaceRepository, collections: CollectionRepository, memberships: MembershipRepository, photos: PhotoRepository, categories: CategoryRepository, trips: TripRepository, tripPhotos: TripPhotoRepository}
 	 */
 	private function syncSources(): array {
 		return [
@@ -238,6 +242,8 @@ final class PullService {
 			'memberships' => $this->memberships,
 			'photos' => $this->photos,
 			'categories' => $this->categories,
+			'trips' => $this->trips,
+			'tripPhotos' => $this->tripPhotos,
 		];
 	}
 
@@ -266,8 +272,8 @@ final class PullService {
 			'cursor' => $cursor,
 			'hasMore' => $hasMore,
 			'reset' => $reset,
-			'changes' => ['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => [], 'travel' => [], 'settings' => null],
-			'deleted' => ['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => []],
+			'changes' => ['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => [], 'trips' => [], 'tripPhotos' => [], 'travel' => [], 'settings' => null],
+			'deleted' => ['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => [], 'trips' => [], 'tripPhotos' => []],
 		];
 	}
 }

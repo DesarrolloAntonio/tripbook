@@ -61,7 +61,7 @@ final class UserDataExporter {
 			EntityType::Photo->value => array_map(fn (Photo $photo): array => $this->photoRecord($userId, $photo), $this->photos->findAllLive($userId)),
 			EntityType::Category->value => $this->records($this->categories->findAllLive($userId)),
 		];
-		foreach (EntityType::cases() as $type) {
+		foreach (ExportLayout::TYPES as $type) {
 			$this->write($destination, ExportLayout::entities($type), $records[$type->value]);
 			$output->writeln('Exported ' . count($records[$type->value]) . ' ' . $type->value . ' records.');
 		}

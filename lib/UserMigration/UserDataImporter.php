@@ -72,7 +72,7 @@ final class UserDataImporter {
 		}
 
 		$records = [];
-		foreach (EntityType::cases() as $type) {
+		foreach (ExportLayout::TYPES as $type) {
 			$records[$type->value] = $this->hasFile($source, $type) ? $this->readRecords($source, ExportLayout::entities($type)) : [];
 		}
 		$this->assertIdsFree($records);
@@ -196,7 +196,7 @@ final class UserDataImporter {
 		$this->connection->beginTransaction();
 		try {
 			$this->applySettings($userId, $settings);
-			foreach ([EntityType::Category, EntityType::Collection, EntityType::Place, EntityType::Membership, EntityType::Photo] as $type) {
+			foreach (ExportLayout::TYPES as $type) {
 				foreach ($records[$type->value] as $record) {
 					$this->create($userId, $type, $record);
 				}

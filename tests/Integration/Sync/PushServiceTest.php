@@ -17,6 +17,7 @@ use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\PushService;
 use OCA\Tripbook\Sync\Uuid;
 use OCA\Tripbook\Sync\VersionClock;
+use OCA\Tripbook\Tests\Integration\TripPhotoRows;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
@@ -26,7 +27,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 final class PushServiceTest extends TestCase {
-	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users', 'tripbook_clients', 'tripbook_push_results'];
+	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_trips', 'tripbook_trip_photos', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users', 'tripbook_clients', 'tripbook_push_results'];
 
 	private IDBConnection $connection;
 	private PushService $push;
@@ -121,6 +122,22 @@ final class PushServiceTest extends TestCase {
 		$moved = Server::get(PlaceRepository::class)->findOwned($this->userId, $place);
 		$this->assertSame('general', $moved?->category);
 		$this->assertSame($response['results'][3]['version'], $moved->version);
+	}
+
+	public function testTripsArePushedButTripPhotosOnlyChange(): void {
+		$trip = Uuid::v7();
+		$photo = TripPhotoRows::insert($this->userId, Uuid::v7());
+
+		$response = $this->push->push($this->userId, $this->clientId, [
+			self::mutation(1, 'trip', $trip, ['name' => 'Iceland', 'startDate' => '2026-08-12']),
+			self::mutation(2, 'tripPhoto', Uuid::v7(), ['hidden' => false]),
+			self::mutation(3, 'tripPhoto', $photo, ['hidden' => true], 'upsert', 1_000_000),
+		]);
+
+		$this->assertSame(['applied', 'rejected', 'applied'], array_column($response['results'], 'status'));
+		$this->assertSame('2026-08-12', $response['results'][0]['server']['startDate'] ?? null);
+		$this->assertSame(['type' => 'trip photos are created by the server'], $response['results'][1]['server']['errors'] ?? null);
+		$this->assertTrue($response['results'][2]['server']['hidden'] ?? null);
 	}
 
 	public function testReplayedBatchIsNotAppliedTwice(): void {

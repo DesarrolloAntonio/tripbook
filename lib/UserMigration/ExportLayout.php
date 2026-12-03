@@ -21,6 +21,9 @@ final class ExportLayout {
 	/** Exports of version 1 have no categories file: custom categories came with version 2. */
 	public const int FIRST_VERSION_WITH_CATEGORIES = 2;
 
+	/** The entities an export holds, in the order they are imported (referenced ones first). */
+	public const array TYPES = [EntityType::Category, EntityType::Collection, EntityType::Place, EntityType::Membership, EntityType::Photo];
+
 	public const string ROOT = 'tripbook/';
 	public const string SETTINGS = self::ROOT . 'settings.json';
 

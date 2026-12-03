@@ -825,6 +825,8 @@
                             "memberships",
                             "photos",
                             "categories",
+                            "trips",
+                            "tripPhotos",
                             "travel",
                             "settings"
                         ],
@@ -859,6 +861,18 @@
                                     "$ref": "#/components/schemas/SyncCategory"
                                 }
                             },
+                            "trips": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/SyncTrip"
+                                }
+                            },
+                            "tripPhotos": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/SyncTripPhoto"
+                                }
+                            },
                             "travel": {
                                 "type": "array",
                                 "items": {
@@ -882,7 +896,9 @@
                             "collections",
                             "memberships",
                             "photos",
-                            "categories"
+                            "categories",
+                            "trips",
+                            "tripPhotos"
                         ],
                         "properties": {
                             "places": {
@@ -910,6 +926,18 @@
                                 }
                             },
                             "categories": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            },
+                            "trips": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            },
+                            "tripPhotos": {
                                 "type": "array",
                                 "items": {
                                     "type": "string"
@@ -1007,6 +1035,133 @@
                     "version": {
                         "type": "integer",
                         "format": "int64"
+                    }
+                }
+            },
+            "SyncTrip": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "version",
+                    "deleted",
+                    "createdAt",
+                    "updatedAt",
+                    "name",
+                    "startDate",
+                    "endDate",
+                    "notes",
+                    "coverPhotoId",
+                    "source"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "deleted": {
+                        "type": "boolean"
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    },
+                    "updatedAt": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "startDate": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "endDate": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "notes": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "coverPhotoId": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "source": {
+                        "type": "object",
+                        "nullable": true,
+                        "required": [
+                            "kind",
+                            "ref"
+                        ],
+                        "properties": {
+                            "kind": {
+                                "type": "string"
+                            },
+                            "ref": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "SyncTripPhoto": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "version",
+                    "deleted",
+                    "createdAt",
+                    "updatedAt",
+                    "tripId",
+                    "fileId",
+                    "takenAt",
+                    "latitude",
+                    "longitude",
+                    "hidden"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "deleted": {
+                        "type": "boolean"
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    },
+                    "updatedAt": {
+                        "type": "string"
+                    },
+                    "tripId": {
+                        "type": "string"
+                    },
+                    "fileId": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "takenAt": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "latitude": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "longitude": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "hidden": {
+                        "type": "boolean"
                     }
                 }
             },
