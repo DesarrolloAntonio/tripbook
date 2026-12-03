@@ -20,6 +20,8 @@ export const MAX_TAGS = 50
 
 export const MAX_TAG_LENGTH = 64
 
+export const MAX_DESCRIPTION_LENGTH = 100_000
+
 /** The name of a built-in category for one place, as in "Hotel" (cards, sidebar, form). */
 export function categoryName(category: BuiltInCategory): string {
 	const names: Record<BuiltInCategory, string> = {

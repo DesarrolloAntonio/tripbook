@@ -199,7 +199,6 @@ OC.L10N.register(
     "Choose from {min} to {max} stars" : "Elige de {min} a {max} estrellas",
     "Use up to {count} different tags of up to {length} characters" : "Usa hasta {count} etiquetas distintas de hasta {length} caracteres",
     "Enter a web address starting with http:// or https://" : "Introduce una dirección web que empiece por http:// o https://",
-    "The description is too long" : "La descripción es demasiado larga",
     "Could not update the counters" : "No se pudieron actualizar los contadores",
     "Set your home to see drive times" : "Fija tu casa para ver los tiempos en coche",
     "Computing drive time…" : "Calculando el tiempo en coche…",
@@ -303,6 +302,7 @@ OC.L10N.register(
     "Card size" : "Tamaño de las tarjetas",
     "Small" : "Pequeño",
     "Medium" : "Mediano",
-    "Large" : "Grande"
+    "Large" : "Grande",
+    "Shorten the description to at most {max} characters" : "Acorta la descripción a {max} caracteres como mucho"
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

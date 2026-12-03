@@ -5,7 +5,7 @@
 
 import { t } from '@nextcloud/l10n'
 import { ApiError } from '../api/http.ts'
-import { MAX_LOCATION_TEXT_LENGTH, MAX_NAME_LENGTH, MAX_RATING, MAX_TAG_LENGTH, MAX_TAGS, MIN_RATING } from './place.ts'
+import { MAX_DESCRIPTION_LENGTH, MAX_LOCATION_TEXT_LENGTH, MAX_NAME_LENGTH, MAX_RATING, MAX_TAG_LENGTH, MAX_TAGS, MIN_RATING } from './place.ts'
 
 /** Where the form shows an error: the coordinates share one place, "location". */
 export type FormErrorField = 'name' | 'location' | 'locationText' | 'category' | 'status' | 'rating' | 'tags' | 'link' | 'sourceUrl' | 'description'
@@ -39,7 +39,7 @@ function messageFor(field: FormErrorField): string {
 		tags: t('tripbook', 'Use up to {count} different tags of up to {length} characters', { count: MAX_TAGS, length: MAX_TAG_LENGTH }),
 		link: t('tripbook', 'Enter a web address starting with http:// or https://'),
 		sourceUrl: t('tripbook', 'Enter a web address starting with http:// or https://'),
-		description: t('tripbook', 'The description is too long'),
+		description: t('tripbook', 'Shorten the description to at most {max} characters', { max: MAX_DESCRIPTION_LENGTH.toLocaleString() }),
 	}
 	return messages[field]
 }
