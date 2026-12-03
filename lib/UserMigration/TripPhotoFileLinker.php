@@ -61,8 +61,8 @@ final class TripPhotoFileLinker {
 		$found = [];
 		foreach ($photos as $photo) {
 			$file = $this->photoFiles->findByPath($userId, $photo['path']);
-			if ($file === null) {
-				$this->logger->warning('Imported trip photo {photoId} of {userId} is left out: {path} is not in Files', [
+			if ($file === null || !PhotoFiles::isImage($file)) {
+				$this->logger->warning('Imported trip photo {photoId} of {userId} is left out: {path} is not an image in Files', [
 					'app' => 'tripbook',
 					'photoId' => $photo['id'],
 					'userId' => $userId,

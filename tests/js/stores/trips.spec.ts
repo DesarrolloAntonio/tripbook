@@ -42,6 +42,18 @@ describe('trips store', () => {
 		expect(trips.items.map((trip) => trip.id)).toEqual(['new', 'old'])
 	})
 
+	it('does not leave an empty trip behind when its photos cannot be added', async () => {
+		const failure = new Error('too many files')
+		vi.mocked(createTrip).mockResolvedValue(aTrip({ id: 'new' }))
+		vi.mocked(importPhotos).mockRejectedValue(failure)
+		vi.mocked(deleteTrip).mockResolvedValue({ id: 'new', version: 2 })
+		const trips = useTripsStore()
+
+		await expect(trips.create('Iceland', { folderId: 7 })).rejects.toBe(failure)
+
+		expect(deleteTrip).toHaveBeenCalledWith('new')
+	})
+
 	it('opens a trip with its photos', async () => {
 		const photo = aTripPhoto({ tripId: 't1' })
 		vi.mocked(getTrip).mockResolvedValue({ ...aTrip({ id: 't1' }), photos: [photo] })

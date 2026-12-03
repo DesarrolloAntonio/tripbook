@@ -8,7 +8,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { albumFileIds, listAlbums } from '../../../src/api/albums.ts'
 
 vi.mock('@nextcloud/axios', () => ({ default: { request: vi.fn() } }))
-vi.mock('@nextcloud/auth', () => ({ getCurrentUser: () => ({ uid: 'alice' }) }))
+const user = vi.hoisted(() => ({ uid: 'alice' }))
+
+vi.mock('@nextcloud/auth', () => ({ getCurrentUser: () => user }))
 vi.mock('@nextcloud/router', () => ({ generateRemoteUrl: (service: string) => `https://cloud.example/remote.php/${service}` }))
 
 const request = vi.mocked(axios.request)
@@ -24,6 +26,17 @@ function response(href: string, props: string): string {
 describe('albums', () => {
 	beforeEach(() => {
 		request.mockReset()
+		user.uid = 'alice'
+	})
+
+	it('leaves out the albums collection itself for a user id the server does not encode', async () => {
+		user.uid = 'alice@example.com'
+		request.mockResolvedValue(multistatus(
+			response('/remote.php/dav/photos/alice@example.com/albums/', ''),
+			response('/remote.php/dav/photos/alice@example.com/albums/Alps/', '<nc:nbItems>3</nc:nbItems>'),
+		))
+
+		expect(await listAlbums()).toEqual([{ name: 'Alps', count: 3 }])
 	})
 
 	it('lists the albums of the user with their number of photos, by name', async () => {

@@ -41,7 +41,7 @@ final class TripPhotoController extends OCSController {
 		IRequest $request,
 		private readonly RestEntities $rest,
 		private readonly CurrentUser $currentUser,
-		private readonly TripPhotoRepository $photos,
+		private readonly TripPhotoRepository $tripPhotoRepository,
 		private readonly TripPhotos $tripPhotos,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -67,7 +67,7 @@ final class TripPhotoController extends OCSController {
 	#[ApiRoute(verb: 'PUT', url: '/api/v1/trip-photos/{id}')]
 	public function update(string $id): DataResponse {
 		/** @var DataResponse<Http::STATUS_OK, TripbookSyncTripPhoto, array{ETag: string}>|DataResponse<Http::STATUS_PRECONDITION_FAILED, TripbookSyncTripPhoto, array{ETag: string}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_PRECONDITION_REQUIRED, TripbookError, array{}> */
-		return $this->rest->update(EntityType::TripPhoto->value, $this->photos, $this->request, $this->request->getHeader('if-match'), $id);
+		return $this->rest->update(EntityType::TripPhoto->value, $this->tripPhotoRepository, $this->request, $this->request->getHeader('if-match'), $id);
 	}
 
 	/**
@@ -85,7 +85,7 @@ final class TripPhotoController extends OCSController {
 	#[ApiRoute(verb: 'DELETE', url: '/api/v1/trip-photos/{id}')]
 	public function destroy(string $id): DataResponse {
 		/** @var DataResponse<Http::STATUS_OK, TripbookDeleted, array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}> */
-		return $this->rest->delete(EntityType::TripPhoto->value, $this->photos, $id);
+		return $this->rest->delete(EntityType::TripPhoto->value, $this->tripPhotoRepository, $id);
 	}
 
 	/**

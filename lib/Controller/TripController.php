@@ -51,8 +51,8 @@ final class TripController extends OCSController {
 		private readonly RestEntities $rest,
 		private readonly CurrentUser $currentUser,
 		private readonly TripRepository $trips,
-		private readonly TripPhotoRepository $tripPhotoRows,
-		private readonly TripPhotos $photos,
+		private readonly TripPhotoRepository $tripPhotoRepository,
+		private readonly TripPhotos $tripPhotos,
 		private readonly TripPhotoImporter $importer,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -72,7 +72,7 @@ final class TripController extends OCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/v1/trips')]
 	public function index(): DataResponse {
 		$userId = $this->currentUser->id();
-		$summaries = $this->tripPhotoRows->summaries($userId);
+		$summaries = $this->tripPhotoRepository->summaries($userId);
 		$rows = [];
 		foreach (array_reverse($this->trips->findAllLive($userId)) as $trip) {
 			$rows[] = [...Serializer::toArray($trip), ...($summaries[$trip->id] ?? ['photoCount' => 0, 'firstTakenAt' => null, 'lastTakenAt' => null])];
@@ -102,7 +102,7 @@ final class TripController extends OCSController {
 			return RestEntities::notFound();
 		}
 		/** @var TripbookTripWithPhotos $data Serializer rows have the documented shape */
-		$data = [...Serializer::toArray($trip), 'photos' => array_map(Serializer::toArray(...), $this->photos->ofTrip($userId, $id))];
+		$data = [...Serializer::toArray($trip), 'photos' => array_map(Serializer::toArray(...), $this->tripPhotos->ofTrip($userId, $id))];
 		return new DataResponse($data, Http::STATUS_OK, ['ETag' => '"' . $trip->version . '"']);
 	}
 

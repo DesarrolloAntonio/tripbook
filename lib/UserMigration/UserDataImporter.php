@@ -16,12 +16,14 @@ use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Exception\ValidationFailed;
+use OCA\Tripbook\Service\PhotoFacts;
 use OCA\Tripbook\Service\SettingsService;
 use OCA\Tripbook\Sync\AfterCommit;
 use OCA\Tripbook\Sync\ApplyResult;
 use OCA\Tripbook\Sync\EntityType;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\Mutation;
+use OCA\Tripbook\Sync\Uuid;
 use OCP\IDBConnection;
 use OCP\UserMigration\IImportSource;
 use OCP\UserMigration\UserMigrationException;
@@ -82,7 +84,7 @@ final class UserDataImporter {
 		}
 
 		$records = [];
-		foreach ([...ExportLayout::TYPES, EntityType::Trip, EntityType::TripPhoto] as $type) {
+		foreach (ExportLayout::TYPES as $type) {
 			$records[$type->value] = $this->hasFile($source, $type) ? $this->readRecords($source, ExportLayout::entities($type)) : [];
 		}
 		$this->assertIdsFree($records);
@@ -203,8 +205,8 @@ final class UserDataImporter {
 	}
 
 	/**
-	 * The settings, then categories, collections, places, memberships and photos in an order that satisfies
-	 * their references; a place's cover photo is set last, once the photo exists.
+	 * The settings, then the written types in an order that satisfies their references; a place's
+	 * cover photo is set last, once the photo exists.
 	 *
 	 * @param array<string, mixed> $settings
 	 * @param array<string, list<array<string, mixed>>> $records
@@ -215,7 +217,7 @@ final class UserDataImporter {
 		$this->connection->beginTransaction();
 		try {
 			$this->applySettings($userId, $settings);
-			foreach ([...ExportLayout::TYPES, EntityType::Trip] as $type) {
+			foreach (ExportLayout::WRITTEN_TYPES as $type) {
 				foreach ($records[$type->value] as $record) {
 					$this->create($userId, $type, $record);
 				}
@@ -273,10 +275,11 @@ final class UserDataImporter {
 		$longitude = $record['longitude'] ?? null;
 		$hidden = $record['hidden'] ?? false;
 		$path = $record[ExportLayout::PHOTO_PATH] ?? null;
-		$valid = is_string($tripId)
-			&& ($takenAt === null || is_string($takenAt))
-			&& ($latitude === null || is_int($latitude) || is_float($latitude))
-			&& ($longitude === null || is_int($longitude) || is_float($longitude))
+		$valid = Uuid::isV7($id)
+			&& is_string($tripId)
+			&& ($takenAt === null || (is_string($takenAt) && self::isTakenAt($takenAt)))
+			&& ($latitude === null || ((is_int($latitude) || is_float($latitude)) && abs($latitude) <= 90))
+			&& ($longitude === null || ((is_int($longitude) || is_float($longitude)) && abs($longitude) <= 180))
 			&& is_bool($hidden)
 			&& ($path === null || is_string($path));
 		if (!$valid) {
@@ -294,6 +297,11 @@ final class UserDataImporter {
 			'hidden' => $hidden,
 			'path' => $path,
 		];
+	}
+
+	private static function isTakenAt(string $value): bool {
+		$time = \DateTimeImmutable::createFromFormat('!' . PhotoFacts::TIME_FORMAT, $value);
+		return $time !== false && $time->format(PhotoFacts::TIME_FORMAT) === $value;
 	}
 
 	/**

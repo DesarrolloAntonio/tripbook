@@ -31,10 +31,11 @@ async function propfind(url: string, props: string): Promise<{ href: string, pro
 		data: `<?xml version="1.0"?><d:propfind xmlns:d="${DAV}" xmlns:oc="${OWNCLOUD}" xmlns:nc="${NEXTCLOUD}"><d:prop>${props}</d:prop></d:propfind>`,
 		responseType: 'text',
 	})
-	const ownPath = new URL(url).pathname
+	// The server encodes hrefs its own way (an "@" stays as is): paths are compared decoded.
+	const ownPath = decodeURIComponent(new URL(url).pathname)
 	return [...new DOMParser().parseFromString(data, 'application/xml').getElementsByTagNameNS(DAV, 'response')]
 		.map((response) => ({
-			href: response.getElementsByTagNameNS(DAV, 'href')[0]?.textContent ?? '',
+			href: decodeURIComponent(response.getElementsByTagNameNS(DAV, 'href')[0]?.textContent ?? ''),
 			prop: response.getElementsByTagNameNS(DAV, 'prop')[0] ?? response,
 		}))
 		.filter(({ href }) => href !== ownPath)
@@ -49,7 +50,7 @@ export async function listAlbums(): Promise<Album[]> {
 	const entries = await propfind(albumsUrl(), '<nc:nbItems/>')
 	return entries
 		.map(({ href, prop }) => ({
-			name: decodeURIComponent(href.replace(/\/$/, '').split('/').at(-1) ?? ''),
+			name: href.replace(/\/$/, '').split('/').at(-1) ?? '',
 			count: Number(text(prop, NEXTCLOUD, 'nbItems')) || 0,
 		}))
 		.sort((a, b) => a.name.localeCompare(b.name))

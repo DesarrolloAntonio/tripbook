@@ -19,6 +19,7 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import FolderIcon from 'vue-material-design-icons/FolderOutline.vue'
 import { albumFileIds, listAlbums } from '../api/albums.ts'
+import { MAX_IMPORT_FILES } from '../api/trips.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { reportError } from '../reportError.ts'
 import { RouteName } from '../routeNames.ts'
@@ -43,7 +44,8 @@ const album = ref<Album | null>(null)
 const folder = ref<PickedFolder | null>(null)
 const creating = ref(false)
 
-const hasSource = computed(() => kind.value === 'album' ? album.value !== null : folder.value !== null)
+const albumTooLarge = computed(() => kind.value === 'album' && (album.value?.count ?? 0) > MAX_IMPORT_FILES)
+const hasSource = computed(() => kind.value === 'album' ? album.value !== null && !albumTooLarge.value : folder.value !== null)
 
 const buttons = computed(() => [
 	{ label: t('tripbook', 'Cancel') },
@@ -134,6 +136,9 @@ async function create(): Promise<void> {
 					:inputLabel="t('tripbook', 'Album')"
 					:placeholder="albums.length === 0 ? t('tripbook', 'You have no albums in Photos') : t('tripbook', 'Choose an album')"
 					:clearable="false" />
+				<p v-if="albumTooLarge" class="new-trip__error">
+					{{ t('tripbook', 'A trip takes at most {max} photos: choose a smaller album.', { max: MAX_IMPORT_FILES }) }}
+				</p>
 				<NcCheckboxRadioSwitch
 					v-model="kind"
 					type="radio"
@@ -172,6 +177,10 @@ async function create(): Promise<void> {
 		display: flex;
 		align-items: center;
 		gap: calc(var(--default-grid-baseline) * 2);
+	}
+
+	&__error {
+		color: var(--color-error-text);
 	}
 
 	&__folder-path {

@@ -14,6 +14,7 @@ use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Exception\NotFound;
 use OCA\Tripbook\Exception\ValidationFailed;
 use OCA\Tripbook\Sync\RowStamper;
+use OCA\Tripbook\Sync\TripFollowsPhotos;
 use OCA\Tripbook\Sync\Uuid;
 use OCA\Tripbook\Sync\VersionClock;
 use OCP\Files\File;
@@ -49,6 +50,7 @@ final class TripPhotoImporter {
 		private readonly TripPhotoRepository $photos,
 		private readonly IRootFolder $rootFolder,
 		private readonly PhotoFacts $facts,
+		private readonly TripFollowsPhotos $tripFollowsPhotos,
 	) {
 	}
 
@@ -67,7 +69,7 @@ final class TripPhotoImporter {
 		$images = [];
 		foreach (array_unique($fileIds) as $fileId) {
 			$node = self::nodeById($userFolder, $fileId);
-			if ($node instanceof File && self::isImage($node)) {
+			if ($node instanceof File && PhotoFiles::isImage($node)) {
 				$images[$node->getId()] = $node;
 			}
 		}
@@ -78,6 +80,7 @@ final class TripPhotoImporter {
 
 	/**
 	 * @throws NotFound the trip is not a live trip of the user, or the folder is not one of theirs
+	 * @throws ValidationFailed the folder holds more than MAX_FILES images
 	 */
 	public function importFolder(string $userId, string $tripId, int $folderId): ImportResult {
 		$this->liveTrip($userId, $tripId);
@@ -86,9 +89,8 @@ final class TripPhotoImporter {
 			throw new NotFound('Folder ' . $folderId . ' not found');
 		}
 		$images = [];
-		$skipped = 0;
-		self::collectImages($folder, $images, $skipped);
-		return $this->store($userId, $tripId, $images, $skipped, ['kind' => self::SOURCE_FOLDER, 'ref' => (string)$folderId]);
+		self::collectImages($folder, $images);
+		return $this->store($userId, $tripId, $images, 0, ['kind' => self::SOURCE_FOLDER, 'ref' => (string)$folderId]);
 	}
 
 	/**
@@ -127,7 +129,7 @@ final class TripPhotoImporter {
 				$this->connection->rollBack();
 				return new ImportResult(0, 0, $skipped);
 			}
-			$this->stampTrip($trip, $version, $source);
+			$this->tripFollowsPhotos->stamp($trip, $version, source: $source);
 		} catch (\Throwable $e) {
 			$this->connection->rollBack();
 			throw $e;
@@ -166,7 +168,7 @@ final class TripPhotoImporter {
 				$changed[$tripId] = $trip;
 			}
 			foreach ($changed as $trip) {
-				$this->stampTrip($trip, $version, null);
+				$this->tripFollowsPhotos->stamp($trip, $version);
 			}
 		} catch (\Throwable $e) {
 			$this->connection->rollBack();
@@ -199,21 +201,6 @@ final class TripPhotoImporter {
 		$this->photos->insert($photo);
 	}
 
-	/**
-	 * Stamps the trip, which follows its photos; the first import sets where they came from.
-	 *
-	 * @param array{kind: string, ref: string}|null $source
-	 */
-	private function stampTrip(Trip $trip, int $version, ?array $source): void {
-		$changed = [];
-		if ($trip->source === null && $source !== null) {
-			$trip->source = $source;
-			$changed[] = 'source';
-		}
-		$this->stamper->stamp($trip, $version, $changed);
-		$this->trips->update($trip);
-	}
-
 	/** @throws NotFound */
 	private function liveTrip(string $userId, string $tripId): Trip {
 		$trip = $this->trips->findOwned($userId, $tripId);
@@ -225,22 +212,22 @@ final class TripPhotoImporter {
 
 	/**
 	 * Every image under the folder, depth first, leaving out folders hidden from Photos (those
-	 * with a .nomedia file, like the app's own photo folder) and anything past MAX_FILES.
+	 * with a .nomedia file, like the app's own photo folder).
 	 *
 	 * @param array<int, File> $images file id => file
+	 * @throws ValidationFailed the folder holds more than MAX_FILES images
 	 */
-	private static function collectImages(Folder $folder, array &$images, int &$skipped): void {
+	private static function collectImages(Folder $folder, array &$images): void {
 		if ($folder->nodeExists(PhotoFiles::NOMEDIA)) {
 			return;
 		}
 		foreach ($folder->getDirectoryListing() as $node) {
 			if ($node instanceof Folder) {
-				self::collectImages($node, $images, $skipped);
-			} elseif ($node instanceof File && self::isImage($node)) {
-				if (count($images) < self::MAX_FILES) {
-					$images[$node->getId()] = $node;
-				} else {
-					$skipped++;
+				self::collectImages($node, $images);
+			} elseif ($node instanceof File && PhotoFiles::isImage($node)) {
+				$images[$node->getId()] = $node;
+				if (count($images) > self::MAX_FILES) {
+					throw new ValidationFailed(['folderId' => 'at most ' . self::MAX_FILES . ' images per import']);
 				}
 			}
 		}
@@ -253,9 +240,5 @@ final class TripPhotoImporter {
 			return null;
 		}
 		return $node !== null && $node->isReadable() ? $node : null;
-	}
-
-	private static function isImage(File $file): bool {
-		return str_starts_with($file->getMimetype(), 'image/');
 	}
 }

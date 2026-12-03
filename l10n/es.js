@@ -338,6 +338,7 @@ OC.L10N.register(
     "Could not delete the trip" : "No se pudo borrar el viaje",
     "Trip not found" : "Viaje no encontrado",
     "No photos in this trip" : "No hay fotos en este viaje",
-    "The album or folder had no images that could be read." : "El álbum o la carpeta no tenía imágenes que se pudieran leer."
+    "The album or folder had no images that could be read." : "El álbum o la carpeta no tenía imágenes que se pudieran leer.",
+    "A trip takes at most {max} photos: choose a smaller album." : "Un viaje admite como mucho {max} fotos: elige un álbum más pequeño."
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

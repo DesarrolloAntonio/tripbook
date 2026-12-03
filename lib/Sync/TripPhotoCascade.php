@@ -28,6 +28,7 @@ final class TripPhotoCascade implements DeleteCascade, WriteHook {
 	public function __construct(
 		private readonly TripPhotoRepository $photos,
 		private readonly TripRepository $trips,
+		private readonly TripFollowsPhotos $tripFollowsPhotos,
 		private readonly RowStamper $stamper,
 	) {
 	}
@@ -55,18 +56,11 @@ final class TripPhotoCascade implements DeleteCascade, WriteHook {
 		}
 	}
 
-	/** Stamps a live trip with $version; clears its cover if it is $removedPhotoId. */
+	/** Stamps the trip of a photo when it is live; clears its cover if it is $removedPhotoId. */
 	private function stampTrip(string $userId, string $tripId, int $version, ?string $removedPhotoId): void {
 		$trip = $this->trips->findOwned($userId, $tripId);
-		if ($trip === null || $trip->deleted) {
-			return;
+		if ($trip !== null && !$trip->deleted) {
+			$this->tripFollowsPhotos->stamp($trip, $version, $removedPhotoId);
 		}
-		$changed = [];
-		if ($removedPhotoId !== null && $trip->coverPhotoId === $removedPhotoId) {
-			$trip->coverPhotoId = null;
-			$changed[] = 'coverPhotoId';
-		}
-		$this->stamper->stamp($trip, $version, $changed);
-		$this->trips->update($trip);
 	}
 }

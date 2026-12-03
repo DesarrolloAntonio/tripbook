@@ -35,6 +35,7 @@ use OCP\IUser;
 use OCP\IUserManager;
 use OCP\Server;
 use OCP\UserMigration\UserMigrationException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Output\BufferedOutput;
 
@@ -417,6 +418,50 @@ final class TripbookMigratorTest extends TestCase {
 
 		$this->assertSame(['day2-geotagged.jpg', 'day2-no-position.jpg'], array_column($this->targetTripPhotos(), 'file'));
 		$this->assertNull(Server::get(TripRepository::class)->findOwned($this->target->getUID(), $this->ids['trip'])?->coverPhotoId);
+	}
+
+	/** @return list<array{string, mixed}> */
+	public static function malformedTripPhotoFields(): array {
+		return [
+			['id', 'not-a-uuid'],
+			['takenAt', '2026-08-12 23:59:00 and more'],
+			['latitude', 91.5],
+			['longitude', -180.5],
+		];
+	}
+
+	#[DataProvider('malformedTripPhotoFields')]
+	public function testAMalformedTripPhotoIsReportedBeforeAnythingIsWritten(string $field, mixed $value): void {
+		$archive = $this->export();
+		$this->copyFiles('Trips', 'Iceland');
+		$this->deleteSource();
+		$photos = json_decode($archive->files[ExportLayout::entities(EntityType::TripPhoto)], true);
+		$photos[0][$field] = $value;
+		$archive->files[ExportLayout::entities(EntityType::TripPhoto)] = json_encode($photos);
+
+		try {
+			$this->import($archive);
+			$this->fail('The import must fail');
+		} catch (UserMigrationException $e) {
+			$this->assertStringContainsString('is malformed', $e->getMessage());
+		}
+
+		$this->assertSame([], Server::get(TripRepository::class)->findAllLive($this->target->getUID()));
+	}
+
+	public function testATripPhotoWhosePathIsNotAnImageIsLeftOut(): void {
+		$archive = $this->export();
+		$this->copyFiles('Trips', 'Iceland');
+		$this->deleteSource();
+		$this->rootFolder->getUserFolder($this->target->getUID())->get('Iceland')->newFile('notes.txt', 'not an image');
+		$photos = json_decode($archive->files[ExportLayout::entities(EntityType::TripPhoto)], true);
+		$photos[0][ExportLayout::PHOTO_PATH] = 'Iceland/notes.txt';
+		$archive->files[ExportLayout::entities(EntityType::TripPhoto)] = json_encode($photos);
+
+		$this->import($archive);
+		$this->runLinkJobs();
+
+		$this->assertCount(2, $this->targetTripPhotos());
 	}
 
 	public function testAnExportWithoutTripsIsStillImported(): void {

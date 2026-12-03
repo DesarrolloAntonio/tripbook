@@ -7,6 +7,9 @@ import type { Deleted, Trip, TripFields, TripPhoto, TripPhotoImport, TripPhotoSo
 
 import { apiUrl, ocsData, path } from './http.ts'
 
+/** The most files one import takes (the server refuses more). */
+export const MAX_IMPORT_FILES = 2000
+
 /** Every trip of the user, latest created first. */
 export function listTrips(): Promise<TripSummary[]> {
 	return ocsData('GET', '/trips')

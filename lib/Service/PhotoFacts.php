@@ -85,8 +85,14 @@ final class PhotoFacts {
 		return $valid ? [$latitude, $longitude] : null;
 	}
 
-	/** @return array<array-key, mixed> the EXIF tags, empty when the file has none or cannot be read */
+	/**
+	 * @return array<array-key, mixed> the EXIF tags, empty when the file has none or cannot be read,
+	 *                                 or when PHP lacks the exif extension (recommended, not required)
+	 */
 	private static function exif(File $file): array {
+		if (!function_exists('exif_read_data')) {
+			return [];
+		}
 		try {
 			$stream = $file->fopen('r');
 		} catch (\Throwable) {

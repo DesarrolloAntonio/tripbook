@@ -133,6 +133,11 @@ final class PhotoFiles {
 		return ltrim((string)$this->userFolder($userId)->getRelativePath($file->getPath()), '/');
 	}
 
+	/** Whether the file is an image, by the type Nextcloud detected for it. */
+	public static function isImage(File $file): bool {
+		return str_starts_with($file->getMimetype(), 'image/');
+	}
+
 	/** The file at a path inside the user's Files, or null when there is none. */
 	public function findByPath(string $userId, string $path): ?File {
 		try {

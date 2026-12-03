@@ -170,6 +170,16 @@ final class TripPhotoImporterTest extends TestCase {
 		$this->importer->importFiles($this->userId, $this->trip(), range(1, TripPhotoImporter::MAX_FILES + 1));
 	}
 
+	public function testAFolderWithMoreImagesThanTheLimitIsRejected(): void {
+		$folder = $this->folder('Big');
+		for ($i = 0; $i <= TripPhotoImporter::MAX_FILES; $i++) {
+			$folder->newFile("photo-$i.jpg", 'x');
+		}
+
+		$this->expectException(ValidationFailed::class);
+		$this->importer->importFolder($this->userId, $this->trip(), $folder->getId());
+	}
+
 	public function testTheTripMustBeALiveTripOfTheUser(): void {
 		$fileId = $this->upload('day1-geotagged.jpg');
 		$deleted = $this->trip();

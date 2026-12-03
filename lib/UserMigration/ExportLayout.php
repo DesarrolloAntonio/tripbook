@@ -24,8 +24,14 @@ final class ExportLayout {
 	/** Exports before version 3 have no trips files. */
 	public const int FIRST_VERSION_WITH_TRIPS = 3;
 
-	/** The entities imported with the data, in the order they are imported (referenced ones first). */
-	public const array TYPES = [EntityType::Category, EntityType::Collection, EntityType::Place, EntityType::Membership, EntityType::Photo];
+	/** The entities exported, each in a file of its own, in the order they are imported (referenced ones first). */
+	public const array TYPES = [...self::WRITTEN_TYPES, EntityType::TripPhoto];
+
+	/**
+	 * The entities the import writes with the data; trip photos come later, once their files
+	 * are in Files (TripPhotoFileLinker).
+	 */
+	public const array WRITTEN_TYPES = [EntityType::Category, EntityType::Collection, EntityType::Place, EntityType::Membership, EntityType::Photo, EntityType::Trip];
 
 	public const string ROOT = 'tripbook/';
 	public const string SETTINGS = self::ROOT . 'settings.json';

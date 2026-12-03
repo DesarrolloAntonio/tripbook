@@ -12,7 +12,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import NewTripDialog from '../../../src/components/NewTripDialog.vue'
 import { albumFileIds, listAlbums } from '../../../src/api/albums.ts'
-import { createTrip, importPhotos, listTrips } from '../../../src/api/trips.ts'
+import { createTrip, importPhotos, listTrips, MAX_IMPORT_FILES } from '../../../src/api/trips.ts'
 import { routes } from '../../../src/router.ts'
 import { pickFolder } from '../../../src/utils/pickFolder.ts'
 import { aTrip } from '../fixtures.ts'
@@ -22,7 +22,12 @@ const config = vi.hoisted(() => ({ photosEnabled: true }))
 vi.mock('@nextcloud/initial-state', () => ({ loadState: () => config satisfies Partial<PageConfig> }))
 vi.mock('@nextcloud/dialogs')
 vi.mock('../../../src/api/albums.ts')
-vi.mock('../../../src/api/trips.ts')
+vi.mock('../../../src/api/trips.ts', async (importOriginal) => ({
+	...await importOriginal<object>(),
+	createTrip: vi.fn(),
+	importPhotos: vi.fn(),
+	listTrips: vi.fn(),
+}))
 vi.mock('../../../src/utils/pickFolder.ts')
 
 async function mountDialog() {
@@ -87,6 +92,16 @@ describe('NewTripDialog', () => {
 
 		expect(buttonNamed('Create trip').disabled).toBe(true)
 		await typeName('Iceland')
+		expect(buttonNamed('Create trip').disabled).toBe(true)
+	})
+
+	it('tells before creating anything that an album is too large', async () => {
+		const { wrapper } = await mountDialog()
+		await typeName('Everything')
+		await wrapper.findComponent({ name: 'NcSelect' }).vm.$emit('update:modelValue', { name: 'Everything', count: MAX_IMPORT_FILES + 1 })
+		await flushPromises()
+
+		expect(document.body.textContent).toContain(`A trip takes at most ${MAX_IMPORT_FILES} photos`)
 		expect(buttonNamed('Create trip').disabled).toBe(true)
 	})
 
