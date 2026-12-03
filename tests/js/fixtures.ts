@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Category, Collection, Membership, Photo, Place, PlaceSummary, Stats } from '../../src/api/types.ts'
+import type { Category, Collection, Membership, Photo, Place, PlaceSummary, Stats, Trip, TripPhoto, TripSummary } from '../../src/api/types.ts'
 
 const CREATED_AT = '2026-11-25T10:00:00+00:00'
 
@@ -104,6 +104,50 @@ export function someStats(overrides: Partial<Stats> = {}): Stats {
 		visited: 4,
 		categories: { place: 7, hotel: 3, route: 2 },
 		collections: { 'collection-1': 5 },
+		...overrides,
+	}
+}
+
+export function aTrip(overrides: Partial<Trip> = {}): Trip {
+	return {
+		id: 'trip-1',
+		version: 1,
+		deleted: false,
+		createdAt: CREATED_AT,
+		updatedAt: CREATED_AT,
+		name: 'Iceland',
+		startDate: null,
+		endDate: null,
+		notes: null,
+		coverPhotoId: null,
+		source: null,
+		...overrides,
+	}
+}
+
+export function aTripSummary(overrides: Partial<TripSummary> = {}): TripSummary {
+	return {
+		...aTrip(),
+		photoCount: 0,
+		firstTakenAt: null,
+		lastTakenAt: null,
+		...overrides,
+	}
+}
+
+export function aTripPhoto(overrides: Partial<TripPhoto> = {}): TripPhoto {
+	return {
+		id: 'trip-photo-1',
+		version: 1,
+		deleted: false,
+		createdAt: CREATED_AT,
+		updatedAt: CREATED_AT,
+		tripId: 'trip-1',
+		fileId: 42,
+		takenAt: '2026-08-12T10:00:00',
+		latitude: null,
+		longitude: null,
+		hidden: false,
 		...overrides,
 	}
 }

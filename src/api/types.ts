@@ -104,6 +104,58 @@ export interface Photo extends SyncedRow, PhotoFields {
 	mime: string | null
 }
 
+/** Where the photos of a trip came from: a Photos album by name, or a folder by file id. */
+export interface TripSource {
+	kind: 'album' | 'folder'
+	ref: string
+}
+
+export interface TripFields {
+	name: string
+	/** ISO dates set by the user; when null the photos give the range. */
+	startDate: string | null
+	endDate: string | null
+	notes: string | null
+	coverPhotoId: string | null
+}
+
+export interface Trip extends SyncedRow, TripFields {
+	/** Set by the server when photos are added. */
+	source: TripSource | null
+}
+
+/** A trip as listed, with figures of its visible photos. */
+export interface TripSummary extends Trip {
+	photoCount: number
+	firstTakenAt: string | null
+	lastTakenAt: string | null
+}
+
+/** A file of the user's Files in a trip; everything but `hidden` is set by the server. */
+export interface TripPhoto extends SyncedRow {
+	tripId: string
+	fileId: number
+	/** Camera local time, `YYYY-MM-DDTHH:MM:SS`, null when unknown. */
+	takenAt: string | null
+	latitude: number | null
+	longitude: number | null
+	hidden: boolean
+}
+
+export interface TripWithPhotos extends Trip {
+	photos: TripPhoto[]
+}
+
+/** Files to add to a trip: picked files (of an album, named) or every image in a folder. */
+export type TripPhotoSource = { fileIds: number[], album?: string } | { folderId: number }
+
+export interface TripPhotoImport {
+	added: number
+	restored: number
+	skipped: number
+	trip: Trip
+}
+
 export interface Home {
 	lat: number
 	lon: number
