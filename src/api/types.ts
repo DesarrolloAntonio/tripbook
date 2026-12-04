@@ -199,6 +199,8 @@ export interface PageConfig {
 	autofillEnabled: boolean
 	aiAvailable: boolean
 	homeSet: boolean
+	/** False with a public geocoder that forbids autocomplete: the place search then waits for Enter. */
+	searchAsYouType: boolean
 	/** Null until the project has a donation page: no Donate button then. */
 	donationUrl: string | null
 	repositoryUrl: string

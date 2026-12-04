@@ -75,6 +75,7 @@ OC.L10N.register(
     "Location" : "Ubicación",
     "Search for a place or an address" : "Busca un lugar o una dirección",
     "For example: Eiffel Tower, Paris" : "Por ejemplo: Torre Eiffel, París",
+    "Type a place or an address and press Enter" : "Escribe un lugar o una dirección y pulsa Intro",
     "Pick on map" : "Elegir en el mapa",
     "Remove the location" : "Quitar la ubicación",
     "Hide the map" : "Ocultar el mapa",

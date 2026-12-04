@@ -37,6 +37,7 @@ const CONFIG: PageConfig = {
 	autofillEnabled: false,
 	aiAvailable: false,
 	homeSet: false,
+	searchAsYouType: true,
 	donationUrl: 'https://example.org/donate',
 	repositoryUrl: 'https://example.org/repo',
 	documentationUrl: 'https://example.org/docs',
@@ -49,6 +50,8 @@ function provideInitialState(key: string, value: unknown): void {
 	input.id = `initial-state-tripbook-${key}`
 	input.value = btoa(JSON.stringify(value))
 	document.body.replaceChildren(input)
+	// loadState() caches what it read: forget it, so that each test reads its own state.
+	Reflect.deleteProperty(window, '_nc_initial_state')
 }
 
 /** Mounts the form at `url`: `/place/new` creates, `/place/<id>/edit` edits. */
@@ -121,6 +124,23 @@ describe('PlaceForm', () => {
 		expect(router.currentRoute.value.name).toBe(RouteName.Place)
 		expect(router.currentRoute.value.params.id).toBe('new-place')
 		expect(router.currentRoute.value.query).toEqual({ category: 'hotel' })
+	})
+
+	it('searches a public geocoder only on Enter, never while typing', async () => {
+		vi.useFakeTimers()
+		provideInitialState('config', { ...CONFIG, searchAsYouType: false })
+		const { wrapper } = await mountForm('/place/new')
+		const search = selectLabelled(wrapper, 'Search for a place or an address')
+
+		search.vm.$emit('search', 'Eiffel')
+		vi.advanceTimersByTime(GEOCODE_DEBOUNCE_MS)
+		await flushPromises()
+		vi.useRealTimers()
+		expect(geocode).not.toHaveBeenCalled()
+		await search.find('input').trigger('keydown', { key: 'Enter' })
+
+		expect(geocode).toHaveBeenCalledExactlyOnceWith('Eiffel')
+		expect(search.props('placeholder')).toBe('Type a place or an address and press Enter')
 	})
 
 	it('warns about a similar place and still creates it when asked to', async () => {

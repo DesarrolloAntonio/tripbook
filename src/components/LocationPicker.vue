@@ -37,12 +37,16 @@ const emit = defineEmits<{
 const PIN_VIEW_ZOOM = 12
 
 const settings = useSettingsStore()
-const { results, searching, search } = useGeocodeSearch()
+const search = useGeocodeSearch(settings.config.searchAsYouType)
+const { results, searching } = search
 const mapRequested = ref(false)
 
 const pin = computed<LatLon | null>(() => props.latitude !== null && props.longitude !== null
 	? { lat: props.latitude, lon: props.longitude }
 	: null)
+const searchPlaceholder = settings.config.searchAsYouType
+	? t('tripbook', 'For example: Eiffel Tower, Paris')
+	: t('tripbook', 'Type a place or an address and press Enter')
 const showsMap = computed(() => mapRequested.value || pin.value !== null)
 // The map reads it when it is created; later pins move the map themselves.
 const startPosition = computed(() => pin.value === null ? null : { ...pin.value, zoom: PIN_VIEW_ZOOM })
@@ -71,8 +75,9 @@ function clear(): void {
 			:filterable="false"
 			:loading="searching"
 			:inputLabel="t('tripbook', 'Search for a place or an address')"
-			:placeholder="t('tripbook', 'For example: Eiffel Tower, Paris')"
-			@search="search"
+			:placeholder="searchPlaceholder"
+			@search="search.type"
+			@keydown.enter="search.submit"
 			@update:modelValue="onChoose" />
 		<div class="location-picker__row">
 			<CoordinatesField
