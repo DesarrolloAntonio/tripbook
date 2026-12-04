@@ -38,7 +38,10 @@ test('a place created from a search result opens in the sidebar and shows in the
 
 	await page.getByRole('button', { name: 'New place' }).click()
 	const form = page.getByRole('form', { name: 'New place' })
-	await form.getByRole('combobox', { name: 'Search for a place or an address' }).fill('Created tower')
+	const search = form.getByRole('combobox', { name: 'Search for a place or an address' })
+	await search.fill('Created tower')
+	// The test instance uses the public geocoder, which is only asked on Enter.
+	await search.press('Enter')
 	await page.getByRole('option', { name: new RegExp(NAME) }).click()
 	await expect(form.getByRole('textbox', { name: 'Name' })).toHaveValue(NAME)
 	await form.getByRole('button', { name: 'Create', exact: true }).click()

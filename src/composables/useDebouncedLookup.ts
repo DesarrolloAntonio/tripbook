@@ -16,7 +16,7 @@ export function useDebouncedLookup<T>(lookup: (query: string) => Promise<T[]>, d
 	const pending = ref(false)
 	let latestQuery = ''
 
-	const lookUpLater = useDebouncedFn(async (query: string) => {
+	async function lookUp(query: string): Promise<void> {
 		try {
 			const found = await lookup(query)
 			if (query === latestQuery) {
@@ -31,17 +31,33 @@ export function useDebouncedLookup<T>(lookup: (query: string) => Promise<T[]>, d
 				pending.value = false
 			}
 		}
-	}, delayMs)
+	}
 
+	const lookUpLater = useDebouncedFn(lookUp, delayMs)
+
+	/** Looks `query` up once the calls stop; '' empties the results. */
 	function request(query: string): void {
+		if (ask(query)) {
+			lookUpLater(query)
+		}
+	}
+
+	/** Looks `query` up without waiting; '' empties the results. */
+	function requestNow(query: string): void {
+		if (ask(query)) {
+			void lookUp(query)
+		}
+	}
+
+	/** Makes `query` the one whose results count; false when there is nothing to look up. */
+	function ask(query: string): boolean {
 		latestQuery = query
 		pending.value = query !== ''
 		if (query === '') {
 			results.value = []
-			return
 		}
-		lookUpLater(query)
+		return query !== ''
 	}
 
-	return { results, pending, request }
+	return { results, pending, request, requestNow }
 }

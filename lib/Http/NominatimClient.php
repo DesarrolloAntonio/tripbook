@@ -13,16 +13,25 @@ use OCA\Tripbook\Sync\Validator\PlaceValidator;
 use OCP\IAppConfig;
 
 /**
- * Free-text place search through a Nominatim server (admin configurable).
+ * Free-text place search through a Nominatim server (admin configurable). The public server of
+ * OpenStreetMap is asked at its pace: its usage policy allows one request a second.
  */
 class NominatimClient {
 	public const int LIMIT = 5;
+
+	private const string PUBLIC_HOST = 'nominatim.openstreetmap.org';
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		private readonly JsonFetcher $fetcher,
 		private readonly IAppConfig $config,
+		private readonly RequestPace $pace,
 	) {
+	}
+
+	/** Whether searches go to the public server of OpenStreetMap, not to one of the admin's own. */
+	public function usesPublicService(): bool {
+		return strtolower((string)parse_url($this->baseUrl(), PHP_URL_HOST)) === self::PUBLIC_HOST;
 	}
 
 	/**
@@ -30,8 +39,10 @@ class NominatimClient {
 	 * @return list<array{lat: float, lon: float, label: string}>|null null when the service fails
 	 */
 	public function search(string $query, ?string $language = null): ?array {
-		$base = rtrim($this->config->getValueString(Application::APP_ID, ConfigLexicon::NOMINATIM_URL, ConfigLexicon::NOMINATIM_URL_DEFAULT), '/');
-		$url = $base . '/search?' . http_build_query(['q' => $query, 'format' => 'jsonv2', 'limit' => self::LIMIT]);
+		if ($this->usesPublicService() && !$this->pace->takeTurn('nominatim')) {
+			return null;
+		}
+		$url = $this->baseUrl() . '/search?' . http_build_query(['q' => $query, 'format' => 'jsonv2', 'limit' => self::LIMIT]);
 
 		$body = $this->fetcher->getFromConfiguredService($url, $language === null || $language === '' ? [] : ['Accept-Language' => $language]);
 		if ($body === null || !array_is_list($body)) {
@@ -49,6 +60,10 @@ class NominatimClient {
 			}
 		}
 		return $results;
+	}
+
+	private function baseUrl(): string {
+		return rtrim($this->config->getValueString(Application::APP_ID, ConfigLexicon::NOMINATIM_URL, ConfigLexicon::NOMINATIM_URL_DEFAULT), '/');
 	}
 
 	/**

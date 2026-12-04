@@ -67,11 +67,24 @@ final class PageControllerTest extends OcsHttpTestCase {
 			'autofillEnabled' => true,
 			'aiAvailable' => false,
 			'homeSet' => false,
+			'searchAsYouType' => false,
 			'donationUrl' => Application::DONATION_URL,
 			'repositoryUrl' => Application::REPOSITORY_URL,
 			'documentationUrl' => Application::DOCUMENTATION_URL,
 			'version' => Server::get(IAppManager::class)->getAppVersion(Application::APP_ID),
 		], $config);
+	}
+
+	public function testSearchesAsYouTypeOnlyWithAGeocoderOfTheAdminsOwn(): void {
+		$publicUrl = $this->config->getValueString(Application::APP_ID, ConfigLexicon::NOMINATIM_URL, ConfigLexicon::NOMINATIM_URL_DEFAULT);
+		$this->config->setValueString(Application::APP_ID, ConfigLexicon::NOMINATIM_URL, 'https://nominatim.example.org');
+		try {
+			$config = $this->initialStateConfig($this->page('/apps/tripbook/')['body']);
+		} finally {
+			$this->config->setValueString(Application::APP_ID, ConfigLexicon::NOMINATIM_URL, $publicUrl);
+		}
+
+		$this->assertTrue($config['searchAsYouType']);
 	}
 
 	public function testHomeSetOnceTheUserChoseAHome(): void {
