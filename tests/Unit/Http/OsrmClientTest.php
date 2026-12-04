@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Tests\Unit\Http;
 
+use OCA\Tripbook\Exception\NoRoute;
 use OCA\Tripbook\Http\JsonFetcher;
 use OCA\Tripbook\Http\OsrmClient;
 use OCP\App\IAppManager;
@@ -14,6 +15,7 @@ use OCP\Http\Client\IClient;
 use OCP\Http\Client\IClientService;
 use OCP\Http\Client\IResponse;
 use OCP\IAppConfig;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -58,7 +60,7 @@ final class OsrmClientTest extends TestCase {
 	}
 
 	public function testReturnsNullOnUnusableBody(): void {
-		foreach (['not json', '{"code":"NoRoute","routes":[]}', '{"routes":[{"duration":"x","distance":1}]}', '[]'] as $body) {
+		foreach (['not json', '{"code":"InvalidQuery","routes":[]}', '{"routes":[{"duration":"x","distance":1}]}', '[]'] as $body) {
 			$http = $this->createMock(IClient::class);
 			$http->method('get')->willReturn($this->response(200, $body));
 			$this->assertNull($this->client($http)->route(40.0, -3.0, 41.0, -4.0), $body);
@@ -66,5 +68,29 @@ final class OsrmClientTest extends TestCase {
 		$http = $this->createMock(IClient::class);
 		$http->method('get')->willReturn($this->response(500, '{"routes":[{"duration":1,"distance":1}]}'));
 		$this->assertNull($this->client($http)->route(40.0, -3.0, 41.0, -4.0));
+	}
+
+	/** @return iterable<string, array{int, string}> */
+	public static function answersWithoutRoute(): iterable {
+		yield 'no road joins the points' => [400, '{"code":"NoRoute","message":"Impossible route between points"}'];
+		yield 'a point is far from every road' => [400, '{"code":"NoSegment","message":"Could not find a matching segment for coordinate 1"}'];
+		yield 'the route ends far from the place' => [200, '{"code":"Ok","routes":[{"duration":26048.4,"distance":662210.5}],"waypoints":[{"distance":89.7},{"distance":5534803.2}]}'];
+	}
+
+	#[DataProvider('answersWithoutRoute')]
+	public function testTellsThatThereIsNoRouteApartFromAFailure(int $status, string $body): void {
+		$http = $this->createMock(IClient::class);
+		$http->method('get')->willReturn($this->response($status, $body));
+
+		$this->expectException(NoRoute::class);
+
+		$this->client($http)->route(40.4, -3.7, 40.7, -74.0);
+	}
+
+	public function testTakesARouteThatStartsAndEndsNearThePoints(): void {
+		$http = $this->createMock(IClient::class);
+		$http->method('get')->willReturn($this->response(200, '{"code":"Ok","routes":[{"duration":60,"distance":900}],"waypoints":[{"distance":89.7},{"distance":4200}]}'));
+
+		$this->assertSame(['durationS' => 60, 'distanceM' => 900], $this->client($http)->route(40.0, -3.0, 41.0, -4.0));
 	}
 }

@@ -12,6 +12,7 @@ use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Db\Travel;
 use OCA\Tripbook\Db\TravelRepository;
 use OCA\Tripbook\Db\UserStateRepository;
+use OCA\Tripbook\Exception\NoRoute;
 use OCA\Tripbook\Http\OsrmClient;
 use OCA\Tripbook\Sync\VersionClock;
 use OCP\IDBConnection;
@@ -26,7 +27,7 @@ use OCP\IDBConnection;
  *
  * Flow of one place: `pending` (visible to clients, written only when the place has no travel
  * row yet or it is `none`; an `ok`/`failed` row keeps showing its old state meanwhile) ->
- * request -> `ok` or `failed`. A result equal to the stored row writes nothing, so a
+ * request -> `ok`, `no_route` (the service found no road to the place) or `failed`. A result equal to the stored row writes nothing, so a
  * recalculation that finds the same route costs no version. A failure is retried by the daily
  * RetryUnfinishedTravel job.
  *
@@ -154,7 +155,14 @@ final class TravelService {
 			$this->sleeper->pause(self::PAUSE_SECONDS);
 		}
 		$run->requested = true;
-		$route = $this->osrm->route($home['lat'], $home['lon'], $target['lat'], $target['lon']);
+		try {
+			$route = $this->osrm->route($home['lat'], $home['lon'], $target['lat'], $target['lon']);
+		} catch (NoRoute) {
+			// An answer, not an outage: it neither counts as a failure nor is it retried.
+			$run->consecutiveFailures = 0;
+			$this->store($userId, $placeId, Travel::NO_ROUTE, null, null, $basis);
+			return true;
+		}
 		if ($route === null) {
 			$this->store($userId, $placeId, Travel::FAILED, null, null, $basis);
 			if (++$run->consecutiveFailures >= self::FAILURE_LIMIT) {

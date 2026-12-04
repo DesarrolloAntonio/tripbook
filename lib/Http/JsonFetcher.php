@@ -9,6 +9,7 @@ namespace OCA\Tripbook\Http;
 
 use OCA\Tripbook\AppInfo\Application;
 use OCP\App\IAppManager;
+use OCP\AppFramework\Http;
 use OCP\Http\Client\IClientService;
 use Psr\Log\LoggerInterface;
 
@@ -36,10 +37,11 @@ class JsonFetcher {
 	 * addresses opens no SSRF path.
 	 *
 	 * @param array<string, string> $headers
+	 * @param list<int> $answers HTTP statuses whose body is an answer; any other gives null
 	 * @return array<array-key, mixed>|null
 	 */
-	public function getFromConfiguredService(string $url, array $headers = []): ?array {
-		return $this->fetch($url, $headers, true);
+	public function getFromConfiguredService(string $url, array $headers = [], array $answers = [Http::STATUS_OK]): ?array {
+		return $this->fetch($url, $headers, true, $answers);
 	}
 
 	/**
@@ -49,21 +51,25 @@ class JsonFetcher {
 	 * @return array<array-key, mixed>|null
 	 */
 	public function getFromPublicService(string $url, array $headers = []): ?array {
-		return $this->fetch($url, $headers, false);
+		return $this->fetch($url, $headers, false, [Http::STATUS_OK]);
 	}
 
 	/**
 	 * @param array<string, string> $headers
+	 * @param list<int> $answers
 	 * @return array<array-key, mixed>|null
 	 */
-	private function fetch(string $url, array $headers, bool $allowLocalAddress): ?array {
+	private function fetch(string $url, array $headers, bool $allowLocalAddress, array $answers): ?array {
 		try {
 			$response = $this->clients->newClient()->get($url, [
 				'timeout' => self::TIMEOUT_SECONDS,
 				'nextcloud' => ['allow_local_address' => $allowLocalAddress],
 				'headers' => ['User-Agent' => UserAgent::of($this->apps), ...$headers],
+				// The status is read here: some services answer in the body of an error.
+				'http_errors' => false,
 			]);
-			if ($response->getStatusCode() !== 200) {
+			if (!in_array($response->getStatusCode(), $answers, true)) {
+				$this->logFailure('HTTP ' . $response->getStatusCode());
 				return null;
 			}
 			/** @var mixed $decoded */
@@ -72,12 +78,13 @@ class JsonFetcher {
 		} catch (\Throwable $e) {
 			// Neither the message nor the exception object: Guzzle puts the whole URL in them, and
 			// the URL holds what the user searched for or their home coordinates.
-			$this->logger->warning('Request to an external service failed: {error}', [
-				'app' => Application::APP_ID,
-				'error' => self::describe($e),
-			]);
+			$this->logFailure(self::describe($e));
 			return null;
 		}
+	}
+
+	private function logFailure(string $error): void {
+		$this->logger->warning('Request to an external service failed: {error}', ['app' => Application::APP_ID, 'error' => $error]);
 	}
 
 	/** Class and HTTP status only. */

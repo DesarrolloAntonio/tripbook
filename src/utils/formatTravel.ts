@@ -46,7 +46,9 @@ export function travelText(travel: PlaceTravel | null, homeSet: boolean): string
 		case 'pending':
 			return t('tripbook', 'Computing drive time…')
 		case 'failed':
-			return t('tripbook', 'No route')
+			return t('tripbook', 'Drive time not available')
+		case 'no_route':
+			return t('tripbook', 'No route by road')
 		default:
 			return null
 	}

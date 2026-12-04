@@ -34,7 +34,8 @@ describe('travelText', () => {
 	})
 
 	it('tells that there is no route', () => {
-		expect(travelText({ durationS: null, distanceM: null, status: 'failed' }, true)).toBe('No route')
+		expect(travelText({ durationS: null, distanceM: null, status: 'failed' }, true)).toBe('Drive time not available')
+		expect(travelText({ durationS: null, distanceM: null, status: 'no_route' }, true)).toBe('No route by road')
 	})
 
 	it('asks to set the home when there is none', () => {
