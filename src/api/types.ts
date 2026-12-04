@@ -29,7 +29,7 @@ export const SORT_ORDERS = ['asc', 'desc'] as const
 
 export type SortOrder = typeof SORT_ORDERS[number]
 
-export type TravelStatus = 'ok' | 'pending' | 'failed' | 'none'
+export type TravelStatus = 'ok' | 'pending' | 'failed' | 'no_route' | 'none'
 
 /** The columns every synced row has. */
 export interface SyncedRow {

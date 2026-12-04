@@ -35,7 +35,8 @@ describe('PlaceCard', () => {
 
 	it.each([
 		['pending', 'Computing drive time…'],
-		['failed', 'No route'],
+		['failed', 'Drive time not available'],
+		['no_route', 'No route by road'],
 	] as const)('shows the %s travel status', async (status, text) => {
 		const wrapper = await mountCard(aSummary({ travel: { durationS: null, distanceM: null, status } }))
 

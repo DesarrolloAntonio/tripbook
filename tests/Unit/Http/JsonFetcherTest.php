@@ -34,6 +34,29 @@ final class JsonFetcherTest extends TestCase {
 		$this->assertNull($this->fetcherUsing($http, $logger)->getFromConfiguredService($url));
 	}
 
+	public function testAStatusThatIsNoAnswerIsLoggedWithoutTheUrl(): void {
+		$response = $this->createMock(IResponse::class);
+		$response->method('getStatusCode')->willReturn(503);
+		$http = $this->createMock(IClient::class);
+		$http->method('get')->willReturn($response);
+		$logger = $this->createMock(LoggerInterface::class);
+		$logger->expects($this->once())->method('warning')->with($this->anything(), ['app' => 'tripbook', 'error' => 'HTTP 503']);
+
+		$this->assertNull($this->fetcherUsing($http, $logger)->getFromConfiguredService('https://osrm.example.org/route'));
+	}
+
+	public function testTheBodyOfAnErrorStatusIsReadWhenTheCallerTakesItAsAnAnswer(): void {
+		$response = $this->createMock(IResponse::class);
+		$response->method('getStatusCode')->willReturn(400);
+		$response->method('getBody')->willReturn('{"code":"NoRoute"}');
+		$http = $this->createMock(IClient::class);
+		$http->method('get')->willReturn($response);
+
+		$body = $this->fetcherUsing($http)->getFromConfiguredService('https://osrm.example.org/route', [], [200, 400]);
+
+		$this->assertSame(['code' => 'NoRoute'], $body);
+	}
+
 	public function testAllowsLocalAddressesForTheAdminConfiguredServices(): void {
 		$http = $this->createMock(IClient::class);
 		$http->expects($this->once())->method('get')->with(
