@@ -69,5 +69,10 @@ function save(): void {
 	display: flex;
 	align-items: flex-end;
 	gap: calc(var(--default-grid-baseline) * 2);
+
+	// The field gives way, not the buttons: a squeezed button cuts its label.
+	:deep(.button-vue) {
+		flex-shrink: 0;
+	}
 }
 </style>
