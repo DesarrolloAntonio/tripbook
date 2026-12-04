@@ -166,7 +166,7 @@ test('a user browses, filters, rates, maps, creates, uploads and collects', asyn
 	await test.step('add the place to a collection', async () => {
 		await page.goto(`/index.php/apps/tripbook/?search=${encodeURIComponent(CREATED)}`, { waitUntil: 'domcontentloaded' })
 
-		await page.getByRole('button', { name: 'Add to collection' }).click()
+		await page.getByRole('button', { name: `Actions for ${CREATED}` }).click()
 		await page.getByRole('menuitemcheckbox', { name: COLLECTION }).check()
 
 		await expect(page.getByRole('menuitemcheckbox', { name: COLLECTION })).toBeChecked()
