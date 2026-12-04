@@ -280,6 +280,56 @@ describe('PlaceForm', () => {
 		expect(deleteMembership).toHaveBeenCalledWith('m1')
 	})
 
+	describe('when leaving with unsaved changes', () => {
+		async function leaveAfterTyping() {
+			const mounted = await mountForm('/place/new')
+			await typeName(mounted.wrapper, 'Half written')
+			const leaving = mounted.router.push('/')
+			await flushPromises()
+			return { ...mounted, leaving }
+		}
+
+		it('asks first and stays on the form when told to keep editing', async () => {
+			const { wrapper, router, leaving } = await leaveAfterTyping()
+			expect(wrapper.text()).toContain('Discard the changes?')
+
+			await clickButton(wrapper, 'Keep editing')
+			await leaving
+
+			expect(router.currentRoute.value.name).toBe(RouteName.NewPlace)
+			expect(wrapper.text()).not.toContain('Discard the changes?')
+		})
+
+		it('leaves once the changes are discarded', async () => {
+			const { wrapper, router, leaving } = await leaveAfterTyping()
+
+			await clickButton(wrapper, 'Discard')
+			await leaving
+
+			expect(router.currentRoute.value.name).toBe(RouteName.Places)
+		})
+
+		it('asks about photos waiting for the place to be saved', async () => {
+			const { wrapper, router } = await mountForm('/place/new')
+			wrapper.getComponent({ name: 'PhotoPicker' }).vm.$emit('pick', [new File(['pixels'], 'tower.png', { type: 'image/png' })])
+			await flushPromises()
+
+			void router.push('/')
+			await flushPromises()
+
+			expect(wrapper.text()).toContain('Discard the changes?')
+		})
+
+		it('does not ask when nothing was changed', async () => {
+			const { wrapper, router } = await mountForm('/place/place-1/edit')
+
+			await router.push('/')
+
+			expect(router.currentRoute.value.name).toBe(RouteName.Places)
+			expect(wrapper.text()).not.toContain('Discard the changes?')
+		})
+	})
+
 	describe('when the place changed elsewhere', () => {
 		// Also rated elsewhere, a field this edit does not touch.
 		const latest = aPlace({ version: 7, name: 'Renamed elsewhere', rating: 4 })
