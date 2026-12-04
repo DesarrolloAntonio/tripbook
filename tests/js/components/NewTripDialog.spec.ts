@@ -87,6 +87,12 @@ describe('NewTripDialog', () => {
 		expect(listAlbums).not.toHaveBeenCalled()
 	})
 
+	it('names each album with its number of photos', async () => {
+		const { wrapper } = await mountDialog()
+
+		expect(wrapper.findComponent({ name: 'NcSelect' }).props('options')).toEqual([{ name: 'Iceland', count: 2, label: 'Iceland (2 photos)' }])
+	})
+
 	it('cannot create a trip without a name or without photos', async () => {
 		await mountDialog()
 

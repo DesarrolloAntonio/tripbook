@@ -44,6 +44,12 @@ const album = ref<Album | null>(null)
 const folder = ref<PickedFolder | null>(null)
 const creating = ref(false)
 
+/** NcSelect shows the `label` of an option. */
+const albumOptions = computed(() => albums.value.map((option) => ({
+	...option,
+	label: n('tripbook', '{name} ({count} photo)', '{name} ({count} photos)', option.count, { name: option.name, count: option.count }),
+})))
+
 const albumTooLarge = computed(() => kind.value === 'album' && (album.value?.count ?? 0) > MAX_IMPORT_FILES)
 const hasSource = computed(() => kind.value === 'album' ? album.value !== null && !albumTooLarge.value : folder.value !== null)
 
@@ -67,10 +73,6 @@ onMounted(async () => {
 		reportError(t('tripbook', 'Could not load your albums'), error)
 	}
 })
-
-function albumLabel(option: Album): string {
-	return n('tripbook', '{name} ({count} photo)', '{name} ({count} photos)', option.count, { name: option.name, count: option.count })
-}
 
 async function chooseFolder(): Promise<void> {
 	try {
@@ -131,8 +133,7 @@ async function create(): Promise<void> {
 				<NcSelect
 					v-if="kind === 'album'"
 					v-model="album"
-					:options="albums"
-					:getOptionLabel="albumLabel"
+					:options="albumOptions"
 					:inputLabel="t('tripbook', 'Album')"
 					:placeholder="albums.length === 0 ? t('tripbook', 'You have no albums in Photos') : t('tripbook', 'Choose an album')"
 					:clearable="false" />
