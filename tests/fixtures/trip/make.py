@@ -40,3 +40,22 @@ def photo(name: str, colour: str, taken: str, position: tuple | None) -> None:
 photo('day1-geotagged.jpg', 'steelblue', '2026:08:12 23:59:00', (64.1355, -21.8954))
 photo('day2-geotagged.jpg', 'seagreen', '2026:08:13 00:01:00', (63.5321, -19.5114))
 photo('day2-no-position.jpg', 'darkorange', '2026:08:13 12:30:00', None)
+
+
+def heic_photo(name: str, colour: str, taken: str, position: tuple) -> None:
+    """A HEIC like a phone writes it: PHP's exif extension cannot read these."""
+    import pillow_heif
+
+    image = Image.new('RGB', (64, 48), colour)
+    exif = Image.Exif()
+    exif.get_ifd(EXIF_IFD)[DATE_TIME_ORIGINAL] = taken
+    lat, lon = position
+    gps = exif.get_ifd(GPS_IFD)
+    gps[1] = 'N' if lat >= 0 else 'S'
+    gps[2] = dms(abs(lat))
+    gps[3] = 'E' if lon >= 0 else 'W'
+    gps[4] = dms(abs(lon))
+    pillow_heif.from_pillow(image).save(HERE / name, exif=exif.tobytes(), quality=40)
+
+
+heic_photo('day3-geotagged.heic', 'indianred', '2026:08:14 09:15:00', (64.3271, -20.1199))

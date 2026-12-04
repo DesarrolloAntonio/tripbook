@@ -101,10 +101,42 @@ final class PhotoFacts {
 		if (!is_resource($stream)) {
 			return [];
 		}
+		$tags = self::readExif($stream) ?? self::readHeifExif($stream);
+		fclose($stream);
+		return $tags ?? [];
+	}
+
+	/**
+	 * @param resource $stream
+	 * @return array<array-key, mixed>|null
+	 */
+	private static function readExif($stream): ?array {
 		// Malformed tags make exif_read_data warn; a photo without readable EXIF is a normal case.
 		$tags = @exif_read_data($stream);
-		fclose($stream);
-		return is_array($tags) ? $tags : [];
+		return is_array($tags) ? $tags : null;
+	}
+
+	/**
+	 * The tags of a HEIC or AVIF, which the exif extension cannot open: its EXIF block is a TIFF
+	 * that the extension reads on its own.
+	 *
+	 * @param resource $stream
+	 * @return array<array-key, mixed>|null
+	 */
+	private static function readHeifExif($stream): ?array {
+		$tiff = HeifExif::tiff($stream);
+		if ($tiff === null) {
+			return null;
+		}
+		$block = fopen('php://memory', 'r+b');
+		if ($block === false) {
+			return null;
+		}
+		fwrite($block, $tiff);
+		rewind($block);
+		$tags = self::readExif($block);
+		fclose($block);
+		return $tags;
 	}
 
 	/** @param array<array-key, mixed> $exif */

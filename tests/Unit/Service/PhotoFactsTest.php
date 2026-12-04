@@ -49,6 +49,14 @@ final class PhotoFactsTest extends TestCase {
 		$this->assertEqualsWithDelta(-21.8954, $facts['longitude'], 0.0001);
 	}
 
+	public function testReadsAPhotoInTheHeifContainerPhonesWrite(): void {
+		$facts = $this->facts('day3-geotagged.heic');
+
+		$this->assertSame('2026-08-14T09:15:00', $facts['takenAt']);
+		$this->assertEqualsWithDelta(64.3271, $facts['latitude'], 0.0001);
+		$this->assertEqualsWithDelta(-20.1199, $facts['longitude'], 0.0001);
+	}
+
 	public function testAFileNextcloudHasNoMetadataForIsReadDirectly(): void {
 		$manager = $this->createMock(IFilesMetadataManager::class);
 		$manager->method('getMetadataForNode')->willThrowException(new FilesMetadataNotFoundException());
