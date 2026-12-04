@@ -92,7 +92,9 @@ In the repository, Settings, Secrets and variables, Actions, add:
    gh release create v<version> --title "<version>" --notes-file <(awk -v v="<version>" '/^## \[/ { if (found) exit; found = index($0, "[" v "]") } found' CHANGELOG.md)
    ```
 5. Publishing the release runs `.github/workflows/appstore-build-publish.yml`,
-   which builds the tarball, signs it, attaches `tripbook-<version>.tar.gz` and
+   which first requires every workflow that ran on the released commit to have
+   passed (it waits up to 30 minutes for those still running, and refuses a commit
+   that no workflow ran on). It then builds the tarball, signs it, attaches `tripbook-<version>.tar.gz` and
    its signature to the release and uploads the release to the app store. A
    GitHub **pre-release** is ignored by the workflow (nothing is built or
    published); publish a normal release for that. Check
