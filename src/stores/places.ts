@@ -6,7 +6,6 @@
 import type { LimitedItems } from '../api/paging.ts'
 import type { NewPlace, PlaceFilter } from '../api/places.ts'
 import type { Place, PlaceFields, PlaceSummary, PlaceTravel } from '../api/types.ts'
-import type { ViewMode } from '../routeNames.ts'
 import type { ListedPlaces } from './listRequests.ts'
 
 import { defineStore } from 'pinia'
@@ -61,6 +60,25 @@ export const usePlacesStore = defineStore('places', () => {
 		query.value = filter
 	}
 
+	/** Lists `filter` in the grid: its first page is loaded unless the grid already lists that filter. */
+	async function listInGrid(filter: PlaceFilter): Promise<void> {
+		setQuery(filter)
+		if (grid.isLoadedFor(filter)) {
+			grid.keep()
+		} else {
+			await loadPage(true)
+		}
+	}
+
+	/** Lists `filter` on the map: its places are loaded unless the map already lists that filter. */
+	async function listOnMap(filter: PlaceFilter): Promise<void> {
+		if (map.isLoadedFor(filter)) {
+			map.keep()
+		} else {
+			await loadAllForMap(filter)
+		}
+	}
+
 	/** Loads the next page, or the first one when `reset` (dropping what was listed). */
 	async function loadPage(reset: boolean): Promise<void> {
 		if (!reset && (grid.loading.value || !hasMore.value)) {
@@ -92,14 +110,20 @@ export const usePlacesStore = defineStore('places', () => {
 		return { ...result, hiddenNoTravel }
 	}
 
-	/** Lists the places of `view` again (if it was loaded), e.g. after creating one that may match its filter. */
-	async function relist(view: ViewMode): Promise<void> {
-		if (view === 'map') {
-			if (map.loadedFor.value !== null) {
-				await loadAllForMap(map.loadedFor.value)
-			}
-		} else if (loaded.value) {
+	/** Lists the loaded lists again, e.g. after creating a place that may match their filters. */
+	async function relist(): Promise<void> {
+		await Promise.all([relistGrid(), relistMap()])
+	}
+
+	async function relistGrid(): Promise<void> {
+		if (loaded.value) {
 			await loadPage(true)
+		}
+	}
+
+	async function relistMap(): Promise<void> {
+		if (map.loadedFor.value !== null) {
+			await loadAllForMap(map.loadedFor.value)
 		}
 	}
 
@@ -176,7 +200,7 @@ export const usePlacesStore = defineStore('places', () => {
 	/** The server changed many places at once; `changed` tells the cached ones it may have changed. */
 	async function reloadAfterServerChange(changed: (place: Place) => boolean): Promise<void> {
 		const cached = Object.values(byId.value).filter(changed)
-		await Promise.all([relist('grid'), relist('map'), ...cached.map((place) => refresh(place.id))])
+		await Promise.all([relist(), ...cached.map((place) => refresh(place.id))])
 	}
 
 	/** Drops a place taken out of a collection from the lists showing that collection. */
@@ -218,6 +242,8 @@ export const usePlacesStore = defineStore('places', () => {
 		byId,
 		routeQuery,
 		setQuery,
+		listInGrid,
+		listOnMap,
 		loadPage,
 		loadAllForMap,
 		relist,

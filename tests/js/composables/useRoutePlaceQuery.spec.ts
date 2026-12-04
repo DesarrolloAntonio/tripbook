@@ -18,6 +18,8 @@ import { summaries } from '../fixtures.ts'
 
 vi.mock('../../../src/api/places.ts')
 
+type ListedPage = Awaited<ReturnType<typeof listPlaces>>
+
 function hostFor(scope: PlaceListScope) {
 	return defineComponent({
 		setup() {
@@ -69,6 +71,40 @@ describe('useRoutePlaceQuery', () => {
 		expect(listPlaces).toHaveBeenCalledOnce()
 	})
 
+	it('keeps the listed places when the filter returns to them before another one arrives', async () => {
+		const router = await mountAt('/')
+		let arrive: (page: ListedPage) => void = () => {}
+		vi.mocked(listPlaces).mockReturnValueOnce(new Promise((resolve) => {
+			arrive = resolve
+		}))
+
+		await router.push('/?category=hotel')
+		await router.push('/')
+		arrive({ items: summaries(5), hiddenNoTravel: 0 })
+		await flushPromises()
+
+		const places = usePlacesStore()
+		expect(places.items).toHaveLength(2)
+		expect(places.query).toEqual({})
+		expect(places.loading).toBe(false)
+	})
+
+	it('keeps a reload of the listed filter on its way when only the opened place changes', async () => {
+		const router = await mountAt('/')
+		let arrive: (page: ListedPage) => void = () => {}
+		vi.mocked(listPlaces).mockReturnValueOnce(new Promise((resolve) => {
+			arrive = resolve
+		}))
+		const places = usePlacesStore()
+
+		const reload = places.relist()
+		await router.push('/place/p1')
+		arrive({ items: summaries(5), hiddenNoTravel: 0 })
+		await reload
+
+		expect(places.items).toHaveLength(5)
+	})
+
 	it('filters by the collection of a collection path', async () => {
 		await mountAt('/collection/c1?status=planned')
 
@@ -109,6 +145,23 @@ describe('useRoutePlaceQuery', () => {
 			await flushPromises()
 
 			expect(listPlaces).toHaveBeenCalledTimes(2)
+		})
+
+		it('keeps the listed places when the filter returns to them before another one arrives', async () => {
+			const router = await mountAt('/map', 'map')
+			let arrive: (page: ListedPage) => void = () => {}
+			vi.mocked(listPlaces).mockReturnValueOnce(new Promise((resolve) => {
+				arrive = resolve
+			}))
+
+			await router.push('/map?category=hotel')
+			await router.push('/map')
+			arrive({ items: summaries(5), hiddenNoTravel: 0 })
+			await flushPromises()
+
+			const places = usePlacesStore()
+			expect(places.mapItems).toHaveLength(2)
+			expect(places.isMapLoadedFor({})).toBe(true)
 		})
 
 		it('loads again after the grid loaded the same filter', async () => {

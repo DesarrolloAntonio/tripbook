@@ -113,10 +113,10 @@ export function usePlaceForm(placeId: string | null) {
 		reportError(t('tripbook', 'Could not save the place'), error)
 	}
 
-	/** The new place may match the filter of the view under the form. */
+	/** The new place may match the filter of the grid or of the map. */
 	async function relist(): Promise<void> {
 		try {
-			await places.relist(ui.view)
+			await places.relist()
 		} catch (error) {
 			reportError(t('tripbook', 'Could not load the places'), error)
 		}
