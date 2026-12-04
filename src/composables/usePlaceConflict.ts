@@ -84,5 +84,10 @@ export function usePlaceConflict(draft: Ref<PlaceDraft>) {
 		return latest !== null
 	}
 
-	return { conflict, version: () => baseVersion, adopt, catchUp, detect, reload, overwrite }
+	/** Whether the draft differs from the place the edit is based on. */
+	function hasChanges(): boolean {
+		return Object.keys(changedFields(draft.value, baseDraft)).length > 0
+	}
+
+	return { conflict, version: () => baseVersion, hasChanges, adopt, catchUp, detect, reload, overwrite }
 }

@@ -11,6 +11,7 @@ import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcModal from '@nextcloud/vue/components/NcModal'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import AutofillPanel from './AutofillPanel.vue'
+import DiscardChangesDialog from './DiscardChangesDialog.vue'
 import PlaceConflictDialog from './PlaceConflictDialog.vue'
 import PlaceForm from './PlaceForm.vue'
 import { usePlaceForm } from '../composables/usePlaceForm.ts'
@@ -27,6 +28,7 @@ const form = usePlaceForm(props.placeId)
 const { draft, errors, loading, saving, conflict, duplicates, collectionIds, collectionsEditable, pendingPhotos, uploads } = form
 // Unwrapped, so that the template reads the refs as plain values.
 const autofill = reactive(form.autofill)
+const unsaved = reactive(form.unsaved)
 const { config } = useSettingsStore()
 const tags = useTagsStore()
 
@@ -91,6 +93,10 @@ onMounted(async () => {
 			:open="conflict !== null"
 			@reload="form.reloadConflict"
 			@overwrite="form.overwriteConflict" />
+		<DiscardChangesDialog
+			:open="unsaved.asking"
+			@keep="unsaved.keep"
+			@discard="unsaved.discard" />
 	</NcModal>
 </template>
 
