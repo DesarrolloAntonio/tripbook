@@ -29,7 +29,7 @@ export const SORT_ORDERS = ['asc', 'desc'] as const
 
 export type SortOrder = typeof SORT_ORDERS[number]
 
-export type TravelStatus = 'ok' | 'pending' | 'failed' | 'none'
+export type TravelStatus = 'ok' | 'pending' | 'failed' | 'no_route' | 'none'
 
 /** The columns every synced row has. */
 export interface SyncedRow {
@@ -251,6 +251,8 @@ export interface PageConfig {
 	autofillEnabled: boolean
 	aiAvailable: boolean
 	homeSet: boolean
+	/** False with a public geocoder that forbids autocomplete: the place search then waits for Enter. */
+	searchAsYouType: boolean
 	/** Null until the project has a donation page: no Donate button then. */
 	donationUrl: string | null
 	repositoryUrl: string

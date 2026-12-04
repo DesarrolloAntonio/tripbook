@@ -23,6 +23,8 @@ final class Travel {
 	public const string OK = 'ok';
 	public const string PENDING = 'pending';
 	public const string FAILED = 'failed';
+	/** No road joins the home and the place (it lies overseas, say): final until one of them moves. */
+	public const string NO_ROUTE = 'no_route';
 	/** No travel: no home, or the place has no coordinates or was deleted. */
 	public const string NONE = 'none';
 	/** Statuses that the daily retry picks up. */
@@ -42,7 +44,7 @@ final class Travel {
 	#[Column(name: 'distance_m', type: ColumnType::Integer, nullable: true)]
 	public ?int $distanceM = null;
 
-	/** ok | pending | failed | none */
+	/** ok | pending | failed | no_route | none */
 	#[Column(name: 'status', type: ColumnType::String, length: 16)]
 	public string $status = 'pending';
 

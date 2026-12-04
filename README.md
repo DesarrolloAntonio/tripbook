@@ -68,7 +68,7 @@ Admin settings (app config, e.g. `occ config:app:set tripbook osrm_url --value=.
 | Key | Default | Meaning |
 |---|---|---|
 | `osrm_url` | `https://router.project-osrm.org` | Base URL of the OSRM routing service. |
-| `nominatim_url` | `https://nominatim.openstreetmap.org` | Base URL of the Nominatim geocoding service. |
+| `nominatim_url` | `https://nominatim.openstreetmap.org` | Base URL of the Nominatim geocoding service. With the public one, as its usage policy asks, the place search waits for Enter instead of suggesting while typing and the instance sends at most one request a second. |
 | `tombstone_days` | `90` | Days a deleted row is kept so that clients learn about the deletion. |
 | `map_style_url` | `https://tiles.openfreemap.org/styles/liberty` | MapLibre style of the web map. Browsers fetch it and its tiles directly. |
 | `map_extra_domains` | empty | Space-separated hosts the map may also load tiles, sprites and fonts from. The style URL's host is always allowed; invalid entries are ignored. |

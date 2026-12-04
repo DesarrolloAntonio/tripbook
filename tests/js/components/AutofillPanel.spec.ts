@@ -40,6 +40,7 @@ const CONFIG: PageConfig = {
 	autofillEnabled: true,
 	aiAvailable: false,
 	homeSet: false,
+	searchAsYouType: true,
 	donationUrl: 'https://example.org/donate',
 	repositoryUrl: 'https://example.org/repo',
 	documentationUrl: 'https://example.org/docs',

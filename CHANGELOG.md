@@ -20,6 +20,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - API: `/trips` and `/trip-photos`, and the `trip` and `tripPhoto` types in sync; capability `trips`
 - Export and import of a user's data include their trips
 
+### Changed
+
+- With the public Nominatim server the location search of the place form waits for Enter instead
+  of searching while typing, and the whole instance sends it at most one request a second, as its
+  usage policy asks. A Nominatim server of your own still searches as you type
+
+### Fixed
+
+- Places that no road leads to from home (overseas, say) no longer stop the calculation of the
+  other drive times, are no longer retried every day and no longer get the drive time to the
+  nearest road on this side of the sea. They show "No route by road"; the new travel status
+  `no_route` tells them apart from `failed`, which now reads "Drive time not available"
+- Going to another filter and back before its places arrived showed those places under the first filter
+- A place created over the map was missing from the grid (and the other way round) until the filter changed
+- The place form asks before closing with unsaved changes; Esc, a click outside or the Back button lost them
+
 ## [0.4.0] - 2026-12-03
 
 ### Added

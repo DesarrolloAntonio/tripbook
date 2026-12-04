@@ -14,3 +14,13 @@ updates:
       # (config.platform); move to it together with that pin, by hand.
       - dependency-name: vimeo/psalm
         update-types: ["version-update:semver-major"]
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+  # The workflows pin their actions by commit: without this nothing would move those pins.
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly

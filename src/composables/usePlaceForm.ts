@@ -20,12 +20,13 @@ import { usePhotoUpload } from './usePhotoUpload.ts'
 import { usePlaceAutofill } from './usePlaceAutofill.ts'
 import { usePlaceConflict } from './usePlaceConflict.ts'
 import { usePlaceNavigation } from './usePlaceNavigation.ts'
+import { useUnsavedChangesGuard } from './useUnsavedChangesGuard.ts'
 
 /**
  * The create / edit form of a place (`placeId` null creates one): its draft, the chosen
  * collections and photos, saving them in that order, and field errors from the API. Photos
  * wait for a new place to be saved; an existing place gets them at once. A saved place opens
- * in the sidebar; closing goes back.
+ * in the sidebar; closing goes back, after asking when that would lose changes.
  */
 export function usePlaceForm(placeId: string | null) {
 	const places = usePlacesStore()
@@ -38,6 +39,7 @@ export function usePlaceForm(placeId: string | null) {
 	// Every photo write stamps the place with a new version: the edit moves onto it.
 	const photos = usePhotoUpload(placeId ?? undefined, () => edit.catchUp(placeId))
 	const autofill = usePlaceAutofill(draft, fillBlanks)
+	const unsaved = useUnsavedChangesGuard(() => edit.hasChanges() || photos.pending.value.length > 0 || autofill.photos.selected.value.length > 0)
 	const errors = ref<FieldErrors>({})
 	const loading = ref(placeId !== null)
 	const saving = ref(false)
@@ -93,6 +95,7 @@ export function usePlaceForm(placeId: string | null) {
 			if (isNew) {
 				await relist()
 			}
+			unsaved.release()
 			await navigation.showPlace(saved.id)
 		} catch (error) {
 			handleSaveFailure(error)
@@ -113,10 +116,10 @@ export function usePlaceForm(placeId: string | null) {
 		reportError(t('tripbook', 'Could not save the place'), error)
 	}
 
-	/** The new place may match the filter of the view under the form. */
+	/** The new place may match the filter of the grid or of the map. */
 	async function relist(): Promise<void> {
 		try {
-			await places.relist(ui.view)
+			await places.relist()
 		} catch (error) {
 			reportError(t('tripbook', 'Could not load the places'), error)
 		}
@@ -151,6 +154,7 @@ export function usePlaceForm(placeId: string | null) {
 		saving,
 		duplicates,
 		conflict: edit.conflict,
+		unsaved,
 		collectionIds: memberships.selectedIds,
 		collectionsEditable: memberships.editable,
 		pendingPhotos: photos.pending,

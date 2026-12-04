@@ -37,6 +37,7 @@ const CONFIG: PageConfig = {
 	autofillEnabled: false,
 	aiAvailable: false,
 	homeSet: false,
+	searchAsYouType: true,
 	donationUrl: 'https://example.org/donate',
 	repositoryUrl: 'https://example.org/repo',
 	documentationUrl: 'https://example.org/docs',
@@ -50,6 +51,8 @@ function provideInitialState(key: string, value: unknown): void {
 	input.id = `initial-state-tripbook-${key}`
 	input.value = btoa(JSON.stringify(value))
 	document.body.replaceChildren(input)
+	// loadState() caches what it read: forget it, so that each test reads its own state.
+	Reflect.deleteProperty(window, '_nc_initial_state')
 }
 
 /** Mounts the form at `url`: `/place/new` creates, `/place/<id>/edit` edits. */
@@ -122,6 +125,23 @@ describe('PlaceForm', () => {
 		expect(router.currentRoute.value.name).toBe(RouteName.Place)
 		expect(router.currentRoute.value.params.id).toBe('new-place')
 		expect(router.currentRoute.value.query).toEqual({ category: 'hotel' })
+	})
+
+	it('searches a public geocoder only on Enter, never while typing', async () => {
+		vi.useFakeTimers()
+		provideInitialState('config', { ...CONFIG, searchAsYouType: false })
+		const { wrapper } = await mountForm('/place/new')
+		const search = selectLabelled(wrapper, 'Search for a place or an address')
+
+		search.vm.$emit('search', 'Eiffel')
+		vi.advanceTimersByTime(GEOCODE_DEBOUNCE_MS)
+		await flushPromises()
+		vi.useRealTimers()
+		expect(geocode).not.toHaveBeenCalled()
+		await search.find('input').trigger('keydown', { key: 'Enter' })
+
+		expect(geocode).toHaveBeenCalledExactlyOnceWith('Eiffel')
+		expect(search.props('placeholder')).toBe('Type a place or an address and press Enter')
 	})
 
 	it('warns about a similar place and still creates it when asked to', async () => {
@@ -279,6 +299,56 @@ describe('PlaceForm', () => {
 
 		expect(createMembership).toHaveBeenCalledWith('place-1', 'c2')
 		expect(deleteMembership).toHaveBeenCalledWith('m1')
+	})
+
+	describe('when leaving with unsaved changes', () => {
+		async function leaveAfterTyping() {
+			const mounted = await mountForm('/place/new')
+			await typeName(mounted.wrapper, 'Half written')
+			const leaving = mounted.router.push('/')
+			await flushPromises()
+			return { ...mounted, leaving }
+		}
+
+		it('asks first and stays on the form when told to keep editing', async () => {
+			const { wrapper, router, leaving } = await leaveAfterTyping()
+			expect(wrapper.text()).toContain('Discard the changes?')
+
+			await clickButton(wrapper, 'Keep editing')
+			await leaving
+
+			expect(router.currentRoute.value.name).toBe(RouteName.NewPlace)
+			expect(wrapper.text()).not.toContain('Discard the changes?')
+		})
+
+		it('leaves once the changes are discarded', async () => {
+			const { wrapper, router, leaving } = await leaveAfterTyping()
+
+			await clickButton(wrapper, 'Discard')
+			await leaving
+
+			expect(router.currentRoute.value.name).toBe(RouteName.Places)
+		})
+
+		it('asks about photos waiting for the place to be saved', async () => {
+			const { wrapper, router } = await mountForm('/place/new')
+			wrapper.getComponent({ name: 'PhotoPicker' }).vm.$emit('pick', [new File(['pixels'], 'tower.png', { type: 'image/png' })])
+			await flushPromises()
+
+			void router.push('/')
+			await flushPromises()
+
+			expect(wrapper.text()).toContain('Discard the changes?')
+		})
+
+		it('does not ask when nothing was changed', async () => {
+			const { wrapper, router } = await mountForm('/place/place-1/edit')
+
+			await router.push('/')
+
+			expect(router.currentRoute.value.name).toBe(RouteName.Places)
+			expect(wrapper.text()).not.toContain('Discard the changes?')
+		})
 	})
 
 	describe('when the place changed elsewhere', () => {

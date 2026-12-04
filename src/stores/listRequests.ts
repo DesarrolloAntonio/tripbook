@@ -25,15 +25,31 @@ export function createListRequests() {
 	// The filter of the listed places; null before the first load.
 	const loadedFor = shallowRef<PlaceFilter | null>(null)
 	let generation = 0
+	// The filter of the reset on its way, if any: its places will replace the listed ones.
+	let resettingTo: PlaceFilter | null = null
 
 	function isLoadedFor(filter: PlaceFilter): boolean {
 		return loadedFor.value !== null && samePlaceQuery(filter, loadedFor.value)
 	}
 
+	/** Stays on the listed places: a reset on its way to another filter is dropped, as a newer reset would drop it. */
+	function keep(): void {
+		if (resettingTo !== null && !isLoadedFor(resettingTo)) {
+			supersede()
+			loading.value = false
+		}
+	}
+
+	function supersede(): void {
+		generation++
+		resettingTo = null
+	}
+
 	/** Lists `filter` with `fetch` and hands the result to `apply`, unless a newer reset came first. */
 	async function request<T extends ListedPlaces>(filter: PlaceFilter, reset: boolean, fetch: () => Promise<T>, apply: (result: T) => void): Promise<void> {
 		if (reset) {
-			generation++
+			supersede()
+			resettingTo = filter
 		}
 		const requested = generation
 		const isCurrent = () => requested === generation
@@ -52,9 +68,10 @@ export function createListRequests() {
 		} finally {
 			if (isCurrent()) {
 				loading.value = false
+				resettingTo = null
 			}
 		}
 	}
 
-	return { loading, hiddenNoTravel, loadedFor, isLoadedFor, request }
+	return { loading, hiddenNoTravel, loadedFor, isLoadedFor, keep, request }
 }

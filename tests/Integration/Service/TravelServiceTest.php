@@ -12,6 +12,7 @@ use OCA\Tripbook\BackgroundJob\RetryUnfinishedTravel;
 use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Db\TravelRepository;
 use OCA\Tripbook\Db\UserStateRepository;
+use OCA\Tripbook\Exception\NoRoute;
 use OCA\Tripbook\Http\OsrmClient;
 use OCA\Tripbook\Service\PlaceReferenceCache;
 use OCA\Tripbook\Service\SettingsService;
@@ -196,6 +197,32 @@ final class TravelServiceTest extends TestCase {
 		$row = $this->row($placeId);
 		$this->assertNotNull($row);
 		$this->assertSame(['failed', null, null], [$row['status'], $row['durationS'], $row['distanceM']]);
+	}
+
+	public function testAPlaceNoRoadLeadsToIsMarkedSoAndNotAsAFailure(): void {
+		$this->setHome();
+		$placeId = $this->located();
+		$this->osrm->method('route')->willThrowException(new NoRoute());
+
+		$this->service->refresh($this->userId, $placeId);
+
+		$this->assertSame('no_route', $this->row($placeId)['status'] ?? null);
+		$this->assertSame([], $this->travel->findUnfinishedPlaceIds($this->userId));
+	}
+
+	public function testPlacesWithoutRouteDoNotStopTheRun(): void {
+		$this->setHome();
+		$ids = [$this->located(), $this->located(), $this->located(), $this->located()];
+		sort($ids);
+		$answers = [new NoRoute(), new NoRoute(), new NoRoute(), ['durationS' => 60, 'distanceM' => 900]];
+		$this->osrm->expects($this->exactly(4))->method('route')->willReturnCallback(static function () use (&$answers): array {
+			$answer = array_shift($answers);
+			return $answer instanceof NoRoute ? throw $answer : $answer;
+		});
+
+		$this->service->refreshAll($this->userId);
+
+		$this->assertSame('ok', $this->row($ids[3])['status'] ?? null);
 	}
 
 	public function testRefreshAllPausesBetweenRequestsOnly(): void {

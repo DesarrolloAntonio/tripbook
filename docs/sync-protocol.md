@@ -157,6 +157,7 @@ of its old mutations were already applied.
   | `ok` | seconds and metres (integers) | Computed. |
   | `pending` | `null` | A calculation is under way; a later pull brings the result. |
   | `failed` | `null` | The routing service did not answer; the server retries daily. |
+  | `no_route` | `null` | The routing service found no road between the home and the place (it lies overseas, say). Not retried until one of them moves. |
   | `none` | `null` | No travel: no home is set, the place has no coordinates, or it was deleted. |
 
 - Travel rows are **never deleted**; "no travel" is a row with `status: "none"` and null

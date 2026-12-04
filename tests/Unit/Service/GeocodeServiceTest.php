@@ -10,6 +10,7 @@ namespace OCA\Tripbook\Tests\Unit\Service;
 use OCA\Tripbook\Exception\UpstreamFailed;
 use OCA\Tripbook\Http\JsonFetcher;
 use OCA\Tripbook\Http\NominatimClient;
+use OCA\Tripbook\Http\RequestPace;
 use OCA\Tripbook\Service\GeocodeService;
 use OCP\App\IAppManager;
 use OCP\Http\Client\IClient;
@@ -45,7 +46,7 @@ final class GeocodeServiceTest extends TestCase {
 		$apps->method('getAppVersion')->willReturn('1.0.0');
 		$config = $this->createMock(IAppConfig::class);
 		$config->method('getValueString')->willReturn('https://nominatim.example.org');
-		$nominatim = new NominatimClient(new JsonFetcher($service, $apps, new NullLogger()), $config);
+		$nominatim = new NominatimClient(new JsonFetcher($service, $apps, new NullLogger()), $config, $this->createStub(RequestPace::class));
 		return new GeocodeService($nominatim, $factory);
 	}
 

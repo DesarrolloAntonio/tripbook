@@ -43,7 +43,7 @@ test('a place added from its card menu shows in the collection, opens over it an
 	await login(page)
 	await page.goto(`/index.php/apps/tripbook/?search=${encodeURIComponent(PLACE)}`, { waitUntil: 'domcontentloaded' })
 
-	await page.getByRole('button', { name: 'Add to collection' }).click()
+	await page.getByRole('button', { name: `Actions for ${PLACE}` }).click()
 	await page.getByRole('menuitemcheckbox', { name: COLLECTION }).check()
 	await expect(page.getByRole('menuitemcheckbox', { name: COLLECTION })).toBeChecked()
 

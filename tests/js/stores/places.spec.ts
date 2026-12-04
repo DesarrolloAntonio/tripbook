@@ -226,7 +226,7 @@ describe('places store', () => {
 		await places.loadPage(true)
 		vi.mocked(listPlaces).mockResolvedValue({ items: summaries(2), hiddenNoTravel: 0 })
 
-		await places.relist('grid')
+		await places.relist()
 
 		expect(listPlaces).toHaveBeenLastCalledWith({ status: 'planned' }, PLACES_PAGE_SIZE, 0)
 		expect(places.items).toHaveLength(2)
@@ -238,14 +238,27 @@ describe('places store', () => {
 		await places.loadAllForMap({ category: 'hotel' })
 		vi.mocked(listPlaces).mockResolvedValue({ items: summaries(2), hiddenNoTravel: 0 })
 
-		await places.relist('map')
+		await places.relist()
 
 		expect(listPlaces).toHaveBeenLastCalledWith({ category: 'hotel' }, expect.any(Number), 0)
 		expect(places.mapItems).toHaveLength(2)
 	})
 
+	it('lists the grid and the map again when both were loaded, whichever is shown', async () => {
+		vi.mocked(listPlaces).mockResolvedValue({ items: summaries(1), hiddenNoTravel: 0 })
+		const places = usePlacesStore()
+		await places.loadPage(true)
+		await places.loadAllForMap({})
+		vi.mocked(listPlaces).mockResolvedValue({ items: summaries(2), hiddenNoTravel: 0 })
+
+		await places.relist()
+
+		expect(places.items).toHaveLength(2)
+		expect(places.mapItems).toHaveLength(2)
+	})
+
 	it('does not list what was never loaded', async () => {
-		await usePlacesStore().relist('map')
+		await usePlacesStore().relist()
 
 		expect(listPlaces).not.toHaveBeenCalled()
 	})

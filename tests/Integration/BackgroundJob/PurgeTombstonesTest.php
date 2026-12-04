@@ -28,7 +28,11 @@ use PHPUnit\Framework\TestCase;
 
 final class PurgeTombstonesTest extends TestCase {
 	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_trips', 'tripbook_trip_photos', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users', 'tripbook_clients', 'tripbook_push_results', 'tripbook_autofill'];
-	private const int NOW = 1_800_000_000;
+	/**
+	 * The job purges for every user of the instance. Its clock is therefore set long before the app
+	 * existed: only the rows that a test ages are old enough for it, never the data of real users.
+	 */
+	private const int NOW = 1_500_000_000;
 	private const int DAY = 86400;
 
 	private IDBConnection $connection;
