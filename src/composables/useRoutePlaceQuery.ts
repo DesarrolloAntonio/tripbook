@@ -34,26 +34,10 @@ export function useRoutePlaceQuery(scope: PlaceListScope = 'grid'): void {
 	const route = useRoute()
 	const places = usePlacesStore()
 
-	function isLoadedFor(filter: PlaceFilter): boolean {
-		return scope === 'map' ? places.isMapLoadedFor(filter) : places.isGridLoadedFor(filter)
-	}
-
-	async function load(filter: PlaceFilter): Promise<void> {
-		if (scope === 'map') {
-			await places.loadAllForMap(filter)
-		} else {
-			places.setQuery(filter)
-			await places.loadPage(true)
-		}
-	}
-
-	// The filter is a new object whenever the URL changes (also when the map pans): reload only for another filter.
+	// The filter is a new object whenever the URL changes (also when the map pans): the store reloads only for another filter.
 	watch(() => placeFilterOf(route), async (filter) => {
-		if (isLoadedFor(filter)) {
-			return
-		}
 		try {
-			await load(filter)
+			await (scope === 'map' ? places.listOnMap(filter) : places.listInGrid(filter))
 		} catch (error) {
 			reportError(t('tripbook', 'Could not load the places'), error)
 		}
