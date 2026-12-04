@@ -124,7 +124,8 @@ describe('NewTripDialog', () => {
 		expect(albumFileIds).toHaveBeenCalledWith('Iceland')
 		expect(createTrip).toHaveBeenCalledWith({ name: 'Iceland 2026' })
 		expect(importPhotos).toHaveBeenCalledWith('trip-9', { fileIds: [101, 102, 103], album: 'Iceland' })
-		await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/trip/trip-9'))
+		// The trip view is loaded lazily: under load that takes longer than the default second.
+		await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/trip/trip-9'), { timeout: 10_000 })
 		expect(showSuccess).toHaveBeenCalledWith('Added 2 photos')
 		expect(showInfo).toHaveBeenCalledWith('1 file skipped (not an image or not readable)')
 	})

@@ -111,6 +111,12 @@ function rename(name: string): void {
 		gap: calc(var(--default-grid-baseline) * 2);
 	}
 
+	// Takes the row, so that the name field and its buttons have room while editing.
+	&__text {
+		flex: 1;
+		min-width: 0;
+	}
+
 	h2 {
 		margin: 0;
 	}

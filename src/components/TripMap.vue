@@ -113,7 +113,10 @@ function setCursor(cursor: string): void {
 <template>
 	<div class="trip-map">
 		<div v-if="bounds" ref="container" class="trip-map__canvas" />
-		<p v-if="unlocatedCount > 0" class="trip-map__unlocated">
+		<p v-if="!bounds && unlocatedCount > 0" class="trip-map__unlocated">
+			{{ t('tripbook', 'None of the photos says where it was taken, so there is no map.') }}
+		</p>
+		<p v-else-if="unlocatedCount > 0" class="trip-map__unlocated">
 			{{ n('tripbook', '%n photo without location', '%n photos without location', unlocatedCount) }}
 		</p>
 	</div>

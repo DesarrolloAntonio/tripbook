@@ -63,7 +63,7 @@ describe('TripMap', () => {
 
 		expect(wrapper.find('.trip-map__canvas').exists()).toBe(false)
 		expect(fake.maps).toHaveLength(0)
-		expect(wrapper.text()).toContain('1 photo without location')
+		expect(wrapper.text()).toContain('None of the photos says where it was taken, so there is no map.')
 	})
 
 	it('shows the located photos, fits them and opens the one clicked', async () => {
