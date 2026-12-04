@@ -28,7 +28,46 @@ env:
   APPSTORE_API: https://apps.nextcloud.com/api/v1/apps/releases
 
 jobs:
+  # A release can be tagged on any commit, also on one whose checks failed or never ran.
+  checks:
+    name: The released commit passed its checks
+    runs-on: ubuntu-latest
+    if: ${{ !github.event.release.prerelease }}
+
+    permissions:
+      actions: read
+      contents: read
+
+    steps:
+      - name: Wait for the workflow runs of the commit and require all of them to pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+          THIS_WORKFLOW: ${{ github.workflow }}
+        run: |
+          sha=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
+          # Up to 30 minutes, for a release published right after the push.
+          for _ in $(seq 60); do
+            runs=$(gh run list --commit "$sha" --limit 100 --json workflowName,status,conclusion \
+              | jq --arg this "$THIS_WORKFLOW" '[.[] | select(.workflowName != $this)]')
+            if [ "$(jq 'length' <<< "$runs")" -eq 0 ]; then
+              echo "No workflow ran on $sha: push the commit to main and let its checks pass before releasing it" >&2
+              exit 1
+            fi
+            if [ "$(jq '[.[] | select(.status != "completed")] | length' <<< "$runs")" -eq 0 ]; then
+              break
+            fi
+            sleep 30
+          done
+          not_passed=$(jq -r '.[] | select(.conclusion != "success" and .conclusion != "skipped") | "\(.workflowName): \(.conclusion // .status)"' <<< "$runs")
+          if [ -n "$not_passed" ]; then
+            printf 'These checks of %s did not pass:\n%s\n' "$sha" "$not_passed" >&2
+            exit 1
+          fi
+
   build:
+    needs: checks
     runs-on: ubuntu-latest
     if: ${{ !github.event.release.prerelease }}
 
