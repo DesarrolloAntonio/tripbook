@@ -45,20 +45,22 @@ export function usePlaceSidebar(placeId: Ref<string>) {
 	}
 
 	// Saves run one after the other: each is based on the version the previous one produced.
+	// A save belongs to the place shown when it was asked for, whatever is shown when it runs.
 	let lastSave: Promise<void> = Promise.resolve()
 
 	function save(fields: Partial<PlaceFields>): Promise<void> {
-		lastSave = lastSave.then(() => saveNow(fields))
+		const id = placeId.value
+		lastSave = lastSave.then(() => saveNow(id, fields))
 		return lastSave
 	}
 
-	async function saveNow(fields: Partial<PlaceFields>): Promise<void> {
-		if (place.value === undefined) {
+	async function saveNow(id: string, fields: Partial<PlaceFields>): Promise<void> {
+		const saved = places.byId[id]
+		if (saved === undefined) {
 			return
 		}
-		const { id, version } = place.value
 		try {
-			await places.update(id, fields, version)
+			await places.update(id, fields, saved.version)
 		} catch (error) {
 			reportSaveError(t('tripbook', 'Could not save the place'), error, id)
 		}
