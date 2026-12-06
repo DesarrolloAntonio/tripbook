@@ -75,6 +75,26 @@ describe('places store', () => {
 		expect(places.hasMore).toBe(false)
 	})
 
+	it('reads the listed places again with the next page after an edit, as the edited one may have left the filter', async () => {
+		const first = summaries(PLACES_PAGE_SIZE)
+		const edited = first[0]!
+		// The server lists the edited place no more: every later place moved up by one.
+		const afterEdit = [...first.slice(1), ...summaries(5, PLACES_PAGE_SIZE)]
+		vi.mocked(listPlaces)
+			.mockResolvedValueOnce({ items: first, hiddenNoTravel: 0 })
+			.mockResolvedValueOnce({ items: afterEdit, hiddenNoTravel: 0 })
+		vi.mocked(updatePlace).mockResolvedValue(aPlace({ id: edited.id, version: 2, status: 'visited' }))
+		const places = usePlacesStore()
+		await places.loadPage(true)
+
+		await places.update(edited.id, { status: 'visited' }, 1)
+		await places.loadPage(false)
+
+		expect(listPlaces).toHaveBeenLastCalledWith({}, 2 * PLACES_PAGE_SIZE, 0)
+		expect(places.items.map((item) => item.id)).toEqual(afterEdit.map((item) => item.id))
+		expect(places.hasMore).toBe(false)
+	})
+
 	it('replaces the items when reset', async () => {
 		vi.mocked(listPlaces)
 			.mockResolvedValueOnce({ items: summaries(2), hiddenNoTravel: 0 })
