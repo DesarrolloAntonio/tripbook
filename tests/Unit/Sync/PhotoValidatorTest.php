@@ -42,6 +42,13 @@ final class PhotoValidatorTest extends TestCase {
 		$this->fail('Expected ValidationFailed');
 	}
 
+	public function testPositionIsAnIntegerThatFitsItsColumn(): void {
+		$this->assertSame(PhotoValidator::MAX_POSITION, $this->validated(['position' => PhotoValidator::MAX_POSITION])['position']);
+		foreach ([-1, PhotoValidator::MAX_POSITION + 1, '3', 1.5] as $position) {
+			$this->assertSame(['position' => 'must be an integer from 0 to 2147483647'], $this->errors(['position' => $position]));
+		}
+	}
+
 	public function testAttributionIsNullOrAtMost512Characters(): void {
 		$this->assertNull($this->validated(['attribution' => null])['attribution']);
 		$this->assertSame(str_repeat('é', 512), $this->validated(['attribution' => str_repeat('é', 512)])['attribution']);
