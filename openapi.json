@@ -1392,6 +1392,39 @@
                     }
                 }
             },
+            "TripPlaces": {
+                "type": "object",
+                "required": [
+                    "places",
+                    "suggestions"
+                ],
+                "properties": {
+                    "places": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/SyncPlace"
+                        }
+                    },
+                    "suggestions": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": [
+                                "stopId",
+                                "placeId"
+                            ],
+                            "properties": {
+                                "stopId": {
+                                    "type": "string"
+                                },
+                                "placeId": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
             "TripRoute": {
                 "type": "object",
                 "required": [
@@ -9612,6 +9645,135 @@
                                                 },
                                                 "data": {
                                                     "$ref": "#/components/schemas/TripRoute"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown, deleted or other user's trip",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Error"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/tripbook/api/v1/trips/{id}/places": {
+            "get": {
+                "operationId": "trip-places",
+                "summary": "Get the places of a trip",
+                "description": "The places of the user that the stops of the trip were at, and a suggestion for each stop that the user decided nothing about: the nearest place with coordinates within the `matchRadiusM` of the settings. A suggestion is never stored: accept it with `POST /stops/{id}/place`, or reject it by updating the stop.",
+                "tags": [
+                    "trip"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Trip id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`places`: the confirmed and the suggested places, each once; `suggestions`: the suggested place of each stop that has one",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/TripPlaces"
                                                 }
                                             }
                                         }
