@@ -7,8 +7,8 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Http;
 
-use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\ConfigLexicon;
+use OCA\Tripbook\Service\ServiceUrl;
 use OCA\Tripbook\Sync\Validator\PlaceValidator;
 use OCP\IAppConfig;
 
@@ -106,7 +106,7 @@ class NominatimClient {
 	}
 
 	private function baseUrl(): string {
-		return rtrim($this->config->getValueString(Application::APP_ID, ConfigLexicon::NOMINATIM_URL, ConfigLexicon::NOMINATIM_URL_DEFAULT), '/');
+		return rtrim(ServiceUrl::of($this->config, ConfigLexicon::NOMINATIM_URL, ConfigLexicon::NOMINATIM_URL_DEFAULT), '/');
 	}
 
 	/**

@@ -102,8 +102,14 @@ final class AdminSettings implements IDeclarativeSettingsFormWithHandlers {
 	public function setValue(string $fieldId, mixed $value, IUser $user): void {
 		if ($this->fieldById($fieldId)['type'] === DeclarativeSettingsTypes::CHECKBOX) {
 			$this->config->setValueBool(Application::APP_ID, $fieldId, filter_var($value, FILTER_VALIDATE_BOOLEAN));
+			return;
+		}
+		$text = trim((string)$value);
+		if ($text === '') {
+			// An emptied field means the default again, not a service without address.
+			$this->config->deleteKey(Application::APP_ID, $fieldId);
 		} else {
-			$this->config->setValueString(Application::APP_ID, $fieldId, (string)$value);
+			$this->config->setValueString(Application::APP_ID, $fieldId, $text);
 		}
 	}
 

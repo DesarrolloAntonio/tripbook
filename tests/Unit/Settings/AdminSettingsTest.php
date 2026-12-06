@@ -11,6 +11,7 @@ use OCA\Tripbook\ConfigLexicon;
 use OCA\Tripbook\Settings\AdminSettings;
 use OCP\IAppConfig;
 use OCP\IL10N;
+use OCP\IUser;
 use OCP\Settings\DeclarativeSettingsTypes;
 use PHPUnit\Framework\TestCase;
 
@@ -30,6 +31,19 @@ final class AdminSettingsTest extends TestCase {
 			$fields[(string)$field['id']] = $field;
 		}
 		return $fields;
+	}
+
+	public function testAnEmptiedTextSettingGoesBackToItsDefault(): void {
+		$l10n = $this->createStub(IL10N::class);
+		$l10n->method('t')->willReturnArgument(0);
+		$config = $this->createMock(IAppConfig::class);
+		$config->expects($this->once())->method('deleteKey')->with('tripbook', ConfigLexicon::OSRM_URL);
+		$config->expects($this->once())->method('setValueString')->with('tripbook', ConfigLexicon::NOMINATIM_URL, 'https://nominatim.example.org');
+		$settings = new AdminSettings($l10n, $config);
+		$admin = $this->createStub(IUser::class);
+
+		$settings->setValue(ConfigLexicon::OSRM_URL, '  ', $admin);
+		$settings->setValue(ConfigLexicon::NOMINATIM_URL, ' https://nominatim.example.org ', $admin);
 	}
 
 	public function testFormIsAnAdminSectionStoredByTheForm(): void {
