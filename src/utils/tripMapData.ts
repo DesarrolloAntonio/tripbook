@@ -17,6 +17,12 @@ export const PHOTO_POINT_LAYER = 'trip-photo-points'
 
 const PHOTO_CLUSTER_COUNT_LAYER = 'trip-photo-cluster-counts'
 
+/** Photos are grouped up to this zoom; a cluster that is still one beyond it holds photos taken in one spot. */
+export const PHOTO_CLUSTER_MAX_ZOOM = 17
+
+/** Photos cluster at every zoom, so that thumbnails never pile up on one spot. */
+export const PHOTO_CLUSTER_OPTIONS = { cluster: true, clusterRadius: 50, clusterMaxZoom: PHOTO_CLUSTER_MAX_ZOOM } as const
+
 /** A glyph set that the default style (OpenFreeMap) provides. */
 const LABEL_FONT = ['Noto Sans Regular']
 
