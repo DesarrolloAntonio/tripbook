@@ -53,6 +53,7 @@ final class TripPhotoImporter {
 		private readonly IRootFolder $rootFolder,
 		private readonly PhotoFacts $facts,
 		private readonly TripFollowsPhotos $tripFollowsPhotos,
+		private readonly TripStops $tripStops,
 	) {
 	}
 
@@ -131,6 +132,7 @@ final class TripPhotoImporter {
 				$this->connection->rollBack();
 				return new ImportResult(0, 0, $skipped);
 			}
+			$this->tripStops->groupWithin($userId, $tripId, $version);
 			$this->tripFollowsPhotos->stamp($trip, $version, source: $source);
 		} catch (\Throwable $e) {
 			$this->connection->rollBack();

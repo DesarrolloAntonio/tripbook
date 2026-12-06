@@ -356,7 +356,12 @@ as `changes.trips` / `changes.stops` / `changes.tripPhotos` and the same keys of
   [`POST /trips/{id}/photos`](#rest-api); pushing a new `tripPhoto` is
   `rejected`/`validation` with `errors.type`. Clients can push changes of `hidden` and `stopId`,
   and deletes.
-- **One import is one version** for every photo it adds or shows again, and for the trip.
+- **One import is one version** for every photo it adds or shows again, for the stops it makes
+  and for the trip.
+- **The server groups the photos of an import into stops**, reading the visible dated photos in
+  the order they were taken: a photo joins the stop going on when it was taken the same day, at
+  most 6 hours after the stop's last photo and, if it has a position, within 400 m of the stop's
+  first located photo; else it starts a stop if it has a position, and stays without one if not.
 - **Trip version follows its photos**: every applied trip photo change stamps its trip with the
   same version (no trip field changes unless the cover is cleared).
 - **A stop stores no position and no time**: where it is and when it was are read from its
@@ -469,10 +474,11 @@ are ignored, any other unknown field is a `400`).
 | `PUT /photos/{id}`, `DELETE /photos/{id}` | as places | Same `If-Match` rules; `placeId` is immutable (`400` when a different one is sent). Deleting trashes the image file. |
 | `POST /places/{place}/photos/import` | `201` + `ETag` | See [Commons import](#commons-import-post-placesplacephotosimport). |
 | `GET /trips` | `200` list | Live trips, the latest created first. Each item is a trip row plus `photoCount`, `firstTakenAt` and `lastTakenAt` over its visible photos (`0`, `null`, `null` without any). |
-| `GET /trips/{id}` | `200` + `ETag` | The trip row plus `photos`: its live photos, hidden ones included, by `takenAt` (undated last), then id. |
+| `GET /trips/{id}` | `200` + `ETag` | The trip row plus `stops` (its live stops, by id) and `photos`: its live photos, hidden ones included, by `takenAt` (undated last), then id. |
 | `POST /trips`, `PUT/DELETE /trips/{id}` | as places | Deleting a trip removes its photos from it; the files stay. |
 | `POST /trips/{id}/photos` | `200` `{added, restored, skipped, trip}` | Body `{fileIds, album?}` (at most 2000 file ids, e.g. the files of a Photos album, with its name) or `{folderId}` (every image under the folder, subfolders included, except folders with a `.nomedia` file; at most 2000). Files the trip has are left alone, hidden ones are shown again (`restored`); files that are not images the user can read are `skipped`. `400` for neither or both, or too many; `404` for an unknown trip or a folder the user does not have. |
-| `PUT/DELETE /trip-photos/{id}` | as places | Only `hidden` can change. Deleting removes the photo from the trip; the file stays. |
+| `POST /trips/{id}/stops/group` | `200` the trip as `GET /trips/{id}` | Puts the photos that have no stop into stops, as an import does; the stops that exist stay. |
+| `PUT/DELETE /trip-photos/{id}` | as places | Only `hidden` and `stopId` can change. Deleting removes the photo from the trip; the file stays. |
 | `GET /trip-photos/{id}/preview?x=<int>&y=<int>` | `200` image | Like the [photo preview](#preview-get-photosidpreviewxintyint), made from the referenced file. `404` also when the file is gone. |
 | `POST /autofill`, `GET /autofill/{id}` | `202`, `200` | See [Autofill](#autofill-post-autofill). |
 | `GET /settings`, `PUT /settings` | `200` | See [Settings](#settings). |

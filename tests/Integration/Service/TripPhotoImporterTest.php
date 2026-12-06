@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Tests\Integration\Service;
 
+use OCA\Tripbook\Db\StopRepository;
 use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Exception\NotFound;
@@ -109,6 +110,20 @@ final class TripPhotoImporterTest extends TestCase {
 		$trip = $this->trips->findOwned($this->userId, $tripId);
 		$this->assertSame($versions[0] ?? null, $trip?->version, 'the trip follows its photos');
 		$this->assertEquals(['kind' => 'album', 'ref' => 'Iceland 2026'], $trip?->source);
+	}
+
+	public function testAnImportGroupsThePhotosIntoStopsInItsOwnVersion(): void {
+		$tripId = $this->trip();
+		$files = [$this->upload('day1-geotagged.jpg'), $this->upload('day2-geotagged.jpg'), $this->upload('day2-no-position.jpg')];
+
+		$this->importer->importFiles($this->userId, $tripId, $files);
+
+		$stops = Server::get(StopRepository::class)->findLiveByTrip($this->userId, $tripId);
+		$this->assertCount(2, $stops, 'one stop for each spot; the photo without position is hours away from both');
+		$version = $this->trips->findOwned($this->userId, $tripId)?->version;
+		$this->assertSame([$version, $version], [$stops[0]->version, $stops[1]->version]);
+		$placed = array_filter($this->photos->findLiveByTrip($this->userId, $tripId), static fn ($p): bool => $p->stopId !== null);
+		$this->assertCount(2, $placed);
 	}
 
 	public function testImportsPhotoWithoutPosition(): void {

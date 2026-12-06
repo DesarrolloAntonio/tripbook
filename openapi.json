@@ -1282,6 +1282,34 @@
                     }
                 ]
             },
+            "TripDetails": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/SyncTrip"
+                    },
+                    {
+                        "type": "object",
+                        "required": [
+                            "stops",
+                            "photos"
+                        ],
+                        "properties": {
+                            "stops": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/SyncStop"
+                                }
+                            },
+                            "photos": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/SyncTripPhoto"
+                                }
+                            }
+                        }
+                    }
+                ]
+            },
             "TripImport": {
                 "type": "object",
                 "required": [
@@ -1307,27 +1335,6 @@
                         "$ref": "#/components/schemas/SyncTrip"
                     }
                 }
-            },
-            "TripWithPhotos": {
-                "allOf": [
-                    {
-                        "$ref": "#/components/schemas/SyncTrip"
-                    },
-                    {
-                        "type": "object",
-                        "required": [
-                            "photos"
-                        ],
-                        "properties": {
-                            "photos": {
-                                "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/SyncTripPhoto"
-                                }
-                            }
-                        }
-                    }
-                ]
             }
         }
     },
@@ -7747,8 +7754,8 @@
         "/ocs/v2.php/apps/tripbook/api/v1/trips/{id}": {
             "get": {
                 "operationId": "trip-show",
-                "summary": "Get a trip with its photos",
-                "description": "The photos are the live ones, hidden ones included (`hidden: true`), in the order they were taken; photos without a date come last.",
+                "summary": "Get a trip with its stops and its photos",
+                "description": "The photos are the live ones, hidden ones included (`hidden: true`), in the order they were taken; photos without a date come last. The stops are the live ones, by id.",
                 "tags": [
                     "trip"
                 ],
@@ -7810,7 +7817,7 @@
                                                     "$ref": "#/components/schemas/OCSMeta"
                                                 },
                                                 "data": {
-                                                    "$ref": "#/components/schemas/TripWithPhotos"
+                                                    "$ref": "#/components/schemas/TripDetails"
                                                 }
                                             }
                                         }
@@ -8381,6 +8388,135 @@
                     },
                     "404": {
                         "description": "Unknown, deleted or other user's trip, or a folder the user does not have",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Error"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/tripbook/api/v1/trips/{id}/stops/group": {
+            "post": {
+                "operationId": "trip-group-stops",
+                "summary": "Group the photos of a trip into stops",
+                "description": "Photos that belong to no stop are put into stops by when and where they were taken; the stops that exist stay as they are. Imports do this already: this is for photos that were left without a stop.",
+                "tags": [
+                    "trip"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Trip id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The trip after grouping",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/TripDetails"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown, deleted or other user's trip",
                         "content": {
                             "application/json": {
                                 "schema": {

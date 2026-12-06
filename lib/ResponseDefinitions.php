@@ -168,7 +168,8 @@ namespace OCA\Tripbook;
  *     lastTakenAt: ?string,
  * }
  *
- * @psalm-type TripbookTripWithPhotos = TripbookSyncTrip&array{
+ * @psalm-type TripbookTripDetails = TripbookSyncTrip&array{
+ *     stops: list<TripbookSyncStop>,
  *     photos: list<TripbookSyncTripPhoto>,
  * }
  *

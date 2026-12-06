@@ -9,6 +9,7 @@ namespace OCA\Tripbook\Tests\Integration\Controller;
 
 use OCA\Tripbook\Service\TripPhotoImporter;
 use OCA\Tripbook\Sync\Uuid;
+use OCA\Tripbook\Tests\Integration\TripPhotoRows;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Server;
@@ -79,6 +80,8 @@ final class TripControllerTest extends OcsHttpTestCase {
 		$this->assertSame(200, $shown['status']);
 		$this->assertSame(['2026-08-12T23:59:00', '2026-08-13T00:01:00', '2026-08-13T12:30:00'], array_column($shown['data']['photos'], 'takenAt'), 'ordered by when they were taken');
 		$this->assertNull($shown['data']['photos'][2]['latitude']);
+		$this->assertCount(2, $shown['data']['stops']);
+		$this->assertSame($shown['data']['stops'][0]['id'], $shown['data']['photos'][0]['stopId']);
 
 		$listed = $this->request('GET', '/trips');
 		$this->assertSame(200, $listed['status']);
@@ -87,6 +90,22 @@ final class TripControllerTest extends OcsHttpTestCase {
 			$listed['data'],
 		));
 		$this->assertSame([], $this->request('GET', '/trips', null, [], $this->otherUserId)['data']);
+	}
+
+	public function testGroupingPutsThePhotosLeftWithoutAStopIntoStops(): void {
+		$trip = $this->createTrip();
+		$photoId = TripPhotoRows::insert($this->userId, $trip['id'], 42, '2026-08-12T10:00:00', 64.3104, -20.3024);
+		$path = '/trips/' . $trip['id'] . '/stops/group';
+
+		$grouped = $this->request('POST', $path);
+
+		$this->assertSame(200, $grouped['status'], json_encode($grouped['data']));
+		$this->assertCount(1, $grouped['data']['stops']);
+		$this->assertSame([['id' => $photoId, 'stopId' => $grouped['data']['stops'][0]['id']]], array_map(
+			static fn (array $photo): array => ['id' => $photo['id'], 'stopId' => $photo['stopId']],
+			$grouped['data']['photos'],
+		));
+		$this->assertSame(404, $this->request('POST', $path, null, [], $this->otherUserId)['status']);
 	}
 
 	public function testImportingAFolder(): void {

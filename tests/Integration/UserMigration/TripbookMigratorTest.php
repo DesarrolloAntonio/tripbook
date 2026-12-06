@@ -127,9 +127,9 @@ final class TripbookMigratorTest extends TestCase {
 		$photos = Server::get(TripPhotos::class)->ofTrip($uid, $this->ids['trip']);
 		$hidden = $photos[2];
 		$this->assertSame('applied', $this->writer->apply($uid, new Mutation('tripPhoto', $hidden->id, Mutation::UPSERT, $hidden->version, ['hidden' => true]))->status);
-		$this->ids['stop'] = Uuid::v7();
-		$this->write($uid, 'stop', $this->ids['stop'], ['tripId' => $this->ids['trip'], 'name' => 'Geysir']);
-		$this->assertSame('applied', $this->writer->apply($uid, new Mutation('tripPhoto', $photos[0]->id, Mutation::UPSERT, $photos[0]->version, ['stopId' => $this->ids['stop']]))->status);
+		$this->ids['stop'] = (string)$photos[0]->stopId;
+		$stop = Server::get(StopRepository::class)->findOwned($uid, $this->ids['stop']);
+		$this->assertSame('applied', $this->writer->apply($uid, new Mutation('stop', $this->ids['stop'], Mutation::UPSERT, $stop?->version, ['name' => 'Reykjavik']))->status);
 		$trip = Server::get(TripRepository::class)->findOwned($uid, $this->ids['trip']);
 		$this->assertSame('applied', $this->writer->apply($uid, new Mutation('trip', $this->ids['trip'], Mutation::UPSERT, $trip?->version, ['coverPhotoId' => $photos[0]->id]))->status);
 	}
@@ -406,10 +406,11 @@ final class TripbookMigratorTest extends TestCase {
 		$this->runLinkJobs();
 		$this->assertSame([
 			['id' => $sourcePhotos[0]->id, 'takenAt' => '2026-08-12T23:59:00', 'hidden' => false, 'stopId' => $this->ids['stop'], 'file' => 'day1-geotagged.jpg'],
-			['id' => $sourcePhotos[1]->id, 'takenAt' => '2026-08-13T00:01:00', 'hidden' => false, 'stopId' => null, 'file' => 'day2-geotagged.jpg'],
+			['id' => $sourcePhotos[1]->id, 'takenAt' => '2026-08-13T00:01:00', 'hidden' => false, 'stopId' => $sourcePhotos[1]->stopId, 'file' => 'day2-geotagged.jpg'],
 			['id' => $sourcePhotos[2]->id, 'takenAt' => '2026-08-13T12:30:00', 'hidden' => true, 'stopId' => null, 'file' => 'day2-no-position.jpg'],
 		], $this->targetTripPhotos());
-		$this->assertSame('Geysir', Server::get(StopRepository::class)->findOwned($this->target->getUID(), $this->ids['stop'])?->name);
+		$this->assertNotNull($sourcePhotos[1]->stopId);
+		$this->assertSame('Reykjavik', Server::get(StopRepository::class)->findOwned($this->target->getUID(), $this->ids['stop'])?->name);
 		$this->assertSame($sourcePhotos[0]->id, Server::get(TripRepository::class)->findOwned($this->target->getUID(), $this->ids['trip'])?->coverPhotoId);
 	}
 

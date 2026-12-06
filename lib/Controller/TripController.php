@@ -15,8 +15,9 @@ use OCA\Tripbook\Exception\ValidationFailed;
 use OCA\Tripbook\ResponseDefinitions;
 use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\RestEntities;
+use OCA\Tripbook\Service\TripDetails;
 use OCA\Tripbook\Service\TripPhotoImporter;
-use OCA\Tripbook\Service\TripPhotos;
+use OCA\Tripbook\Service\TripStops;
 use OCA\Tripbook\Sync\EntityType;
 use OCA\Tripbook\Sync\Serializer;
 use OCP\AppFramework\Http;
@@ -37,7 +38,7 @@ use OCP\IRequest;
  * @psalm-import-type TripbookSyncTrip from ResponseDefinitions
  * @psalm-import-type TripbookSyncTripPhoto from ResponseDefinitions
  * @psalm-import-type TripbookTrip from ResponseDefinitions
- * @psalm-import-type TripbookTripWithPhotos from ResponseDefinitions
+ * @psalm-import-type TripbookTripDetails from ResponseDefinitions
  * @psalm-import-type TripbookTripImport from ResponseDefinitions
  * @psalm-import-type TripbookDeleted from ResponseDefinitions
  * @psalm-import-type TripbookError from ResponseDefinitions
@@ -52,7 +53,8 @@ final class TripController extends OCSController {
 		private readonly CurrentUser $currentUser,
 		private readonly TripRepository $trips,
 		private readonly TripPhotoRepository $tripPhotoRepository,
-		private readonly TripPhotos $tripPhotos,
+		private readonly TripDetails $details,
+		private readonly TripStops $tripStops,
 		private readonly TripPhotoImporter $importer,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -82,13 +84,13 @@ final class TripController extends OCSController {
 	}
 
 	/**
-	 * Get a trip with its photos
+	 * Get a trip with its stops and its photos
 	 *
 	 * The photos are the live ones, hidden ones included (`hidden: true`), in the order they were
-	 * taken; photos without a date come last.
+	 * taken; photos without a date come last. The stops are the live ones, by id.
 	 *
 	 * @param string $id Trip id
-	 * @return DataResponse<Http::STATUS_OK, TripbookTripWithPhotos, array{ETag: string}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TripbookTripDetails, array{ETag: string}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
 	 *
 	 * 200: The trip; `ETag` is its version
 	 * 404: Unknown, deleted or other user's trip
@@ -96,14 +98,8 @@ final class TripController extends OCSController {
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/trips/{id}')]
 	public function show(string $id): DataResponse {
-		$userId = $this->currentUser->id();
-		$trip = $this->trips->findOwned($userId, $id);
-		if ($trip === null || $trip->deleted) {
-			return RestEntities::notFound();
-		}
-		/** @var TripbookTripWithPhotos $data Serializer rows have the documented shape */
-		$data = [...Serializer::toArray($trip), 'photos' => array_map(Serializer::toArray(...), $this->tripPhotos->ofTrip($userId, $id))];
-		return new DataResponse($data, Http::STATUS_OK, ['ETag' => '"' . $trip->version . '"']);
+		$details = $this->details->of($this->currentUser->id(), $id);
+		return $details === null ? RestEntities::notFound() : new DataResponse($details, Http::STATUS_OK, ['ETag' => '"' . $details['version'] . '"']);
 	}
 
 	/**
@@ -208,5 +204,31 @@ final class TripController extends OCSController {
 		/** @var TripbookSyncTrip $row Serializer rows have the documented shape */
 		$row = Serializer::toArray($trip);
 		return new DataResponse(['added' => $result->added, 'restored' => $result->restored, 'skipped' => $result->skipped, 'trip' => $row]);
+	}
+
+	/**
+	 * Group the photos of a trip into stops
+	 *
+	 * Photos that belong to no stop are put into stops by when and where they were taken; the
+	 * stops that exist stay as they are. Imports do this already: this is for photos that were
+	 * left without a stop.
+	 *
+	 * @param string $id Trip id
+	 * @return DataResponse<Http::STATUS_OK, TripbookTripDetails, array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 *
+	 * 200: The trip after grouping
+	 * 404: Unknown, deleted or other user's trip
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/trips/{id}/stops/group')]
+	public function groupStops(string $id): DataResponse {
+		$userId = $this->currentUser->id();
+		try {
+			$this->tripStops->group($userId, $id);
+		} catch (NotFound) {
+			return RestEntities::notFound();
+		}
+		$details = $this->details->of($userId, $id);
+		return $details === null ? RestEntities::notFound() : new DataResponse($details);
 	}
 }
