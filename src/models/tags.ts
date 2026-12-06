@@ -5,16 +5,22 @@
 
 import type { TagCount } from '../api/types.ts'
 
-import { normalizeName } from '../utils/duplicates.ts'
-
 /** Tags are one tag whatever their case, as on the server. */
 export function sameTag(a: string, b: string): boolean {
 	return a.toLowerCase() === b.toLowerCase()
 }
 
-/** "Pueblo-bonito", "pueblo bonito" and "pueblobonito" are written alike. */
+/**
+ * "Pueblo-bonito", "pueblo bonito" and "Pueblobonito" are written alike: only case, accents,
+ * spaces, hyphens and underscores are let go. Any other sign tells tags apart, or two emoji
+ * would be one tag, and so would "c++" and "c#".
+ */
 function spellingKey(tag: string): string {
-	return normalizeName(tag).replaceAll(' ', '')
+	return tag
+		.normalize('NFD')
+		.replace(/\p{M}/gu, '')
+		.toLowerCase()
+		.replace(/[\s\p{Pd}\p{Pc}]/gu, '')
 }
 
 /** Tags written alike: `others` would merge into `main`, the most used of them. */
