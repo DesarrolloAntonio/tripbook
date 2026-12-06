@@ -7,7 +7,9 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Tests\Integration\Controller;
 
+use OCA\Tripbook\Service\PhotoFiles;
 use OCA\Tripbook\Sync\Uuid;
+use OCA\Tripbook\UserMigration\PhotoFileLinker;
 use OCP\Files\IRootFolder;
 use OCP\Server;
 
@@ -90,6 +92,19 @@ final class PhotoRestTest extends OcsHttpTestCase {
 		$listed = $this->request('GET', '/places/' . $place . '/photos')['data'];
 		$this->assertSame($id, $listed[0]['id']);
 		$this->assertNull($listed[0]['fileId'], 'as in pulls');
+	}
+
+	public function testAnImportNeverLinksAPhotoToTheFileOfAnotherPhoto(): void {
+		$place = $this->createPlace();
+		$owner = (string)$this->createPhoto($place)['id'];
+		$other = (string)$this->createPhoto($place)['id'];
+		$fileId = (int)$this->request('PUT', '/photos/' . $owner . '/content', self::png(), ['Content-Type: image/png'])['data']['fileId'];
+		$path = (string)Server::get(PhotoFiles::class)->relativePath($this->userId, $fileId);
+
+		Server::get(PhotoFileLinker::class)->link($this->userId, [$other => $path, $owner => $path]);
+
+		$files = array_column($this->request('GET', '/places/' . $place . '/photos')['data'], 'fileId', 'id');
+		$this->assertSame([$owner => $fileId, $other => null], $files);
 	}
 
 	public function testCreateTakesAClientId(): void {
