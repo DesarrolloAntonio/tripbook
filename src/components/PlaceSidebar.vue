@@ -4,7 +4,6 @@
 -->
 
 <script setup lang="ts">
-import { t } from '@nextcloud/l10n'
 import { ref, toRef } from 'vue'
 import NcAppSidebar from '@nextcloud/vue/components/NcAppSidebar'
 import NcAppSidebarTab from '@nextcloud/vue/components/NcAppSidebarTab'
@@ -16,6 +15,7 @@ import PlaceDetails from './PlaceDetails.vue'
 import PlaceFacts from './PlaceFacts.vue'
 import PlaceHero from './PlaceHero.vue'
 import { usePlaceSidebar } from '../composables/usePlaceSidebar.ts'
+import { t } from '../l10n.ts'
 
 const props = defineProps<{
 	placeId: string

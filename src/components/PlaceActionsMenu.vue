@@ -6,7 +6,6 @@
 <script setup lang="ts">
 import type { Place } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import { toRef } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActionLink from '@nextcloud/vue/components/NcActionLink'
@@ -16,6 +15,7 @@ import MapMarkerIcon from 'vue-material-design-icons/MapMarkerOutline.vue'
 import PencilIcon from 'vue-material-design-icons/PencilOutline.vue'
 import { useLocatedPlace } from '../composables/useLocatedPlace.ts'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
+import { t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { googleMapsUrl, openStreetMapUrl } from '../utils/mapLinks.ts'
 

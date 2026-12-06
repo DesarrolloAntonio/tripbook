@@ -7,9 +7,9 @@
 import type { PlaceSummary } from '../api/types.ts'
 import type { PreviewSize } from '../utils/coverPreview.ts'
 
-import { t } from '@nextcloud/l10n'
 import ImageOffIcon from 'vue-material-design-icons/ImageOffOutline.vue'
 import { photoPreviewUrl } from '../api/photos.ts'
+import { t } from '../l10n.ts'
 import { CARD_PREVIEW_WIDTH, coverPreviewSize } from '../utils/coverPreview.ts'
 
 withDefaults(defineProps<{

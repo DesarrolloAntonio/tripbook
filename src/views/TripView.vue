@@ -4,7 +4,6 @@
 -->
 
 <script setup lang="ts">
-import { t } from '@nextcloud/l10n'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
@@ -20,6 +19,7 @@ import TripMap from '../components/TripMap.vue'
 import TripPhotoMoves from '../components/TripPhotoMoves.vue'
 import { useStopEditing } from '../composables/useStopEditing.ts'
 import { useTripStops } from '../composables/useTripStops.ts'
+import { t } from '../l10n.ts'
 import { logger } from '../logger.ts'
 import { photoMoves } from '../models/tripStops.ts'
 import { reportError } from '../reportError.ts'

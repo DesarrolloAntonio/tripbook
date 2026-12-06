@@ -9,11 +9,12 @@ import type { MapPosition } from '../models/mapPosition.ts'
 import type { LatLon } from '../utils/geo.ts'
 import type { MappablePlace } from '../utils/mapPlacePopup.ts'
 
-import { t } from '@nextcloud/l10n'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import MapOffIcon from 'vue-material-design-icons/MapMarkerOffOutline.vue'
+import { t } from '../l10n.ts'
 import { logger } from '../logger.ts'
+import { isSameMapPosition } from '../models/mapPosition.ts'
 import { reportError } from '../reportError.ts'
 import { useCategoriesStore } from '../stores/categories.ts'
 import { addCategoryIcons } from '../utils/categoryIcons.ts'
@@ -30,6 +31,8 @@ const props = defineProps<{
 	styleUrl: string
 	/** Where to start; null fits the places once they are known. */
 	initialPosition: MapPosition | null
+	/** Where to look from then on: the map goes there whenever this changes to another view than its own. */
+	lookAt?: MapPosition | null
 	/** A small picture of a place: no panning, zooming or controls. */
 	staticView?: boolean
 	/** Choosing a location: a click or dropping the pin emits `pick`. */
@@ -100,6 +103,7 @@ onBeforeUnmount(() => {
 // A category recolored or deleted changes the markers of its places.
 watch(() => [props.places, props.home, categories.items], showData)
 watch(() => props.pin, (pin) => pinMarker?.show(pin))
+watch(() => props.lookAt, goTo)
 
 function onStyleLoaded(): void {
 	if (map === undefined) {
@@ -142,11 +146,25 @@ function fitPlacesOnce(): void {
 	map?.fitBounds(bounds, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, animate: false })
 }
 
+function currentPosition(view: MapLibreMap): MapPosition {
+	const { lat, lng } = view.getCenter()
+	return { lat, lon: lng, zoom: view.getZoom() }
+}
+
 function announcePosition(): void {
 	if (map !== undefined) {
-		const { lat, lng } = map.getCenter()
-		emit('move', { lat, lon: lng, zoom: map.getZoom() })
+		emit('move', currentPosition(map))
 	}
+}
+
+/** Not when the position is the map's own, coming back from whoever keeps it. */
+function goTo(position: MapPosition | null | undefined): void {
+	if (map === undefined || position === null || position === undefined || isSameMapPosition(position, currentPosition(map))) {
+		return
+	}
+	// The places must not take the view back when they arrive.
+	fitPending = false
+	map.jumpTo({ center: [position.lon, position.lat], zoom: position.zoom })
 }
 
 function selectPlace(event: MapLayerMouseEvent): void {

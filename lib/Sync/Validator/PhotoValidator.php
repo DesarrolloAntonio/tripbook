@@ -17,6 +17,8 @@ use OCA\Tripbook\Sync\Uuid;
  * fileId and mime are set by the server when the content is uploaded, never by clients.
  */
 final class PhotoValidator implements EntityValidator {
+	/** What the column holds: a signed 32-bit integer. */
+	public const int MAX_POSITION = 2_147_483_647;
 	public const int MAX_CAPTION_LENGTH = 512;
 	public const int MAX_ATTRIBUTION_LENGTH = 512;
 
@@ -35,7 +37,7 @@ final class PhotoValidator implements EntityValidator {
 			try {
 				$normalized[$field] = match ($field) {
 					'placeId' => $this->placeId($value, $current),
-					'position' => is_int($value) && $value >= 0 ? $value : throw new \DomainException('must be an integer >= 0'),
+					'position' => is_int($value) && $value >= 0 && $value <= self::MAX_POSITION ? $value : throw new \DomainException('must be an integer from 0 to ' . self::MAX_POSITION),
 					'caption' => $this->optionalText($value, self::MAX_CAPTION_LENGTH),
 					'attribution' => $this->optionalText($value, self::MAX_ATTRIBUTION_LENGTH),
 					'sourceUrl' => UrlField::validate($value),

@@ -6,9 +6,9 @@
 <script setup lang="ts">
 import type { Collection } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import InlineEditableText from './InlineEditableText.vue'
 import { useCollectionEditing } from '../composables/useCollectionEditing.ts'
+import { t } from '../l10n.ts'
 
 defineProps<{
 	collection: Collection
@@ -18,7 +18,8 @@ const { rename, describe } = useCollectionEditing()
 </script>
 
 <template>
-	<header class="collection-header">
+	<!-- Keyed: an edit begun on one collection is not carried over to the next one shown. -->
+	<header :key="collection.id" class="collection-header">
 		<InlineEditableText :value="collection.name" :label="t('tripbook', 'Collection name')" @save="rename(collection, $event)">
 			<h2 class="collection-header__name">
 				{{ collection.name }}

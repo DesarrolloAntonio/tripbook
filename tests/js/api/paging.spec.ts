@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { fetchAllPages, fetchUpTo, MAX_PAGE_SIZE } from '../../../src/api/paging.ts'
+import { fetchAllPages, fetchRange, fetchUpTo, MAX_PAGE_SIZE } from '../../../src/api/paging.ts'
 
 /** A source of `total` numbers, served in pages. */
 function source(total: number) {
@@ -28,5 +28,16 @@ describe('paging', () => {
 
 		expect(result.items).toHaveLength(MAX_PAGE_SIZE)
 		expect(result.truncated).toBe(false)
+	})
+
+	it('fetchRange reads the items asked for from an offset on, in as many pages as they take', async () => {
+		const range = await fetchRange(source(MAX_PAGE_SIZE * 3), 7, MAX_PAGE_SIZE + 2)
+
+		expect(range).toHaveLength(MAX_PAGE_SIZE + 2)
+		expect([range[0], range.at(-1)]).toEqual([7, MAX_PAGE_SIZE + 8])
+	})
+
+	it('fetchRange ends where the source does', async () => {
+		expect(await fetchRange(source(10), 7, 20)).toEqual([7, 8, 9])
 	})
 })

@@ -60,7 +60,9 @@ A place link pasted in Talk or Text shows as a card:
 - **Moving your data**: the Nextcloud *User migration* app exports and imports
   your categories, collections, places, photo links and home point together with your
   files, so you can move to another Nextcloud server (import needs an account
-  without Tripbook data; travel times are recalculated afterwards).
+  without Tripbook data; travel times are recalculated afterwards). An import
+  links each photo to the file at the path its archive names, so import only
+  archives you exported yourself: deleting a photo moves its file to the trash.
 - **Databases**: SQLite, MySQL/MariaDB and PostgreSQL, all tested.
 - Daily cleanup of old tombstones, push results, stale sync clients and
   autofill drafts; autofill requests stuck for 30 minutes are ended every
@@ -149,7 +151,7 @@ IP address and the area of the map being viewed, and **Wikimedia**
 suggestions of the autofill. Photos of places are served by the Nextcloud
 server. Point `map_style_url` at a self-hosted style to keep map views private.
 
-Requests carry the User-Agent `Tripbook-Nextcloud-App/<version>` and no user
+Requests carry the User-Agent `Tripbook-Nextcloud-App/<version> (+<repository URL>)` and no user
 name or other identifier, but the services see the server's IP address and can
 log what they receive. The defaults are the public OpenStreetMap community
 instances, which have their own usage policies and are not meant for heavy
@@ -187,7 +189,8 @@ database (`~/nc35-mysql`, `~/nc35-pgsql`) with this repository linked as
 the symlink.
 
 To look at the app in a browser instead, copy `.env.example` to `.env`, edit it
-and run `docker compose -f compose.dev.yaml up -d`.
+and run `docker compose -f compose.dev.yaml up -d`. It listens on this machine only, unless
+`NEXTCLOUD_BIND` in `.env` names another address.
 
 To fill an account with demo data (twelve famous European places with a
 credited photo from Wikimedia Commons each, or generated placeholders when
@@ -196,7 +199,7 @@ home in Munich), serve the install, for example with
 `php -S localhost:8089 -t ~/nc35`, and run:
 
 ```bash
-php scripts/seed-demo.php http://localhost:8089     # NC_USER / NC_PASS, default admin / admin
+php scripts/seed-demo.php http://localhost:8089     # NC_USER / NC_PASS; on this machine they default to admin / admin
 ```
 
 The script can be run again: it only adds what is missing. Drive times appear
@@ -214,7 +217,12 @@ npm run lint                # ESLint
 npm run stylelint           # Stylelint
 npm run test                # Vitest unit tests (tests/js)
 npm run test:e2e            # Playwright end-to-end and accessibility tests (tests/e2e)
+composer test:coverage      # both PHPUnit suites with coverage (needs pcov or Xdebug) into build/coverage
+npm run test:coverage       # Vitest with coverage into build/coverage/js
 ```
+
+The Coverage workflow writes both to the summary of every run. Code that the integration
+tests reach only over HTTP runs in a web server and is not counted in the PHP figures.
 
 `tests/bootstrap.php` finds Nextcloud through `NEXTCLOUD_ROOT` (default `~/nc35`).
 

@@ -5,7 +5,7 @@
 
 import type { TripStop } from '../models/tripStops.ts'
 
-import { t } from '@nextcloud/l10n'
+import { t } from '../l10n.ts'
 
 /** The name of the stop, or "Stop 3" while it has none. */
 export function stopTitle(stop: TripStop): string {

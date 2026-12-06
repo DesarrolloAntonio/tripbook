@@ -7,9 +7,9 @@
 import type { PlaceFilter } from '../api/places.ts'
 import type { FilterKey } from '../models/placeQuery.ts'
 
-import { t } from '@nextcloud/l10n'
 import { computed } from 'vue'
 import NcChip from '@nextcloud/vue/components/NcChip'
+import { t } from '../l10n.ts'
 import { driveTimeLabel, ratingLabel, statusLabel } from '../models/filterOptions.ts'
 import { activeFilterKeys } from '../models/placeQuery.ts'
 import { useCategoriesStore } from '../stores/categories.ts'

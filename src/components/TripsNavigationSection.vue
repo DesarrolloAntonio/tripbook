@@ -4,13 +4,13 @@
 -->
 
 <script setup lang="ts">
-import { t } from '@nextcloud/l10n'
 import { onMounted, ref } from 'vue'
 import NcAppNavigationCaption from '@nextcloud/vue/components/NcAppNavigationCaption'
 import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
 import TripIcon from 'vue-material-design-icons/BagSuitcaseOutline.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import NewTripDialog from './NewTripDialog.vue'
+import { t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { reportError } from '../reportError.ts'
 import { RouteName } from '../routeNames.ts'

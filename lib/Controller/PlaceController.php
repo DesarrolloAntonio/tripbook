@@ -63,7 +63,7 @@ final class PlaceController extends OCSController {
 	 * @param ?string $status Only this status: planned or visited
 	 * @param ?string $collection Only places with a live membership in this collection id
 	 * @param ?string $tag Only places with this tag (exact, case-insensitive)
-	 * @param ?string $search Case-insensitive text found in the name, location text or description
+	 * @param ?string $search Text found, whatever its case and accents, in the name, location text or description
 	 * @param ?int $minRating Only places rated at least this (1 to 5); unrated places never match
 	 * @param ?int $maxDriveSeconds Only places at most this many seconds from home; places without a drive time never match
 	 * @param 'name'|'updated'|'rating'|'travel' $sort Sort key; unrated places and places without a drive time come last

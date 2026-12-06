@@ -102,13 +102,14 @@ final class AutofillService {
 
 	/**
 	 * Finishes a request that waited for the AI with the fields it drafted ([] when it failed:
-	 * the draft is then what the web gave).
+	 * the draft is then what the web gave). Only the user the request is of can finish it: a
+	 * task of somebody else that names its id is not its answer.
 	 *
 	 * @param array<string, mixed> $aiFields valid place fields
 	 */
-	public function completeWithAi(string $id, array $aiFields): void {
+	public function completeWithAi(string $userId, string $id, array $aiFields): void {
 		$request = $this->runningRequest($id);
-		if ($request === null || $request->draft === null) {
+		if ($request === null || $request->draft === null || $request->userId !== $userId) {
 			return;
 		}
 		$draft = Draft::restore($request->draft, $request->sources ?? []);
@@ -138,7 +139,7 @@ final class AutofillService {
 		if ($request->draft === null) {
 			$this->save($request, AutofillRequest::FAILED, null);
 		} else {
-			$this->completeWithAi($id, []);
+			$this->completeWithAi($request->userId, $id, []);
 		}
 	}
 
@@ -149,6 +150,11 @@ final class AutofillService {
 
 	/** @param AutofillRequest::RUNNING|AutofillRequest::DONE|AutofillRequest::FAILED $status */
 	private function save(AutofillRequest $request, string $status, ?Draft $draft): void {
+		// The lookups and the AI take long. A request that ended meanwhile (it timed out) stays
+		// as it ended: its client has been told so.
+		if ($this->runningRequest($request->id) === null) {
+			return;
+		}
 		$request->status = $status;
 		$request->draft = $draft?->toArray();
 		$request->sources = $draft?->sources();

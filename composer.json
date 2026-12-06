@@ -25,6 +25,11 @@
 		"psalm": "psalm --threads=1 --no-cache",
 		"openapi": "generate-spec",
 		"rector": "rector && composer cs:fix",
+		"test:coverage": [
+			"mkdir -p build/coverage",
+			"phpunit -c tests/phpunit.xml --coverage-text=build/coverage/php-unit.txt --only-summary-for-coverage-text",
+			"phpunit -c tests/phpunit.integration.xml --coverage-text=build/coverage/php-integration.txt --only-summary-for-coverage-text"
+		],
 		"test:integration": "phpunit -c tests/phpunit.integration.xml --colors=always --fail-on-warning --fail-on-risky",
 		"test:unit": "phpunit -c tests/phpunit.xml --colors=always --fail-on-warning --fail-on-risky"
 	},

@@ -6,7 +6,6 @@
 <script setup lang="ts">
 import type { Category } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import { computed, ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
@@ -15,6 +14,7 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import CategoryStylePicker from './CategoryStylePicker.vue'
 import { useCategoryEditing } from '../composables/useCategoryEditing.ts'
+import { t } from '../l10n.ts'
 import { MAX_CATEGORY_NAME_LENGTH } from '../models/category.ts'
 import { categoryColorLabel, categoryIconLabel } from '../models/categoryStyleLabels.ts'
 import { ICON_SIZE } from '../models/ui.ts'

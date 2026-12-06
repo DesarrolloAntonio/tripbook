@@ -6,7 +6,6 @@
 <script setup lang="ts">
 import type { Trip, TripPhoto } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import { computed, ref } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
@@ -14,6 +13,7 @@ import NcDialog from '@nextcloud/vue/components/NcDialog'
 import DeleteIcon from 'vue-material-design-icons/TrashCanOutline.vue'
 import InlineEditableText from './InlineEditableText.vue'
 import { tripPhotoPreviewUrl } from '../api/trips.ts'
+import { t } from '../l10n.ts'
 import { groupByDay, tripRange } from '../models/trip.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { formatTripRange } from '../utils/formatTripDates.ts'
@@ -61,7 +61,8 @@ function rename(name: string): void {
 </script>
 
 <template>
-	<header class="trip-header">
+	<!-- Keyed: an edit begun on one trip is not carried over to the next one shown. -->
+	<header :key="props.trip.id" class="trip-header">
 		<img
 			v-if="coverId && !coverMissing"
 			class="trip-header__cover"

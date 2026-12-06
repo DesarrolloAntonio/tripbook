@@ -5,7 +5,7 @@
 
 import type { PlaceTravel } from '../api/types.ts'
 
-import { n, t } from '@nextcloud/l10n'
+import { n, t } from '../l10n.ts'
 
 const SECONDS_PER_MINUTE = 60
 const MINUTES_PER_HOUR = 60

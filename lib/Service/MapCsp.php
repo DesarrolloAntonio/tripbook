@@ -41,7 +41,7 @@ final class MapCsp {
 
 	/** @return list<string> */
 	private function mapHosts(): array {
-		$style = $this->config->getValueString(Application::APP_ID, ConfigLexicon::MAP_STYLE_URL, ConfigLexicon::MAP_STYLE_URL_DEFAULT);
+		$style = ServiceUrl::of($this->config, ConfigLexicon::MAP_STYLE_URL, ConfigLexicon::MAP_STYLE_URL_DEFAULT);
 		$extra = $this->config->getValueString(Application::APP_ID, ConfigLexicon::MAP_EXTRA_DOMAINS);
 
 		$hosts = [];

@@ -70,6 +70,19 @@ describe('PlacesBanner', () => {
 		expect(creditOf(wrapper)).toBe('Lake Bled')
 	})
 
+	it('announces the place to screen readers only while the user is the one changing it', async () => {
+		const wrapper = mountBanner()
+		const announcing = () => wrapper.get('.places-banner__credit').attributes('aria-live')
+		await vi.advanceTimersByTimeAsync(0)
+		expect(announcing()).toBe('off')
+
+		await wrapper.trigger('focusin')
+		expect(announcing()).toBe('polite')
+
+		await wrapper.trigger('focusout')
+		expect(announcing()).toBe('off')
+	})
+
 	it('jumps to a cover from its dot', async () => {
 		const wrapper = mountBanner()
 

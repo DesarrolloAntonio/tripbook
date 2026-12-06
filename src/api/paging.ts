@@ -23,6 +23,19 @@ export async function fetchUpTo<T>(fetchPage: (limit: number, offset: number) =>
 	return { items: all.slice(0, maxItems), truncated: all.length > maxItems }
 }
 
+/** Fetches `count` items from `offset` on, in pages of at most `MAX_PAGE_SIZE`; fewer when the list ends before. */
+export async function fetchRange<T>(fetchPage: (limit: number, offset: number) => Promise<T[]>, offset: number, count: number): Promise<T[]> {
+	const range: T[] = []
+	let page: T[]
+	let limit: number
+	do {
+		limit = Math.min(MAX_PAGE_SIZE, count - range.length)
+		page = await fetchPage(limit, offset + range.length)
+		range.push(...page)
+	} while (page.length === limit && range.length < count)
+	return range
+}
+
 export async function fetchAllPages<T>(fetchPage: (limit: number, offset: number) => Promise<T[]>): Promise<T[]> {
 	return (await fetchUpTo(fetchPage, Number.POSITIVE_INFINITY)).items
 }

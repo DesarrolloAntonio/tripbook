@@ -7,9 +7,9 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Http;
 
-use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\ConfigLexicon;
 use OCA\Tripbook\Exception\NoRoute;
+use OCA\Tripbook\Service\ServiceUrl;
 use OCP\AppFramework\Http;
 use OCP\IAppConfig;
 
@@ -64,7 +64,7 @@ class OsrmClient {
 	 * @throws NoRoute
 	 */
 	private function ask(array $points, string $query): ?array {
-		$base = rtrim($this->config->getValueString(Application::APP_ID, ConfigLexicon::OSRM_URL, ConfigLexicon::OSRM_URL_DEFAULT), '/');
+		$base = rtrim(ServiceUrl::of($this->config, ConfigLexicon::OSRM_URL, ConfigLexicon::OSRM_URL_DEFAULT), '/');
 		// OSRM takes longitude first.
 		$path = implode(';', array_map(static fn (array $point): string => self::coordinate($point[1]) . ',' . self::coordinate($point[0]), $points));
 		// OSRM says that it found no route with a 400.

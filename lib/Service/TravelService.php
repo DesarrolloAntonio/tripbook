@@ -187,14 +187,15 @@ final class TravelService {
 	 * Writes the travel row with a new version; nothing (and no version) when it would not change.
 	 *
 	 * @param array{0: array{lat: float, lon: float}, 1: array{lat: float, lon: float}}|null $basis
-	 *                                                                                              home and destination the values were computed for: when either changed meanwhile the
-	 *                                                                                              write is dropped (the change queued a newer calculation)
+	 *                                                                                              home and destination the values were computed for, null when there was no drive to
+	 *                                                                                              compute. When either changed meanwhile the write is dropped: the caller worked on
+	 *                                                                                              an old copy, and the change queued a newer calculation.
 	 */
 	private function store(string $userId, string $placeId, string $status, ?int $durationS, ?int $distanceM, ?array $basis): void {
 		$this->connection->beginTransaction();
 		try {
 			$version = $this->clock->next($userId);
-			if ($basis !== null && !$this->basisIsCurrent($userId, $placeId, $basis)) {
+			if ($this->basis($userId, $placeId) !== $basis) {
 				$this->connection->rollBack();
 				return;
 			}
@@ -224,12 +225,18 @@ final class TravelService {
 		$this->previews->invalidate($placeId);
 	}
 
-	/** @param array{0: array{lat: float, lon: float}, 1: array{lat: float, lon: float}} $basis */
-	private function basisIsCurrent(string $userId, string $placeId, array $basis): bool {
+	/**
+	 * Home and destination of the drive to the place as they are now; null when there is no
+	 * drive to compute (no home, or no place with coordinates).
+	 *
+	 * @return array{0: array{lat: float, lon: float}, 1: array{lat: float, lon: float}}|null
+	 */
+	private function basis(string $userId, string $placeId): ?array {
+		$home = $this->home($userId);
 		$place = $this->places->findOwned($userId, $placeId);
-		$target = $place === null || $place->deleted || $place->latitude === null || $place->longitude === null
-			? null
-			: ['lat' => $place->latitude, 'lon' => $place->longitude];
-		return $this->home($userId) === $basis[0] && $target === $basis[1];
+		if ($home === null || $place === null || $place->deleted || $place->latitude === null || $place->longitude === null) {
+			return null;
+		}
+		return [$home, ['lat' => $place->latitude, 'lon' => $place->longitude]];
 	}
 }

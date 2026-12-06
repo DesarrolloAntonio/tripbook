@@ -49,7 +49,7 @@ final class CollectionController extends OCSController {
 	 *
 	 * Live collections of the user ordered by name.
 	 *
-	 * @param ?string $search Case-insensitive text found in the name or description
+	 * @param ?string $search Text found, whatever its case and accents, in the name or description
 	 * @param int<1, 500> $limit Page size
 	 * @param int<0, max> $offset Collections to skip
 	 * @return DataResponse<Http::STATUS_OK, list<TripbookSyncCollection>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, TripbookError, array{}>

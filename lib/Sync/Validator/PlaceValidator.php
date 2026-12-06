@@ -194,6 +194,16 @@ final class PlaceValidator implements EntityValidator {
 		return $value;
 	}
 
+	/** @return ?string the tag as it is stored (trimmed); null when it is not a text of 1 to 64 characters */
+	public static function tag(mixed $tag): ?string {
+		if (!is_string($tag) || !mb_check_encoding($tag, 'UTF-8')) {
+			return null;
+		}
+		$tag = trim($tag);
+		$length = mb_strlen($tag);
+		return $length < 1 || $length > self::MAX_TAG_LENGTH ? null : $tag;
+	}
+
 	/** @return list<string> */
 	private function tags(mixed $value): array {
 		if (!is_array($value) || !array_is_list($value)) {
@@ -206,14 +216,9 @@ final class PlaceValidator implements EntityValidator {
 		$seen = [];
 		/** @psalm-suppress MixedAssignment */
 		foreach ($value as $tag) {
-			if (!is_string($tag) || !mb_check_encoding($tag, 'UTF-8')) {
-				throw new \DomainException('must be a list of strings');
-			}
-			$tag = trim($tag);
-			$length = mb_strlen($tag);
-			if ($length < 1 || $length > self::MAX_TAG_LENGTH) {
-				throw new \DomainException('each tag must be 1-' . self::MAX_TAG_LENGTH . ' characters');
-			}
+			$tag = self::tag($tag) ?? throw new \DomainException(is_string($tag) && mb_check_encoding($tag, 'UTF-8')
+				? 'each tag must be 1-' . self::MAX_TAG_LENGTH . ' characters'
+				: 'must be a list of strings');
 			$key = mb_strtolower($tag);
 			if (isset($seen[$key])) {
 				throw new \DomainException('duplicate tag: ' . $tag);

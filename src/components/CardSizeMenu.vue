@@ -4,12 +4,12 @@
 -->
 
 <script setup lang="ts">
-import { t } from '@nextcloud/l10n'
 import NcActionCaption from '@nextcloud/vue/components/NcActionCaption'
 import NcActionRadio from '@nextcloud/vue/components/NcActionRadio'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import CardSizeIcon from 'vue-material-design-icons/ViewGridOutline.vue'
 import { useCardSize } from '../composables/useCardSize.ts'
+import { t } from '../l10n.ts'
 import { CARD_SIZES, cardSizeLabel } from '../models/cardSize.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 

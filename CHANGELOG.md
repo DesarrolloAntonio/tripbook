@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With the public Nominatim server the location search of the place form waits for Enter instead
   of searching while typing, and the whole instance sends it at most one request a second, as its
   usage policy asks. A Nominatim server of your own still searches as you type
+- Requests to OpenStreetMap and Wikimedia services tell where to reach the makers of the app (the
+  repository), as their usage policies ask
 
 ### Fixed
 
@@ -43,6 +45,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Going to another filter and back before its places arrived showed those places under the first filter
 - A place created over the map was missing from the grid (and the other way round) until the filter changed
 - The place form asks before closing with unsaved changes; Esc, a click outside or the Back button lost them
+- Names sort and are found the same on every database: "avila" comes before "Zaragoza", and a
+  search for "avila" finds "Ávila", in places, collections and categories
+- After moving the home no drive time measured from the old one is shown while the new ones are
+  computed, and a calculation that got lost is taken up again the next day
+- Autofill no longer takes a Wikipedia article about another place of the same name far away, nor a
+  disambiguation page
+- An upload is stored as the kind of image its content is, whatever type the browser declared
+- Renaming a tag follows the rules of a tag (trimmed, at most 64 characters) and refreshes link previews
+- The API answers 400 instead of a server error to a field named like a number, a photo position
+  out of range, a search that grows too long in lower case and, on a MySQL without `utf8mb4`, to
+  an emoji it could not store
+- An empty or unusable service URL in the admin settings means the default service instead of breaking the map or the search
+- Renaming the home without moving it no longer computes every drive time again
+- Importing your data never links a photo to the file of another photo
+- A finished or failed autofill is not reopened by a late answer of the AI, nor finished by the task of another user
+- Tags that differ in an emoji or another sign ("c++", "c#") are no longer offered to be merged in the settings
+- A change made in the sidebar just before opening another place is saved to the place it was made on
+- "New place" in an empty collection adds the place to that collection
+- Scrolling on after editing a place skips or repeats no place in a long list
+- Names with `&`, `<` or `>` read as written in dialogs, labels and notices instead of as `&amp;`, `&lt;`, `&gt;`
+- An edit left open in the header of a collection or a trip is not saved to the next one shown
+- "Show on map" and the Back and Forward buttons move the map when it is already open
+- New photos go after the last one also when others were deleted before
+- The licence of a suggested photo is no link when Wikimedia Commons gives it no page
+- A caption that could not be saved is sent again at the next attempt
+- A failed reload after deleting a category or rewriting a tag is told instead of leaving the lists stale without a word
+- The banner announces its place to screen readers when you change it, not every six seconds
+
+### Security
+
+- The development Nextcloud of `compose.dev.yaml` listens on this machine only unless `NEXTCLOUD_BIND`
+  says otherwise, and the demo seeder tries the development account on this machine only
+- The server that signs a release is pinned to a commit, and the tarball is built from the commit, not from the working tree
 
 ## [0.4.0] - 2026-12-03
 

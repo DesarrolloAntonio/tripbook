@@ -39,7 +39,7 @@ final class PageConfig {
 	 */
 	public function forUser(string $userId): array {
 		return [
-			'mapStyleUrl' => $this->config->getValueString(Application::APP_ID, ConfigLexicon::MAP_STYLE_URL, ConfigLexicon::MAP_STYLE_URL_DEFAULT),
+			'mapStyleUrl' => ServiceUrl::of($this->config, ConfigLexicon::MAP_STYLE_URL, ConfigLexicon::MAP_STYLE_URL_DEFAULT),
 			'autofillEnabled' => $this->autofill->isEnabled(),
 			'aiAvailable' => $this->autofill->isAiAvailableFor($userId),
 			'homeSet' => $this->userStates->find($userId)?->hasHome() === true,

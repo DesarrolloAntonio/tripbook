@@ -6,9 +6,9 @@
 <script setup lang="ts">
 import type { LatLon } from '../utils/geo.ts'
 
-import { t } from '@nextcloud/l10n'
 import { computed, ref, watch } from 'vue'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
+import { t } from '../l10n.ts'
 import { formatLatLon, parseLatLon } from '../utils/geo.ts'
 
 const props = defineProps<{

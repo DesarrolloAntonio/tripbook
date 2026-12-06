@@ -13,6 +13,8 @@ use OCA\Tripbook\Service\Distance;
  * The page summary Wikipedia returns for an article.
  */
 final readonly class WikipediaPage {
+	private const string DISAMBIGUATION = 'disambiguation';
+
 	public function __construct(
 		public string $title,
 		public string $summary,
@@ -30,7 +32,8 @@ final readonly class WikipediaPage {
 		$title = JsonNode::string($summary, 'title');
 		$extract = JsonNode::string($summary, 'extract');
 		$url = JsonNode::string($summary, 'content_urls', 'desktop', 'page');
-		if ($title === null || $extract === null || $url === null) {
+		// A disambiguation page lists articles; it is about no place.
+		if ($title === null || $extract === null || $url === null || JsonNode::string($summary, 'type') === self::DISAMBIGUATION) {
 			return null;
 		}
 		return new self(
@@ -41,6 +44,10 @@ final readonly class WikipediaPage {
 			lat: JsonNode::float($summary, 'coordinates', 'lat'),
 			lon: JsonNode::float($summary, 'coordinates', 'lon'),
 		);
+	}
+
+	public function isLocated(): bool {
+		return $this->lat !== null && $this->lon !== null;
 	}
 
 	public function isWithinKm(float $lat, float $lon, float $radiusKm): bool {

@@ -159,6 +159,21 @@ describe('PhotosTab', () => {
 		expect(updatePhoto).toHaveBeenCalledOnce()
 	})
 
+	it('keeps a caption that could not be saved as typed and saves it at the next attempt', async () => {
+		vi.mocked(updatePhoto).mockRejectedValueOnce(new Error('offline'))
+		const wrapper = await mountTab()
+		const field = wrapper.findAll('input[type="text"]')[1]
+		await field?.setValue('At sunset')
+		await field?.trigger('blur')
+		await flushPromises()
+
+		await field?.trigger('blur')
+		await flushPromises()
+
+		expect((field?.element as HTMLInputElement).value).toBe('At sunset')
+		expect(updatePhoto).toHaveBeenCalledTimes(2)
+	})
+
 	it('does not save a caption that was not edited', async () => {
 		const wrapper = await mountTab()
 

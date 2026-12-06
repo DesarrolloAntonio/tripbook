@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Db;
 
+use OCA\Tripbook\Sync\ApplyResult;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
@@ -23,6 +24,12 @@ final class PushResultStore {
 	/** Results are kept this long, then purged by the PurgeTombstones job. */
 	public const int RETENTION_DAYS = 30;
 
+	/**
+	 * An applied result larger than this is stored without its row (a long description would
+	 * otherwise be kept once per edit for the whole retention): the replay then tells the
+	 * client that it was applied and with which version, and the next pull brings the row.
+	 */
+	public const int MAX_APPLIED_RESULT_BYTES = 8192;
 	/** Ids per IN list (Oracle limit). */
 	private const int BATCH = 1000;
 
@@ -40,10 +47,20 @@ final class PushResultStore {
 				'client_id' => $qb->createNamedParameter($clientId),
 				'mutation_id' => $qb->createNamedParameter($mutationId, IQueryBuilder::PARAM_INT),
 				'user_id' => $qb->createNamedParameter($userId),
-				'result' => $qb->createNamedParameter(json_encode($result, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION | JSON_INVALID_UTF8_SUBSTITUTE)),
+				'result' => $qb->createNamedParameter(self::encoded($result)),
 				'created_at' => $qb->createNamedParameter($createdAt, IQueryBuilder::PARAM_DATETIME_IMMUTABLE),
 			])
 			->executeStatement();
+	}
+
+	/** @param StoredResult $result */
+	private static function encoded(array $result): string {
+		$flags = JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION | JSON_INVALID_UTF8_SUBSTITUTE;
+		$json = json_encode($result, $flags);
+		if ($result['status'] === ApplyResult::APPLIED && strlen($json) > self::MAX_APPLIED_RESULT_BYTES) {
+			return json_encode(['server' => null] + $result, $flags);
+		}
+		return $json;
 	}
 
 	/** @return StoredResult|null null when there is none (never stored, or purged) or it is unreadable */

@@ -29,6 +29,10 @@ final class CollectionMembershipControllerTest extends OcsHttpTestCase {
 		$this->assertSame(['Sur', 'Zona'], $names($this->request('GET', '/collections')));
 		$this->assertSame(['Zona'], $names($this->request('GET', '/collections?search=MONTA')));
 		$this->assertSame(['Zona'], $names($this->request('GET', '/collections?limit=1&offset=1')));
+		$this->request('POST', '/collections', ['name' => 'álava']);
+		$this->assertSame(['álava', 'Sur', 'Zona'], $names($this->request('GET', '/collections')), 'by name as a person reads it, on every database');
+		$this->assertSame(['álava'], $names($this->request('GET', '/collections?search=ALAVA')));
+		$this->assertSame(['Zona'], $names($this->request('GET', '/collections?search=' . rawurlencode('MONTAÑA'))));
 
 		$this->assertSame(404, $this->request('GET', '/collections/' . $id, null, [], $this->otherUserId)['status']);
 		$this->assertSame(200, $this->request('DELETE', '/collections/' . $id)['status']);
@@ -67,6 +71,21 @@ final class CollectionMembershipControllerTest extends OcsHttpTestCase {
 		$this->assertSame(404, $this->request('GET', '/memberships/' . $id)['status']);
 		$this->assertCount(0, $this->request('GET', '/memberships')['data']);
 		$this->assertSame(201, $this->request('POST', '/memberships', $body)['status'], 'a pair can be added again after deleting it');
+	}
+
+	public function testTheListingsHoldOnlyTheRowsOfTheUserAsking(): void {
+		$mine = $this->request('POST', '/collections', ['name' => 'Mine'])['data'];
+		$theirPlace = $this->request('POST', '/places', ['name' => 'Theirs'], [], $this->otherUserId)['data'];
+		$theirs = $this->request('POST', '/collections', ['name' => 'Theirs', 'description' => 'Mine too?'], [], $this->otherUserId)['data'];
+		$theirMembership = $this->request('POST', '/memberships', ['placeId' => $theirPlace['id'], 'collectionId' => $theirs['id']], [], $this->otherUserId);
+		$this->assertSame(201, $theirMembership['status']);
+
+		$this->assertSame([$mine['id']], array_column($this->request('GET', '/collections')['data'], 'id'));
+		$this->assertSame([$mine['id']], array_column($this->request('GET', '/collections?search=mine')['data'], 'id'));
+		$this->assertSame([], $this->request('GET', '/memberships')['data']);
+		$this->assertSame([], $this->request('GET', '/memberships?placeId=' . $theirPlace['id'])['data']);
+		$this->assertSame([], $this->request('GET', '/memberships?collectionId=' . $theirs['id'])['data']);
+		$this->assertSame([$theirMembership['data']['id']], array_column($this->request('GET', '/memberships', null, [], $this->otherUserId)['data'], 'id'));
 	}
 
 	public function testMembershipStatusMapping(): void {

@@ -11,10 +11,12 @@ use OCA\Tripbook\AppInfo\Application;
 use OCP\App\IAppManager;
 
 /**
- * How the app introduces itself to external services (Wikimedia and OSM policies ask for it).
+ * How the app introduces itself to external services. The policies of Wikimedia and OSM ask for
+ * the name of the application and a way to reach who makes it: the repository, where issues
+ * are read.
  */
 final class UserAgent {
 	public static function of(IAppManager $apps): string {
-		return 'Tripbook-Nextcloud-App/' . $apps->getAppVersion(Application::APP_ID);
+		return sprintf('Tripbook-Nextcloud-App/%s (+%s)', $apps->getAppVersion(Application::APP_ID), Application::REPOSITORY_URL);
 	}
 }

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { t } from '@nextcloud/l10n'
+import { t } from '../l10n.ts'
 
 /** What an icon of a custom category shows, for the people who cannot see it (the picker). */
 export function categoryIconLabel(icon: string): string {

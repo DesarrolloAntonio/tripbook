@@ -5,8 +5,8 @@
 
 import type { Collection, CollectionFields } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import { useRouter } from 'vue-router'
+import { t } from '../l10n.ts'
 import { reportError, reportSaveError } from '../reportError.ts'
 import { RouteName } from '../routeNames.ts'
 import { useCollectionsStore } from '../stores/collections.ts'

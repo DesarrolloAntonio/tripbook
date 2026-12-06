@@ -7,13 +7,13 @@
 import type { PlaceFilter } from '../api/places.ts'
 import type { PlaceSort } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import { computed, ref, watch } from 'vue'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import DriveTimeHint from './DriveTimeHint.vue'
 import FilterSelect from './FilterSelect.vue'
 import FiltersPopover from './FiltersPopover.vue'
 import { useDebouncedFn } from '../composables/useDebouncedFn.ts'
+import { t } from '../l10n.ts'
 import { sortChoices } from '../models/filterOptions.ts'
 
 const props = defineProps<{

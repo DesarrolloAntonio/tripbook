@@ -7,9 +7,9 @@ import type { MaybeRefOrGetter } from 'vue'
 import type { Photo } from '../api/types.ts'
 
 import { showError } from '@nextcloud/dialogs'
-import { t } from '@nextcloud/l10n'
 import { reactive, ref, toValue } from 'vue'
 import { createPhoto, deletePhoto, listPhotos, uploadPhotoContent } from '../api/photos.ts'
+import { t } from '../l10n.ts'
 import { logger } from '../logger.ts'
 import { mimeTypeOf, rejectionOf, uploadFailureMessage } from '../models/photoFile.ts'
 import { reportError } from '../reportError.ts'
@@ -71,7 +71,8 @@ export function usePhotoUpload(placeId?: MaybeRefOrGetter<string | undefined>, o
 		if (files.length === 0) {
 			return
 		}
-		let position = (await listPhotos(id)).length
+		// After the last photo, which is not where their number says once some were deleted.
+		let position = Math.max(-1, ...(await listPhotos(id)).map((photo) => photo.position)) + 1
 		for (const file of files) {
 			await uploadOne(id, file, position++)
 		}

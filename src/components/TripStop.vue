@@ -6,13 +6,13 @@
 <script setup lang="ts">
 import type { TripStop } from '../models/tripStops.ts'
 
-import { n, t } from '@nextcloud/l10n'
 import { computed } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import MergeIcon from 'vue-material-design-icons/CallMerge.vue'
 import InlineEditableText from './InlineEditableText.vue'
 import TripPhotoGrid from './TripPhotoGrid.vue'
+import { n, t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { formatTimeRange } from '../utils/formatTripDates.ts'
 import { stopAnchor, stopTitle } from '../utils/stopLabels.ts'

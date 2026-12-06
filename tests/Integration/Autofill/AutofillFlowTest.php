@@ -321,6 +321,33 @@ final class AutofillFlowTest extends TestCase {
 		$this->assertSame('running', $this->fetch($id)['status']);
 	}
 
+	public function testATaskOfAnotherUserDoesNotFinishTheRequest(): void {
+		$this->withAi(true);
+		$this->wiki->method('lookup')->willReturn(self::facts());
+		$id = $this->start($this->query);
+		$this->runQueuedJobs();
+
+		$foreign = new Task(TextToText::ID, ['input' => ''], Application::APP_ID, 'somebody-else', $id);
+		$foreign->setOutput(['output' => '{"description": "Not yours."}']);
+		(new AutofillTaskListener($this->service, $this->ai, new NullLogger()))->handle(new TaskSuccessfulEvent($foreign));
+
+		$this->assertSame('running', $this->fetch($id)['status']);
+	}
+
+	public function testARequestThatTimedOutStaysAsItEndedWhenItsAnswerComesLate(): void {
+		$this->withAi(true);
+		$this->wiki->method('lookup')->willReturn(self::facts());
+		$id = $this->start($this->query);
+		$this->runQueuedJobs();
+		$this->backdate($id, AutofillRequest::RUNNING_TIMEOUT_SECONDS + 60);
+		$this->expire();
+		$ended = $this->fetch($id);
+
+		$this->finishScheduledTasks('{"description": "Too late."}');
+
+		$this->assertSame($ended, $this->fetch($id));
+	}
+
 	public function testPipelineFailureMarksTheRequestFailed(): void {
 		$this->withAi(false);
 		$this->wiki->method('lookup')->willThrowException(new \RuntimeException('Wikipedia broke'));
@@ -458,6 +485,7 @@ final class AutofillFlowTest extends TestCase {
 	public function testInvalidInputReturns400(): void {
 		$this->assertSame(['query' => 'must have 1 to 200 characters'], self::errorsOf($this->controller()->create('   ', 'en')));
 		$this->assertSame(['query' => 'must have 1 to 200 characters'], self::errorsOf($this->controller()->create(str_repeat('a', 201), 'en')));
+		$this->assertSame(['query' => 'must have 1 to 200 characters'], self::errorsOf($this->controller()->create(str_repeat('İ', 150), 'en')), 'longer once in lower case');
 		$this->assertSame(['lang' => 'must be a language code such as "en" or "de_DE"'], self::errorsOf($this->controller()->create('tower', 'evil.example.org/#')));
 		$this->assertSame([], $this->queued);
 	}

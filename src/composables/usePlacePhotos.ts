@@ -6,9 +6,9 @@
 import type { Ref } from 'vue'
 import type { Photo } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import { ref, watch } from 'vue'
 import { deletePhoto, listPhotos, updatePhoto } from '../api/photos.ts'
+import { t } from '../l10n.ts'
 import { reportError } from '../reportError.ts'
 import { usePlacesStore } from '../stores/places.ts'
 
@@ -40,21 +40,27 @@ export function usePlacePhotos(placeId: Ref<string>) {
 		await Promise.all([load(), places.refresh(placeId.value).catch((error: unknown) => reportError(t('tripbook', 'Could not load the place'), error))])
 	}
 
-	/** Runs a photo write, then shows what the server has (also after a failure such as a 412). */
-	async function write(failureMessage: string, change: () => Promise<unknown>): Promise<void> {
+	/**
+	 * Runs a photo write, then shows what the server has (also after a failure such as a 412).
+	 * Tells whether the write was made.
+	 */
+	async function write(failureMessage: string, change: () => Promise<unknown>): Promise<boolean> {
+		let written = true
 		try {
 			await change()
 		} catch (error) {
+			written = false
 			reportError(failureMessage, error)
 		}
 		await refresh()
+		return written
 	}
 
-	function changeCaption(photo: Photo, caption: string): Promise<void> {
+	function changeCaption(photo: Photo, caption: string): Promise<boolean> {
 		return write(t('tripbook', 'Could not save the caption'), () => updatePhoto(photo.id, { caption: caption || null }, photo.version))
 	}
 
-	function remove(photo: Photo): Promise<void> {
+	function remove(photo: Photo): Promise<boolean> {
 		return write(t('tripbook', 'Could not delete the photo'), () => deletePhoto(photo.id))
 	}
 

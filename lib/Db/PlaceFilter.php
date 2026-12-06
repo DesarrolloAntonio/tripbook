@@ -30,7 +30,7 @@ final readonly class PlaceFilter {
 		public ?string $collectionId = null,
 		/** Exact match, case-insensitive. */
 		public ?string $tag = null,
-		/** Case-insensitive substring of name, location text or description. */
+		/** Substring of name, location text or description, whatever its case and accents. */
 		public ?string $search = null,
 		public ?int $minRating = null,
 		/** Only places whose known drive time is at most this; places without one never match. */

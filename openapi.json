@@ -2560,7 +2560,7 @@
                     {
                         "name": "search",
                         "in": "query",
-                        "description": "Case-insensitive text found in the name or description",
+                        "description": "Text found, whatever its case and accents, in the name or description",
                         "schema": {
                             "type": "string",
                             "nullable": true,
@@ -4174,7 +4174,7 @@
             "put": {
                 "operationId": "photo-upload-content",
                 "summary": "Upload the content of a photo",
-                "description": "The raw request body is the image (at most 25 MB) and Content-Type its type (the body is not described in this spec: the extractor has no raw-body request type). Uploading again replaces the content. The photo and its place get a new version. At most 600 uploads per 10 minutes and user (more gives 429).",
+                "description": "The raw request body is the image (at most 25 MB) and Content-Type its type, which the server checks against the bytes: what the image is, is what gets stored (the body is not described in this spec: the extractor has no raw-body request type). Uploading again replaces the content. The photo and its place get a new version. At most 600 uploads per 10 minutes and user (more gives 429).",
                 "tags": [
                     "photo"
                 ],
@@ -4345,7 +4345,7 @@
                         }
                     },
                     "415": {
-                        "description": "Content-Type is not image/jpeg, image/png, image/webp or image/heic",
+                        "description": "Content-Type, or the body itself, is not image/jpeg, image/png, image/webp or image/heic",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4603,7 +4603,7 @@
             "get": {
                 "operationId": "photo_crud-index",
                 "summary": "List the photos of a place",
-                "description": "Live photos ordered by position, then id.",
+                "description": "Live photos ordered by position, then id. As in pulls, `fileId` is null when the file is gone from Files.",
                 "tags": [
                     "photo_crud"
                 ],
@@ -5678,7 +5678,7 @@
                     {
                         "name": "search",
                         "in": "query",
-                        "description": "Case-insensitive text found in the name, location text or description",
+                        "description": "Text found, whatever its case and accents, in the name, location text or description",
                         "schema": {
                             "type": "string",
                             "nullable": true,

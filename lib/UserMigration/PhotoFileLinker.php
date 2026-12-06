@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace OCA\Tripbook\UserMigration;
 
 use OCA\Tripbook\BackgroundJob\LinkPhotoFiles;
+use OCA\Tripbook\Db\PhotoRepository;
 use OCA\Tripbook\Service\PhotoFiles;
 use OCA\Tripbook\Service\PhotoService;
 use OCP\BackgroundJob\IJobList;
@@ -20,6 +21,10 @@ use Psr\Log\LoggerInterface;
  * has finished. A photo without a file is a normal state of the app (an upload pending), so a
  * photo whose file is missing or cannot be used stays as it is and is logged; one photo's
  * failure never stops the others.
+ *
+ * The paths come from the archive, which is the user's own: a photo is linked to whatever
+ * image of theirs the archive names (they may have moved or renamed the file before the
+ * export), but never to the file of another photo.
  */
 final class PhotoFileLinker {
 	/** Photos per job, so that the job's arguments stay small. */
@@ -29,6 +34,7 @@ final class PhotoFileLinker {
 	public function __construct(
 		private readonly IJobList $jobs,
 		private readonly PhotoFiles $photoFiles,
+		private readonly PhotoRepository $photos,
 		private readonly PhotoService $photoService,
 		private readonly LoggerInterface $logger,
 	) {
@@ -48,6 +54,11 @@ final class PhotoFileLinker {
 				$file = $this->photoFiles->findByPath($userId, $path);
 				if ($file === null) {
 					$this->warn($userId, $photoId, $path, 'the file is not in Files');
+					continue;
+				}
+				// Deleting a photo trashes its file: two photos must never share one.
+				if ($this->photos->isFileOfAnotherPhoto($userId, $file->getId(), $photoId)) {
+					$this->warn($userId, $photoId, $path, 'the file belongs to another photo');
 					continue;
 				}
 				$this->photoService->attachFile($userId, $photoId, $file);

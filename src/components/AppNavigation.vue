@@ -4,7 +4,6 @@
 -->
 
 <script setup lang="ts">
-import { t } from '@nextcloud/l10n'
 import { computed, onMounted, ref } from 'vue'
 import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
 import NcAppNavigationCaption from '@nextcloud/vue/components/NcAppNavigationCaption'
@@ -26,6 +25,7 @@ import TripsNavigationSection from './TripsNavigationSection.vue'
 import { BUILT_IN_CATEGORIES } from '../api/types.ts'
 import { useCollectionEditing } from '../composables/useCollectionEditing.ts'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
+import { t } from '../l10n.ts'
 import { categoryLook } from '../models/category.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { reportError } from '../reportError.ts'

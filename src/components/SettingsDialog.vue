@@ -4,7 +4,6 @@
 -->
 
 <script setup lang="ts">
-import { t } from '@nextcloud/l10n'
 import { onMounted } from 'vue'
 import NcAppSettingsDialog from '@nextcloud/vue/components/NcAppSettingsDialog'
 import NcAppSettingsSection from '@nextcloud/vue/components/NcAppSettingsSection'
@@ -15,6 +14,7 @@ import LocationPicker from './LocationPicker.vue'
 import SettingsAbout from './SettingsAbout.vue'
 import SettingsTags from './SettingsTags.vue'
 import { useSettingsForm } from '../composables/useSettingsForm.ts'
+import { t } from '../l10n.ts'
 import { useSettingsStore } from '../stores/settings.ts'
 import { useUiStore } from '../stores/ui.ts'
 

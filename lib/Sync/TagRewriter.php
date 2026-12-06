@@ -10,6 +10,7 @@ namespace OCA\Tripbook\Sync;
 use OCA\Tripbook\Db\Place;
 use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Exception\ValidationFailed;
+use OCA\Tripbook\Service\PlaceReferenceCache;
 use OCA\Tripbook\Sync\Validator\PlaceValidator;
 use OCP\IDBConnection;
 
@@ -19,7 +20,8 @@ use OCP\IDBConnection;
  * Tags only exist inside places, so this is a change of the `tags` field of each of those
  * places, all stamped with one version in one transaction, as a cascade would. Tags are
  * compared ignoring case, as everywhere else. Renaming to a tag a place already has merges
- * the two: the place keeps one of them, where the first one was.
+ * the two: the place keeps one of them, where the first one was. The new name follows the
+ * rules of a tag of a place.
  */
 final class TagRewriter {
 	private const string FIELD = 'tags';
@@ -30,6 +32,7 @@ final class TagRewriter {
 		private readonly VersionClock $clock,
 		private readonly RowStamper $stamper,
 		private readonly PlaceRepository $places,
+		private readonly PlaceReferenceCache $references,
 	) {
 	}
 
@@ -38,12 +41,9 @@ final class TagRewriter {
 	 * @throws ValidationFailed when the new name is not a valid tag
 	 */
 	public function rename(string $userId, string $tag, string $name): int {
-		$name = trim($name);
-		$length = mb_strlen($name);
-		if ($length < 1 || $length > PlaceValidator::MAX_TAG_LENGTH) {
-			throw new ValidationFailed(['name' => 'must be 1-' . PlaceValidator::MAX_TAG_LENGTH . ' characters']);
-		}
-		return $this->rewrite($userId, $tag, $name);
+		$valid = PlaceValidator::tag($name)
+			?? throw new ValidationFailed(['name' => 'must be 1-' . PlaceValidator::MAX_TAG_LENGTH . ' characters']);
+		return $this->rewrite($userId, $tag, $valid);
 	}
 
 	/** @return int the number of places changed */
@@ -57,27 +57,29 @@ final class TagRewriter {
 		try {
 			// First, so that its row lock orders this write after any concurrent one of the user.
 			$version = $this->clock->next($userId);
-			$changed = 0;
+			$changed = [];
 			foreach ($this->places->findLiveWithTag($userId, $tag) as $place) {
 				$tags = self::rewritten($place->tags, mb_strtolower($tag), $name);
 				if ($tags !== $place->tags) {
 					$place->tags = $tags;
 					$this->stamper->stamp($place, $version, [self::FIELD]);
 					$this->places->update($place);
-					$changed++;
+					$changed[] = $place->id;
 				}
 			}
 		} catch (\Throwable $e) {
 			$this->connection->rollBack();
 			throw $e;
 		}
-		if ($changed === 0) {
+		if ($changed === []) {
 			// Nothing written: give the version back.
 			$this->connection->rollBack();
-		} else {
-			$this->connection->commit();
+			return 0;
 		}
-		return $changed;
+		$this->connection->commit();
+		// As after any other write of a place: its link previews show the tags no more as they were.
+		array_map($this->references->invalidate(...), $changed);
+		return count($changed);
 	}
 
 	/**

@@ -4,7 +4,6 @@
 -->
 
 <script setup lang="ts">
-import { t } from '@nextcloud/l10n'
 import { computed, ref, watchEffect } from 'vue'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import ActiveFilterChips from '../components/ActiveFilterChips.vue'
@@ -16,6 +15,7 @@ import PlacesBanner from '../components/PlacesBanner.vue'
 import PlacesGrid from '../components/PlacesGrid.vue'
 import { usePlaceFilterEditing } from '../composables/usePlaceFilterEditing.ts'
 import { useRoutePlaceQuery } from '../composables/useRoutePlaceQuery.ts'
+import { t } from '../l10n.ts'
 import { activeFilterKeys, withoutFilter } from '../models/placeQuery.ts'
 import { reportError } from '../reportError.ts'
 import { useCollectionsStore } from '../stores/collections.ts'

@@ -6,7 +6,6 @@
 <script setup lang="ts">
 import type { Photo } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import { ref, toRef } from 'vue'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
@@ -16,6 +15,7 @@ import PhotoTile from './PhotoTile.vue'
 import { usePhotoReorder } from '../composables/usePhotoReorder.ts'
 import { usePhotoUpload } from '../composables/usePhotoUpload.ts'
 import { usePlacePhotos } from '../composables/usePlacePhotos.ts'
+import { t } from '../l10n.ts'
 
 const props = defineProps<{
 	placeId: string
@@ -62,10 +62,10 @@ function dropFiles(event: DragEvent): void {
 					:isCover="photo.id === coverPhotoId"
 					:isFirst="index === 0"
 					:isLast="index === photos.length - 1"
+					:saveCaption="(caption) => changeCaption(photo, caption)"
 					@setCover="emit('setCover', photo.id)"
 					@move="moveBy(photo, $event)"
-					@remove="photoToDelete = photo"
-					@update:caption="changeCaption(photo, $event)" />
+					@remove="photoToDelete = photo" />
 			</li>
 		</ul>
 		<NcEmptyContent v-else :name="t('tripbook', 'No photos yet')" :description="t('tripbook', 'Drop images here or add them with the button')">

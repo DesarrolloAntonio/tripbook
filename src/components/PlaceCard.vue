@@ -6,7 +6,6 @@
 <script setup lang="ts">
 import type { PlaceSummary } from '../api/types.ts'
 
-import { n, t } from '@nextcloud/l10n'
 import { computed } from 'vue'
 import VisitedIcon from 'vue-material-design-icons/CheckCircleOutline.vue'
 import CategoryBadge from './CategoryBadge.vue'
@@ -15,6 +14,7 @@ import PlaceCardMenu from './PlaceCardMenu.vue'
 import PlaceCover from './PlaceCover.vue'
 import RatingStars from './RatingStars.vue'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
+import { n, t } from '../l10n.ts'
 import { statusLabel } from '../models/filterOptions.ts'
 import { BADGE_ICON_SIZE } from '../models/ui.ts'
 import { useCategoriesStore } from '../stores/categories.ts'

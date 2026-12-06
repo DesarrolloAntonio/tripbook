@@ -116,6 +116,9 @@ final class PlaceControllerTest extends OcsHttpTestCase {
 		$this->assertSame(400, $invalid['status']);
 		$this->assertArrayHasKey('name', $invalid['data']['errors']);
 		$this->assertSame(400, $this->request('POST', '/places', ['name' => 'B', 'color' => 'red'])['status'], 'unknown field');
+		$numbered = $this->request('POST', '/places', ['name' => 'B', '7' => 'red']);
+		$this->assertSame(400, $numbered['status'], 'a field named like a number');
+		$this->assertSame(['fields' => 'field names must not be numbers'], $numbered['data']['errors']);
 		$current = $this->request('GET', '/places/' . $id);
 		$this->assertSame(400, $this->request('PUT', '/places/' . $id, ['rating' => 9], ['If-Match: ' . $current['headers']['etag']])['status']);
 		$this->assertSame(404, $this->request('GET', '/places/not-an-id')['status']);

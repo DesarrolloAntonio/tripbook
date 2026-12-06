@@ -45,6 +45,22 @@ final class TravelRepository extends Repository {
 		return $byPlace;
 	}
 
+	/**
+	 * Forgets every drive of the user, to be computed again: they were measured from a home
+	 * that is no more. Should the calculation get lost, the daily retry finds them unfinished.
+	 */
+	public function markAllPending(string $userId, int $version): void {
+		$qb = $this->connection->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('status', $qb->createNamedParameter(Travel::PENDING))
+			->set('duration_s', $qb->createNamedParameter(null, IQueryBuilder::PARAM_NULL))
+			->set('distance_m', $qb->createNamedParameter(null, IQueryBuilder::PARAM_NULL))
+			->set('version', $qb->createNamedParameter($version, IQueryBuilder::PARAM_INT))
+			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->neq('status', $qb->createNamedParameter(Travel::PENDING)))
+			->executeStatement();
+	}
+
 	/** @return list<string> ids of the users with travel rows in status failed or pending */
 	public function findUserIdsWithUnfinished(): array {
 		$qb = $this->connection->getQueryBuilder();

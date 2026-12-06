@@ -18,6 +18,7 @@ use OCA\Tripbook\Sync\Mutation;
 use OCA\Tripbook\Sync\PullService;
 use OCA\Tripbook\Sync\Uuid;
 use OCA\Tripbook\Sync\VersionClock;
+use OCA\Tripbook\Tests\Integration\CollectionRows;
 use OCA\Tripbook\Tests\Integration\TripPhotoRows;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
@@ -260,6 +261,21 @@ final class PullServiceTest extends TestCase {
 		$next = $this->pull->pull($this->userId, $page['cursor'], 2);
 		$this->assertSame([$after], $this->ids($next, 'changes', 'places'));
 		$this->assertFalse($next['hasMore']);
+	}
+
+	public function testAVersionOfMoreRowsThanAPageAndItsBatchesIsPulledWhole(): void {
+		$this->place('before');
+		$cursor = $this->pull->pull($this->userId, 0)['cursor'];
+		// The page is cut at its limit inside the version; the rest takes more than two full batches.
+		$many = CollectionRows::insert($this->userId, PullService::MAX_LIMIT * 3 + 5);
+		$after = $this->place('after');
+
+		$page = $this->pull->pull($this->userId, $cursor, PullService::MAX_LIMIT);
+
+		$this->assertSame($many['ids'], $this->ids($page, 'changes', 'collections'));
+		$this->assertSame([$many['version'], true], [$page['cursor'], $page['hasMore']]);
+		$this->assertSame([], $page['changes']['places'], 'neither the place before the cursor nor the one after the version');
+		$this->assertSame([$after], $this->ids($this->pull->pull($this->userId, $page['cursor']), 'changes', 'places'));
 	}
 
 	public function testHasMoreAndCursorChain(): void {

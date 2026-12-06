@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { t } from '@nextcloud/l10n'
+import { t } from '../l10n.ts'
 
 export const CARD_SIZES = ['small', 'medium', 'large'] as const
 

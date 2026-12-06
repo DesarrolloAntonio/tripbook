@@ -6,7 +6,6 @@
 <script setup lang="ts">
 import type { PlaceSummary } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import { computed, ref } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActionCaption from '@nextcloud/vue/components/NcActionCaption'
@@ -22,6 +21,7 @@ import DeletePlaceDialog from './DeletePlaceDialog.vue'
 import { usePlaceDeletion } from '../composables/usePlaceDeletion.ts'
 import { usePlaceMemberships } from '../composables/usePlaceMemberships.ts'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
+import { t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { reportSaveError } from '../reportError.ts'
 import { useCollectionsStore } from '../stores/collections.ts'

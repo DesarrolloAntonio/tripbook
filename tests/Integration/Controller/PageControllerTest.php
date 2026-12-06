@@ -22,16 +22,27 @@ use OCP\Settings\IDeclarativeManager;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class PageControllerTest extends OcsHttpTestCase {
+	private const array CHANGED_KEYS = [ConfigLexicon::MAP_STYLE_URL, ConfigLexicon::AUTOFILL_ENABLED, ConfigLexicon::AUTOFILL_AI_ENABLED, ConfigLexicon::WIKIPEDIA_FALLBACK_LANG];
+
 	private IAppConfig $config;
+	/** @var array<string, mixed> what the instance had set before the test */
+	private array $configBefore;
 
 	protected function setUp(): void {
 		parent::setUp();
 		$this->config = Server::get(IAppConfig::class);
+		$this->configBefore = array_intersect_key($this->config->getAllValues(Application::APP_ID), array_flip(self::CHANGED_KEYS));
 	}
 
+	/** The instance keeps the configuration it had: the tests may run on one that is in use. */
 	protected function tearDown(): void {
-		foreach ([ConfigLexicon::MAP_STYLE_URL, ConfigLexicon::AUTOFILL_ENABLED, ConfigLexicon::AUTOFILL_AI_ENABLED, ConfigLexicon::WIKIPEDIA_FALLBACK_LANG] as $key) {
-			$this->config->deleteKey(Application::APP_ID, $key);
+		foreach (self::CHANGED_KEYS as $key) {
+			$before = $this->configBefore[$key] ?? null;
+			match (true) {
+				is_bool($before) => $this->config->setValueBool(Application::APP_ID, $key, $before),
+				is_string($before) => $this->config->setValueString(Application::APP_ID, $key, $before),
+				default => $this->config->deleteKey(Application::APP_ID, $key),
+			};
 		}
 		parent::tearDown();
 	}

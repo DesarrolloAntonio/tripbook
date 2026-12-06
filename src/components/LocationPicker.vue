@@ -7,7 +7,6 @@
 import type { GeocodeResult } from '../api/types.ts'
 import type { LatLon } from '../utils/geo.ts'
 
-import { t } from '@nextcloud/l10n'
 import { computed, ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
@@ -16,6 +15,7 @@ import MapIcon from 'vue-material-design-icons/MapOutline.vue'
 import CoordinatesField from './CoordinatesField.vue'
 import MapCanvas from './MapCanvas.vue'
 import { useGeocodeSearch } from '../composables/useGeocodeSearch.ts'
+import { t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { useSettingsStore } from '../stores/settings.ts'
 

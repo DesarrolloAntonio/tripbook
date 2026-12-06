@@ -4,8 +4,8 @@
 -->
 
 <script setup lang="ts">
-import { t } from '@nextcloud/l10n'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
+import { t } from '../l10n.ts'
 
 const open = defineModel<boolean>('open', { required: true })
 

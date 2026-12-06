@@ -190,6 +190,15 @@ final class PhotoControllerTest extends TestCase {
 		$this->assertSame(400, $this->request('GET', '/' . $photo . '/preview?x=4096')['status']);
 	}
 
+	public function testAnImageIsStoredAsWhatItsBytesSay(): void {
+		$photo = $this->photo();
+
+		$mislabelled = $this->request('PUT', '/' . $photo . '/content', self::png(), ['Content-Type: image/jpeg']);
+
+		$this->assertSame(200, $mislabelled['status'], $mislabelled['body']);
+		$this->assertSame('image/png', self::data($mislabelled['body'])['mime']);
+	}
+
 	public function testUploadErrors(): void {
 		$photo = $this->photo();
 		$foreign = $this->photo($this->otherUserId);
@@ -197,6 +206,9 @@ final class PhotoControllerTest extends TestCase {
 		$type = $this->request('PUT', '/' . $photo . '/content', 'hello', ['Content-Type: text/plain']);
 		$this->assertSame(415, $type['status'], $type['body']);
 		$this->assertArrayHasKey('Content-Type', (array)self::data($type['body'])['errors']);
+
+		$disguised = $this->request('PUT', '/' . $photo . '/content', '<?php echo 1;', ['Content-Type: image/png']);
+		$this->assertSame(415, $disguised['status'], 'the bytes are no image, whatever the header says');
 
 		$big = $this->request('PUT', '/' . $photo . '/content', str_repeat("\0", PhotoService::MAX_BYTES + 1), ['Content-Type: image/jpeg']);
 		$this->assertSame(413, $big['status'], $big['body']);

@@ -4,9 +4,9 @@
  */
 
 import { showSuccess } from '@nextcloud/dialogs'
-import { n, t } from '@nextcloud/l10n'
 import { useRoute, useRouter } from 'vue-router'
 import { removeTag, renameTag } from '../api/tags.ts'
+import { n, t } from '../l10n.ts'
 import { sameTag } from '../models/tags.ts'
 import { reportError } from '../reportError.ts'
 import { usePlacesStore } from '../stores/places.ts'

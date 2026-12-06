@@ -31,4 +31,10 @@ describe('tags', () => {
 	it('finds nothing when every tag is written its own way', () => {
 		expect(similarTags([{ tag: 'spa', count: 2 }, { tag: 'spas', count: 1 }])).toEqual([])
 	})
+
+	it('tells apart tags that differ in an emoji or another sign', () => {
+		const tags = ['🍷', '🌊', '★', 'c++', 'c#', 'c', '🍷 vino', 'vino'].map((tag) => ({ tag, count: 1 }))
+
+		expect(similarTags(tags)).toEqual([])
+	})
 })

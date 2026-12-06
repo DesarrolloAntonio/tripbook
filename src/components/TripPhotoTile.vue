@@ -6,10 +6,10 @@
 <script setup lang="ts">
 import type { TripPhoto } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import { ref } from 'vue'
 import ImageOffIcon from 'vue-material-design-icons/ImageOffOutline.vue'
 import { tripPhotoPreviewUrl } from '../api/trips.ts'
+import { t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 
 const props = defineProps<{

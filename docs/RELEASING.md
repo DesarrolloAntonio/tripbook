@@ -79,7 +79,7 @@ In the repository, Settings, Secrets and variables, Actions, add:
 3. Try the tarball locally: `scripts/build-release.sh` writes
    `build/tripbook-<version>.tar.gz`. It ships only what Nextcloud needs
    (`appinfo`, `lib`, `templates`, `img`, `l10n`, built `css`, `js` and `dist`,
-   licences, README, CHANGELOG, `openapi.json`); the list is `SHIPPED_PATHS` in
+   licences, README, CHANGELOG, `openapi.json`); the lists are `SOURCE_PATHS` and `BUILT_PATHS` in
    the script, the single source of what ships. The built JavaScript and CSS
    keep their source maps on purpose (they help debugging; the tarball stays
    under 4 MB).

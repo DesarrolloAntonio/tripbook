@@ -107,6 +107,12 @@ final class TravelServiceTest extends TestCase {
 		return $this->place(['latitude' => 41.0, 'longitude' => -4.0]);
 	}
 
+	private function moveTo(string $placeId, float $latitude): void {
+		$seen = Server::get(VersionClock::class)->current($this->userId);
+		$result = $this->writer->apply($this->userId, new Mutation('place', $placeId, 'upsert', $seen, ['latitude' => $latitude, 'longitude' => -4.0]));
+		$this->assertSame('applied', $result->status);
+	}
+
 	private function setHome(): void {
 		$this->settings->update($this->userId, ['home' => self::HOME]);
 	}
@@ -271,6 +277,43 @@ final class TravelServiceTest extends TestCase {
 
 		$this->settings->update($this->userId, ['photoFolder' => 'Photos']);
 		$this->assertFalse($this->hasJob(['userId' => $this->userId]), 'folder only');
+	}
+
+	public function testAnotherHomeForgetsTheDrivesMeasuredFromTheOldOne(): void {
+		$this->setHome();
+		$placeId = $this->located();
+		$this->osrm->method('route')->willReturn(['durationS' => 100, 'distanceM' => 200]);
+		$this->service->refresh($this->userId, $placeId);
+		$other = $this->place(['latitude' => 41.0, 'longitude' => -4.0], $this->otherUserId);
+
+		$settings = $this->settings->update($this->userId, ['home' => ['lat' => 41.0, 'lon' => -3.0]]);
+
+		$this->assertSame(
+			['status' => 'pending', 'durationS' => null, 'distanceM' => null, 'version' => $settings['version']],
+			$this->row($placeId),
+			'not shown as the drive from the new home, and found by the daily retry if the calculation gets lost',
+		);
+		$this->assertSame([$this->userId], $this->travel->findUserIdsWithUnfinished());
+		$this->assertSame([], $this->travel->findByPlaceIds($this->otherUserId, [$other]));
+	}
+
+	public function testAPlaceLocatedDuringTheRunIsNotMarkedAsHavingNoDrive(): void {
+		$this->setHome();
+		$ids = [$this->place(), $this->place()];
+		sort($ids);
+		[$first, $second] = $ids;
+		$this->moveTo($first, 41.0);
+		$this->osrm->method('route')->willReturnCallback(function () use ($second): array {
+			// The run read its places before this: its copy of the second one has no position.
+			$this->moveTo($second, 42.0);
+			return ['durationS' => 100, 'distanceM' => 200];
+		});
+
+		$this->service->refreshAll($this->userId);
+
+		$this->assertSame('ok', $this->row($first)['status'] ?? null);
+		$this->assertNotSame('none', $this->row($second)['status'] ?? null, 'its own calculation, queued by the move, says what its drive is');
+		$this->assertTrue($this->hasJob(['userId' => $this->userId, 'placeId' => $second]));
 	}
 
 	public function testRejectedSettingsEnqueueNothing(): void {
@@ -475,9 +518,10 @@ final class TravelServiceTest extends TestCase {
 
 	public function testDeadlineLeavesRowsUntouchedAndContinuationCoversTheRest(): void {
 		$ids = $this->okPlaces(3);
-		$before = array_map(fn (string $id): ?array => $this->row($id), $ids);
-		// The home moves: every ok row is stale.
+		// The home moves: every drive is forgotten, to be computed again.
 		$this->settings->update($this->userId, ['home' => ['lat' => 38.0, 'lon' => -2.0]]);
+		$before = $this->row($ids[2]);
+		$this->assertSame('pending', $before['status'] ?? null);
 		$this->jobs->remove(RecalculateTravel::class, ['userId' => $this->userId]);
 
 		$now = 1_000;
@@ -495,10 +539,10 @@ final class TravelServiceTest extends TestCase {
 
 		$this->assertSame(300, $this->row($ids[0])['durationS'] ?? 0);
 		$this->assertSame(300, $this->row($ids[1])['durationS'] ?? 0);
-		$this->assertSame($before[2], $this->row($ids[2]), 'not reached: untouched (no pending, same version)');
+		$this->assertSame($before, $this->row($ids[2]), 'not reached: untouched (same version)');
 		$this->assertTrue($this->hasJob(['userId' => $this->userId, 'afterPlaceId' => $ids[1]]));
 
-		// The continuation job handles the rest, the ok row needing the new home included.
+		// The continuation job handles the rest.
 		$osrm2 = $this->createMock(OsrmClient::class);
 		$osrm2->expects($this->once())->method('route')->with(38.0, -2.0, 41.0, -4.0)->willReturn(['durationS' => 300, 'distanceM' => 400]);
 		$job = new RecalculateTravel(Server::get(ITimeFactory::class), $this->serviceWith($osrm2, $this->sleeper));

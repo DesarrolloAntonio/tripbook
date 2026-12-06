@@ -5,10 +5,11 @@
 
 import type { AutofillDraft, AutofillSource } from '../api/types.ts'
 
-import { getLanguage, t } from '@nextcloud/l10n'
+import { getLanguage } from '@nextcloud/l10n'
 import { onScopeDispose, ref } from 'vue'
 import { getAutofill, startAutofill } from '../api/autofill.ts'
 import { ApiError } from '../api/http.ts'
+import { t } from '../l10n.ts'
 import { reportError } from '../reportError.ts'
 
 export const POLL_INTERVAL_MS = 1500

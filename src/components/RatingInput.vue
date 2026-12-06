@@ -4,9 +4,9 @@
 -->
 
 <script setup lang="ts">
-import { n, t } from '@nextcloud/l10n'
 import StarIcon from 'vue-material-design-icons/Star.vue'
 import StarOutlineIcon from 'vue-material-design-icons/StarOutline.vue'
+import { n, t } from '../l10n.ts'
 import { MAX_RATING } from '../models/place.ts'
 
 const props = defineProps<{

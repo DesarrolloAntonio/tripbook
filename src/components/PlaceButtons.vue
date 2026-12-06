@@ -6,13 +6,13 @@
 <script setup lang="ts">
 import type { Place } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import { toRef } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import MapOutlineIcon from 'vue-material-design-icons/MapOutline.vue'
 import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
 import { useLocatedPlace } from '../composables/useLocatedPlace.ts'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
+import { t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 
 const props = defineProps<{

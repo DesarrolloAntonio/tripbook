@@ -6,9 +6,9 @@
 import type { LocationQuery, RouteLocationNormalizedLoaded } from 'vue-router'
 import type { PlaceFilter } from '../api/places.ts'
 
-import { t } from '@nextcloud/l10n'
 import { watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { t } from '../l10n.ts'
 import { parsePlaceQuery } from '../models/placeQuery.ts'
 import { reportError } from '../reportError.ts'
 import { usePlacesStore } from '../stores/places.ts'

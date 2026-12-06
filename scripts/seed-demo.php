@@ -16,14 +16,19 @@ declare(strict_types=1);
  *
  *   php scripts/seed-demo.php http://localhost:8089
  *
- * The account is NC_USER / NC_PASS (default admin / admin, the development install of
- * scripts/dev-setup.sh). Drive times are computed by background jobs once the home is set.
+ * The account is NC_USER / NC_PASS. Only for a server on this machine they default to
+ * admin / admin, the development install of scripts/dev-setup.sh: no other server is tried
+ * with a guessed password. Drive times are computed by background jobs once the home is set.
  */
 
 require_once __DIR__ . '/demo/data.php';
 require_once __DIR__ . '/demo/TripbookApi.php';
 require_once __DIR__ . '/demo/commons-photo.php';
 require_once __DIR__ . '/demo/placeholder-photo.php';
+
+/** The account of the development install, assumed only on the hosts below. */
+const DEV_ACCOUNT = ['admin', 'admin'];
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
 /** Hues of the placeholder photos of a place, in degrees. */
 const PLACEHOLDER_HUE_STEPS = [0, 40];
@@ -112,12 +117,26 @@ function ensureHome(TripbookApi $api): void {
 	}
 }
 
+/** @return array{string, string}|null user and password; null when they are needed and not given */
+function accountFor(string $url): ?array {
+	[$user, $password] = [getenv('NC_USER'), getenv('NC_PASS')];
+	if (is_string($user) && $user !== '' && is_string($password) && $password !== '') {
+		return [$user, $password];
+	}
+	return in_array(parse_url($url, PHP_URL_HOST), LOCAL_HOSTS, true) ? DEV_ACCOUNT : null;
+}
+
 function main(array $arguments): int {
 	if (count($arguments) !== 2) {
 		fwrite(STDERR, "Usage: php scripts/seed-demo.php <nextcloud-url>\n");
 		return 1;
 	}
-	$api = new TripbookApi($arguments[1], getenv('NC_USER') ?: 'admin', getenv('NC_PASS') ?: 'admin');
+	$account = accountFor($arguments[1]);
+	if ($account === null) {
+		fwrite(STDERR, "Set NC_USER and NC_PASS: only a server on this machine is tried with the development account\n");
+		return 1;
+	}
+	$api = new TripbookApi($arguments[1], ...$account);
 
 	$collectionIds = ensureCollections($api);
 	$placeIds = idsByName($api->send('GET', 'places'));

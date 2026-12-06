@@ -37,6 +37,23 @@ final class PhotoFiles {
 		'image/heic' => 'heic',
 	];
 
+	/** Enough of a file to tell its type. */
+	private const int SNIFF_BYTES = 4096;
+
+	/**
+	 * The type of an image by its bytes: what a client or another server says it is, is not
+	 * trusted.
+	 *
+	 * @param resource $content rewound again afterwards
+	 * @return ?string a key of EXTENSIONS; null when it is no image of an accepted type
+	 */
+	public static function typeOf($content): ?string {
+		$head = fread($content, self::SNIFF_BYTES);
+		rewind($content);
+		$mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($head === false ? '' : $head);
+		return is_string($mime) && isset(self::EXTENSIONS[$mime]) ? $mime : null;
+	}
+
 	/**
 	 * Marker that keeps the photo folder out of the Photos and Memories timelines. Both look
 	 * for it by name; Photos also requires it to be empty (size 0).

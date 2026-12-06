@@ -168,6 +168,8 @@ of its old mutations were already applied.
   and all places after the home changed (set, moved or cleared). The calculation runs in a
   background job shortly after the change, one request per second at most, so rows arrive in
   later pulls, not in the response of the push that caused them.
+  A home at another position turns every row `pending` at once, in the version of the
+  settings change: no drive measured from the old home is left to be shown.
 - A travel row can arrive before its place (see [Forward references](#forward-references)):
   store it anyway.
 
@@ -264,7 +266,9 @@ server stores the result of every handled mutation for **30 days** and answers a
 with that **original result** (`status`, `version`, `reason`, `conflictFields`, `server`
 exactly as first returned, so a lost `conflict`, `duplicate` or `validation` is not lost)
 plus `replayed: true`. `server` is the row as it was then, not the current row: the next
-pull brings any later change. When the stored result is gone (handled more than 30 days
+pull brings any later change. One exception keeps the stored results small: the replay of
+an `applied` mutation whose result is larger than 8 kB (a place with a long description)
+has its `status` and `version` but `server: null`; take the row from the next pull. When the stored result is gone (handled more than 30 days
 ago, or the client was forgotten, see [Retention](#retention)), the answer is `applied` /
 `already_applied` with `version: null` and `server: null`, also with `replayed: true`: the
 client cannot learn the outcome any more and must re-read the entity from the next pull.
@@ -296,6 +300,9 @@ Conflicts are detected per field:
 
 Highlights of the validation rules (shared by push and REST; a violation is
 `rejected`/`validation` naming the field):
+
+On a server whose database cannot store characters of four bytes (a MySQL not converted to
+`utf8mb4`), a text field holding one, as most emoji are, is a `validation` error too.
 
 | Field | Rules |
 |---|---|
@@ -457,7 +464,7 @@ are ignored, any other unknown field is a `400`).
 
 | Method and path | Success | Notes |
 |---|---|---|
-| `GET /places` | `200` list | Filters `category` (a built-in key or a category id), `status`, `collection` (id; live memberships only), `tag` (exact, case-insensitive), `search` (case-insensitive text in name, locationText or description; `%` and `_` are literal), `minRating` (1..5; unrated places never match), `maxDriveSeconds` (>= 0; places without a drive time never match). `sort` is `name` (default), `updated`, `rating` or `travel`; `order` is `asc` or `desc` (default `desc` for `updated` and `rating`, else `asc`); unrated places and places without a drive time come last in either order and ties are ordered by id. Each item is a place row plus `travel`: `{durationS, distanceM, status}` of the requesting user, or `null` when none was calculated. The header `X-Tripbook-Hidden-No-Travel` is the number of places that `maxDriveSeconds` hid only because their drive time is unknown (`0` without that filter). |
+| `GET /places` | `200` list | Filters `category` (a built-in key or a category id), `status`, `collection` (id; live memberships only), `tag` (exact, case-insensitive), `search` (text in name, locationText or description, whatever its case and accents: `avila` finds `Ávila`), `minRating` (1..5; unrated places never match), `maxDriveSeconds` (>= 0; places without a drive time never match). `sort` is `name` (default; as a person reads names, case and accents aside, the same on every database), `updated`, `rating` or `travel`; `order` is `asc` or `desc` (default `desc` for `updated` and `rating`, else `asc`); unrated places and places without a drive time come last in either order and ties are ordered by id. Each item is a place row plus `travel`: `{durationS, distanceM, status}` of the requesting user, or `null` when none was calculated. The header `X-Tripbook-Hidden-No-Travel` is the number of places that `maxDriveSeconds` hid only because their drive time is unknown (`0` without that filter). |
 | `GET /tags` | `200` list | `[{tag, count}]` over the live places; tags that differ only in case are one tag, shown in its most frequent spelling. Most used first, then by name. |
 | `POST /tags/rename` | `200` `{places}` | Body `{tag, name}`. Renames the tag (case-insensitive) on every live place; to a tag a place already has, merges them (the place keeps one, where the first was). `name` is trimmed, 1-64 characters (`400` otherwise). All changed places get one new version, as a change of their `tags` field; `places` is how many changed. |
 | `POST /tags/remove` | `200` `{places}` | Body `{tag}`. Removes the tag (case-insensitive) from every live place, like a rename. The tag goes in the body, not the URL, as it may hold any character. |

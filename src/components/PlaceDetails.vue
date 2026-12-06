@@ -6,13 +6,13 @@
 <script setup lang="ts">
 import type { Place } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import { computed } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcRichText from '@nextcloud/vue/components/NcRichText'
 import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
 import CollectionChips from './CollectionChips.vue'
 import MapCanvas from './MapCanvas.vue'
+import { t } from '../l10n.ts'
 import { PLACE_ZOOM } from '../models/mapPosition.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { useSettingsStore } from '../stores/settings.ts'

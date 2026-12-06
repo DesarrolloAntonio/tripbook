@@ -39,7 +39,8 @@ final class AutofillTaskListener implements IEventListener {
 		}
 		$task = $event->getTask();
 		$requestId = $task->getCustomId();
-		if ($task->getAppId() !== Application::APP_ID || $requestId === null || $requestId === '') {
+		$userId = $task->getUserId();
+		if ($task->getAppId() !== Application::APP_ID || $requestId === null || $requestId === '' || $userId === null) {
 			return;
 		}
 		if ($event instanceof TaskFailedEvent) {
@@ -48,9 +49,9 @@ final class AutofillTaskListener implements IEventListener {
 				'id' => $task->getId(),
 				'error' => $event->getErrorMessage(),
 			]);
-			$this->autofill->completeWithAi($requestId, []);
+			$this->autofill->completeWithAi($userId, $requestId, []);
 			return;
 		}
-		$this->autofill->completeWithAi($requestId, $this->ai->fieldsOf($task));
+		$this->autofill->completeWithAi($userId, $requestId, $this->ai->fieldsOf($task));
 	}
 }

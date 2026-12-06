@@ -24,6 +24,16 @@ final class PhotoRepository extends SyncRepository {
 		), false);
 	}
 
+	/** Whether a live photo of the user other than $photoId shows this file. */
+	public function isFileOfAnotherPhoto(string $userId, int $fileId, string $photoId): bool {
+		foreach ($this->findBy(['userId' => $userId, 'fileId' => $fileId]) as $photo) {
+			if (!$photo->deleted && $photo->id !== $photoId) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** @return list<Photo> ordered by position ASC (then id) */
 	public function findLiveByPlace(string $userId, string $placeId): array {
 		return array_values(array_filter(

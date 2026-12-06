@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Db;
 
+use OCA\Tripbook\Service\SearchText;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\DB\QueryBuilder\IQueryFunction;
 
@@ -19,10 +20,11 @@ final class PlaceRepository extends SyncRepository {
 	/**
 	 * The user's live places matching the filter, in the filter's order (ties: by id), one page.
 	 *
-	 * The database does every filter and the paging except the tag: `tags` is a JSON column
-	 * with no portable "contains", so with a tag filter the (otherwise filtered) rows are
-	 * read as id + tags, matched in PHP, and only then cut into the page, which keeps pages
-	 * full and offsets exact.
+	 * The database does what every database does alike. Text is not that: how names sort and
+	 * whether "ávila" finds "Ávila" depend on the database and its collation, and `tags` is a
+	 * JSON column with no portable "contains". So the rows the other filters leave are read
+	 * with the columns those need, then matched, sorted by name and cut into the page in PHP,
+	 * which keeps pages full and offsets exact.
 	 *
 	 * @return list<PlaceListRow>
 	 */
@@ -32,13 +34,11 @@ final class PlaceRepository extends SyncRepository {
 			$qb->andWhere($qb->expr()->lte('t.duration_s', $qb->createNamedParameter($filter->maxDriveSeconds, IQueryBuilder::PARAM_INT)));
 		}
 		$this->applyOrder($qb, $filter);
-
-		if ($filter->tag === null) {
-			$qb->setFirstResult($filter->offset)->setMaxResults($filter->limit);
-			$rows = $this->fetchRows($qb);
-		} else {
-			$rows = array_slice($this->fetchRowsWithTag($qb, $filter->tag), $filter->offset, $filter->limit);
+		$rows = $this->fetchMatchingRows($qb, $filter);
+		if ($filter->sort === PlaceFilter::SORT_NAME) {
+			$rows = SearchText::sortedByName($rows, static fn (array $row): string => (string)$row['name'], $filter->order === PlaceFilter::DESC);
 		}
+		$rows = array_slice($rows, $filter->offset, $filter->limit);
 
 		$placesById = $this->findOwnedByIds($userId, array_map(static fn (array $row): string => (string)$row['id'], $rows));
 		$listRows = [];
@@ -58,14 +58,7 @@ final class PlaceRepository extends SyncRepository {
 	public function countWithoutDriveTime(string $userId, PlaceFilter $filter): int {
 		$qb = $this->filteredQuery($userId, $filter);
 		$qb->andWhere($qb->expr()->isNull('t.duration_s'));
-		if ($filter->tag !== null) {
-			return count($this->fetchRowsWithTag($qb, $filter->tag));
-		}
-		$qb->select($qb->func()->count('*'));
-		$result = $qb->executeQuery();
-		$count = (int)$result->fetchOne();
-		$result->closeCursor();
-		return $count;
+		return count($this->fetchMatchingRows($qb, $filter));
 	}
 
 	/** @return list<list<string>> the tags of each live place of the user, spelled as stored */
@@ -109,13 +102,13 @@ final class PlaceRepository extends SyncRepository {
 	}
 
 	/**
-	 * Selects the id and travel columns of the user's live places that pass every filter except
-	 * the drive limit and the paging. Joins the user's travel row as `t` (absent for places
+	 * Selects the id, name and travel columns of the user's live places that pass every filter
+	 * except those on text (search, tag), the drive limit and the paging. Joins the user's travel row as `t` (absent for places
 	 * never calculated).
 	 */
 	private function filteredQuery(string $userId, PlaceFilter $filter): IQueryBuilder {
 		$qb = $this->connection->getQueryBuilder();
-		$qb->select('p.id', 't.duration_s', 't.distance_m')
+		$qb->select('p.id', 'p.name', 't.duration_s', 't.distance_m')
 			->selectAlias('t.status', 'travel_status')
 			->from($this->getTableName(), 'p')
 			->leftJoin('p', 'tripbook_travel', 't', $qb->expr()->andX(
@@ -142,18 +135,13 @@ final class PlaceRepository extends SyncRepository {
 				$qb->expr()->eq('m.deleted', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)),
 			));
 		}
-		if ($filter->search !== null && $filter->search !== '') {
-			$pattern = $qb->createNamedParameter('%' . $this->connection->escapeLikeParameter($filter->search) . '%');
-			$qb->andWhere($qb->expr()->orX(
-				$qb->expr()->iLike('p.name', $pattern),
-				$qb->expr()->iLike('p.location_text', $pattern),
-				$qb->expr()->iLike('p.description', $pattern),
-			));
-		}
 		return $qb;
 	}
 
-	/** Orders by the filter's sort, unknown ratings and drive times last, ties by id. */
+	/**
+	 * Orders by the filter's sort, unknown ratings and drive times last, ties by id. By name
+	 * it only orders by id: the names are sorted in PHP.
+	 */
 	private function applyOrder(IQueryBuilder $qb, PlaceFilter $filter): void {
 		$direction = $filter->order === PlaceFilter::DESC ? 'DESC' : 'ASC';
 		switch ($filter->sort) {
@@ -167,7 +155,6 @@ final class PlaceRepository extends SyncRepository {
 				$qb->orderBy($this->nullsLast('t.duration_s'))->addOrderBy('t.duration_s', $direction);
 				break;
 			default:
-				$qb->orderBy('p.name', $direction);
 		}
 		$qb->addOrderBy('p.id', 'ASC');
 	}
@@ -178,17 +165,34 @@ final class PlaceRepository extends SyncRepository {
 	}
 
 	/**
-	 * The rows of $qb (see filteredQuery) whose tags include $tag, in query order.
+	 * The rows of $qb (see filteredQuery) that pass the filters on text, in query order.
 	 *
 	 * @return list<array<string, mixed>>
 	 */
-	private function fetchRowsWithTag(IQueryBuilder $qb, string $tag): array {
-		$qb->addSelect('p.tags');
-		$wanted = mb_strtolower($tag);
+	private function fetchMatchingRows(IQueryBuilder $qb, PlaceFilter $filter): array {
+		$search = $filter->search ?? '';
+		$tag = $filter->tag === null ? null : mb_strtolower($filter->tag);
+		if ($search !== '') {
+			$qb->addSelect('p.location_text', 'p.description');
+		}
+		if ($tag !== null) {
+			$qb->addSelect('p.tags');
+		}
 		return array_values(array_filter(
 			$this->fetchRows($qb),
-			static fn (array $row): bool => in_array($wanted, array_map(mb_strtolower(...), self::tagsOf($row['tags'] ?? null)), true),
+			static fn (array $row): bool => ($search === '' || self::mentions($row, $search))
+				&& ($tag === null || in_array($tag, array_map(mb_strtolower(...), self::tagsOf($row['tags'] ?? null)), true)),
 		));
+	}
+
+	/** @param array<string, mixed> $row */
+	private static function mentions(array $row, string $search): bool {
+		foreach (['name', 'location_text', 'description'] as $column) {
+			if (SearchText::mentions(self::stringOrNull($row[$column] ?? null), $search)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** @return list<array<string, mixed>> */

@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { t } from '@nextcloud/l10n'
 import { geocode } from '../api/geocode.ts'
+import { t } from '../l10n.ts'
 import { reportError } from '../reportError.ts'
 import { useDebouncedLookup } from './useDebouncedLookup.ts'
 

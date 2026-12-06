@@ -46,6 +46,9 @@ final class CategoryControllerTest extends OcsHttpTestCase {
 		$names = static fn (array $r): array => array_column($r['data'], 'name');
 		$this->assertSame(['Bars', 'Restaurants'], $names($this->request('GET', '/categories')));
 		$this->assertSame(['Restaurants'], $names($this->request('GET', '/categories?limit=1&offset=1')));
+		$accented = $this->createCategory('ábacos');
+		$this->assertSame(['ábacos', 'Bars', 'Restaurants'], $names($this->request('GET', '/categories')), 'by name as a person reads it, on every database');
+		$this->request('DELETE', '/categories/' . (string)$accented['id']);
 		$this->assertSame([], $names($this->request('GET', '/categories', null, [], $this->otherUserId)));
 
 		$this->assertSame(404, $this->request('GET', '/categories/' . $id, null, [], $this->otherUserId)['status']);

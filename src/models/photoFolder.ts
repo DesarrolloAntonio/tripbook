@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { t } from '@nextcloud/l10n'
+import { t } from '../l10n.ts'
 
 /** The longest folder path the server accepts (SettingsService::MAX_LENGTH), in characters. */
 export const MAX_PHOTO_FOLDER_LENGTH = 255

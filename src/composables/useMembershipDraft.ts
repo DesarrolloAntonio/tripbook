@@ -5,9 +5,9 @@
 
 import type { Membership } from '../api/types.ts'
 
-import { n, t } from '@nextcloud/l10n'
 import { ref, shallowRef } from 'vue'
 import { listMemberships } from '../api/memberships.ts'
+import { n, t } from '../l10n.ts'
 import { membershipChanges } from '../models/membershipChanges.ts'
 import { reportError } from '../reportError.ts'
 import { useMembershipsStore } from '../stores/memberships.ts'

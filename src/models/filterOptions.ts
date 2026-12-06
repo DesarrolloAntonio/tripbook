@@ -6,8 +6,8 @@
 import type { Category, CategoryKey, PlaceSort, PlaceStatus, SortOrder } from '../api/types.ts'
 import type { CategoryLook } from './category.ts'
 
-import { n, t } from '@nextcloud/l10n'
 import { BUILT_IN_CATEGORIES, PLACE_STATUSES } from '../api/types.ts'
+import { n, t } from '../l10n.ts'
 import { formatDuration } from '../utils/formatTravel.ts'
 import { categoryLook } from './category.ts'
 import { MAX_RATING, MIN_RATING } from './place.ts'
