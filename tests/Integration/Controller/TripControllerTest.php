@@ -108,6 +108,17 @@ final class TripControllerTest extends OcsHttpTestCase {
 		$this->assertSame(404, $this->request('POST', $path, null, [], $this->otherUserId)['status']);
 	}
 
+	public function testNamingStopsOfATripWithoutUnnamedOnesAsksNobody(): void {
+		$trip = $this->createTrip();
+		$path = '/trips/' . $trip['id'] . '/stops/name';
+
+		$named = $this->request('POST', $path);
+
+		$this->assertSame(200, $named['status'], json_encode($named['data']));
+		$this->assertSame(['stops' => [], 'next' => null], $named['data']);
+		$this->assertSame(404, $this->request('POST', $path, null, [], $this->otherUserId)['status']);
+	}
+
 	public function testImportingAFolder(): void {
 		$trip = $this->createTrip();
 		$this->upload('day1-geotagged.jpg');

@@ -35,21 +35,30 @@ final class TripStops {
 		private readonly TripPhotoRepository $photos,
 		private readonly StopGrouper $grouper,
 		private readonly TripFollowsPhotos $tripFollows,
+		private readonly StopNameQueue $nameQueue,
 	) {
 	}
 
 	/**
-	 * Puts the photos that have no stop into stops (see StopGrouper).
+	 * Puts the photos that have no stop into stops (see StopGrouper); new stops are named in the
+	 * background.
 	 *
 	 * @throws NotFound the trip is not a live trip of the user
 	 */
 	public function group(string $userId, string $tripId): void {
-		$this->inOneVersion($userId, $tripId, fn (int $version): bool => !$this->groupWithin($userId, $tripId, $version)->isEmpty());
+		$plan = null;
+		$this->inOneVersion($userId, $tripId, function (int $version) use ($userId, $tripId, &$plan): bool {
+			$plan = $this->groupWithin($userId, $tripId, $version);
+			return !$plan->isEmpty();
+		});
+		if ($plan?->newStops !== [] && $plan !== null) {
+			$this->nameQueue->enqueue($userId, $tripId);
+		}
 	}
 
 	/**
-	 * The same inside the transaction of a caller that has allocated the version and stamps the
-	 * trip itself.
+	 * The same inside the transaction of a caller that has allocated the version, stamps the trip
+	 * itself and, once committed, has the new stops named.
 	 */
 	public function groupWithin(string $userId, string $tripId, int $version): StopPlan {
 		$plan = $this->grouper->plan($this->photos->findLiveByTrip($userId, $tripId));
@@ -87,7 +96,8 @@ final class TripStops {
 	}
 
 	/**
-	 * Starts a new stop with a photo of the stop and those taken after it.
+	 * Starts a new stop with a photo of the stop and those taken after it; it is named in the
+	 * background.
 	 *
 	 * @return string the id of the trip
 	 * @throws NotFound the stop is not a live stop of the user
@@ -104,6 +114,7 @@ final class TripStops {
 			$this->move(array_slice($photos, $at), $this->insert($userId, $tripId, $version)->id, $version);
 			return true;
 		});
+		$this->nameQueue->enqueue($userId, $tripId);
 		return $tripId;
 	}
 

@@ -18,6 +18,8 @@ use OCP\ICacheFactory;
  */
 final class GeocodeService {
 	public const int TTL_SECONDS = 30 * 24 * 3600;
+	/** Decimals of a degree that tell positions apart when naming them: about ten metres. */
+	private const int NAME_DECIMALS = 4;
 
 	private readonly ICache $cache;
 
@@ -53,5 +55,29 @@ final class GeocodeService {
 		}
 		$this->cache->set($key, json_encode($results, JSON_THROW_ON_ERROR), self::TTL_SECONDS);
 		return $results;
+	}
+
+	/**
+	 * The name of what is at a point (see NominatimClient::nameAt), asked once for every
+	 * position of about ten metres around.
+	 *
+	 * @return string '' when nothing there has a name
+	 * @throws UpstreamFailed
+	 */
+	public function nameAt(float $latitude, float $longitude, ?string $language = null): string {
+		$latitude = round($latitude, self::NAME_DECIMALS);
+		$longitude = round($longitude, self::NAME_DECIMALS);
+		$key = hash('sha256', 'name' . "\n" . ($language ?? '') . "\n" . $latitude . ',' . $longitude);
+		/** @var mixed $cached */
+		$cached = $this->cache->get($key);
+		if (is_string($cached)) {
+			return $cached;
+		}
+		$name = $this->nominatim->nameAt($latitude, $longitude, $language);
+		if ($name === null) {
+			throw new UpstreamFailed('The geocoding service is not available');
+		}
+		$this->cache->set($key, $name, self::TTL_SECONDS);
+		return $name;
 	}
 }

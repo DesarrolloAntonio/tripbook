@@ -1,0 +1,55 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Tripbook\Tests\Unit\Service;
+
+use OCA\Tripbook\Db\TripPhoto;
+use OCA\Tripbook\Service\StopPosition;
+use OCA\Tripbook\Service\StopPositions;
+use PHPUnit\Framework\TestCase;
+
+final class StopPositionsTest extends TestCase {
+	private function photo(?string $stopId, ?string $takenAt, ?float $latitude = null, ?float $longitude = null, bool $hidden = false): TripPhoto {
+		$photo = new TripPhoto();
+		$photo->stopId = $stopId;
+		$photo->takenAt = $takenAt;
+		$photo->latitude = $latitude;
+		$photo->longitude = $longitude;
+		$photo->hidden = $hidden;
+		return $photo;
+	}
+
+	public function testAStopIsInTheMiddleOfItsVisibleLocatedPhotos(): void {
+		$positions = StopPositions::of([
+			$this->photo('geysir', '2026-08-12T10:00:00', 64.0, -20.0),
+			$this->photo('geysir', '2026-08-12T10:10:00', 64.2, -20.4),
+			$this->photo('geysir', '2026-08-12T10:20:00'),
+			$this->photo('geysir', '2026-08-12T10:30:00', 10.0, 10.0, hidden: true),
+		]);
+
+		$this->assertEquals([new StopPosition('geysir', 64.1, -20.2)], $positions);
+	}
+
+	public function testStopsComeInTheOrderTheyWereFirstPhotographedUndatedOnesLast(): void {
+		$positions = StopPositions::of([
+			$this->photo('undated', null, 1.0, 1.0),
+			$this->photo('second', '2026-08-12T12:00:00', 2.0, 2.0),
+			$this->photo('first', '2026-08-12T11:00:00', 3.0, 3.0),
+			$this->photo('second', '2026-08-12T09:00:00'),
+		]);
+
+		$this->assertSame(['second', 'first', 'undated'], array_map(static fn (StopPosition $position): string => $position->stopId, $positions));
+	}
+
+	public function testPhotosWithoutAStopAndStopsWithoutAPositionAreLeftOut(): void {
+		$this->assertSame([], StopPositions::of([
+			$this->photo(null, '2026-08-12T10:00:00', 64.0, -20.0),
+			$this->photo('nowhere', '2026-08-12T10:00:00'),
+			$this->photo('hidden', '2026-08-12T10:00:00', 64.0, -20.0, hidden: true),
+		]));
+	}
+}

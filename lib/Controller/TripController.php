@@ -11,10 +11,12 @@ use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Exception\NotFound;
+use OCA\Tripbook\Exception\UpstreamFailed;
 use OCA\Tripbook\Exception\ValidationFailed;
 use OCA\Tripbook\ResponseDefinitions;
 use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\RestEntities;
+use OCA\Tripbook\Service\StopNames;
 use OCA\Tripbook\Service\TripDetails;
 use OCA\Tripbook\Service\TripPhotoImporter;
 use OCA\Tripbook\Service\TripStops;
@@ -24,9 +26,11 @@ use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\RequestHeader;
+use OCP\AppFramework\Http\Attribute\UserRateLimit;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\OCSController;
 use OCP\IRequest;
+use OCP\L10N\IFactory;
 
 /**
  * REST API for trips and for adding photos to them. Same semantics as the places API.
@@ -39,6 +43,8 @@ use OCP\IRequest;
  * @psalm-import-type TripbookSyncTripPhoto from ResponseDefinitions
  * @psalm-import-type TripbookTrip from ResponseDefinitions
  * @psalm-import-type TripbookTripDetails from ResponseDefinitions
+ * @psalm-import-type TripbookSyncStop from ResponseDefinitions
+ * @psalm-import-type TripbookStopNaming from ResponseDefinitions
  * @psalm-import-type TripbookTripImport from ResponseDefinitions
  * @psalm-import-type TripbookDeleted from ResponseDefinitions
  * @psalm-import-type TripbookError from ResponseDefinitions
@@ -46,6 +52,9 @@ use OCP\IRequest;
  * @psalm-suppress UnusedClass routed by the framework (#[ApiRoute])
  */
 final class TripController extends OCSController {
+	/** A few, so that a call answers in seconds at the pace of the public geocoding service. */
+	private const int STOPS_NAMED_PER_CALL = 5;
+
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		IRequest $request,
@@ -55,6 +64,8 @@ final class TripController extends OCSController {
 		private readonly TripPhotoRepository $tripPhotoRepository,
 		private readonly TripDetails $details,
 		private readonly TripStops $tripStops,
+		private readonly StopNames $stopNames,
+		private readonly IFactory $l10nFactory,
 		private readonly TripPhotoImporter $importer,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -230,5 +241,40 @@ final class TripController extends OCSController {
 		}
 		$details = $this->details->of($userId, $id);
 		return $details === null ? RestEntities::notFound() : new DataResponse($details);
+	}
+
+	/**
+	 * Name some stops of a trip
+	 *
+	 * Gives the next unnamed stops of the trip, a few per call, the name of what is where their
+	 * photos were taken (a sight, or the village, town or city), in the language of the user.
+	 * The server does this in the background too; calling it shows the names sooner. At most
+	 * 30 requests per minute and user.
+	 *
+	 * @param string $id Trip id
+	 * @param ?string $after `next` of the call before this one; leave out to start
+	 * @return DataResponse<Http::STATUS_OK, TripbookStopNaming, array{}>|DataResponse<Http::STATUS_NOT_FOUND|Http::STATUS_BAD_GATEWAY, TripbookError, array{}>
+	 *
+	 * 200: The stops that got a name; `next` is null when no stop is left to look at
+	 * 404: Unknown, deleted or other user's trip
+	 * 502: The geocoding service did not answer
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 30, period: 60)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/trips/{id}/stops/name')]
+	public function nameStops(string $id, ?string $after = null): DataResponse {
+		$userId = $this->currentUser->id();
+		$trip = $this->trips->findOwned($userId, $id);
+		if ($trip === null || $trip->deleted) {
+			return RestEntities::notFound();
+		}
+		try {
+			$run = $this->stopNames->nameNext($userId, $id, $after, self::STOPS_NAMED_PER_CALL, $this->l10nFactory->findLanguage());
+		} catch (UpstreamFailed) {
+			return RestEntities::error(Http::STATUS_BAD_GATEWAY, ['geocoding' => 'the geocoding service is not available']);
+		}
+		/** @var list<TripbookSyncStop> $stops Serializer rows have the documented shape */
+		$stops = array_map(Serializer::toArray(...), $run->named);
+		return new DataResponse(['stops' => $stops, 'next' => $run->next]);
 	}
 }

@@ -173,6 +173,11 @@ namespace OCA\Tripbook;
  *     photos: list<TripbookSyncTripPhoto>,
  * }
  *
+ * @psalm-type TripbookStopNaming = array{
+ *     stops: list<TripbookSyncStop>,
+ *     next: ?string,
+ * }
+ *
  * @psalm-type TripbookTripImport = array{
  *     added: int,
  *     restored: int,

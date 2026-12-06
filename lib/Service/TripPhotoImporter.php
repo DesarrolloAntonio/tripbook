@@ -54,6 +54,7 @@ final class TripPhotoImporter {
 		private readonly PhotoFacts $facts,
 		private readonly TripFollowsPhotos $tripFollowsPhotos,
 		private readonly TripStops $tripStops,
+		private readonly StopNameQueue $stopNameQueue,
 	) {
 	}
 
@@ -132,13 +133,16 @@ final class TripPhotoImporter {
 				$this->connection->rollBack();
 				return new ImportResult(0, 0, $skipped);
 			}
-			$this->tripStops->groupWithin($userId, $tripId, $version);
+			$stops = $this->tripStops->groupWithin($userId, $tripId, $version);
 			$this->tripFollowsPhotos->stamp($trip, $version, source: $source);
 		} catch (\Throwable $e) {
 			$this->connection->rollBack();
 			throw $e;
 		}
 		$this->connection->commit();
+		if ($stops->newStops !== []) {
+			$this->stopNameQueue->enqueue($userId, $tripId);
+		}
 		return new ImportResult($added, $restored, $skipped);
 	}
 

@@ -88,7 +88,41 @@ final class NominatimClientTest extends TestCase {
 		$this->assertSame([], $this->client([])->search('x'));
 	}
 
-	/** @param list<array<string, mixed>> $hits */
+	/** @return iterable<string, array{array<string, mixed>, string}> */
+	public static function placesAndTheirNames(): iterable {
+		yield 'a sight has its own name' => [['category' => 'tourism', 'name' => 'Geysir', 'address' => ['village' => 'Haukadalur']], 'Geysir'];
+		yield 'so has a natural feature' => [['category' => 'natural', 'name' => 'Gullfoss', 'address' => ['county' => 'Bláskógabyggð']], 'Gullfoss'];
+		yield 'a shop is named after its village' => [['category' => 'shop', 'name' => 'Bónus', 'address' => ['village' => 'Vík', 'county' => 'Mýrdalshreppur']], 'Vík'];
+		yield 'a sight without a name too' => [['category' => 'tourism', 'name' => '', 'address' => ['town' => 'Selfoss']], 'Selfoss'];
+		yield 'a town before its municipality' => [['category' => 'highway', 'name' => 'Austurvegur', 'address' => ['municipality' => 'Árborg', 'town' => 'Selfoss']], 'Selfoss'];
+		yield 'the county when nothing smaller is known' => [['category' => 'highway', 'address' => ['county' => 'Skaftárhreppur', 'country' => 'Ísland']], 'Skaftárhreppur'];
+		yield 'nothing with a name' => [['category' => 'highway', 'address' => ['country' => 'Ísland']], ''];
+		yield 'the open sea' => [['error' => 'Unable to geocode'], ''];
+	}
+
+	/** @param array<string, mixed> $place */
+	#[DataProvider('placesAndTheirNames')]
+	public function testNamesWhatIsAtAPoint(array $place, string $name): void {
+		$this->assertSame($name, $this->client($place)->nameAt(64.3104, -20.3024));
+	}
+
+	public function testAsksForThePointInTheLanguageGiven(): void {
+		$client = $this->client(['category' => 'tourism', 'name' => 'Geysir']);
+		$this->http->expects($this->once())->method('get')->with(
+			'https://nominatim.example.org/reverse?lat=64.3104&lon=-20.3024&format=jsonv2&zoom=18&addressdetails=1',
+			$this->callback(static fn (array $options): bool => ($options['headers']['Accept-Language'] ?? null) === 'es'),
+		);
+
+		$client->nameAt(64.3104, -20.3024, 'es');
+	}
+
+	public function testNamesNothingWhenItsTurnAtThePublicServiceDoesNotCome(): void {
+		$this->pace->method('takeTurn')->willReturn(false);
+
+		$this->assertNull($this->client(['category' => 'tourism', 'name' => 'Geysir'], ConfigLexicon::NOMINATIM_URL_DEFAULT)->nameAt(64.3104, -20.3024));
+	}
+
+	/** @param array<array-key, mixed> $hits the body the service answers: the hits of a search, or what is at a point */
 	private function client(array $hits, string $url = 'https://nominatim.example.org'): NominatimClient {
 		$response = $this->createMock(IResponse::class);
 		$response->method('getStatusCode')->willReturn(200);
