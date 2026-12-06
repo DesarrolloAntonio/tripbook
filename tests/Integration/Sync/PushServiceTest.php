@@ -27,7 +27,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 final class PushServiceTest extends TestCase {
-	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_trips', 'tripbook_trip_photos', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users', 'tripbook_clients', 'tripbook_push_results'];
+	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_trips', 'tripbook_trip_photos', 'tripbook_stops', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users', 'tripbook_clients', 'tripbook_push_results'];
 
 	private IDBConnection $connection;
 	private PushService $push;
@@ -122,6 +122,21 @@ final class PushServiceTest extends TestCase {
 		$moved = Server::get(PlaceRepository::class)->findOwned($this->userId, $place);
 		$this->assertSame('general', $moved?->category);
 		$this->assertSame($response['results'][3]['version'], $moved->version);
+	}
+
+	public function testStopsArePushedIntoATripPushedBefore(): void {
+		$trip = Uuid::v7();
+		$stop = Uuid::v7();
+
+		$response = $this->push->push($this->userId, $this->clientId, [
+			self::mutation(1, 'trip', $trip, ['name' => 'Iceland']),
+			self::mutation(2, 'stop', $stop, ['tripId' => $trip, 'name' => 'Geysir']),
+			self::mutation(3, 'stop', Uuid::v7(), ['tripId' => Uuid::v7()]),
+		]);
+
+		$this->assertSame(['applied', 'applied', 'rejected'], array_column($response['results'], 'status'));
+		$this->assertSame('Geysir', $response['results'][1]['server']['name'] ?? null);
+		$this->assertSame('not_found', $response['results'][2]['reason']);
 	}
 
 	public function testTripsArePushedButTripPhotosOnlyChange(): void {

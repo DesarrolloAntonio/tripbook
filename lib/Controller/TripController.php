@@ -11,21 +11,28 @@ use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Exception\NotFound;
+use OCA\Tripbook\Exception\UpstreamFailed;
 use OCA\Tripbook\Exception\ValidationFailed;
 use OCA\Tripbook\ResponseDefinitions;
 use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\RestEntities;
+use OCA\Tripbook\Service\StopNames;
+use OCA\Tripbook\Service\StopPositions;
+use OCA\Tripbook\Service\TripDetails;
 use OCA\Tripbook\Service\TripPhotoImporter;
-use OCA\Tripbook\Service\TripPhotos;
+use OCA\Tripbook\Service\TripRoute;
+use OCA\Tripbook\Service\TripStops;
 use OCA\Tripbook\Sync\EntityType;
 use OCA\Tripbook\Sync\Serializer;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\RequestHeader;
+use OCP\AppFramework\Http\Attribute\UserRateLimit;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\OCSController;
 use OCP\IRequest;
+use OCP\L10N\IFactory;
 
 /**
  * REST API for trips and for adding photos to them. Same semantics as the places API.
@@ -37,7 +44,10 @@ use OCP\IRequest;
  * @psalm-import-type TripbookSyncTrip from ResponseDefinitions
  * @psalm-import-type TripbookSyncTripPhoto from ResponseDefinitions
  * @psalm-import-type TripbookTrip from ResponseDefinitions
- * @psalm-import-type TripbookTripWithPhotos from ResponseDefinitions
+ * @psalm-import-type TripbookTripDetails from ResponseDefinitions
+ * @psalm-import-type TripbookSyncStop from ResponseDefinitions
+ * @psalm-import-type TripbookStopNaming from ResponseDefinitions
+ * @psalm-import-type TripbookTripRoute from ResponseDefinitions
  * @psalm-import-type TripbookTripImport from ResponseDefinitions
  * @psalm-import-type TripbookDeleted from ResponseDefinitions
  * @psalm-import-type TripbookError from ResponseDefinitions
@@ -45,6 +55,9 @@ use OCP\IRequest;
  * @psalm-suppress UnusedClass routed by the framework (#[ApiRoute])
  */
 final class TripController extends OCSController {
+	/** A few, so that a call answers in seconds at the pace of the public geocoding service. */
+	private const int STOPS_NAMED_PER_CALL = 5;
+
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		IRequest $request,
@@ -52,7 +65,11 @@ final class TripController extends OCSController {
 		private readonly CurrentUser $currentUser,
 		private readonly TripRepository $trips,
 		private readonly TripPhotoRepository $tripPhotoRepository,
-		private readonly TripPhotos $tripPhotos,
+		private readonly TripDetails $details,
+		private readonly TripStops $tripStops,
+		private readonly StopNames $stopNames,
+		private readonly TripRoute $tripRoute,
+		private readonly IFactory $l10nFactory,
 		private readonly TripPhotoImporter $importer,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -82,13 +99,13 @@ final class TripController extends OCSController {
 	}
 
 	/**
-	 * Get a trip with its photos
+	 * Get a trip with its stops and its photos
 	 *
 	 * The photos are the live ones, hidden ones included (`hidden: true`), in the order they were
-	 * taken; photos without a date come last.
+	 * taken; photos without a date come last. The stops are the live ones, by id.
 	 *
 	 * @param string $id Trip id
-	 * @return DataResponse<Http::STATUS_OK, TripbookTripWithPhotos, array{ETag: string}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TripbookTripDetails, array{ETag: string}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
 	 *
 	 * 200: The trip; `ETag` is its version
 	 * 404: Unknown, deleted or other user's trip
@@ -96,14 +113,8 @@ final class TripController extends OCSController {
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/trips/{id}')]
 	public function show(string $id): DataResponse {
-		$userId = $this->currentUser->id();
-		$trip = $this->trips->findOwned($userId, $id);
-		if ($trip === null || $trip->deleted) {
-			return RestEntities::notFound();
-		}
-		/** @var TripbookTripWithPhotos $data Serializer rows have the documented shape */
-		$data = [...Serializer::toArray($trip), 'photos' => array_map(Serializer::toArray(...), $this->tripPhotos->ofTrip($userId, $id))];
-		return new DataResponse($data, Http::STATUS_OK, ['ETag' => '"' . $trip->version . '"']);
+		$details = $this->details->of($this->currentUser->id(), $id);
+		return $details === null ? RestEntities::notFound() : new DataResponse($details, Http::STATUS_OK, ['ETag' => '"' . $details['version'] . '"']);
 	}
 
 	/**
@@ -208,5 +219,91 @@ final class TripController extends OCSController {
 		/** @var TripbookSyncTrip $row Serializer rows have the documented shape */
 		$row = Serializer::toArray($trip);
 		return new DataResponse(['added' => $result->added, 'restored' => $result->restored, 'skipped' => $result->skipped, 'trip' => $row]);
+	}
+
+	/**
+	 * Group the photos of a trip into stops
+	 *
+	 * Photos that belong to no stop are put into stops by when and where they were taken; the
+	 * stops that exist stay as they are. Imports do this already: this is for photos that were
+	 * left without a stop.
+	 *
+	 * @param string $id Trip id
+	 * @return DataResponse<Http::STATUS_OK, TripbookTripDetails, array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 *
+	 * 200: The trip after grouping
+	 * 404: Unknown, deleted or other user's trip
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/trips/{id}/stops/group')]
+	public function groupStops(string $id): DataResponse {
+		$userId = $this->currentUser->id();
+		try {
+			$this->tripStops->group($userId, $id);
+		} catch (NotFound) {
+			return RestEntities::notFound();
+		}
+		$details = $this->details->of($userId, $id);
+		return $details === null ? RestEntities::notFound() : new DataResponse($details);
+	}
+
+	/**
+	 * Name some stops of a trip
+	 *
+	 * Gives the next unnamed stops of the trip, a few per call, the name of what is where their
+	 * photos were taken (a sight, or the village, town or city), in the language of the user.
+	 * The server does this in the background too; calling it shows the names sooner. At most
+	 * 30 requests per minute and user.
+	 *
+	 * @param string $id Trip id
+	 * @param ?string $after `next` of the call before this one; leave out to start
+	 * @return DataResponse<Http::STATUS_OK, TripbookStopNaming, array{}>|DataResponse<Http::STATUS_NOT_FOUND|Http::STATUS_BAD_GATEWAY, TripbookError, array{}>
+	 *
+	 * 200: The stops that got a name; `next` is null when no stop is left to look at
+	 * 404: Unknown, deleted or other user's trip
+	 * 502: The geocoding service did not answer
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 30, period: 60)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/trips/{id}/stops/name')]
+	public function nameStops(string $id, ?string $after = null): DataResponse {
+		$userId = $this->currentUser->id();
+		$trip = $this->trips->findOwned($userId, $id);
+		if ($trip === null || $trip->deleted) {
+			return RestEntities::notFound();
+		}
+		try {
+			$run = $this->stopNames->nameNext($userId, $id, $after, self::STOPS_NAMED_PER_CALL, $this->l10nFactory->findLanguage());
+		} catch (UpstreamFailed) {
+			return RestEntities::error(Http::STATUS_BAD_GATEWAY, ['geocoding' => 'the geocoding service is not available']);
+		}
+		/** @var list<TripbookSyncStop> $stops Serializer rows have the documented shape */
+		$stops = array_map(Serializer::toArray(...), $run->named);
+		return new DataResponse(['stops' => $stops, 'next' => $run->next]);
+	}
+
+	/**
+	 * Get the route of a trip
+	 *
+	 * The way from stop to stop, in the order they were visited: by road where a road joins
+	 * them (`kind: "road"`), and a straight leg (`kind: "straight"`) where none does, where the
+	 * next stop is more than 500 km away, or while the routing service does not answer.
+	 * Coordinates are longitude and latitude, as in GeoJSON.
+	 *
+	 * @param string $id Trip id
+	 * @return DataResponse<Http::STATUS_OK, TripbookTripRoute, array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 *
+	 * 200: The route and its length in metres; no segments with fewer than two located stops
+	 * 404: Unknown, deleted or other user's trip
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/trips/{id}/route')]
+	public function route(string $id): DataResponse {
+		$userId = $this->currentUser->id();
+		$trip = $this->trips->findOwned($userId, $id);
+		if ($trip === null || $trip->deleted) {
+			return RestEntities::notFound();
+		}
+		return new DataResponse($this->tripRoute->between(StopPositions::of($this->tripPhotoRepository->findLiveByTrip($userId, $id))));
 	}
 }

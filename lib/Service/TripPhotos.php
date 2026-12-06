@@ -32,7 +32,14 @@ final class TripPhotos {
 
 	/** @return list<TripPhoto> live photos (hidden ones included) by when they were taken, undated last */
 	public function ofTrip(string $userId, string $tripId): array {
-		$photos = $this->photos->findLiveByTrip($userId, $tripId);
+		return self::inTheOrderTaken($this->photos->findLiveByTrip($userId, $tripId));
+	}
+
+	/**
+	 * @param list<TripPhoto> $photos
+	 * @return list<TripPhoto> by when they were taken, undated last
+	 */
+	public static function inTheOrderTaken(array $photos): array {
 		usort($photos, static fn (TripPhoto $a, TripPhoto $b): int => [$a->takenAt === null, $a->takenAt, $a->id] <=> [$b->takenAt === null, $b->takenAt, $b->id]);
 		return $photos;
 	}

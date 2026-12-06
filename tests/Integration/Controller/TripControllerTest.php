@@ -9,6 +9,7 @@ namespace OCA\Tripbook\Tests\Integration\Controller;
 
 use OCA\Tripbook\Service\TripPhotoImporter;
 use OCA\Tripbook\Sync\Uuid;
+use OCA\Tripbook\Tests\Integration\TripPhotoRows;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Server;
@@ -79,6 +80,9 @@ final class TripControllerTest extends OcsHttpTestCase {
 		$this->assertSame(200, $shown['status']);
 		$this->assertSame(['2026-08-12T23:59:00', '2026-08-13T00:01:00', '2026-08-13T12:30:00'], array_column($shown['data']['photos'], 'takenAt'), 'ordered by when they were taken');
 		$this->assertNull($shown['data']['photos'][2]['latitude']);
+		$stopIds = array_column($shown['data']['stops'], 'id');
+		$this->assertCount(2, $stopIds);
+		$this->assertEqualsCanonicalizing($stopIds, [$shown['data']['photos'][0]['stopId'], $shown['data']['photos'][1]['stopId']], 'one stop where each located photo was taken');
 
 		$listed = $this->request('GET', '/trips');
 		$this->assertSame(200, $listed['status']);
@@ -87,6 +91,46 @@ final class TripControllerTest extends OcsHttpTestCase {
 			$listed['data'],
 		));
 		$this->assertSame([], $this->request('GET', '/trips', null, [], $this->otherUserId)['data']);
+	}
+
+	public function testGroupingPutsThePhotosLeftWithoutAStopIntoStops(): void {
+		$trip = $this->createTrip();
+		$photoId = TripPhotoRows::insert($this->userId, $trip['id'], 42, '2026-08-12T10:00:00', 64.3104, -20.3024);
+		$path = '/trips/' . $trip['id'] . '/stops/group';
+
+		$grouped = $this->request('POST', $path);
+
+		$this->assertSame(200, $grouped['status'], json_encode($grouped['data']));
+		$this->assertCount(1, $grouped['data']['stops']);
+		$this->assertSame([['id' => $photoId, 'stopId' => $grouped['data']['stops'][0]['id']]], array_map(
+			static fn (array $photo): array => ['id' => $photo['id'], 'stopId' => $photo['stopId']],
+			$grouped['data']['photos'],
+		));
+		$this->assertSame(404, $this->request('POST', $path, null, [], $this->otherUserId)['status']);
+	}
+
+	public function testNamingStopsOfATripWithoutUnnamedOnesAsksNobody(): void {
+		$trip = $this->createTrip();
+		$path = '/trips/' . $trip['id'] . '/stops/name';
+
+		$named = $this->request('POST', $path);
+
+		$this->assertSame(200, $named['status'], json_encode($named['data']));
+		$this->assertSame(['stops' => [], 'next' => null], $named['data']);
+		$this->assertSame(404, $this->request('POST', $path, null, [], $this->otherUserId)['status']);
+	}
+
+	public function testATripWithOneStopHasNoRoute(): void {
+		$trip = $this->createTrip();
+		TripPhotoRows::insert($this->userId, $trip['id'], 42, '2026-08-12T10:00:00', 64.3104, -20.3024);
+		$this->request('POST', '/trips/' . $trip['id'] . '/stops/group');
+		$path = '/trips/' . $trip['id'] . '/route';
+
+		$route = $this->request('GET', $path);
+
+		$this->assertSame(200, $route['status'], json_encode($route['data']));
+		$this->assertSame(['distanceM' => 0, 'segments' => []], $route['data']);
+		$this->assertSame(404, $this->request('GET', $path, null, [], $this->otherUserId)['status']);
 	}
 
 	public function testImportingAFolder(): void {

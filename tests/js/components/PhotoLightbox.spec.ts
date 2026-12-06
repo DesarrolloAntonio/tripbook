@@ -34,6 +34,18 @@ describe('PhotoLightbox', () => {
 		wrapper.unmount()
 	})
 
+	it('lets the page offer actions for the photo on screen', async () => {
+		const wrapper = mount(PhotoLightbox, {
+			props: { photos, index: 1 },
+			slots: { actions: '<template #actions="{ photo }"><button class="action">{{ photo.id }}</button></template>' },
+			attachTo: document.body,
+		})
+		await flushPromises()
+
+		expect(document.querySelector('.photo-lightbox .action')?.textContent).toBe('b')
+		wrapper.unmount()
+	})
+
 	it('moves with the arrow keys and closes with Escape', async () => {
 		const wrapper = await mountAt(1)
 

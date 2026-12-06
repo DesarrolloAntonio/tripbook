@@ -26,7 +26,7 @@ explains the semantics.
   informative only and never used for sync.
 - Entity types: `place`, `collection`, `membership` (a place in a collection), `photo`
   (see [Photos](#photos)), `category` (a category of the user's own, see
-  [Categories](#categories)), `trip` and `tripPhoto` (see [Trips](#trips)), plus read-only
+  [Categories](#categories)), `trip`, `stop` and `tripPhoto` (see [Trips](#trips)), plus read-only
   `travel` and `settings` in pulls.
 - **Skip what you do not know.** Later versions of the server may add entity types (and keys
   in `changes` and `deleted`) without changing `syncProtocol`: a client ignores the rows of a
@@ -327,8 +327,9 @@ one by putting its id in `category`.
 ## Trips
 
 A trip (`type: "trip"`) is told by its photos (`type: "tripPhoto"`): references to images in
-the user's Files, which the server never copies, moves or deletes. In pulls they come as
-`changes.trips` / `changes.tripPhotos` and `deleted.trips` / `deleted.tripPhotos`.
+the user's Files, which the server never copies, moves or deletes. Its stops (`type: "stop"`)
+are the places where the traveller stopped, each with some of the photos. In pulls they come
+as `changes.trips` / `changes.stops` / `changes.tripPhotos` and the same keys of `deleted`.
 
 | Trip field | Rules |
 |---|---|
@@ -343,15 +344,33 @@ the user's Files, which the server never copies, moves or deletes. In pulls they
 | `tripId`, `fileId` | **Server-managed**, immutable. `fileId` is the file in the user's Files; it can be gone (deleted, or moved out of reach): show a placeholder. |
 | `takenAt` | **Server-managed**: `null` or `YYYY-MM-DDTHH:MM:SS`, the camera's local time (no time zone, as photos carry none). Read from Nextcloud's file metadata, else the EXIF data, else the file's modification time. Group days by its date part. |
 | `latitude`, `longitude` | **Server-managed**: `null` (the photo has no position) or decimal degrees. |
-| `hidden` | Boolean, default `false`: left out of the trip by the user. The only field a client can change. |
+| `stopId` | `null` (the photo belongs to no stop) or a live stop of the photo's trip. |
+| `hidden` | Boolean, default `false`: left out of the trip by the user. |
+
+| Stop field | Rules |
+|---|---|
+| `tripId` | Required on create: a live trip of the user. Immutable. |
+| `name` | `null` (not named yet, the default) or 1 to 255 characters, trimmed. The server names a stop it made, some time later, by reverse geocoding; it never replaces a name. |
 
 - **Trip photos are created by the server**, with
   [`POST /trips/{id}/photos`](#rest-api); pushing a new `tripPhoto` is
-  `rejected`/`validation` with `errors.type`. Clients can push changes of `hidden` and deletes.
-- **One import is one version** for every photo it adds or shows again, and for the trip.
+  `rejected`/`validation` with `errors.type`. Clients can push changes of `hidden` and `stopId`,
+  and deletes.
+- **One import is one version** for every photo it adds or shows again, for the stops it makes
+  and for the trip.
+- **The server groups the photos of an import into stops**, reading the visible dated photos in
+  the order they were taken: a photo joins the stop going on when it was taken the same day, at
+  most 6 hours after the stop's last photo and, if it has a position, within 400 m of the stop's
+  first located photo; else it starts a stop if it has a position, and stays without one if not.
 - **Trip version follows its photos**: every applied trip photo change stamps its trip with the
   same version (no trip field changes unless the cover is cleared).
-- **Deleting a trip** tombstones its photos with the same version. The files stay in Files.
+- **A stop stores no position and no time**: where it is and when it was are read from its
+  visible photos (the mean of their positions; from the first `takenAt` to the last). Order the
+  stops of a trip by their first `takenAt`, then by id, and leave out a stop without visible
+  photos.
+- **Trip version follows its stops** too: every applied stop change stamps its trip.
+- **Deleting a stop** frees its photos (`stopId: null`) with the same version; they stay in the trip.
+- **Deleting a trip** tombstones its stops and its photos with the same version. The files stay in Files.
 
 ## Photos
 
@@ -455,10 +474,16 @@ are ignored, any other unknown field is a `400`).
 | `PUT /photos/{id}`, `DELETE /photos/{id}` | as places | Same `If-Match` rules; `placeId` is immutable (`400` when a different one is sent). Deleting trashes the image file. |
 | `POST /places/{place}/photos/import` | `201` + `ETag` | See [Commons import](#commons-import-post-placesplacephotosimport). |
 | `GET /trips` | `200` list | Live trips, the latest created first. Each item is a trip row plus `photoCount`, `firstTakenAt` and `lastTakenAt` over its visible photos (`0`, `null`, `null` without any). |
-| `GET /trips/{id}` | `200` + `ETag` | The trip row plus `photos`: its live photos, hidden ones included, by `takenAt` (undated last), then id. |
+| `GET /trips/{id}` | `200` + `ETag` | The trip row plus `stops` (its live stops, by id) and `photos`: its live photos, hidden ones included, by `takenAt` (undated last), then id. |
 | `POST /trips`, `PUT/DELETE /trips/{id}` | as places | Deleting a trip removes its photos from it; the files stay. |
 | `POST /trips/{id}/photos` | `200` `{added, restored, skipped, trip}` | Body `{fileIds, album?}` (at most 2000 file ids, e.g. the files of a Photos album, with its name) or `{folderId}` (every image under the folder, subfolders included, except folders with a `.nomedia` file; at most 2000). Files the trip has are left alone, hidden ones are shown again (`restored`); files that are not images the user can read are `skipped`. `400` for neither or both, or too many; `404` for an unknown trip or a folder the user does not have. |
-| `PUT/DELETE /trip-photos/{id}` | as places | Only `hidden` can change. Deleting removes the photo from the trip; the file stays. |
+| `POST /trips/{id}/stops/group` | `200` the trip as `GET /trips/{id}` | Puts the photos that have no stop into stops, as an import does; the stops that exist stay. |
+| `POST /trips/{id}/stops/name` | `200` `{stops, next}` | Names the next few unnamed stops of the trip after what is where their photos were taken, in the user's language, and returns the stops that got a name. Body `{after?}`: the `next` of the call before; call again until `next` is `null`. The server names them in the background too, so calling this is optional. `502` when the geocoding service fails; 30 requests per minute. |
+| `GET /trips/{id}/route` | `200` `{distanceM, segments}` | The way from stop to stop in the order they were visited. Each segment is `{kind, coordinates}`: `road` (the road through one or more stops, from the routing service) or `straight` (no road joins the stops, the next one is more than 500 km away, or the routing service did not answer); `coordinates` are `[longitude, latitude]` pairs. `distanceM` adds the roads and the straight legs. No segments with fewer than two located stops. |
+| `PUT/DELETE /stops/{id}` | as places | Only `name` can change. Deleting a stop leaves its photos in the trip, without a stop. |
+| `POST /stops/{id}/merge` | `200` the trip as `GET /trips/{id}` | Body `{intoId}`: the photos of the stop move to that other stop of the same trip and the stop is deleted, in one version. `400` for the same stop or one of another trip. |
+| `POST /stops/{id}/split` | `200` the trip as `GET /trips/{id}` | Body `{fromPhotoId}`: that photo of the stop and those taken after it start a new stop without a name, in one version. `400` when it is not a photo of the stop, or it is its first one. |
+| `PUT/DELETE /trip-photos/{id}` | as places | Only `hidden` and `stopId` can change. Deleting removes the photo from the trip; the file stays. |
 | `GET /trip-photos/{id}/preview?x=<int>&y=<int>` | `200` image | Like the [photo preview](#preview-get-photosidpreviewxintyint), made from the referenced file. `404` also when the file is gone. |
 | `POST /autofill`, `GET /autofill/{id}` | `202`, `200` | See [Autofill](#autofill-post-autofill). |
 | `GET /settings`, `PUT /settings` | `200` | See [Settings](#settings). |

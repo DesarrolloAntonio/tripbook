@@ -26,7 +26,8 @@ use OCP\AppFramework\OCSController;
 use OCP\IRequest;
 
 /**
- * REST API for the photos of a trip: hide one, remove it from the trip, or get its preview.
+ * REST API for the photos of a trip: hide one, move it to another stop, remove it from the
+ * trip, or get its preview.
  * They are added with POST /trips/{id}/photos; their files are never changed.
  *
  * @psalm-import-type TripbookSyncTripPhoto from ResponseDefinitions
@@ -50,16 +51,16 @@ final class TripPhotoController extends OCSController {
 	/**
 	 * Update a trip photo
 	 *
-	 * Only `hidden` can change: a hidden photo stays in the trip but is not shown. `If-Match` is
-	 * required (the version last read).
+	 * `hidden` (a hidden photo stays in the trip but is not shown) and `stopId` (the stop of the
+	 * trip it belongs to, or null) can change. `If-Match` is required (the version last read).
 	 *
 	 * @param string $id Trip photo id
 	 * @return DataResponse<Http::STATUS_OK, TripbookSyncTripPhoto, array{ETag: string}>|DataResponse<Http::STATUS_PRECONDITION_FAILED, TripbookSyncTripPhoto, array{ETag: string}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_PRECONDITION_REQUIRED, TripbookError, array{}>
 	 *
 	 * 200: Updated (or nothing to change); `ETag` is the version
-	 * 400: A field other than `hidden`, or `If-Match` is not a version number
+	 * 400: Another field, a stop that is not one of the trip, or `If-Match` is not a version number
 	 * 404: Unknown, deleted or other user's trip photo
-	 * 412: `hidden` changed after the `If-Match` version; the body is the current photo
+	 * 412: The field changed after the `If-Match` version; the body is the current photo
 	 * 428: No `If-Match` header
 	 */
 	#[NoAdminRequired]

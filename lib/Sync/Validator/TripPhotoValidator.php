@@ -10,6 +10,7 @@ namespace OCA\Tripbook\Sync\Validator;
 use OCA\Tripbook\Db\SyncEntity;
 use OCA\Tripbook\Db\TripPhoto;
 use OCA\Tripbook\Exception\ValidationFailed;
+use OCA\Tripbook\Sync\Uuid;
 
 /**
  * Pure (no DB) validation of trip photo fields. Trip photos are created by the server when
@@ -36,6 +37,10 @@ final class TripPhotoValidator implements EntityValidator {
 				$normalized[$field] = $value;
 			} elseif ($field === 'hidden') {
 				$errors[$field] = 'must be a boolean';
+			} elseif ($field === 'stopId' && ($value === null || (is_string($value) && Uuid::isV7($value)))) {
+				$normalized[$field] = $value;
+			} elseif ($field === 'stopId') {
+				$errors[$field] = 'must be null or a lowercase UUID v7';
 			} else {
 				$errors[$field] = in_array($field, self::SERVER_MANAGED, true) ? 'is set by the server' : 'unknown field';
 			}

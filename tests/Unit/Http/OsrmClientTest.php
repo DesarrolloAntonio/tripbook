@@ -93,4 +93,33 @@ final class OsrmClientTest extends TestCase {
 
 		$this->assertSame(['durationS' => 60, 'distanceM' => 900], $this->client($http)->route(40.0, -3.0, 41.0, -4.0));
 	}
+
+	public function testDrawsTheRoadThroughSeveralPoints(): void {
+		$http = $this->createMock(IClient::class);
+		$http->expects($this->once())->method('get')
+			->with('https://osrm.example.org/route/v1/driving/-21.9,64.1;-19,63.4;-15.2,64.3?overview=full&geometries=geojson', $this->anything())
+			->willReturn($this->response(200, '{"code":"Ok","routes":[{"distance":442000.4,"duration":1,"geometry":{"type":"LineString","coordinates":[[-21.9,64.1],[-20,63.8],[-15.2,64.3]]}}]}'));
+
+		$this->assertSame(
+			['distanceM' => 442000, 'coordinates' => [[-21.9, 64.1], [-20.0, 63.8], [-15.2, 64.3]]],
+			$this->client($http)->line([[64.1, -21.9], [63.4, -19.0], [64.3, -15.2]]),
+		);
+	}
+
+	public function testDrawsNoRoadWithoutAUsableLine(): void {
+		foreach (['{"code":"Ok","routes":[{"distance":1,"duration":1}]}', '{"code":"Ok","routes":[{"distance":1,"duration":1,"geometry":{"coordinates":[[1,2]]}}]}', '{"code":"Ok","routes":[{"distance":1,"duration":1,"geometry":{"coordinates":[[1,2],["x",3]]}}]}'] as $body) {
+			$http = $this->createMock(IClient::class);
+			$http->method('get')->willReturn($this->response(200, $body));
+			$this->assertNull($this->client($http)->line([[40.0, -3.0], [41.0, -4.0]]), $body);
+		}
+	}
+
+	public function testALineThroughAPointFarFromEveryRoadIsNoRoute(): void {
+		$http = $this->createMock(IClient::class);
+		$http->method('get')->willReturn($this->response(200, '{"code":"Ok","waypoints":[{"distance":3},{"distance":25001}],"routes":[{"distance":1,"duration":1,"geometry":{"coordinates":[[1,2],[3,4]]}}]}'));
+
+		$this->expectException(NoRoute::class);
+
+		$this->client($http)->line([[40.0, -3.0], [41.0, -4.0]]);
+	}
 }

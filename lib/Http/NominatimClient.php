@@ -20,6 +20,12 @@ class NominatimClient {
 	public const int LIMIT = 5;
 
 	private const string PUBLIC_HOST = 'nominatim.openstreetmap.org';
+	/** The most detail the service gives: buildings and what stands on its own. */
+	private const int REVERSE_ZOOM = 18;
+	/** What a traveller would say they stopped at; anything else is named after its locality. */
+	private const array NAMED_CATEGORIES = ['tourism', 'historic', 'natural', 'leisure', 'place'];
+	/** Keys of an address that name the locality, the smallest first. */
+	private const array LOCALITY_KEYS = ['village', 'town', 'city', 'hamlet', 'suburb', 'municipality', 'county'];
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
@@ -39,12 +45,7 @@ class NominatimClient {
 	 * @return list<array{lat: float, lon: float, label: string}>|null null when the service fails
 	 */
 	public function search(string $query, ?string $language = null): ?array {
-		if ($this->usesPublicService() && !$this->pace->takeTurn('nominatim')) {
-			return null;
-		}
-		$url = $this->baseUrl() . '/search?' . http_build_query(['q' => $query, 'format' => 'jsonv2', 'limit' => self::LIMIT]);
-
-		$body = $this->fetcher->getFromConfiguredService($url, $language === null || $language === '' ? [] : ['Accept-Language' => $language]);
+		$body = $this->ask('/search?' . http_build_query(['q' => $query, 'format' => 'jsonv2', 'limit' => self::LIMIT]), $language);
 		if ($body === null || !array_is_list($body)) {
 			return null;
 		}
@@ -60,6 +61,48 @@ class NominatimClient {
 			}
 		}
 		return $results;
+	}
+
+	/**
+	 * The name of what is at a point: a sight or a natural feature by its own name, anything
+	 * else by the village, town or city it is in.
+	 *
+	 * @param string|null $language sent as Accept-Language so names come in the user's language
+	 * @return ?string '' when nothing there has a name; null when the service fails
+	 */
+	public function nameAt(float $latitude, float $longitude, ?string $language = null): ?string {
+		$body = $this->ask('/reverse?' . http_build_query(['lat' => $latitude, 'lon' => $longitude, 'format' => 'jsonv2', 'zoom' => self::REVERSE_ZOOM, 'addressdetails' => 1]), $language);
+		if ($body === null) {
+			return null;
+		}
+		$ownName = self::text($body['name'] ?? null);
+		if ($ownName !== '' && in_array($body['category'] ?? null, self::NAMED_CATEGORIES, true)) {
+			return $ownName;
+		}
+		/** @var mixed $address */
+		$address = $body['address'] ?? null;
+		foreach (self::LOCALITY_KEYS as $key) {
+			$locality = self::text(is_array($address) ? $address[$key] ?? null : null);
+			if ($locality !== '') {
+				return $locality;
+			}
+		}
+		return '';
+	}
+
+	private static function text(mixed $value): string {
+		return is_string($value) ? trim($value) : '';
+	}
+
+	/**
+	 * @return array<array-key, mixed>|null the answer; null when the service fails or, at the
+	 *                                      public one, the turn of this instance does not come
+	 */
+	private function ask(string $pathAndQuery, ?string $language): ?array {
+		if ($this->usesPublicService() && !$this->pace->takeTurn('nominatim')) {
+			return null;
+		}
+		return $this->fetcher->getFromConfiguredService($this->baseUrl() . $pathAndQuery, $language === null || $language === '' ? [] : ['Accept-Language' => $language]);
 	}
 
 	private function baseUrl(): string {

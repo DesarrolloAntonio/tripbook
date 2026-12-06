@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { formatDay, formatTripRange } from '../../../src/utils/formatTripDates.ts'
+import { formatDay, formatTimeRange, formatTripRange } from '../../../src/utils/formatTripDates.ts'
 
 /** Intl spaces some ranges with thin spaces. */
 function plain(text: string): string {
@@ -30,5 +30,16 @@ describe('formatTripRange', () => {
 describe('formatDay', () => {
 	it('writes the weekday and the date of a day', () => {
 		expect(formatDay('2026-08-12', 'en-US')).toBe('Wed, Aug 12')
+	})
+})
+
+describe('formatTimeRange', () => {
+	it('shows the camera times as they were written, whatever the zone of the browser', () => {
+		expect(plain(formatTimeRange('2026-08-12T10:05:00', '2026-08-12T13:30:00', 'en-US'))).toBe('10:05 AM – 1:30 PM')
+		expect(plain(formatTimeRange('2026-08-12T10:05:00', '2026-08-12T13:30:00', 'es-ES'))).toBe('10:05–13:30')
+	})
+
+	it('is one time when both fall in the same minute', () => {
+		expect(plain(formatTimeRange('2026-08-12T10:05:00', '2026-08-12T10:05:40', 'en-US'))).toBe('10:05 AM')
 	})
 })

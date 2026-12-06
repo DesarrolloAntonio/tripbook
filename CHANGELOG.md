@@ -16,9 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Trips from your photos: pick a Photos album or a folder and Tripbook builds the trip page,
   with a map of where the photos were taken, the photos day by day and a photo viewer.
   The photos stay where they are in Files; deleting a trip never touches them
+- Stops: the photos of a trip are grouped into the stops where they were taken, each named after
+  what is there (a sight, else the town). Rename a stop, merge it with the one before or after,
+  start a new stop at a photo or move a photo to the neighbouring stop from the photo viewer
+- The map of a trip draws the route between its stops, along the roads where there are any, and
+  numbers the stops; clicking a number goes to the stop
+- The trip in figures under its name: days, distance, stops and photos
 - Trips read the date and the position of HEIC and AVIF photos too, which PHP's exif extension cannot open
-- API: `/trips` and `/trip-photos`, and the `trip` and `tripPhoto` types in sync; capability `trips`
-- Export and import of a user's data include their trips
+- API: `/trips`, `/stops` and `/trip-photos`, and the `trip`, `stop` and `tripPhoto` types in sync; capability `trips`
+- Export and import of a user's data include their trips and the stops of those
 - The page of a trip tells when photos have no preview: that the server makes none of HEIC photos and how an administrator turns them on (README), or to look at the log when it should make them
 - The map of a trip shows the photos themselves: a thumbnail on each spot, with the number of photos taken around it
 

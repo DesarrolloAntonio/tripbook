@@ -14,14 +14,19 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import TripIcon from 'vue-material-design-icons/BagSuitcaseOutline.vue'
 import PhotoLightbox from '../components/PhotoLightbox.vue'
 import TripDays from '../components/TripDays.vue'
+import TripFigures from '../components/TripFigures.vue'
 import TripHeader from '../components/TripHeader.vue'
 import TripMap from '../components/TripMap.vue'
+import TripPhotoMoves from '../components/TripPhotoMoves.vue'
+import { useStopEditing } from '../composables/useStopEditing.ts'
+import { useTripStops } from '../composables/useTripStops.ts'
 import { logger } from '../logger.ts'
-import { groupByDay } from '../models/trip.ts'
+import { photoMoves } from '../models/tripStops.ts'
 import { reportError } from '../reportError.ts'
 import { RouteName } from '../routeNames.ts'
 import { useSettingsStore } from '../stores/settings.ts'
 import { useTripsStore } from '../stores/trips.ts'
+import { stopAnchor } from '../utils/stopLabels.ts'
 
 const route = useRoute()
 const router = useRouter()
@@ -32,12 +37,23 @@ const loading = ref(true)
 const notFound = ref(false)
 /** A photo of the trip has no preview. */
 const previewMissing = ref(false)
-/** Position in `browsed` of the photo in the lightbox; null when closed. */
-const lightboxIndex = ref<number | null>(null)
+/** The photo in the lightbox; null when closed. Kept by id, as moving a photo to another stop changes the order. */
+const lightboxPhotoId = ref<string | null>(null)
 
 const trip = computed(() => trips.current?.id === route.params.tripId ? trips.current : null)
-/** The visible photos in the order of the days: the lightbox browses them like that. */
-const browsed = computed(() => groupByDay(trip.value?.photos ?? []).flatMap((day) => day.photos))
+const { stops, days, browsed, route: tripRoute, figures } = useTripStops(trip)
+const { renameStop, mergeStops, splitStop, movePhoto } = useStopEditing()
+
+/** Position in `browsed` of the photo in the lightbox. */
+const lightboxIndex = computed({
+	get: () => {
+		const index = browsed.value.findIndex((photo) => photo.id === lightboxPhotoId.value)
+		return index === -1 ? null : index
+	},
+	set: (index) => {
+		lightboxPhotoId.value = index === null ? null : browsed.value[index]?.id ?? null
+	},
+})
 
 watch(() => route.params.tripId, async (tripId) => {
 	if (typeof tripId !== 'string') {
@@ -46,7 +62,7 @@ watch(() => route.params.tripId, async (tripId) => {
 	loading.value = true
 	notFound.value = false
 	previewMissing.value = false
-	lightboxIndex.value = null
+	lightboxPhotoId.value = null
 	try {
 		await trips.open(tripId)
 	} catch (error) {
@@ -59,8 +75,11 @@ watch(() => route.params.tripId, async (tripId) => {
 }, { immediate: true })
 
 function openPhoto(photoId: string): void {
-	const index = browsed.value.findIndex((photo) => photo.id === photoId)
-	lightboxIndex.value = index === -1 ? null : index
+	lightboxPhotoId.value = photoId
+}
+
+function scrollToStop(stopId: string): void {
+	document.getElementById(stopAnchor(stopId))?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 async function rename(name: string): Promise<void> {
@@ -101,13 +120,25 @@ async function remove(): Promise<void> {
 				:photos="trip.photos"
 				@rename="rename"
 				@delete="remove" />
-			<TripMap :photos="trip.photos" :styleUrl="mapStyleUrl" @open="openPhoto" />
+			<TripFigures :figures="figures" />
+			<TripMap
+				:photos="trip.photos"
+				:stops="stops"
+				:route="tripRoute"
+				:styleUrl="mapStyleUrl"
+				@open="openPhoto"
+				@openStop="scrollToStop" />
 			<NcNoteCard v-if="previewMissing" type="info">
 				{{ heicPreviews
 					? t('tripbook', 'Nextcloud could not make a preview of some photos, so those are not shown. The Nextcloud log tells why.')
 					: t('tripbook', 'This server makes no previews of HEIC photos (the format of iPhones), so those are not shown. An administrator can turn them on by enabling the HEIC preview provider of Nextcloud.') }}
 			</NcNoteCard>
-			<TripDays :photos="trip.photos" @open="openPhoto" @missing="previewMissing = true" />
+			<TripDays
+				:days="days"
+				@open="openPhoto"
+				@missing="previewMissing = true"
+				@renameStop="renameStop"
+				@mergeStops="mergeStops" />
 			<NcEmptyContent
 				v-if="browsed.length === 0"
 				:name="t('tripbook', 'No photos in this trip')"
@@ -116,7 +147,14 @@ async function remove(): Promise<void> {
 					<TripIcon />
 				</template>
 			</NcEmptyContent>
-			<PhotoLightbox v-model:index="lightboxIndex" :photos="browsed" />
+			<PhotoLightbox v-model:index="lightboxIndex" :photos="browsed">
+				<template #actions="{ photo }">
+					<TripPhotoMoves
+						:moves="photoMoves(stops, photo)"
+						@split="splitStop($event, photo.id)"
+						@move="movePhoto(photo.id, $event)" />
+				</template>
+			</PhotoLightbox>
 		</div>
 	</NcAppContent>
 </template>

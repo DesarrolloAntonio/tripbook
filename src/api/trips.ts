@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Deleted, Trip, TripFields, TripPhoto, TripPhotoImport, TripPhotoSource, TripSummary, TripWithPhotos } from './types.ts'
+import type { Deleted, Stop, StopNaming, Trip, TripDetails, TripFields, TripPhoto, TripPhotoImport, TripPhotoSource, TripRoute, TripSummary } from './types.ts'
 
 import { apiUrl, ocsData, path } from './http.ts'
 
@@ -15,7 +15,7 @@ export function listTrips(): Promise<TripSummary[]> {
 	return ocsData('GET', '/trips')
 }
 
-export function getTrip(id: string): Promise<TripWithPhotos> {
+export function getTrip(id: string): Promise<TripDetails> {
 	return ocsData('GET', path`/trips/${id}`)
 }
 
@@ -41,6 +41,41 @@ export function importPhotos(id: string, source: TripPhotoSource): Promise<TripP
 /** Hides a photo from the trip, or shows it again; the file is not touched. */
 export function setPhotoHidden(id: string, hidden: boolean, version: number): Promise<TripPhoto> {
 	return ocsData('PUT', path`/trip-photos/${id}`, { body: { hidden }, ifMatch: version })
+}
+
+/** Puts the photo in another stop of its trip, or in none (null). */
+export function movePhoto(id: string, stopId: string | null, version: number): Promise<TripPhoto> {
+	return ocsData('PUT', path`/trip-photos/${id}`, { body: { stopId }, ifMatch: version })
+}
+
+/** Names the stop; null gives it back to the server to name. */
+export function renameStop(id: string, name: string | null, version: number): Promise<Stop> {
+	return ocsData('PUT', path`/stops/${id}`, { body: { name }, ifMatch: version })
+}
+
+/** Moves the photos of the stop into `intoId` and deletes it; answers the trip as it is then. */
+export function mergeStops(id: string, intoId: string): Promise<TripDetails> {
+	return ocsData('POST', path`/stops/${id}/merge`, { body: { intoId } })
+}
+
+/** Starts a new stop at `fromPhotoId` with the photos taken from then on; answers the trip as it is then. */
+export function splitStop(id: string, fromPhotoId: string): Promise<TripDetails> {
+	return ocsData('POST', path`/stops/${id}/split`, { body: { fromPhotoId } })
+}
+
+/** Has the server put the photos that are in no stop into stops; answers the trip as it is then. */
+export function groupStops(tripId: string): Promise<TripDetails> {
+	return ocsData('POST', path`/trips/${tripId}/stops/group`)
+}
+
+/** Has the server name a few unnamed stops; `after` is the `next` of the call before. */
+export function nameStops(tripId: string, after?: string): Promise<StopNaming> {
+	return ocsData('POST', path`/trips/${tripId}/stops/name`, { body: { after } })
+}
+
+/** The way from stop to stop, by road where the routing service knows one. */
+export function getTripRoute(tripId: string): Promise<TripRoute> {
+	return ocsData('GET', path`/trips/${tripId}/route`)
 }
 
 /** URL of a preview of the photo's file that fits in `width` × `height` (an image, not an OCS response). */

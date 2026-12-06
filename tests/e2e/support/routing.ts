@@ -4,12 +4,12 @@
  */
 
 import type { APIRequestContext } from '@playwright/test'
-import type { AddressInfo } from 'node:net'
 import type { LatLon } from '../../../src/utils/geo.ts'
+import type { StubService } from './stubService.ts'
 
 import { expect } from '@playwright/test'
-import { createServer } from 'node:http'
 import { occ } from './nextcloud.ts'
+import { startStubService, useAppConfig } from './stubService.ts'
 
 const TRAVEL_JOB = 'OCA\\Tripbook\\BackgroundJob\\RecalculateTravel'
 
@@ -42,11 +42,6 @@ export interface StubRoute {
 /** Decides the route of the stub from where to where. */
 export type RoutePlanner = (from: LatLon, to: LatLon) => StubRoute
 
-export interface RoutingStub {
-	url: string
-	stop: () => Promise<void>
-}
-
 /** One degree of latitude takes an hour: a test decides the drive time of a place by where it puts it. */
 export function hourPerLatitudeDegree(from: LatLon, to: LatLon): StubRoute {
 	const duration = Math.abs(to.lat - from.lat) * SECONDS_PER_LATITUDE_DEGREE
@@ -54,46 +49,19 @@ export function hourPerLatitudeDegree(from: LatLon, to: LatLon): StubRoute {
 }
 
 /** A routing service (the OSRM route API) that answers every drive with `plan`. */
-export async function startRoutingStub(plan: RoutePlanner): Promise<RoutingStub> {
-	const server = createServer((request, response) => {
-		const match = ROUTE_PATH.exec(request.url ?? '')
+export function startRoutingStub(plan: RoutePlanner): Promise<StubService> {
+	return startStubService((pathAndQuery) => {
+		const match = ROUTE_PATH.exec(pathAndQuery)
 		const route = match === null
 			? { duration: 0, distance: 0 }
 			: plan({ lon: Number(match[1]), lat: Number(match[2]) }, { lon: Number(match[3]), lat: Number(match[4]) })
-		response.setHeader('Content-Type', 'application/json')
-		response.end(JSON.stringify({ code: 'Ok', routes: [route] }))
+		return { code: 'Ok', routes: [route] }
 	})
-	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-	const { port } = server.address() as AddressInfo
-	return {
-		url: `http://127.0.0.1:${port}`,
-		stop: () => new Promise((resolve) => {
-			server.close(() => resolve())
-			server.closeAllConnections()
-		}),
-	}
-}
-
-async function configuredRoutingUrl(): Promise<string | undefined> {
-	try {
-		return (await occ('config:app:get', 'tripbook', 'osrm_url')).trim()
-	} catch {
-		// `config:app:get` fails for a key that was never set.
-		return undefined
-	}
 }
 
 /** Routes the server through `stub` until the returned function restores the previous service. */
-export async function routeThrough(stub: RoutingStub): Promise<() => Promise<void>> {
-	const previousUrl = await configuredRoutingUrl()
-	await occ('config:app:set', 'tripbook', 'osrm_url', '--value', stub.url)
-	return async () => {
-		if (previousUrl === undefined) {
-			await occ('config:app:delete', 'tripbook', 'osrm_url')
-		} else {
-			await occ('config:app:set', 'tripbook', 'osrm_url', '--value', previousUrl)
-		}
-	}
+export function routeThrough(stub: StubService): Promise<() => Promise<void>> {
+	return useAppConfig('osrm_url', stub.url)
 }
 
 /**

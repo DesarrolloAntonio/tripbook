@@ -7,12 +7,12 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Autofill;
 
+use OCA\Tripbook\Service\Distance;
+
 /**
  * The page summary Wikipedia returns for an article.
  */
 final readonly class WikipediaPage {
-	private const float EARTH_RADIUS_KM = 6371.0;
-
 	public function __construct(
 		public string $title,
 		public string $summary,
@@ -47,14 +47,6 @@ final readonly class WikipediaPage {
 		if ($this->lat === null || $this->lon === null) {
 			return false;
 		}
-		return self::distanceKm($this->lat, $this->lon, $lat, $lon) <= $radiusKm;
-	}
-
-	/** Great-circle distance (haversine formula). */
-	private static function distanceKm(float $lat1, float $lon1, float $lat2, float $lon2): float {
-		$deltaLat = deg2rad($lat2 - $lat1);
-		$deltaLon = deg2rad($lon2 - $lon1);
-		$a = sin($deltaLat / 2) ** 2 + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($deltaLon / 2) ** 2;
-		return 2 * self::EARTH_RADIUS_KM * asin(sqrt($a));
+		return Distance::metres($this->lat, $this->lon, $lat, $lon) <= $radiusKm * 1000;
 	}
 }

@@ -13,6 +13,7 @@ use OCA\Tripbook\Db\MembershipRepository;
 use OCA\Tripbook\Db\Photo;
 use OCA\Tripbook\Db\PhotoRepository;
 use OCA\Tripbook\Db\PlaceRepository;
+use OCA\Tripbook\Db\StopRepository;
 use OCA\Tripbook\Db\TripPhoto;
 use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
@@ -25,7 +26,7 @@ use OCP\UserMigration\UserMigrationException;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * Writes a user's categories, collections, places, memberships, photo records, trips, trip
+ * Writes a user's categories, collections, places, memberships, photo records, trips, stops, trip
  * photo records and settings (JSON files, see ExportLayout) into a user export. Not exported: travel times (recalculated on import),
  * tombstones, autofill requests and sync clients. Photo files are not exported either: the
  * files migrator exports them with the user's Files, and each photo and trip photo record
@@ -45,6 +46,7 @@ final class UserDataExporter {
 		private readonly SettingsService $settings,
 		private readonly CategoryRepository $categories,
 		private readonly TripRepository $trips,
+		private readonly StopRepository $stops,
 		private readonly TripPhotoRepository $tripPhotos,
 	) {
 	}
@@ -52,7 +54,7 @@ final class UserDataExporter {
 	public function estimateKib(string $userId): int {
 		$records = $this->places->countLive($userId) + $this->collections->countLive($userId)
 			+ $this->memberships->countLive($userId) + $this->photos->countLive($userId) + $this->categories->countLive($userId)
-			+ $this->trips->countLive($userId) + $this->tripPhotos->countLive($userId);
+			+ $this->trips->countLive($userId) + $this->stops->countLive($userId) + $this->tripPhotos->countLive($userId);
 		return $records * self::KIB_PER_RECORD;
 	}
 
@@ -71,6 +73,7 @@ final class UserDataExporter {
 			static fn (array $trip): array => array_diff_key($trip, array_flip(ExportLayout::TRIP_LOCAL_COLUMNS)),
 			$this->records($this->trips->findAllLive($userId)),
 		);
+		$records[EntityType::Stop->value] = $this->records($this->stops->findAllLive($userId));
 		$records[EntityType::TripPhoto->value] = array_map(fn (TripPhoto $photo): array => $this->tripPhotoRecord($userId, $photo), $this->tripPhotos->findAllLive($userId));
 		foreach (ExportLayout::TYPES as $type) {
 			$this->write($destination, ExportLayout::entities($type), $records[$type->value]);

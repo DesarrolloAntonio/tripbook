@@ -24,7 +24,7 @@ use Psr\Log\LoggerInterface;
  * the file does. A photo whose file is not at its exported path is left out (and logged), and
  * so is a trip's cover that was one of them.
  *
- * @psalm-type TripPhotoRecord = array{id: string, tripId: string, takenAt: ?string, latitude: ?float, longitude: ?float, hidden: bool, path: string}
+ * @psalm-type TripPhotoRecord = array{id: string, tripId: string, takenAt: ?string, latitude: ?float, longitude: ?float, hidden: bool, stopId: ?string, path: string}
  */
 final class TripPhotoFileLinker {
 	/** Photos per job, so that the job's arguments stay small. */
@@ -78,6 +78,7 @@ final class TripPhotoFileLinker {
 				'latitude' => $photo['latitude'],
 				'longitude' => $photo['longitude'],
 				'hidden' => $photo['hidden'],
+				'stopId' => $photo['stopId'],
 			];
 		}
 		$this->importer->restore($userId, $found);

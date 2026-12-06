@@ -13,6 +13,7 @@ use OCA\Tripbook\Db\CollectionRepository;
 use OCA\Tripbook\Db\MembershipRepository;
 use OCA\Tripbook\Db\PhotoRepository;
 use OCA\Tripbook\Db\PlaceRepository;
+use OCA\Tripbook\Db\StopRepository;
 use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Exception\ValidationFailed;
@@ -45,7 +46,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 final class UserDataImporter {
 	private const string ID = 'id';
 
-	/** @var array<string, CategoryRepository|CollectionRepository|PlaceRepository|MembershipRepository|PhotoRepository|TripRepository|TripPhotoRepository> entity type => repository */
+	/** @var array<string, CategoryRepository|CollectionRepository|PlaceRepository|MembershipRepository|PhotoRepository|TripRepository|StopRepository|TripPhotoRepository> entity type => repository */
 	private readonly array $repositories;
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
@@ -62,6 +63,7 @@ final class UserDataImporter {
 		PhotoRepository $photos,
 		CategoryRepository $categories,
 		TripRepository $trips,
+		StopRepository $stops,
 		TripPhotoRepository $tripPhotos,
 	) {
 		$this->repositories = [
@@ -71,6 +73,7 @@ final class UserDataImporter {
 			EntityType::Membership->value => $memberships,
 			EntityType::Photo->value => $photos,
 			EntityType::Trip->value => $trips,
+			EntityType::Stop->value => $stops,
 			EntityType::TripPhoto->value => $tripPhotos,
 		];
 	}
@@ -114,7 +117,7 @@ final class UserDataImporter {
 		$version = $source->getMigratorVersion(Application::APP_ID) ?? 0;
 		return match ($type) {
 			EntityType::Category => $version >= ExportLayout::FIRST_VERSION_WITH_CATEGORIES,
-			EntityType::Trip, EntityType::TripPhoto => $version >= ExportLayout::FIRST_VERSION_WITH_TRIPS,
+			EntityType::Trip, EntityType::Stop, EntityType::TripPhoto => $version >= ExportLayout::FIRST_VERSION_WITH_TRIPS,
 			default => true,
 		};
 	}
@@ -274,6 +277,7 @@ final class UserDataImporter {
 		$latitude = $record['latitude'] ?? null;
 		$longitude = $record['longitude'] ?? null;
 		$hidden = $record['hidden'] ?? false;
+		$stopId = $record['stopId'] ?? null;
 		$path = $record[ExportLayout::PHOTO_PATH] ?? null;
 		$valid = Uuid::isV7($id)
 			&& is_string($tripId)
@@ -281,6 +285,7 @@ final class UserDataImporter {
 			&& ($latitude === null || ((is_int($latitude) || is_float($latitude)) && abs($latitude) <= 90))
 			&& ($longitude === null || ((is_int($longitude) || is_float($longitude)) && abs($longitude) <= 180))
 			&& is_bool($hidden)
+			&& ($stopId === null || (is_string($stopId) && Uuid::isV7($stopId)))
 			&& ($path === null || is_string($path));
 		if (!$valid) {
 			throw new UserMigrationException('The trip photo ' . $id . ' of the export is malformed');
@@ -295,6 +300,7 @@ final class UserDataImporter {
 			'latitude' => $latitude === null ? null : (float)$latitude,
 			'longitude' => $longitude === null ? null : (float)$longitude,
 			'hidden' => $hidden,
+			'stopId' => $stopId,
 			'path' => $path,
 		];
 	}

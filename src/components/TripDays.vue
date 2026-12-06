@@ -4,29 +4,35 @@
 -->
 
 <script setup lang="ts">
-import type { TripPhoto } from '../api/types.ts'
-import type { TripDay } from '../models/trip.ts'
+import type { TripStop as Stop, StopDay } from '../models/tripStops.ts'
 
 import { t } from '@nextcloud/l10n'
 import { computed } from 'vue'
-import TripPhotoTile from './TripPhotoTile.vue'
-import { groupByDay } from '../models/trip.ts'
+import TripPhotoGrid from './TripPhotoGrid.vue'
+import TripStop from './TripStop.vue'
 import { dayNumber, formatDay } from '../utils/formatTripDates.ts'
 
 const props = defineProps<{
-	photos: TripPhoto[]
+	days: StopDay[]
 }>()
 
 const emit = defineEmits<{
 	open: [photoId: string]
 	/** A photo has no preview. */
 	missing: []
+	renameStop: [stopId: string, name: string | null]
+	mergeStops: [stopId: string, intoId: string]
 }>()
 
-const days = computed(() => groupByDay(props.photos))
+/** Every stop of the trip in the order visited: the neighbours of a stop may be in another day. */
+const stops = computed(() => props.days.flatMap((day) => day.stops))
 
-function heading(day: TripDay): string {
-	const first = days.value[0]?.date
+function neighbour(stop: Stop, offset: -1 | 1): Stop | null {
+	return stops.value[stops.value.indexOf(stop) + offset] ?? null
+}
+
+function heading(day: StopDay): string {
+	const first = props.days[0]?.date
 	if (day.date === null || first === null || first === undefined) {
 		return t('tripbook', 'Undated')
 	}
@@ -36,13 +42,24 @@ function heading(day: TripDay): string {
 
 <template>
 	<div class="trip-days">
-		<section v-for="day in days" :key="day.date ?? 'undated'" class="trip-days__day">
+		<section v-for="day in props.days" :key="day.date ?? 'undated'" class="trip-days__day">
 			<h3>{{ heading(day) }}</h3>
-			<ul class="trip-days__photos">
-				<li v-for="photo in day.photos" :key="photo.id">
-					<TripPhotoTile :photo="photo" @open="emit('open', $event)" @missing="emit('missing')" />
-				</li>
-			</ul>
+			<TripStop
+				v-for="stop in day.stops"
+				:key="stop.stop.id"
+				:stop="stop"
+				:previous="neighbour(stop, -1)"
+				:next="neighbour(stop, 1)"
+				@open="emit('open', $event)"
+				@missing="emit('missing')"
+				@rename="emit('renameStop', stop.stop.id, $event)"
+				@merge="(stopId, intoId) => emit('mergeStops', stopId, intoId)" />
+			<div v-if="day.loose.length > 0">
+				<h4 v-if="day.stops.length > 0" class="trip-days__loose">
+					{{ t('tripbook', 'Other photos') }}
+				</h4>
+				<TripPhotoGrid :photos="day.loose" @open="emit('open', $event)" @missing="emit('missing')" />
+			</div>
 		</section>
 	</div>
 </template>
@@ -51,18 +68,25 @@ function heading(day: TripDay): string {
 .trip-days {
 	display: flex;
 	flex-direction: column;
-	gap: calc(var(--default-grid-baseline) * 6);
+	gap: calc(var(--default-grid-baseline) * 8);
+
+	&__day {
+		display: flex;
+		flex-direction: column;
+		gap: calc(var(--default-grid-baseline) * 5);
+	}
 
 	h3 {
-		margin: 0 0 calc(var(--default-grid-baseline) * 2);
+		margin: 0;
 		font-size: var(--default-font-size);
 		font-weight: bold;
 	}
 
-	&__photos {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-		gap: calc(var(--default-grid-baseline) * 2);
+	&__loose {
+		margin: 0 0 calc(var(--default-grid-baseline) * 2);
+		color: var(--color-text-maxcontrast);
+		font-size: var(--default-font-size);
+		font-weight: normal;
 	}
 }
 </style>

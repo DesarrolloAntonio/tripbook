@@ -68,12 +68,8 @@ final class TripValidator implements EntityValidator {
 	}
 
 	private function name(mixed $value): string {
-		$name = is_string($value) && mb_check_encoding($value, 'UTF-8') ? trim($value) : '';
-		$length = mb_strlen($name);
-		if ($length < 1 || $length > self::MAX_NAME_LENGTH) {
-			throw new \DomainException('must be 1-' . self::MAX_NAME_LENGTH . ' characters');
-		}
-		return $name;
+		return NameField::trimmed($value, self::MAX_NAME_LENGTH)
+			?? throw new \DomainException('must be 1-' . self::MAX_NAME_LENGTH . ' characters');
 	}
 
 	private function date(mixed $value): ?string {

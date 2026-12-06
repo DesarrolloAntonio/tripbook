@@ -1,0 +1,104 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Tripbook contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import type { TripStop as ShownStop } from '../../../src/models/tripStops.ts'
+
+import { flushPromises, mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import TripStop from '../../../src/components/TripStop.vue'
+import { stopsOf } from '../../../src/models/tripStops.ts'
+import { aStop, aTripPhoto } from '../fixtures.ts'
+
+const [before, geysir, after] = stopsOf(
+	[aStop({ id: 'before' }), aStop({ id: 'geysir', name: 'Geysir' }), aStop({ id: 'after' })],
+	[
+		aTripPhoto({ id: 'a', stopId: 'before', takenAt: '2026-08-12T08:00:00' }),
+		aTripPhoto({ id: 'b', stopId: 'geysir', takenAt: '2026-08-12T10:05:00' }),
+		aTripPhoto({ id: 'c', stopId: 'geysir', takenAt: '2026-08-12T11:30:00' }),
+		aTripPhoto({ id: 'd', stopId: 'after', takenAt: null }),
+	],
+) as [ShownStop, ShownStop, ShownStop]
+
+function mountStop(stop: ShownStop, previous: ShownStop | null = null, next: ShownStop | null = null) {
+	return mount(TripStop, { props: { stop, previous, next }, attachTo: document.body })
+}
+
+function menuButtons(): HTMLButtonElement[] {
+	return [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] button')]
+}
+
+function menuEntries(): string[] {
+	return menuButtons().map((entry) => entry.textContent?.trim() ?? '')
+}
+
+/** The menu opens in a popover, a moment after the click. */
+async function openMenu(wrapper: ReturnType<typeof mountStop>): Promise<void> {
+	await wrapper.get('button[aria-label="Stop actions"]').trigger('click')
+	await vi.waitFor(() => expect(menuButtons()).not.toHaveLength(0))
+}
+
+async function chooseInMenu(wrapper: ReturnType<typeof mountStop>, entry: string): Promise<void> {
+	await openMenu(wrapper)
+	menuButtons().find((button) => button.textContent?.trim() === entry)!.click()
+	await flushPromises()
+}
+
+async function typeName(wrapper: ReturnType<typeof mountStop>, name: string): Promise<void> {
+	await wrapper.get('button[aria-label="Edit Name of the stop"]').trigger('click')
+	await wrapper.get('input').setValue(name)
+	await wrapper.get('form').trigger('submit')
+}
+
+describe('TripStop', () => {
+	beforeEach(() => {
+		document.body.replaceChildren(Object.assign(document.createElement('div'), { id: 'content-vue' }))
+	})
+
+	it('shows its number, name, times and photos', () => {
+		const wrapper = mountStop(geysir)
+
+		expect(wrapper.get('.trip-stop__number').text()).toBe('2')
+		expect(wrapper.get('h4').text()).toBe('Geysir')
+		// Intl spaces a range with thin spaces.
+		expect(wrapper.get('.trip-stop__details').text().replace(/\s/g, ' ')).toBe('10:05 – 11:30 AM · 2 photos')
+		expect(wrapper.findAll('.trip-photo-tile')).toHaveLength(2)
+	})
+
+	it('is called by its number while it has no name, and tells no times without dated photos', () => {
+		expect(mountStop(before).get('h4').text()).toBe('Stop 1')
+		expect(mountStop(after).get('.trip-stop__details').text()).toBe('1 photo')
+	})
+
+	it('renames to what was typed, and gives an emptied name back to the server', async () => {
+		const wrapper = mountStop(geysir)
+
+		await typeName(wrapper, '  Strokkur ')
+		await typeName(wrapper, 'Geysir')
+		await typeName(wrapper, '  ')
+
+		expect(wrapper.emitted('rename')).toEqual([['Strokkur'], [null]])
+	})
+
+	it('merges into the earlier stop of the two', async () => {
+		const wrapper = mountStop(geysir, before, after)
+		await chooseInMenu(wrapper, 'Merge with the previous stop')
+		expect(wrapper.emitted('merge')).toEqual([['geysir', 'before']])
+		wrapper.unmount()
+
+		const again = mountStop(geysir, before, after)
+		await chooseInMenu(again, 'Merge with the next stop')
+		expect(again.emitted('merge')).toEqual([['after', 'geysir']])
+		again.unmount()
+	})
+
+	it('offers only the merges that there are', async () => {
+		const first = mountStop(before, null, geysir)
+		await openMenu(first)
+		expect(menuEntries()).toEqual(['Merge with the next stop'])
+		first.unmount()
+
+		expect(mountStop(geysir).find('button[aria-label="Stop actions"]').exists()).toBe(false)
+	})
+})

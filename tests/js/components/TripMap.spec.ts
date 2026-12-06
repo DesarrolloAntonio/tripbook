@@ -6,8 +6,10 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import TripMap from '../../../src/components/TripMap.vue'
+import { stopsOf } from '../../../src/models/tripStops.ts'
 import { PHOTO_CLUSTER_MAX_ZOOM, PHOTO_POINT_LAYER, PHOTOS_SOURCE } from '../../../src/utils/tripMapData.ts'
-import { aTripPhoto } from '../fixtures.ts'
+import { ROUTE_SOURCE } from '../../../src/utils/tripRouteLayers.ts'
+import { aStop, aTripPhoto } from '../fixtures.ts'
 
 type Handler = (event: unknown) => void
 
@@ -53,9 +55,9 @@ vi.mock('maplibre-gl', () => {
 			this.sources.set(id, source.data)
 		}
 
-		getSource() {
+		getSource(id: string) {
 			return {
-				setData: vi.fn(),
+				setData: (data: unknown) => this.sources.set(id, data),
 				getClusterExpansionZoom: async (clusterId: number) => fake.clusters.get(clusterId)?.expansionZoom,
 				getClusterLeaves: async (clusterId: number, limit: number) => (fake.clusters.get(clusterId)?.photoIds ?? [])
 					.slice(0, limit).map((id) => ({ properties: { id } })),
@@ -99,6 +101,11 @@ vi.mock('maplibre-gl', () => {
 
 const located = aTripPhoto({ id: 'a', latitude: 64.1355, longitude: -21.8954 })
 const unlocated = aTripPhoto({ id: 'b' })
+const NO_ROUTE = { distanceM: 0, segments: [] }
+
+function mountMap(photos = [located], stops: Parameters<typeof stopsOf>[0] = [], route = NO_ROUTE) {
+	return mount(TripMap, { props: { photos, stops: stopsOf(stops, photos), route, styleUrl: '/style.json' } })
+}
 
 function photoFeature(id: string): FakeFeature {
 	return { geometry: { type: 'Point', coordinates: [-21.8954, 64.1355] }, properties: { id } }
@@ -110,7 +117,7 @@ function clusterFeature(clusterId: number, count: number): FakeFeature {
 
 /** A loaded map that shows `features` of the photos source. */
 async function mapShowing(features: FakeFeature[]) {
-	const wrapper = mount(TripMap, { props: { photos: [located], styleUrl: '/style.json' } })
+	const wrapper = mountMap()
 	await vi.waitFor(() => expect(fake.maps).toHaveLength(1))
 	const map = fake.maps[0]!
 	map.handlers.get('load')?.({})
@@ -181,7 +188,7 @@ describe('TripMap', () => {
 	})
 
 	it('is left out when no photo has a position, saying how many lack one', async () => {
-		const wrapper = mount(TripMap, { props: { photos: [unlocated], styleUrl: '/style.json' } })
+		const wrapper = mountMap([unlocated])
 		await flushPromises()
 
 		expect(wrapper.find('.trip-map__canvas').exists()).toBe(false)
@@ -190,7 +197,7 @@ describe('TripMap', () => {
 	})
 
 	it('shows the located photos, fits them and opens the one clicked', async () => {
-		const wrapper = mount(TripMap, { props: { photos: [located, unlocated], styleUrl: '/style.json' } })
+		const wrapper = mountMap([located, unlocated])
 		await vi.waitFor(() => expect(fake.maps).toHaveLength(1))
 		const map = fake.maps[0]!
 
@@ -201,5 +208,53 @@ describe('TripMap', () => {
 		expect(map.fitBounds).toHaveBeenCalled()
 		expect(wrapper.emitted('open')).toEqual([['a']])
 		expect(wrapper.text()).toContain('1 photo without location')
+	})
+
+	describe('stops and route', () => {
+		const photos = [
+			aTripPhoto({ id: 'a', stopId: 's1', takenAt: '2026-08-12T10:00:00', latitude: 64.3, longitude: -20.3 }),
+			aTripPhoto({ id: 'b', stopId: 's2', takenAt: '2026-08-12T12:00:00', latitude: 64.4, longitude: -20.1 }),
+			aTripPhoto({ id: 'c', stopId: 's3', takenAt: '2026-08-12T14:00:00' }),
+		]
+		const stops = [aStop({ id: 's1', name: 'Geysir' }), aStop({ id: 's2' }), aStop({ id: 's3' })]
+		const road = { distanceM: 9000, segments: [{ kind: 'road' as const, coordinates: [[-20.3, 64.3], [-20.2, 64.35], [-20.1, 64.4]] as [number, number][] }] }
+
+		async function loadedMap(route = NO_ROUTE) {
+			const wrapper = mountMap(photos, stops, route)
+			await vi.waitFor(() => expect(fake.maps).toHaveLength(1))
+			const map = fake.maps[0]!
+			map.handlers.get('load')?.({})
+			return { wrapper, map }
+		}
+
+		function stopNumbers(map: { markers: HTMLElement[] }): HTMLElement[] {
+			return map.markers.filter((marker) => marker.classList.contains('trip-map-stop'))
+		}
+
+		it('numbers the stops that have a position and opens the one clicked', async () => {
+			const { wrapper, map } = await loadedMap()
+
+			expect(stopNumbers(map).map((marker) => [marker.textContent, marker.title])).toEqual([['1', 'Geysir'], ['2', 'Stop 2']])
+			stopNumbers(map)[1]!.click()
+
+			expect(wrapper.emitted('openStop')).toEqual([['s2']])
+		})
+
+		it('shows the stops anew when they change', async () => {
+			const { wrapper, map } = await loadedMap()
+
+			await wrapper.setProps({ stops: stopsOf(stops.slice(1), photos) })
+
+			expect(stopNumbers(map).map((marker) => marker.textContent)).toEqual(['1'])
+		})
+
+		it('draws the route, and the one that comes after it', async () => {
+			const { wrapper, map } = await loadedMap()
+			expect(map.sources.get(ROUTE_SOURCE)).toEqual({ type: 'FeatureCollection', features: [] })
+
+			await wrapper.setProps({ route: road })
+
+			expect(map.sources.get(ROUTE_SOURCE)).toMatchObject({ features: [{ geometry: { type: 'LineString', coordinates: road.segments[0]!.coordinates }, properties: { kind: 'road' } }] })
+		})
 	})
 })

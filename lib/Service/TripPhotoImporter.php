@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Service;
 
+use OCA\Tripbook\Db\StopRepository;
 use OCA\Tripbook\Db\Trip;
 use OCA\Tripbook\Db\TripPhoto;
 use OCA\Tripbook\Db\TripPhotoRepository;
@@ -48,9 +49,12 @@ final class TripPhotoImporter {
 		private readonly RowStamper $stamper,
 		private readonly TripRepository $trips,
 		private readonly TripPhotoRepository $photos,
+		private readonly StopRepository $stops,
 		private readonly IRootFolder $rootFolder,
 		private readonly PhotoFacts $facts,
 		private readonly TripFollowsPhotos $tripFollowsPhotos,
+		private readonly TripStops $tripStops,
+		private readonly StopNameQueue $stopNameQueue,
 	) {
 	}
 
@@ -129,21 +133,26 @@ final class TripPhotoImporter {
 				$this->connection->rollBack();
 				return new ImportResult(0, 0, $skipped);
 			}
+			$stops = $this->tripStops->groupWithin($userId, $tripId, $version);
 			$this->tripFollowsPhotos->stamp($trip, $version, source: $source);
 		} catch (\Throwable $e) {
 			$this->connection->rollBack();
 			throw $e;
 		}
 		$this->connection->commit();
+		if ($stops->newStops !== []) {
+			$this->stopNameQueue->enqueue($userId, $tripId);
+		}
 		return new ImportResult($added, $restored, $skipped);
 	}
 
 	/**
 	 * Recreates trip photos of a user export with their ids and what was read when they were
 	 * first imported, once their files are in this server's Files. Photos of trips that are not
-	 * live trips of the user, and ids that already exist, are left out. One version for all.
+	 * live trips of the user, and ids that already exist, are left out; a stop that is not a
+	 * live stop of the photo's trip is forgotten. One version for all.
 	 *
-	 * @param list<array{id: string, tripId: string, fileId: int, takenAt: ?string, latitude: ?float, longitude: ?float, hidden: bool}> $photos
+	 * @param list<array{id: string, tripId: string, fileId: int, takenAt: ?string, latitude: ?float, longitude: ?float, hidden: bool, stopId: ?string}> $photos
 	 */
 	public function restore(string $userId, array $photos): void {
 		$this->connection->beginTransaction();
@@ -164,7 +173,8 @@ final class TripPhotoImporter {
 					continue;
 				}
 				$facts = ['takenAt' => $photo['takenAt'], 'latitude' => $photo['latitude'], 'longitude' => $photo['longitude']];
-				$this->insert(self::row($photo['id'], $userId, $tripId, $photo['fileId'], $facts, $photo['hidden']), $version);
+				$stopId = $this->stopIn($userId, $tripId, $photo['stopId']);
+				$this->insert(self::row($photo['id'], $userId, $tripId, $photo['fileId'], $facts, $photo['hidden'], $stopId), $version);
 				$changed[$tripId] = $trip;
 			}
 			foreach ($changed as $trip) {
@@ -183,7 +193,7 @@ final class TripPhotoImporter {
 	}
 
 	/** @param array{takenAt: ?string, latitude: ?float, longitude: ?float} $facts */
-	private static function row(string $id, string $userId, string $tripId, int $fileId, array $facts, bool $hidden): TripPhoto {
+	private static function row(string $id, string $userId, string $tripId, int $fileId, array $facts, bool $hidden, ?string $stopId = null): TripPhoto {
 		$photo = new TripPhoto();
 		$photo->id = $id;
 		$photo->userId = $userId;
@@ -193,12 +203,19 @@ final class TripPhotoImporter {
 		$photo->latitude = $facts['latitude'];
 		$photo->longitude = $facts['longitude'];
 		$photo->hidden = $hidden;
+		$photo->stopId = $stopId;
 		return $photo;
 	}
 
 	private function insert(TripPhoto $photo, int $version): void {
-		$this->stamper->stamp($photo, $version, ['tripId', 'fileId', 'takenAt', 'latitude', 'longitude', 'hidden']);
+		$this->stamper->stamp($photo, $version, ['tripId', 'fileId', 'takenAt', 'latitude', 'longitude', 'hidden', 'stopId']);
 		$this->photos->insert($photo);
+	}
+
+	/** @return ?string the stop when it is a live stop of the trip */
+	private function stopIn(string $userId, string $tripId, ?string $stopId): ?string {
+		$stop = $stopId === null ? null : $this->stops->findOwned($userId, $stopId);
+		return $stop !== null && !$stop->deleted && $stop->tripId === $tripId ? $stopId : null;
 	}
 
 	/** @throws NotFound */

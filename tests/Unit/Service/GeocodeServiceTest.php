@@ -86,4 +86,33 @@ final class GeocodeServiceTest extends TestCase {
 		}
 		$this->assertSame([], $this->stored);
 	}
+
+	public function testNamesAPointOnceForEveryPositionAboutTenMetresAround(): void {
+		$http = $this->createMock(IClient::class);
+		$http->expects($this->once())->method('get')
+			->with('https://nominatim.example.org/reverse?lat=64.3104&lon=-20.3024&format=jsonv2&zoom=18&addressdetails=1', $this->anything())
+			->willReturn($this->response('{"category":"tourism","name":"Geysir"}'));
+		$service = $this->service($http);
+
+		$this->assertSame('Geysir', $service->nameAt(64.31041, -20.30238, 'es'));
+		$this->assertSame('Geysir', $service->nameAt(64.31039, -20.30242, 'es'));
+		$this->assertSame([30 * 24 * 3600], $this->ttls);
+	}
+
+	public function testAPointWithoutANameIsRememberedTooButAFailureIsNot(): void {
+		$http = $this->createMock(IClient::class);
+		$http->expects($this->exactly(2))->method('get')->willReturnOnConsecutiveCalls(
+			$this->throwException(new \RuntimeException('down')),
+			$this->response('{"error":"Unable to geocode"}'),
+		);
+		$service = $this->service($http);
+
+		try {
+			$service->nameAt(60.0, -30.0);
+			$this->fail('expected UpstreamFailed');
+		} catch (UpstreamFailed) {
+		}
+		$this->assertSame('', $service->nameAt(60.0, -30.0));
+		$this->assertSame('', $service->nameAt(60.0, -30.0));
+	}
 }

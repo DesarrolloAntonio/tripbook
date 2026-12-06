@@ -35,6 +35,10 @@ final class TripPhoto extends SyncEntity {
 	#[Column(name: 'longitude', type: ColumnType::Float, nullable: true)]
 	public ?float $longitude = null;
 
+	/** The stop of the trip the photo was taken at; null when it belongs to none. */
+	#[Column(name: 'stop_id', type: ColumnType::String, length: 36, nullable: true)]
+	public ?string $stopId = null;
+
 	/** Left out of the trip by the user; the file is untouched. */
 	#[Column(name: 'hidden', type: ColumnType::Boolean)]
 	public bool $hidden = false;

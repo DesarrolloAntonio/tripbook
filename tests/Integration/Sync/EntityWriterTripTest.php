@@ -38,7 +38,7 @@ final class EntityWriterTripTest extends TestCase {
 		while ($this->connection->inTransaction()) {
 			$this->connection->rollBack();
 		}
-		foreach (['tripbook_trips', 'tripbook_trip_photos', 'tripbook_users'] as $table) {
+		foreach (['tripbook_trips', 'tripbook_trip_photos', 'tripbook_stops', 'tripbook_users'] as $table) {
 			$qb = $this->connection->getQueryBuilder();
 			$qb->delete($table)
 				->where($qb->expr()->eq('user_id', $qb->createNamedParameter($this->userId, IQueryBuilder::PARAM_STR)))

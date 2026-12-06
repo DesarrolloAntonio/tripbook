@@ -52,7 +52,7 @@ final class UserDeletedListenerTest extends TestCase {
 		}
 	}
 
-	/** Rows of every kind: place, collection, membership, photo, category, trip, trip photo, travel, user state, client, push results. */
+	/** Rows of every kind: place, collection, membership, photo, category, trip, stop, trip photo, travel, user state, client, push results. */
 	private function fill(string $userId): void {
 		$place = Uuid::v7();
 		$collection = Uuid::v7();
@@ -64,8 +64,9 @@ final class UserDeletedListenerTest extends TestCase {
 			['mutationId' => 4, 'type' => 'photo', 'id' => Uuid::v7(), 'op' => 'upsert', 'baseVersion' => null, 'fields' => ['placeId' => $place]],
 			['mutationId' => 5, 'type' => 'category', 'id' => Uuid::v7(), 'op' => 'upsert', 'baseVersion' => null, 'fields' => ['name' => 'K']],
 			['mutationId' => 6, 'type' => 'trip', 'id' => $trip, 'op' => 'upsert', 'baseVersion' => null, 'fields' => ['name' => 'T']],
+			['mutationId' => 7, 'type' => 'stop', 'id' => Uuid::v7(), 'op' => 'upsert', 'baseVersion' => null, 'fields' => ['tripId' => $trip]],
 		]);
-		$this->assertSame(['applied', 'applied', 'applied', 'applied', 'applied', 'applied'], array_column($response['results'], 'status'));
+		$this->assertSame(array_fill(0, 7, 'applied'), array_column($response['results'], 'status'));
 		TripPhotoRows::insert($userId, $trip);
 		Server::get(SettingsService::class)->update($userId, ['photoFolder' => 'Trips']);
 		$autofill = new AutofillRequest();
