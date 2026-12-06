@@ -20,6 +20,7 @@ use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\PhotoService;
 use OCA\Tripbook\Service\PlacePhotoAdder;
 use OCA\Tripbook\Service\RestEntities;
+use OCA\Tripbook\Service\TripPhotoCopier;
 use OCA\Tripbook\Sync\AfterCommit;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\Mutation;
@@ -233,6 +234,7 @@ final class CommonsImporterTest extends TestCase {
 			Server::get(PlaceRepository::class),
 			$this->importer,
 			Server::get(PhotoService::class),
+			Server::get(TripPhotoCopier::class),
 		);
 	}
 

@@ -483,6 +483,7 @@ are ignored, any other unknown field is a `400`).
 | `POST /places/{place}/photos` | `201` + `ETag` | Like `POST /places`; the place is the one of the URL (a different `placeId` in the body is `400`). `404` for an unknown, deleted or foreign place. The image is uploaded afterwards ([Upload](#upload-put-photosidcontent)). |
 | `PUT /photos/{id}`, `DELETE /photos/{id}` | as places | Same `If-Match` rules; `placeId` is immutable (`400` when a different one is sent). Deleting trashes the image file. |
 | `POST /places/{place}/photos/import` | `201` + `ETag` | See [Commons import](#commons-import-post-placesplacephotosimport). |
+| `POST /places/{place}/photos/from-trip` `{tripPhotoId}` | `201` + `ETag` | The place gets a copy of the image of a trip photo of the user as its last photo; the file of the trip photo is only read. `400` when it is not a JPEG, PNG, WebP or HEIC image, `404` when the place, the trip photo or its file is gone, `413` over 25 MB. |
 | `GET /trips` | `200` list | Live trips, the latest created first. Each item is a trip row plus `photoCount`, `firstTakenAt` and `lastTakenAt` over its visible photos (`0`, `null`, `null` without any). |
 | `GET /trips/{id}` | `200` + `ETag` | The trip row plus `stops` (its live stops, by id) and `photos`: its live photos, hidden ones included, by `takenAt` (undated last), then id. |
 | `POST /trips`, `PUT/DELETE /trips/{id}` | as places | Deleting a trip removes its photos from it; the files stay. |
