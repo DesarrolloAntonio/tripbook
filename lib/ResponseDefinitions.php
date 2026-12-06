@@ -173,6 +173,16 @@ namespace OCA\Tripbook;
  *     photos: list<TripbookSyncTripPhoto>,
  * }
  *
+ * @psalm-type TripbookRouteSegment = array{
+ *     kind: string,
+ *     coordinates: list<list<float>>,
+ * }
+ *
+ * @psalm-type TripbookTripRoute = array{
+ *     distanceM: int,
+ *     segments: list<TripbookRouteSegment>,
+ * }
+ *
  * @psalm-type TripbookStopNaming = array{
  *     stops: list<TripbookSyncStop>,
  *     next: ?string,

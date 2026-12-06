@@ -17,8 +17,10 @@ use OCA\Tripbook\ResponseDefinitions;
 use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\RestEntities;
 use OCA\Tripbook\Service\StopNames;
+use OCA\Tripbook\Service\StopPositions;
 use OCA\Tripbook\Service\TripDetails;
 use OCA\Tripbook\Service\TripPhotoImporter;
+use OCA\Tripbook\Service\TripRoute;
 use OCA\Tripbook\Service\TripStops;
 use OCA\Tripbook\Sync\EntityType;
 use OCA\Tripbook\Sync\Serializer;
@@ -45,6 +47,7 @@ use OCP\L10N\IFactory;
  * @psalm-import-type TripbookTripDetails from ResponseDefinitions
  * @psalm-import-type TripbookSyncStop from ResponseDefinitions
  * @psalm-import-type TripbookStopNaming from ResponseDefinitions
+ * @psalm-import-type TripbookTripRoute from ResponseDefinitions
  * @psalm-import-type TripbookTripImport from ResponseDefinitions
  * @psalm-import-type TripbookDeleted from ResponseDefinitions
  * @psalm-import-type TripbookError from ResponseDefinitions
@@ -65,6 +68,7 @@ final class TripController extends OCSController {
 		private readonly TripDetails $details,
 		private readonly TripStops $tripStops,
 		private readonly StopNames $stopNames,
+		private readonly TripRoute $tripRoute,
 		private readonly IFactory $l10nFactory,
 		private readonly TripPhotoImporter $importer,
 	) {
@@ -276,5 +280,30 @@ final class TripController extends OCSController {
 		/** @var list<TripbookSyncStop> $stops Serializer rows have the documented shape */
 		$stops = array_map(Serializer::toArray(...), $run->named);
 		return new DataResponse(['stops' => $stops, 'next' => $run->next]);
+	}
+
+	/**
+	 * Get the route of a trip
+	 *
+	 * The way from stop to stop, in the order they were visited: by road where a road joins
+	 * them (`kind: "road"`), and a straight leg (`kind: "straight"`) where none does, where the
+	 * next stop is more than 500 km away, or while the routing service does not answer.
+	 * Coordinates are longitude and latitude, as in GeoJSON.
+	 *
+	 * @param string $id Trip id
+	 * @return DataResponse<Http::STATUS_OK, TripbookTripRoute, array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 *
+	 * 200: The route and its length in metres; no segments with fewer than two located stops
+	 * 404: Unknown, deleted or other user's trip
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/trips/{id}/route')]
+	public function route(string $id): DataResponse {
+		$userId = $this->currentUser->id();
+		$trip = $this->trips->findOwned($userId, $id);
+		if ($trip === null || $trip->deleted) {
+			return RestEntities::notFound();
+		}
+		return new DataResponse($this->tripRoute->between(StopPositions::of($this->tripPhotoRepository->findLiveByTrip($userId, $id))));
 	}
 }

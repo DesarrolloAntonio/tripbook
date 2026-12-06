@@ -119,6 +119,19 @@ final class TripControllerTest extends OcsHttpTestCase {
 		$this->assertSame(404, $this->request('POST', $path, null, [], $this->otherUserId)['status']);
 	}
 
+	public function testATripWithOneStopHasNoRoute(): void {
+		$trip = $this->createTrip();
+		TripPhotoRows::insert($this->userId, $trip['id'], 42, '2026-08-12T10:00:00', 64.3104, -20.3024);
+		$this->request('POST', '/trips/' . $trip['id'] . '/stops/group');
+		$path = '/trips/' . $trip['id'] . '/route';
+
+		$route = $this->request('GET', $path);
+
+		$this->assertSame(200, $route['status'], json_encode($route['data']));
+		$this->assertSame(['distanceM' => 0, 'segments' => []], $route['data']);
+		$this->assertSame(404, $this->request('GET', $path, null, [], $this->otherUserId)['status']);
+	}
+
 	public function testImportingAFolder(): void {
 		$trip = $this->createTrip();
 		$this->upload('day1-geotagged.jpg');

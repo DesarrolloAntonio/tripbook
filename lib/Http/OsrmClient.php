@@ -35,13 +35,40 @@ class OsrmClient {
 	 * @throws NoRoute when the service answers that no road joins the two points
 	 */
 	public function route(float $fromLat, float $fromLon, float $toLat, float $toLon): ?array {
+		$route = $this->ask([[$fromLat, $fromLon], [$toLat, $toLon]], 'overview=false');
+		if ($route === null || !is_numeric($route['duration'] ?? null)) {
+			return null;
+		}
+		return ['durationS' => (int)round((float)$route['duration']), 'distanceM' => self::metres($route)];
+	}
+
+	/**
+	 * The road through the points, in their order.
+	 *
+	 * @param list<array{float, float}> $points latitude and longitude of each, at least two
+	 * @return array{distanceM: int, coordinates: list<array{float, float}>}|null the length and the line
+	 *                                                                            (longitude first, as GeoJSON); null when the service is unreachable or its answer unusable
+	 * @throws NoRoute when the service answers that no road joins the points
+	 */
+	public function line(array $points): ?array {
+		$route = $this->ask($points, 'overview=full&geometries=geojson');
+		/** @var mixed $geometry */
+		$geometry = $route['geometry'] ?? null;
+		$coordinates = is_array($geometry) ? self::coordinates($geometry['coordinates'] ?? null) : null;
+		return $route === null || $coordinates === null ? null : ['distanceM' => self::metres($route), 'coordinates' => $coordinates];
+	}
+
+	/**
+	 * @param list<array{float, float}> $points latitude and longitude of each
+	 * @return array<array-key, mixed>|null the first route of the answer, which has a distance
+	 * @throws NoRoute
+	 */
+	private function ask(array $points, string $query): ?array {
 		$base = rtrim($this->config->getValueString(Application::APP_ID, ConfigLexicon::OSRM_URL, ConfigLexicon::OSRM_URL_DEFAULT), '/');
 		// OSRM takes longitude first.
-		$url = $base . '/route/v1/driving/' . self::coordinate($fromLon) . ',' . self::coordinate($fromLat)
-			. ';' . self::coordinate($toLon) . ',' . self::coordinate($toLat) . '?overview=false';
-
+		$path = implode(';', array_map(static fn (array $point): string => self::coordinate($point[1]) . ',' . self::coordinate($point[0]), $points));
 		// OSRM says that it found no route with a 400.
-		$body = $this->fetcher->getFromConfiguredService($url, [], [Http::STATUS_OK, Http::STATUS_BAD_REQUEST]);
+		$body = $this->fetcher->getFromConfiguredService($base . '/route/v1/driving/' . $path . '?' . $query, [], [Http::STATUS_OK, Http::STATUS_BAD_REQUEST]);
 		if ($body === null) {
 			return null;
 		}
@@ -50,10 +77,28 @@ class OsrmClient {
 		}
 		/** @var mixed $route */
 		$route = is_array($body['routes'] ?? null) ? ($body['routes'][0] ?? null) : null;
-		if (!is_array($route) || !is_numeric($route['duration'] ?? null) || !is_numeric($route['distance'] ?? null)) {
+		return is_array($route) && is_numeric($route['distance'] ?? null) ? $route : null;
+	}
+
+	/** @param array<array-key, mixed> $route a route that has a distance */
+	private static function metres(array $route): int {
+		return (int)round((float)$route['distance']);
+	}
+
+	/** @return list<array{float, float}>|null null unless the value is a line of at least two points */
+	private static function coordinates(mixed $value): ?array {
+		if (!is_array($value) || count($value) < 2) {
 			return null;
 		}
-		return ['durationS' => (int)round((float)$route['duration']), 'distanceM' => (int)round((float)$route['distance'])];
+		$coordinates = [];
+		/** @var mixed $point */
+		foreach ($value as $point) {
+			if (!is_array($point) || !is_numeric($point[0] ?? null) || !is_numeric($point[1] ?? null)) {
+				return null;
+			}
+			$coordinates[] = [(float)$point[0], (float)$point[1]];
+		}
+		return $coordinates;
 	}
 
 	/**
