@@ -93,13 +93,17 @@ function rename(text: string): void {
 	}
 
 	&__number {
+		--size: calc(var(--default-grid-baseline) * 7);
+
 		flex-shrink: 0;
-		min-width: calc(var(--default-grid-baseline) * 7);
+		min-width: var(--size);
+		// Level with the name, whose row is as tall as its edit button.
+		margin-top: calc((var(--default-clickable-area) - var(--size)) / 2);
 		border-radius: var(--border-radius-pill);
 		background: var(--color-primary-element);
 		color: var(--color-primary-element-text);
 		font-weight: bold;
-		line-height: calc(var(--default-grid-baseline) * 7);
+		line-height: var(--size);
 		text-align: center;
 	}
 
@@ -107,6 +111,11 @@ function rename(text: string): void {
 	&__text {
 		flex: 1;
 		min-width: 0;
+	}
+
+	// The name as it is shown (a form while it is edited) is level with its edit button.
+	:deep(div.inline-editable-text) {
+		align-items: center;
 	}
 
 	h4 {

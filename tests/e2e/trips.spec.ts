@@ -3,13 +3,14 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { APIRequestContext } from '@playwright/test'
+import type { APIRequestContext, Locator } from '@playwright/test'
 
 import { expect, request, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { login, PASSWORD, tripbookApi, USER } from './support/nextcloud.ts'
 import { stubMapStyle } from './support/places.ts'
+import { NORTHERN_NAME, SOUTHERN_NAME, useStubbedTripServices } from './support/tripServices.ts'
 
 // Unique, so a leftover of an aborted run cannot satisfy the assertions.
 const RUN = Date.now()
@@ -21,6 +22,7 @@ const PHOTOS = ['day1-geotagged.jpg', 'day2-geotagged.jpg', 'day2-no-position.jp
 let api: APIRequestContext | undefined
 let dav: APIRequestContext | undefined
 let tripId: string | undefined
+let restoreServices: (() => Promise<void>) | undefined
 
 function client<T>(value: T | undefined): T {
 	if (value === undefined) {
@@ -40,7 +42,16 @@ async function fileIds(path: string, depth: '0' | '1'): Promise<number[]> {
 	return [...(await response.text()).matchAll(/<oc:fileid>(\d+)<\/oc:fileid>/g)].map((match) => Number(match[1]))
 }
 
+/** Where the elements are across the page, left to right, to the pixel. */
+function horizontalCenters(elements: Locator): Promise<number[]> {
+	return elements.evaluateAll((found) => found
+		.map((element) => element.getBoundingClientRect())
+		.map((box) => Math.round(box.x + box.width / 2))
+		.sort((a, b) => a - b))
+}
+
 test.beforeAll(async ({ baseURL }) => {
+	restoreServices = await useStubbedTripServices()
 	api = await tripbookApi(baseURL ?? '')
 	dav = await request.newContext({
 		baseURL: `${baseURL}/remote.php/dav/files/${encodeURIComponent(USER)}/`,
@@ -65,9 +76,10 @@ test.afterAll(async () => {
 	await dav?.delete(encodeURIComponent(FOLDER))
 	await api?.dispose()
 	await dav?.dispose()
+	await restoreServices?.()
 })
 
-test('a trip from a folder shows its days, its map and its photos, and leaves the files when deleted', async ({ page }) => {
+test('a trip from a folder shows its days, its stops, its map and its photos, and leaves the files when deleted', async ({ page }) => {
 	await stubMapStyle(page)
 	await login(page)
 	await page.goto(`/index.php/apps/tripbook/trip/${tripId}`, { waitUntil: 'domcontentloaded' })
@@ -77,6 +89,19 @@ test('a trip from a folder shows its days, its map and its photos, and leaves th
 	await expect(page.getByRole('heading', { level: 3 })).toHaveText(['Day 1 · Wed, Aug 12', 'Day 2 · Thu, Aug 13'])
 	await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible()
 	await expect(page.getByText('1 photo without location')).toBeVisible()
+
+	// One stop where each located photo was taken; the photo without position, taken hours later, is in none.
+	await expect(page.locator('.trip-stop h4')).toHaveText([NORTHERN_NAME, SOUTHERN_NAME])
+	await expect(page.getByRole('heading', { level: 4, name: 'Other photos' })).toBeVisible()
+	await expect(page.locator('.trip-figures li')).toHaveText(['2 days', '187 km', '2 stops', '3 photos'])
+	await expect(page.locator('.trip-map-stop')).toHaveText(['1', '2'])
+	// Each number is over the thumbnail of the photo taken there.
+	await expect.poll(() => horizontalCenters(page.locator('.trip-map-thumbnail'))).toEqual(await horizontalCenters(page.locator('.trip-map-stop')))
+
+	await page.getByRole('button', { name: 'Edit Name of the stop' }).first().click()
+	await page.getByRole('textbox', { name: 'Name of the stop' }).fill('Where we landed')
+	await page.getByRole('button', { name: 'Save' }).click()
+	await expect(page.locator('.trip-stop h4')).toHaveText(['Where we landed', SOUTHERN_NAME])
 
 	await page.getByRole('button', { name: 'Open photo' }).first().click()
 	const lightbox = page.getByRole('dialog')

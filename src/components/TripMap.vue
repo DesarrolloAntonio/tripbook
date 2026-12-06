@@ -183,9 +183,9 @@ function setCursor(cursor: string): void {
 		overflow: hidden;
 	}
 
-	// Created by MapLibre markers, outside the template.
+	// Created by MapLibre markers, outside the template. MapLibre positions them (absolute):
+	// setting a position here would leave them in the flow, each pushed aside by the one before.
 	:deep(.trip-map-thumbnail) {
-		position: relative;
 		width: var(--default-clickable-area);
 		height: var(--default-clickable-area);
 		padding: 0;

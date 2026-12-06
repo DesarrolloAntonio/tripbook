@@ -348,6 +348,22 @@ OC.L10N.register(
     "This server makes no previews of HEIC photos (the format of iPhones), so those are not shown. An administrator can turn them on by enabling the HEIC preview provider of Nextcloud." : "Este servidor no genera vistas previas de las fotos HEIC (el formato de los iPhone), así que no se muestran. Un administrador puede activarlas habilitando el proveedor de vistas previas HEIC de Nextcloud.",
     "The album or folder had no images that could be read." : "El álbum o la carpeta no tenía imágenes que se pudieran leer.",
     "A trip takes at most {max} photos: choose a smaller album." : "Un viaje admite como mucho {max} fotos: elige un álbum más pequeño.",
-    "None of the photos says where it was taken, so there is no map." : "Ninguna foto indica dónde se hizo, así que no hay mapa."
+    "None of the photos says where it was taken, so there is no map." : "Ninguna foto indica dónde se hizo, así que no hay mapa.",
+    "Other photos" : "Otras fotos",
+    "_%n day_::_%n days_" : ["%n día","%n días","%n días"],
+    "_%n stop_::_%n stops_" : ["%n parada","%n paradas","%n paradas"],
+    "_%n photo_::_%n photos_" : ["%n foto","%n fotos","%n fotos"],
+    "Start a new stop here" : "Empezar una parada nueva aquí",
+    "Move to the previous stop" : "Mover a la parada anterior",
+    "Move to the next stop" : "Mover a la parada siguiente",
+    "Name of the stop" : "Nombre de la parada",
+    "Stop actions" : "Acciones de la parada",
+    "Merge with the previous stop" : "Unir con la parada anterior",
+    "Merge with the next stop" : "Unir con la parada siguiente",
+    "Could not rename the stop" : "No se pudo cambiar el nombre de la parada",
+    "Could not merge the stops" : "No se pudieron unir las paradas",
+    "Could not start a new stop" : "No se pudo empezar una parada nueva",
+    "Could not move the photo" : "No se pudo mover la foto",
+    "Stop {number}" : "Parada {number}"
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");
