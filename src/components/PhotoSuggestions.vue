@@ -45,7 +45,14 @@ const emit = defineEmits<{
 					·
 					<a :href="suggestion.pageUrl" target="_blank" rel="noopener noreferrer">{{ t('tripbook', 'Source') }}</a>
 					·
-					<a :href="suggestion.licenseUrl" target="_blank" rel="noopener noreferrer">{{ suggestion.license }}</a>
+					<a
+						v-if="suggestion.licenseUrl"
+						:href="suggestion.licenseUrl"
+						target="_blank"
+						rel="noopener noreferrer">{{ suggestion.license }}</a>
+					<template v-else>
+						{{ suggestion.license }}
+					</template>
 				</small>
 			</li>
 		</ul>
