@@ -13,18 +13,18 @@ import { t } from '../l10n.ts'
  * Moving photos within their place by drag and drop or one step at a time. `write` is the
  * gallery's way of running a photo write (it reloads the photos afterwards).
  */
-export function usePhotoReorder(photos: Ref<Photo[]>, write: (failureMessage: string, change: () => Promise<unknown>) => Promise<void>) {
+export function usePhotoReorder(photos: Ref<Photo[]>, write: (failureMessage: string, change: () => Promise<unknown>) => Promise<unknown>) {
 	let dragged: Photo | undefined
 
 	/** Gives the photos the positions 0..n of their new order; only those whose position changed are written. */
-	function moveTo(photo: Photo, index: number): Promise<void> {
+	async function moveTo(photo: Photo, index: number): Promise<void> {
 		const order = photos.value.filter((candidate) => candidate.id !== photo.id)
 		order.splice(index, 0, photo)
 		const moved = order.flatMap((candidate, position) => candidate.position === position ? [] : [{ candidate, position }])
 		if (moved.length === 0) {
-			return Promise.resolve()
+			return
 		}
-		return write(t('tripbook', 'Could not reorder the photos. The order shown is the saved one.'), async () => {
+		await write(t('tripbook', 'Could not reorder the photos. The order shown is the saved one.'), async () => {
 			// One after the other: each photo write stamps the place.
 			for (const { candidate, position } of moved) {
 				await updatePhoto(candidate.id, { position }, candidate.version)

@@ -23,13 +23,14 @@ const props = defineProps<{
 	isCover: boolean
 	isFirst: boolean
 	isLast: boolean
+	/** Saves the caption and tells whether it was saved. */
+	saveCaption: (caption: string) => Promise<boolean>
 }>()
 
 const emit = defineEmits<{
 	setCover: []
 	move: [offset: number]
 	remove: []
-	'update:caption': [caption: string]
 }>()
 
 const THUMBNAIL_SIZE = 256
@@ -43,10 +44,16 @@ watch(() => props.photo.caption, (saved) => {
 })
 
 /** Saves the caption when it was edited (on leaving the field or Enter). */
-function commitCaption(): void {
-	if (caption.value !== committed.value) {
-		committed.value = caption.value
-		emit('update:caption', caption.value)
+async function commitCaption(): Promise<void> {
+	const sent = caption.value
+	if (sent === committed.value) {
+		return
+	}
+	committed.value = sent
+	const saved = await props.saveCaption(sent)
+	if (!saved && committed.value === sent) {
+		// It stays as typed and is not committed: leaving the field or Enter sends it again.
+		committed.value = props.photo.caption ?? ''
 	}
 }
 </script>

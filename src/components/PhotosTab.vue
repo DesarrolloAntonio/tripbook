@@ -62,10 +62,10 @@ function dropFiles(event: DragEvent): void {
 					:isCover="photo.id === coverPhotoId"
 					:isFirst="index === 0"
 					:isLast="index === photos.length - 1"
+					:saveCaption="(caption) => changeCaption(photo, caption)"
 					@setCover="emit('setCover', photo.id)"
 					@move="moveBy(photo, $event)"
-					@remove="photoToDelete = photo"
-					@update:caption="changeCaption(photo, $event)" />
+					@remove="photoToDelete = photo" />
 			</li>
 		</ul>
 		<NcEmptyContent v-else :name="t('tripbook', 'No photos yet')" :description="t('tripbook', 'Drop images here or add them with the button')">
