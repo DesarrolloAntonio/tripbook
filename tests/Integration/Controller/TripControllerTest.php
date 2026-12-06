@@ -1,0 +1,148 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Tripbook\Tests\Integration\Controller;
+
+use OCA\Tripbook\Service\TripPhotoImporter;
+use OCA\Tripbook\Sync\Uuid;
+use OCP\Files\Folder;
+use OCP\Files\IRootFolder;
+use OCP\Server;
+
+final class TripControllerTest extends OcsHttpTestCase {
+	private const string FIXTURES = __DIR__ . '/../../fixtures/trip/';
+
+	#[\Override]
+	protected function tearDown(): void {
+		parent::tearDown();
+		foreach ([$this->userId, $this->otherUserId] as $userId) {
+			$folder = Server::get(IRootFolder::class)->getUserFolder($userId);
+			if ($folder->nodeExists('Iceland')) {
+				$folder->get('Iceland')->delete();
+			}
+		}
+	}
+
+	/** @return array<string, mixed> */
+	private function createTrip(string $name = 'Iceland', ?string $user = null): array {
+		$created = $this->request('POST', '/trips', ['name' => $name], [], $user);
+		$this->assertSame(201, $created['status'], json_encode($created['data']));
+		/** @var array<string, mixed> */
+		return $created['data'];
+	}
+
+	private function folder(?string $user = null): Folder {
+		$root = Server::get(IRootFolder::class)->getUserFolder($user ?? $this->userId);
+		$folder = $root->nodeExists('Iceland') ? $root->get('Iceland') : $root->newFolder('Iceland');
+		$this->assertInstanceOf(Folder::class, $folder);
+		return $folder;
+	}
+
+	private function upload(string $fixture, ?string $user = null): int {
+		return $this->folder($user)->newFile($fixture, (string)file_get_contents(self::FIXTURES . $fixture))->getId();
+	}
+
+	public function testTripCrudAndConflict(): void {
+		$created = $this->createTrip();
+		$id = (string)$created['id'];
+		$this->assertTrue(Uuid::isV7($id));
+
+		$this->assertSame(428, $this->request('PUT', '/trips/' . $id, ['name' => 'x'])['status']);
+		$updated = $this->request('PUT', '/trips/' . $id, ['notes' => 'Ring road'], ['If-Match: "' . $created['version'] . '"']);
+		$this->assertSame(200, $updated['status']);
+		$this->assertSame('Ring road', $updated['data']['notes']);
+		$this->assertSame(412, $this->request('PUT', '/trips/' . $id, ['notes' => 'Other'], ['If-Match: "' . $created['version'] . '"'])['status']);
+		$this->assertSame(400, $this->request('PUT', '/trips/' . $id, ['startDate' => '2026-02-30'], ['If-Match: "' . $updated['data']['version'] . '"'])['status']);
+
+		$this->assertSame(404, $this->request('GET', '/trips/' . $id, null, [], $this->otherUserId)['status']);
+		$this->assertSame(404, $this->request('DELETE', '/trips/' . $id, null, [], $this->otherUserId)['status']);
+		$this->assertSame(200, $this->request('DELETE', '/trips/' . $id)['status']);
+		$this->assertSame(404, $this->request('GET', '/trips/' . $id)['status']);
+		$this->assertSame(400, $this->request('POST', '/trips', ['name' => ''])['status']);
+	}
+
+	public function testImportingAlbumFilesAndReadingTheTrip(): void {
+		$trip = $this->createTrip();
+		$fileIds = [$this->upload('day2-no-position.jpg'), $this->upload('day1-geotagged.jpg'), $this->upload('day2-geotagged.jpg')];
+
+		$imported = $this->request('POST', '/trips/' . $trip['id'] . '/photos', ['fileIds' => $fileIds, 'album' => 'Iceland 2026']);
+
+		$this->assertSame(200, $imported['status'], json_encode($imported['data']));
+		$this->assertSame(['added' => 3, 'restored' => 0, 'skipped' => 0], array_intersect_key($imported['data'], ['added' => 1, 'restored' => 1, 'skipped' => 1]));
+		$this->assertEquals(['kind' => 'album', 'ref' => 'Iceland 2026'], $imported['data']['trip']['source']);
+
+		$shown = $this->request('GET', '/trips/' . $trip['id']);
+		$this->assertSame(200, $shown['status']);
+		$this->assertSame(['2026-08-12T23:59:00', '2026-08-13T00:01:00', '2026-08-13T12:30:00'], array_column($shown['data']['photos'], 'takenAt'), 'ordered by when they were taken');
+		$this->assertNull($shown['data']['photos'][2]['latitude']);
+
+		$listed = $this->request('GET', '/trips');
+		$this->assertSame(200, $listed['status']);
+		$this->assertSame([['id' => $trip['id'], 'photoCount' => 3, 'firstTakenAt' => '2026-08-12T23:59:00', 'lastTakenAt' => '2026-08-13T12:30:00']], array_map(
+			static fn (array $t): array => array_intersect_key($t, ['id' => 1, 'photoCount' => 1, 'firstTakenAt' => 1, 'lastTakenAt' => 1]),
+			$listed['data'],
+		));
+		$this->assertSame([], $this->request('GET', '/trips', null, [], $this->otherUserId)['data']);
+	}
+
+	public function testImportingAFolder(): void {
+		$trip = $this->createTrip();
+		$this->upload('day1-geotagged.jpg');
+
+		$imported = $this->request('POST', '/trips/' . $trip['id'] . '/photos', ['folderId' => $this->folder()->getId()]);
+
+		$this->assertSame(200, $imported['status'], json_encode($imported['data']));
+		$this->assertSame(1, $imported['data']['added']);
+		$this->assertSame('folder', $imported['data']['trip']['source']['kind']);
+	}
+
+	public function testImportErrors(): void {
+		$trip = $this->createTrip();
+		$path = '/trips/' . $trip['id'] . '/photos';
+		$fileId = $this->upload('day1-geotagged.jpg');
+
+		$this->assertSame(400, $this->request('POST', $path, [])['status'], 'neither files nor folder');
+		$this->assertSame(400, $this->request('POST', $path, ['fileIds' => [$fileId], 'folderId' => $this->folder()->getId()])['status'], 'both');
+		$this->assertSame(400, $this->request('POST', $path, ['fileIds' => range(1, TripPhotoImporter::MAX_FILES + 1)])['status']);
+		$this->assertSame(404, $this->request('POST', '/trips/' . Uuid::v7() . '/photos', ['fileIds' => [$fileId]])['status']);
+		$this->assertSame(404, $this->request('POST', $path, ['folderId' => $this->folder($this->otherUserId)->getId()])['status']);
+		$this->assertSame(404, $this->request('POST', $path, ['fileIds' => [$fileId]], [], $this->otherUserId)['status']);
+	}
+
+	public function testHidingDeletingAndPreviewingTripPhotos(): void {
+		$trip = $this->createTrip();
+		$fileId = $this->upload('day1-geotagged.jpg');
+		$this->request('POST', '/trips/' . $trip['id'] . '/photos', ['fileIds' => [$fileId]]);
+		$photo = $this->request('GET', '/trips/' . $trip['id'])['data']['photos'][0];
+
+		$preview = $this->binary('/trip-photos/' . $photo['id'] . '/preview?x=64&y=64');
+		$this->assertSame(200, $preview['status']);
+		$this->assertIsArray(getimagesizefromstring($preview['body']));
+		$this->assertSame(404, $this->binary('/trip-photos/' . $photo['id'] . '/preview', $this->otherUserId)['status']);
+
+		$hidden = $this->request('PUT', '/trip-photos/' . $photo['id'], ['hidden' => true], ['If-Match: "' . $photo['version'] . '"']);
+		$this->assertSame(200, $hidden['status']);
+		$this->assertTrue($hidden['data']['hidden']);
+		$this->assertSame(400, $this->request('PUT', '/trip-photos/' . $photo['id'], ['fileId' => 1], ['If-Match: "' . $hidden['data']['version'] . '"'])['status']);
+
+		$this->assertSame(200, $this->request('DELETE', '/trip-photos/' . $photo['id'])['status']);
+		$this->assertSame([], $this->request('GET', '/trips/' . $trip['id'])['data']['photos']);
+		$this->assertTrue(Server::get(IRootFolder::class)->getUserFolder($this->userId)->nodeExists('Iceland/day1-geotagged.jpg'), 'the file stays');
+	}
+
+	public function testPreviewOfDeletedFileIs404(): void {
+		$trip = $this->createTrip();
+		$fileId = $this->upload('day1-geotagged.jpg');
+		$this->request('POST', '/trips/' . $trip['id'] . '/photos', ['fileIds' => [$fileId]]);
+		$photo = $this->request('GET', '/trips/' . $trip['id'])['data']['photos'][0];
+
+		$this->folder()->get('day1-geotagged.jpg')->delete();
+
+		$this->assertSame(404, $this->binary('/trip-photos/' . $photo['id'] . '/preview')['status']);
+		$this->assertSame(200, $this->request('GET', '/trips/' . $trip['id'])['status'], 'the trip still opens');
+	}
+}

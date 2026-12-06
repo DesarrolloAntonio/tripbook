@@ -17,6 +17,7 @@ export const RouteName = {
 	CollectionPlace: 'collection-place',
 	CollectionNewPlace: 'collection-place-new',
 	CollectionEditPlace: 'collection-place-edit',
+	Trip: 'trip',
 } as const
 
 export type RouteName = typeof RouteName[keyof typeof RouteName]

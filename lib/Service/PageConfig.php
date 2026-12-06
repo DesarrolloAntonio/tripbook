@@ -14,6 +14,8 @@ use OCA\Tripbook\Db\UserStateRepository;
 use OCA\Tripbook\Http\NominatimClient;
 use OCP\App\IAppManager;
 use OCP\IAppConfig;
+use OCP\IPreview;
+use OCP\IUserManager;
 
 /**
  * What the web page needs to know before its first request: admin settings that shape the UI
@@ -26,12 +28,14 @@ final class PageConfig {
 		private readonly IAppManager $apps,
 		private readonly AutofillAvailability $autofill,
 		private readonly UserStateRepository $userStates,
+		private readonly IUserManager $users,
+		private readonly IPreview $previews,
 		private readonly NominatimClient $nominatim,
 	) {
 	}
 
 	/**
-	 * @return array{mapStyleUrl: string, autofillEnabled: bool, aiAvailable: bool, homeSet: bool, searchAsYouType: bool, donationUrl: ?string, repositoryUrl: string, documentationUrl: string, version: string}
+	 * @return array{mapStyleUrl: string, autofillEnabled: bool, aiAvailable: bool, homeSet: bool, searchAsYouType: bool, donationUrl: ?string, repositoryUrl: string, documentationUrl: string, version: string, photosEnabled: bool, heicPreviews: bool}
 	 */
 	public function forUser(string $userId): array {
 		return [
@@ -45,6 +49,10 @@ final class PageConfig {
 			'repositoryUrl' => Application::REPOSITORY_URL,
 			'documentationUrl' => Application::DOCUMENTATION_URL,
 			'version' => $this->apps->getAppVersion(Application::APP_ID),
+			// Albums of the Photos app are a source of trip photos.
+			'photosEnabled' => $this->apps->isEnabledForUser('photos', $this->users->get($userId)),
+			// Nextcloud makes none unless an administrator enables its HEIC provider; the page says so.
+			'heicPreviews' => $this->previews->isMimeSupported('image/heic'),
 		];
 	}
 }

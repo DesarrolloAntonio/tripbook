@@ -22,6 +22,7 @@ import CategoryIcon from './CategoryIcon.vue'
 import CategoryNavigationItem from './CategoryNavigationItem.vue'
 import CollectionNavigationItem from './CollectionNavigationItem.vue'
 import FilterNavigationItem from './FilterNavigationItem.vue'
+import TripsNavigationSection from './TripsNavigationSection.vue'
 import { BUILT_IN_CATEGORIES } from '../api/types.ts'
 import { useCollectionEditing } from '../composables/useCollectionEditing.ts'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
@@ -96,6 +97,8 @@ onMounted(async () => {
 					<PlusIcon :size="ICON_SIZE" />
 				</template>
 			</NcAppNavigationNewItem>
+
+			<TripsNavigationSection />
 
 			<NcAppNavigationCaption :name="t('tripbook', 'Categories')" />
 			<FilterNavigationItem

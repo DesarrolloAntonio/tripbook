@@ -15,8 +15,7 @@ use OCP\DB\Schema\ColumnType;
  * @psalm-suppress MissingConstructor, PossiblyUnusedProperty hydrated by the ORM
  */
 #[Entity(name: 'tripbook_photos')]
-final class Photo {
-	use SyncColumns;
+final class Photo extends SyncEntity {
 
 	#[Column(name: 'place_id', type: ColumnType::String, length: 36)]
 	public string $placeId;

@@ -1,0 +1,61 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Tripbook contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import type { Trip, TripPhoto } from '../api/types.ts'
+
+/** The visible photos of one local date; `date` is null for the photos without one. */
+export interface TripDay {
+	date: string | null
+	photos: TripPhoto[]
+}
+
+export interface TripRange {
+	start: string | null
+	end: string | null
+}
+
+function visible(photos: TripPhoto[]): TripPhoto[] {
+	return photos.filter((photo) => !photo.hidden)
+}
+
+function dayOf(photo: TripPhoto): string | null {
+	return photo.takenAt?.slice(0, 10) ?? null
+}
+
+/** Visible photos in the order they were taken, by the camera's local date; undated ones last. */
+export function groupByDay(photos: TripPhoto[]): TripDay[] {
+	const dated = visible(photos)
+		.filter((photo) => photo.takenAt !== null)
+		.sort((a, b) => a.takenAt!.localeCompare(b.takenAt!))
+	const days: TripDay[] = []
+	for (const photo of dated) {
+		const date = dayOf(photo)
+		const last = days.at(-1)
+		if (last?.date === date) {
+			last.photos.push(photo)
+		} else {
+			days.push({ date, photos: [photo] })
+		}
+	}
+	const undated = visible(photos).filter((photo) => photo.takenAt === null)
+	if (undated.length > 0) {
+		days.push({ date: null, photos: undated })
+	}
+	return days
+}
+
+/** The dates the user set, each side falling back to the first or last day of the visible photos. */
+export function tripRange(trip: Trip, photos: TripPhoto[]): TripRange {
+	const dates = groupByDay(photos).map((day) => day.date).filter((date) => date !== null)
+	return {
+		start: trip.startDate ?? dates.at(0) ?? null,
+		end: trip.endDate ?? dates.at(-1) ?? null,
+	}
+}
+
+/** How many visible photos cannot go on the map. */
+export function photosWithoutPosition(photos: TripPhoto[]): number {
+	return visible(photos).filter((photo) => photo.latitude === null || photo.longitude === null).length
+}

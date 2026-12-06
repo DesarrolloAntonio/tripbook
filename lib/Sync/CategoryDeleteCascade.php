@@ -8,11 +8,8 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Sync;
 
 use OCA\Tripbook\Db\Category;
-use OCA\Tripbook\Db\Collection;
-use OCA\Tripbook\Db\Membership;
-use OCA\Tripbook\Db\Photo;
-use OCA\Tripbook\Db\Place;
 use OCA\Tripbook\Db\PlaceRepository;
+use OCA\Tripbook\Db\SyncEntity;
 use OCA\Tripbook\Sync\Validator\PlaceValidator;
 
 /**
@@ -31,7 +28,7 @@ final class CategoryDeleteCascade implements DeleteCascade {
 	}
 
 	#[\Override]
-	public function afterDelete(string $userId, Place|Collection|Membership|Photo|Category $deleted, int $version): void {
+	public function afterDelete(string $userId, SyncEntity $deleted, int $version): void {
 		if (!$deleted instanceof Category) {
 			return;
 		}

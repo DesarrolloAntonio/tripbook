@@ -7,11 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Sync\Validator;
 
-use OCA\Tripbook\Db\Category;
-use OCA\Tripbook\Db\Collection;
-use OCA\Tripbook\Db\Membership;
-use OCA\Tripbook\Db\Photo;
-use OCA\Tripbook\Db\Place;
+use OCA\Tripbook\Db\SyncEntity;
 use OCA\Tripbook\Exception\ValidationFailed;
 
 /**
@@ -23,11 +19,11 @@ interface EntityValidator {
 	 * Validates and normalizes the submitted fields (only those; no defaults added).
 	 *
 	 * @param array<string, mixed> $fields
-	 * @param Place|Collection|Membership|Photo|Category|null $current the live row, null when creating
+	 * @param ?SyncEntity $current the live row, null when creating
 	 * @return array<string, mixed> normalized values, same keys as $fields
 	 * @throws ValidationFailed with every offending field (unknown fields included)
 	 */
-	public function validate(array $fields, Place|Collection|Membership|Photo|Category|null $current): array;
+	public function validate(array $fields, ?SyncEntity $current): array;
 
 	/**
 	 * Values for fields that were not submitted when a row is created.

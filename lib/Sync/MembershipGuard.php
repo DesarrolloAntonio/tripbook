@@ -7,14 +7,12 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Sync;
 
-use OCA\Tripbook\Db\Category;
 use OCA\Tripbook\Db\Collection;
 use OCA\Tripbook\Db\CollectionRepository;
-use OCA\Tripbook\Db\Membership;
 use OCA\Tripbook\Db\MembershipRepository;
-use OCA\Tripbook\Db\Photo;
 use OCA\Tripbook\Db\Place;
 use OCA\Tripbook\Db\PlaceRepository;
+use OCA\Tripbook\Db\SyncEntity;
 
 /**
  * New memberships must link a live place and a live collection of the user (anything else,
@@ -31,7 +29,7 @@ final class MembershipGuard implements MutationGuard {
 	}
 
 	#[\Override]
-	public function check(string $userId, string $id, array $fields, Place|Collection|Membership|Photo|Category|null $current): ?ApplyResult {
+	public function check(string $userId, string $id, array $fields, ?SyncEntity $current): ?ApplyResult {
 		if ($current !== null) {
 			return null; // existing memberships are immutable; the validator already checked
 		}

@@ -17,12 +17,19 @@ use OCA\Tripbook\Db\Photo;
 use OCA\Tripbook\Db\PhotoRepository;
 use OCA\Tripbook\Db\Place;
 use OCA\Tripbook\Db\PlaceRepository;
+use OCA\Tripbook\Db\SyncEntity;
+use OCA\Tripbook\Db\Trip;
+use OCA\Tripbook\Db\TripPhoto;
+use OCA\Tripbook\Db\TripPhotoRepository;
+use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Exception\ValidationFailed;
 use OCA\Tripbook\Sync\Validator\CategoryValidator;
 use OCA\Tripbook\Sync\Validator\CollectionValidator;
 use OCA\Tripbook\Sync\Validator\MembershipValidator;
 use OCA\Tripbook\Sync\Validator\PhotoValidator;
 use OCA\Tripbook\Sync\Validator\PlaceValidator;
+use OCA\Tripbook\Sync\Validator\TripPhotoValidator;
+use OCA\Tripbook\Sync\Validator\TripValidator;
 use OCP\DB\Exception as DbException;
 use OCP\IDBConnection;
 
@@ -72,6 +79,12 @@ final class EntityWriter {
 		CategoryRepository $categories,
 		CategoryValidator $categoryValidator,
 		CategoryDeleteCascade $categoryCascade,
+		TripRepository $trips,
+		TripValidator $tripValidator,
+		TripGuard $tripGuard,
+		TripPhotoRepository $tripPhotos,
+		TripPhotoValidator $tripPhotoValidator,
+		TripPhotoCascade $tripPhotoCascade,
 	) {
 		$this->bindings = [
 			EntityType::Place->value => new EntityBinding($places, $placeValidator, static fn (): Place => new Place(), [$membershipCascade, $photoCascade, $travelHook, $referenceCacheHook], $placeGuard, [$travelHook, $referenceCacheHook]),
@@ -79,6 +92,8 @@ final class EntityWriter {
 			EntityType::Membership->value => new EntityBinding($memberships, $membershipValidator, static fn (): Membership => new Membership(), [], $membershipGuard),
 			EntityType::Photo->value => new EntityBinding($photos, $photoValidator, static fn (): Photo => new Photo(), [$photoCascade, $referenceCacheHook], $photoGuard, [$photoCascade, $referenceCacheHook]),
 			EntityType::Category->value => new EntityBinding($categories, $categoryValidator, static fn (): Category => new Category(), [$categoryCascade], null, [$referenceCacheHook]),
+			EntityType::Trip->value => new EntityBinding($trips, $tripValidator, static fn (): Trip => new Trip(), [$tripPhotoCascade], $tripGuard),
+			EntityType::TripPhoto->value => new EntityBinding($tripPhotos, $tripPhotoValidator, static fn (): TripPhoto => new TripPhoto(), [$tripPhotoCascade], null, [$tripPhotoCascade]),
 		];
 	}
 
@@ -260,7 +275,7 @@ final class EntityWriter {
 	 * @param array<string, mixed> $fields normalized
 	 * @return list<string>
 	 */
-	private function conflictFields(EntityBinding $binding, Place|Collection|Membership|Photo|Category $current, array $fields, ?int $baseVersion): array {
+	private function conflictFields(EntityBinding $binding, SyncEntity $current, array $fields, ?int $baseVersion): array {
 		$conflicting = [];
 		/** @psalm-suppress MixedAssignment */
 		foreach ($fields as $field => $value) {

@@ -1,0 +1,137 @@
+<!--
+  - SPDX-FileCopyrightText: 2026 Tripbook contributors
+  - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+
+<script setup lang="ts">
+import { t } from '@nextcloud/l10n'
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import NcAppContent from '@nextcloud/vue/components/NcAppContent'
+import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
+import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
+import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
+import TripIcon from 'vue-material-design-icons/BagSuitcaseOutline.vue'
+import PhotoLightbox from '../components/PhotoLightbox.vue'
+import TripDays from '../components/TripDays.vue'
+import TripHeader from '../components/TripHeader.vue'
+import TripMap from '../components/TripMap.vue'
+import { logger } from '../logger.ts'
+import { groupByDay } from '../models/trip.ts'
+import { reportError } from '../reportError.ts'
+import { RouteName } from '../routeNames.ts'
+import { useSettingsStore } from '../stores/settings.ts'
+import { useTripsStore } from '../stores/trips.ts'
+
+const route = useRoute()
+const router = useRouter()
+const trips = useTripsStore()
+const { mapStyleUrl, heicPreviews } = useSettingsStore().config
+
+const loading = ref(true)
+const notFound = ref(false)
+/** A photo of the trip has no preview. */
+const previewMissing = ref(false)
+/** Position in `browsed` of the photo in the lightbox; null when closed. */
+const lightboxIndex = ref<number | null>(null)
+
+const trip = computed(() => trips.current?.id === route.params.tripId ? trips.current : null)
+/** The visible photos in the order of the days: the lightbox browses them like that. */
+const browsed = computed(() => groupByDay(trip.value?.photos ?? []).flatMap((day) => day.photos))
+
+watch(() => route.params.tripId, async (tripId) => {
+	if (typeof tripId !== 'string') {
+		return
+	}
+	loading.value = true
+	notFound.value = false
+	previewMissing.value = false
+	lightboxIndex.value = null
+	try {
+		await trips.open(tripId)
+	} catch (error) {
+		// A deleted trip or a stale link; anything else is logged.
+		logger.info('Could not open the trip', { error })
+		notFound.value = true
+	} finally {
+		loading.value = false
+	}
+}, { immediate: true })
+
+function openPhoto(photoId: string): void {
+	const index = browsed.value.findIndex((photo) => photo.id === photoId)
+	lightboxIndex.value = index === -1 ? null : index
+}
+
+async function rename(name: string): Promise<void> {
+	if (trip.value === null) {
+		return
+	}
+	try {
+		await trips.rename(trip.value.id, name)
+	} catch (error) {
+		reportError(t('tripbook', 'Could not rename the trip'), error)
+	}
+}
+
+async function remove(): Promise<void> {
+	if (trip.value === null) {
+		return
+	}
+	try {
+		await trips.remove(trip.value.id)
+		await router.push({ name: RouteName.Places })
+	} catch (error) {
+		reportError(t('tripbook', 'Could not delete the trip'), error)
+	}
+}
+</script>
+
+<template>
+	<NcAppContent :pageHeading="trip?.name ?? t('tripbook', 'Trip')">
+		<NcLoadingIcon v-if="loading && trip === null" class="trip-view__loading" />
+		<NcEmptyContent v-else-if="notFound || trip === null" :name="t('tripbook', 'Trip not found')">
+			<template #icon>
+				<TripIcon />
+			</template>
+		</NcEmptyContent>
+		<div v-else class="trip-view">
+			<TripHeader
+				:trip="trip"
+				:photos="trip.photos"
+				@rename="rename"
+				@delete="remove" />
+			<TripMap :photos="trip.photos" :styleUrl="mapStyleUrl" @open="openPhoto" />
+			<NcNoteCard v-if="previewMissing" type="info">
+				{{ heicPreviews
+					? t('tripbook', 'Nextcloud could not make a preview of some photos, so those are not shown. The Nextcloud log tells why.')
+					: t('tripbook', 'This server makes no previews of HEIC photos (the format of iPhones), so those are not shown. An administrator can turn them on by enabling the HEIC preview provider of Nextcloud.') }}
+			</NcNoteCard>
+			<TripDays :photos="trip.photos" @open="openPhoto" @missing="previewMissing = true" />
+			<NcEmptyContent
+				v-if="browsed.length === 0"
+				:name="t('tripbook', 'No photos in this trip')"
+				:description="t('tripbook', 'The album or folder had no images that could be read.')">
+				<template #icon>
+					<TripIcon />
+				</template>
+			</NcEmptyContent>
+			<PhotoLightbox v-model:index="lightboxIndex" :photos="browsed" />
+		</div>
+	</NcAppContent>
+</template>
+
+<style scoped lang="scss">
+.trip-view {
+	display: flex;
+	flex-direction: column;
+	gap: calc(var(--default-grid-baseline) * 6);
+	max-width: 1200px;
+	margin: 0 auto;
+	padding: calc(var(--default-grid-baseline) * 4) calc(var(--default-grid-baseline) * 4) calc(var(--default-grid-baseline) * 10);
+
+	&__loading {
+		margin-top: calc(var(--default-grid-baseline) * 10);
+	}
+}
+</style>

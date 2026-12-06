@@ -13,6 +13,7 @@ use OCA\Tripbook\Listener\UserDeletedListener;
 use OCA\Tripbook\Service\SettingsService;
 use OCA\Tripbook\Sync\PushService;
 use OCA\Tripbook\Sync\Uuid;
+use OCA\Tripbook\Tests\Integration\TripPhotoRows;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 use OCP\IUserManager;
@@ -51,18 +52,21 @@ final class UserDeletedListenerTest extends TestCase {
 		}
 	}
 
-	/** Rows of every kind: place, collection, membership, photo, category, travel, user state, client, push results. */
+	/** Rows of every kind: place, collection, membership, photo, category, trip, trip photo, travel, user state, client, push results. */
 	private function fill(string $userId): void {
 		$place = Uuid::v7();
 		$collection = Uuid::v7();
+		$trip = Uuid::v7();
 		$response = Server::get(PushService::class)->push($userId, Uuid::v7(), [
 			['mutationId' => 1, 'type' => 'place', 'id' => $place, 'op' => 'upsert', 'baseVersion' => null, 'fields' => ['name' => 'P']],
 			['mutationId' => 2, 'type' => 'collection', 'id' => $collection, 'op' => 'upsert', 'baseVersion' => null, 'fields' => ['name' => 'C']],
 			['mutationId' => 3, 'type' => 'membership', 'id' => Uuid::v7(), 'op' => 'upsert', 'baseVersion' => null, 'fields' => ['placeId' => $place, 'collectionId' => $collection]],
 			['mutationId' => 4, 'type' => 'photo', 'id' => Uuid::v7(), 'op' => 'upsert', 'baseVersion' => null, 'fields' => ['placeId' => $place]],
 			['mutationId' => 5, 'type' => 'category', 'id' => Uuid::v7(), 'op' => 'upsert', 'baseVersion' => null, 'fields' => ['name' => 'K']],
+			['mutationId' => 6, 'type' => 'trip', 'id' => $trip, 'op' => 'upsert', 'baseVersion' => null, 'fields' => ['name' => 'T']],
 		]);
-		$this->assertSame(['applied', 'applied', 'applied', 'applied', 'applied'], array_column($response['results'], 'status'));
+		$this->assertSame(['applied', 'applied', 'applied', 'applied', 'applied', 'applied'], array_column($response['results'], 'status'));
+		TripPhotoRows::insert($userId, $trip);
 		Server::get(SettingsService::class)->update($userId, ['photoFolder' => 'Trips']);
 		$autofill = new AutofillRequest();
 		$autofill->id = Uuid::v7();

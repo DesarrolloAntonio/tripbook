@@ -1,0 +1,192 @@
+<!--
+  - SPDX-FileCopyrightText: 2026 Tripbook contributors
+  - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+
+<script setup lang="ts">
+import type { Album } from '../api/albums.ts'
+import type { TripPhotoSource } from '../api/types.ts'
+import type { PickedFolder } from '../utils/pickFolder.ts'
+
+import { showInfo, showSuccess } from '@nextcloud/dialogs'
+import { n, t } from '@nextcloud/l10n'
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import NcButton from '@nextcloud/vue/components/NcButton'
+import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
+import NcDialog from '@nextcloud/vue/components/NcDialog'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
+import NcTextField from '@nextcloud/vue/components/NcTextField'
+import FolderIcon from 'vue-material-design-icons/FolderOutline.vue'
+import { albumFileIds, listAlbums } from '../api/albums.ts'
+import { MAX_IMPORT_FILES } from '../api/trips.ts'
+import { ICON_SIZE } from '../models/ui.ts'
+import { reportError } from '../reportError.ts'
+import { RouteName } from '../routeNames.ts'
+import { useSettingsStore } from '../stores/settings.ts'
+import { useTripsStore } from '../stores/trips.ts'
+import { pickFolder } from '../utils/pickFolder.ts'
+
+type SourceKind = 'album' | 'folder'
+
+const open = defineModel<boolean>('open', { required: true })
+
+const MAX_NAME_LENGTH = 255
+
+const router = useRouter()
+const trips = useTripsStore()
+const { photosEnabled } = useSettingsStore().config
+
+const name = ref('')
+const kind = ref<SourceKind>(photosEnabled ? 'album' : 'folder')
+const albums = ref<Album[]>([])
+const album = ref<Album | null>(null)
+const folder = ref<PickedFolder | null>(null)
+const creating = ref(false)
+
+/** NcSelect shows the `label` of an option. */
+const albumOptions = computed(() => albums.value.map((option) => ({
+	...option,
+	label: n('tripbook', '{name} ({count} photo)', '{name} ({count} photos)', option.count, { name: option.name, count: option.count }),
+})))
+
+const albumTooLarge = computed(() => kind.value === 'album' && (album.value?.count ?? 0) > MAX_IMPORT_FILES)
+const hasSource = computed(() => kind.value === 'album' ? album.value !== null && !albumTooLarge.value : folder.value !== null)
+
+const buttons = computed(() => [
+	{ label: t('tripbook', 'Cancel') },
+	{
+		label: t('tripbook', 'Create trip'),
+		type: 'submit' as const,
+		variant: 'primary' as const,
+		disabled: name.value.trim() === '' || !hasSource.value || creating.value,
+	},
+])
+
+onMounted(async () => {
+	if (!photosEnabled) {
+		return
+	}
+	try {
+		albums.value = await listAlbums()
+	} catch (error) {
+		reportError(t('tripbook', 'Could not load your albums'), error)
+	}
+})
+
+async function chooseFolder(): Promise<void> {
+	try {
+		folder.value = await pickFolder(t('tripbook', 'Choose the folder of the trip')) ?? folder.value
+	} catch (error) {
+		reportError(t('tripbook', 'Could not open the folder picker'), error)
+	}
+}
+
+async function photoSource(): Promise<TripPhotoSource> {
+	if (kind.value === 'folder') {
+		return { folderId: folder.value!.id }
+	}
+	return { fileIds: await albumFileIds(album.value!.name), album: album.value!.name }
+}
+
+async function create(): Promise<void> {
+	creating.value = true
+	try {
+		const created = await trips.create(name.value.trim(), await photoSource())
+		showSuccess(n('tripbook', 'Added %n photo', 'Added %n photos', created.added))
+		if (created.skipped > 0) {
+			showInfo(n('tripbook', '%n file skipped (not an image or not readable)', '%n files skipped (not images or not readable)', created.skipped))
+		}
+		open.value = false
+		await router.push({ name: RouteName.Trip, params: { tripId: created.id } })
+	} catch (error) {
+		reportError(t('tripbook', 'Could not create the trip'), error)
+	} finally {
+		creating.value = false
+	}
+}
+</script>
+
+<template>
+	<NcDialog
+		v-model:open="open"
+		:name="t('tripbook', 'New trip')"
+		isForm
+		:buttons="buttons"
+		@submit="create">
+		<div class="new-trip">
+			<NcTextField
+				v-model="name"
+				:label="t('tripbook', 'Name')"
+				:maxlength="MAX_NAME_LENGTH"
+				required />
+			<fieldset class="new-trip__source">
+				<legend>{{ t('tripbook', 'Photos') }}</legend>
+				<NcCheckboxRadioSwitch
+					v-if="photosEnabled"
+					v-model="kind"
+					type="radio"
+					name="trip-source"
+					value="album">
+					{{ t('tripbook', 'Album') }}
+				</NcCheckboxRadioSwitch>
+				<NcSelect
+					v-if="kind === 'album'"
+					v-model="album"
+					:options="albumOptions"
+					:inputLabel="t('tripbook', 'Album')"
+					:placeholder="albums.length === 0 ? t('tripbook', 'You have no albums in Photos') : t('tripbook', 'Choose an album')"
+					:clearable="false" />
+				<p v-if="albumTooLarge" class="new-trip__error">
+					{{ t('tripbook', 'A trip takes at most {max} photos: choose a smaller album.', { max: MAX_IMPORT_FILES }) }}
+				</p>
+				<NcCheckboxRadioSwitch
+					v-model="kind"
+					type="radio"
+					name="trip-source"
+					value="folder">
+					{{ t('tripbook', 'Folder') }}
+				</NcCheckboxRadioSwitch>
+				<div v-if="kind === 'folder'" class="new-trip__folder">
+					<NcButton @click="chooseFolder">
+						<template #icon>
+							<FolderIcon :size="ICON_SIZE" />
+						</template>
+						{{ t('tripbook', 'Choose folder') }}
+					</NcButton>
+					<span v-if="folder" class="new-trip__folder-path">{{ folder.path }}</span>
+				</div>
+			</fieldset>
+		</div>
+	</NcDialog>
+</template>
+
+<style scoped lang="scss">
+.new-trip {
+	display: flex;
+	flex-direction: column;
+	gap: calc(var(--default-grid-baseline) * 4);
+	padding-bottom: calc(var(--default-grid-baseline) * 2);
+
+	&__source {
+		display: flex;
+		flex-direction: column;
+		gap: calc(var(--default-grid-baseline) * 2);
+	}
+
+	&__folder {
+		display: flex;
+		align-items: center;
+		gap: calc(var(--default-grid-baseline) * 2);
+	}
+
+	&__error {
+		color: var(--color-error-text);
+	}
+
+	&__folder-path {
+		overflow-wrap: anywhere;
+		color: var(--color-text-maxcontrast);
+	}
+}
+</style>

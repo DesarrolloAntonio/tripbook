@@ -8,12 +8,17 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Tests\Integration\UserMigration;
 
 use OCA\Tripbook\BackgroundJob\LinkPhotoFiles;
+use OCA\Tripbook\BackgroundJob\LinkTripPhotoFiles;
 use OCA\Tripbook\BackgroundJob\RecalculateTravel;
 use OCA\Tripbook\Db\PhotoRepository;
 use OCA\Tripbook\Db\PlaceRepository;
+use OCA\Tripbook\Db\TripPhoto;
+use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Service\PhotoFiles;
 use OCA\Tripbook\Service\PhotoService;
 use OCA\Tripbook\Service\SettingsService;
+use OCA\Tripbook\Service\TripPhotoImporter;
+use OCA\Tripbook\Service\TripPhotos;
 use OCA\Tripbook\Sync\AfterCommit;
 use OCA\Tripbook\Sync\EntityType;
 use OCA\Tripbook\Sync\EntityWriter;
@@ -30,11 +35,12 @@ use OCP\IUser;
 use OCP\IUserManager;
 use OCP\Server;
 use OCP\UserMigration\UserMigrationException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Output\BufferedOutput;
 
 final class TripbookMigratorTest extends TestCase {
-	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users'];
+	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_trips', 'tripbook_trip_photos', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users'];
 
 	private IDBConnection $connection;
 	private EntityWriter $writer;
@@ -43,7 +49,7 @@ final class TripbookMigratorTest extends TestCase {
 	private IUser $source;
 	private IUser $target;
 
-	/** @var array{collection: string, category: string, placeWithCover: string, placeWithoutFile: string, coverPhoto: string, filePhoto: string, bareFilePhoto: string} */
+	/** @var array{collection: string, category: string, placeWithCover: string, placeWithoutFile: string, coverPhoto: string, filePhoto: string, bareFilePhoto: string, trip: string} */
 	private array $ids;
 
 	protected function setUp(): void {
@@ -104,6 +110,36 @@ final class TripbookMigratorTest extends TestCase {
 			$photos->storeContent($uid, $this->ids[$key], 'image/png', self::stream(self::image($color)));
 		}
 		$this->write($uid, 'place', $this->ids['placeWithCover'], ['coverPhotoId' => $this->ids['coverPhoto']], true);
+		$this->fillTrip($uid);
+	}
+
+	/** A trip with three photos in the source's Files (Iceland/): the cover, a hidden one and another. */
+	private function fillTrip(string $uid): void {
+		$this->ids['trip'] = Uuid::v7();
+		$this->write($uid, 'trip', $this->ids['trip'], ['name' => 'Iceland', 'startDate' => '2026-08-12', 'notes' => 'Ring road']);
+		$folder = $this->rootFolder->getUserFolder($uid)->newFolder('Iceland');
+		$fileIds = [];
+		foreach (['day1-geotagged.jpg', 'day2-geotagged.jpg', 'day2-no-position.jpg'] as $name) {
+			$fileIds[] = $folder->newFile($name, (string)file_get_contents(__DIR__ . '/../../fixtures/trip/' . $name))->getId();
+		}
+		Server::get(TripPhotoImporter::class)->importFiles($uid, $this->ids['trip'], $fileIds, 'Iceland');
+		$photos = Server::get(TripPhotos::class)->ofTrip($uid, $this->ids['trip']);
+		$hidden = $photos[2];
+		$this->assertSame('applied', $this->writer->apply($uid, new Mutation('tripPhoto', $hidden->id, Mutation::UPSERT, $hidden->version, ['hidden' => true]))->status);
+		$trip = Server::get(TripRepository::class)->findOwned($uid, $this->ids['trip']);
+		$this->assertSame('applied', $this->writer->apply($uid, new Mutation('trip', $this->ids['trip'], Mutation::UPSERT, $trip?->version, ['coverPhotoId' => $photos[0]->id]))->status);
+	}
+
+	/** @return list<array{id: string, takenAt: ?string, hidden: bool, file: ?string}> the target's trip photos, by when they were taken */
+	private function targetTripPhotos(): array {
+		$uid = $this->target->getUID();
+		$folder = $this->rootFolder->getUserFolder($uid);
+		return array_map(static fn (TripPhoto $photo): array => [
+			'id' => $photo->id,
+			'takenAt' => $photo->takenAt,
+			'hidden' => $photo->hidden,
+			'file' => $folder->getFirstNodeById($photo->fileId)?->getName(),
+		], Server::get(TripPhotos::class)->ofTrip($uid, $this->ids['trip']));
 	}
 
 	/** @param array<string, mixed> $fields */
@@ -170,11 +206,22 @@ final class TripbookMigratorTest extends TestCase {
 	/** What the job list does once the whole user import has finished. */
 	private function runLinkJobs(): void {
 		$jobs = Server::get(IJobList::class);
-		foreach ($jobs->getJobs(LinkPhotoFiles::class, null, 0) as $job) {
-			$argument = $job->getArgument();
-			if (is_array($argument) && ($argument['userId'] ?? null) === $this->target->getUID()) {
-				$job->start($jobs);
+		// The job list hands out one shared instance per class, re-armed for each row, so read
+		// every row first and start them afterwards.
+		$queued = [];
+		foreach ([LinkPhotoFiles::class, LinkTripPhotoFiles::class] as $class) {
+			foreach ($jobs->getJobsIterator($class, null, 0) as $job) {
+				$argument = $job->getArgument();
+				if (is_array($argument) && ($argument['userId'] ?? null) === $this->target->getUID()) {
+					$queued[] = [$class, $job->getId(), $argument];
+				}
 			}
+		}
+		foreach ($queued as [$class, $id, $argument]) {
+			$job = Server::get($class);
+			$job->setId($id);
+			$job->setArgument($argument);
+			$job->start($jobs);
 		}
 	}
 
@@ -193,7 +240,7 @@ final class TripbookMigratorTest extends TestCase {
 
 	public function testRoundTripGivesTheTargetIdenticalData(): void {
 		$archive = $this->export();
-		$this->copyFiles('Trips');
+		$this->copyFiles('Trips', 'Iceland');
 		$this->deleteSource();
 
 		$this->import($archive);
@@ -338,6 +385,96 @@ final class TripbookMigratorTest extends TestCase {
 		$this->import($archive);
 
 		$this->assertCount(2, Server::get(PlaceRepository::class)->findAllLive($this->target->getUID()));
+	}
+
+	public function testTripsComeAlongAndTheirPhotosAreLinkedByTheJob(): void {
+		$sourcePhotos = Server::get(TripPhotos::class)->ofTrip($this->source->getUID(), $this->ids['trip']);
+		$archive = $this->export();
+		$this->copyFiles('Trips', 'Iceland');
+		$this->deleteSource();
+
+		$this->import($archive);
+
+		$trip = Server::get(TripRepository::class)->findOwned($this->target->getUID(), $this->ids['trip']);
+		$this->assertSame(['Iceland', '2026-08-12', 'Ring road', null], [$trip?->name, $trip?->startDate, $trip?->notes, $trip?->source]);
+		$this->assertSame([], $this->targetTripPhotos(), 'the files are only linked once the import has finished');
+		$this->runLinkJobs();
+		$this->assertSame([
+			['id' => $sourcePhotos[0]->id, 'takenAt' => '2026-08-12T23:59:00', 'hidden' => false, 'file' => 'day1-geotagged.jpg'],
+			['id' => $sourcePhotos[1]->id, 'takenAt' => '2026-08-13T00:01:00', 'hidden' => false, 'file' => 'day2-geotagged.jpg'],
+			['id' => $sourcePhotos[2]->id, 'takenAt' => '2026-08-13T12:30:00', 'hidden' => true, 'file' => 'day2-no-position.jpg'],
+		], $this->targetTripPhotos());
+		$this->assertSame($sourcePhotos[0]->id, Server::get(TripRepository::class)->findOwned($this->target->getUID(), $this->ids['trip'])?->coverPhotoId);
+	}
+
+	public function testATripPhotoWhoseFileIsMissingIsLeftOutAndSoIsItsCover(): void {
+		$archive = $this->export();
+		$this->copyFiles('Trips', 'Iceland');
+		$this->deleteSource();
+		$this->rootFolder->getUserFolder($this->target->getUID())->get('Iceland/day1-geotagged.jpg')->delete();
+
+		$this->import($archive);
+		$this->runLinkJobs();
+
+		$this->assertSame(['day2-geotagged.jpg', 'day2-no-position.jpg'], array_column($this->targetTripPhotos(), 'file'));
+		$this->assertNull(Server::get(TripRepository::class)->findOwned($this->target->getUID(), $this->ids['trip'])?->coverPhotoId);
+	}
+
+	/** @return list<array{string, mixed}> */
+	public static function malformedTripPhotoFields(): array {
+		return [
+			['id', 'not-a-uuid'],
+			['takenAt', '2026-08-12 23:59:00 and more'],
+			['latitude', 91.5],
+			['longitude', -180.5],
+		];
+	}
+
+	#[DataProvider('malformedTripPhotoFields')]
+	public function testAMalformedTripPhotoIsReportedBeforeAnythingIsWritten(string $field, mixed $value): void {
+		$archive = $this->export();
+		$this->copyFiles('Trips', 'Iceland');
+		$this->deleteSource();
+		$photos = json_decode($archive->files[ExportLayout::entities(EntityType::TripPhoto)], true);
+		$photos[0][$field] = $value;
+		$archive->files[ExportLayout::entities(EntityType::TripPhoto)] = json_encode($photos);
+
+		try {
+			$this->import($archive);
+			$this->fail('The import must fail');
+		} catch (UserMigrationException $e) {
+			$this->assertStringContainsString('is malformed', $e->getMessage());
+		}
+
+		$this->assertSame([], Server::get(TripRepository::class)->findAllLive($this->target->getUID()));
+	}
+
+	public function testATripPhotoWhosePathIsNotAnImageIsLeftOut(): void {
+		$archive = $this->export();
+		$this->copyFiles('Trips', 'Iceland');
+		$this->deleteSource();
+		$this->rootFolder->getUserFolder($this->target->getUID())->get('Iceland')->newFile('notes.txt', 'not an image');
+		$photos = json_decode($archive->files[ExportLayout::entities(EntityType::TripPhoto)], true);
+		$photos[0][ExportLayout::PHOTO_PATH] = 'Iceland/notes.txt';
+		$archive->files[ExportLayout::entities(EntityType::TripPhoto)] = json_encode($photos);
+
+		$this->import($archive);
+		$this->runLinkJobs();
+
+		$this->assertCount(2, $this->targetTripPhotos());
+	}
+
+	public function testAnExportWithoutTripsIsStillImported(): void {
+		$archive = $this->export();
+		$this->deleteSource();
+		$archive->setMigratorVersions([$this->migrator->getId() => 2]);
+		unset($archive->files[ExportLayout::entities(EntityType::Trip)], $archive->files[ExportLayout::entities(EntityType::TripPhoto)]);
+
+		$this->import($archive);
+		$this->runLinkJobs();
+
+		$this->assertCount(2, Server::get(PlaceRepository::class)->findAllLive($this->target->getUID()));
+		$this->assertSame([], Server::get(TripRepository::class)->findAllLive($this->target->getUID()));
 	}
 
 	public function testANewerMigratorVersionCannotBeImported(): void {

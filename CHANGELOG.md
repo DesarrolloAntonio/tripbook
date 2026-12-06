@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Trips from your photos: pick a Photos album or a folder and Tripbook builds the trip page,
+  with a map of where the photos were taken, the photos day by day and a photo viewer.
+  The photos stay where they are in Files; deleting a trip never touches them
+- Trips read the date and the position of HEIC and AVIF photos too, which PHP's exif extension cannot open
+- API: `/trips` and `/trip-photos`, and the `trip` and `tripPhoto` types in sync; capability `trips`
+- Export and import of a user's data include their trips
+- The page of a trip tells when photos have no preview: that the server makes none of HEIC photos and how an administrator turns them on (README), or to look at the log when it should make them
+- The map of a trip shows the photos themselves: a thumbnail on each spot, with the number of photos taken around it
+
 ### Changed
 
 - With the public Nominatim server the location search of the place form waits for Enter instead

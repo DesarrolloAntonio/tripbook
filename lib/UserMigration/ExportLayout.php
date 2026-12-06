@@ -16,10 +16,22 @@ use OCA\Tripbook\Sync\EntityType;
  */
 final class ExportLayout {
 	/** The migrator's version: the user migration app refuses an export of a newer one. */
-	public const int SCHEMA_VERSION = 2;
+	public const int SCHEMA_VERSION = 3;
 
 	/** Exports of version 1 have no categories file: custom categories came with version 2. */
 	public const int FIRST_VERSION_WITH_CATEGORIES = 2;
+
+	/** Exports before version 3 have no trips files. */
+	public const int FIRST_VERSION_WITH_TRIPS = 3;
+
+	/** The entities exported, each in a file of its own, in the order they are imported (referenced ones first). */
+	public const array TYPES = [...self::WRITTEN_TYPES, EntityType::TripPhoto];
+
+	/**
+	 * The entities the import writes with the data; trip photos come later, once their files
+	 * are in Files (TripPhotoFileLinker).
+	 */
+	public const array WRITTEN_TYPES = [EntityType::Category, EntityType::Collection, EntityType::Place, EntityType::Membership, EntityType::Photo, EntityType::Trip];
 
 	public const string ROOT = 'tripbook/';
 	public const string SETTINGS = self::ROOT . 'settings.json';
@@ -33,7 +45,16 @@ final class ExportLayout {
 	/** Photo columns that describe the file of the source server (the importing server reads them from the file it links). */
 	public const array PHOTO_FILE_COLUMNS = ['fileId', 'mime'];
 
-	/** Field of a place that points at one of its photos. */
+	/**
+	 * Trip columns not exported: where its photos came from names a folder by its id on the
+	 * source server.
+	 */
+	public const array TRIP_LOCAL_COLUMNS = ['source'];
+
+	/** Trip photo columns that describe the file of the source server (the record names its path instead). */
+	public const array TRIP_PHOTO_FILE_COLUMNS = ['fileId'];
+
+	/** Field of a place or a trip that points at one of its photos. */
 	public const string COVER_PHOTO_ID = 'coverPhotoId';
 
 	/** The settings that are exported and imported. */

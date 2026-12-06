@@ -8,11 +8,10 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Sync;
 
 use OCA\Tripbook\Db\Category;
-use OCA\Tripbook\Db\Collection;
-use OCA\Tripbook\Db\Membership;
 use OCA\Tripbook\Db\Photo;
 use OCA\Tripbook\Db\Place;
 use OCA\Tripbook\Db\PlaceRepository;
+use OCA\Tripbook\Db\SyncEntity;
 use OCA\Tripbook\Service\PlaceReferenceCache;
 
 /**
@@ -31,16 +30,16 @@ final class ReferenceCacheHook implements WriteHook, DeleteCascade {
 	}
 
 	#[\Override]
-	public function afterWrite(string $userId, Place|Collection|Membership|Photo|Category $row, int $version, array $changed): void {
+	public function afterWrite(string $userId, SyncEntity $row, int $version, array $changed): void {
 		$this->invalidateAfterCommit($userId, $row);
 	}
 
 	#[\Override]
-	public function afterDelete(string $userId, Place|Collection|Membership|Photo|Category $deleted, int $version): void {
+	public function afterDelete(string $userId, SyncEntity $deleted, int $version): void {
 		$this->invalidateAfterCommit($userId, $deleted);
 	}
 
-	private function invalidateAfterCommit(string $userId, Place|Collection|Membership|Photo|Category $row): void {
+	private function invalidateAfterCommit(string $userId, SyncEntity $row): void {
 		$placeIds = match (true) {
 			$row instanceof Place => [$row->id],
 			$row instanceof Photo => [$row->placeId],

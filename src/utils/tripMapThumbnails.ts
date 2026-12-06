@@ -1,0 +1,102 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Tripbook contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import type * as MapLibre from 'maplibre-gl'
+
+import { tripPhotoPreviewUrl } from '../api/trips.ts'
+import { PHOTOS_SOURCE } from './tripMapData.ts'
+
+/** The class of a thumbnail; TripMap styles it. */
+export const THUMBNAIL_CLASS = 'trip-map-thumbnail'
+
+/** Twice the size it is drawn at, for high-density screens. */
+const PREVIEW_SIZE = 128
+
+type LonLat = [number, number]
+
+export interface ThumbnailActions {
+	openPhoto: (photoId: string) => void
+	openCluster: (clusterId: number, center: LonLat) => void
+	/** A photo of the cluster, to stand for it. */
+	photoOfCluster: (clusterId: number) => Promise<string | undefined>
+}
+
+/**
+ * Photo previews over the photos and clusters of the map's photos source, which draws a dot
+ * under each. The returned function matches them to what the map shows now: call it when the
+ * map has moved or its photos changed.
+ */
+export function createThumbnails(maplibre: typeof MapLibre, map: MapLibre.Map, actions: ThumbnailActions): () => void {
+	const markers = new Map<string, MapLibre.Marker>()
+
+	function show(feature: MapLibre.GeoJSONFeature, center: LonLat): MapLibre.Marker {
+		const element = document.createElement('button')
+		element.type = 'button'
+		element.className = THUMBNAIL_CLASS
+		const clusterId: unknown = feature.properties.cluster_id
+		if (typeof clusterId === 'number') {
+			element.append(countBadge(String(feature.properties.point_count_abbreviated)))
+			element.addEventListener('click', () => actions.openCluster(clusterId, center))
+			void actions.photoOfCluster(clusterId).then((photoId) => photoId === undefined ? undefined : element.prepend(preview(photoId, element)))
+		} else {
+			const photoId = String(feature.properties.id)
+			element.append(preview(photoId, element))
+			element.addEventListener('click', () => actions.openPhoto(photoId))
+		}
+		return new maplibre.Marker({ element }).setLngLat(center).addTo(map)
+	}
+
+	return () => {
+		const shown = new Map<string, MapLibre.GeoJSONFeature>()
+		// A feature comes once per map tile it lies on.
+		for (const feature of map.querySourceFeatures(PHOTOS_SOURCE)) {
+			shown.set(keyOf(feature), feature)
+		}
+		for (const [key, marker] of markers) {
+			if (!shown.has(key)) {
+				marker.remove()
+				markers.delete(key)
+			}
+		}
+		for (const [key, feature] of shown) {
+			const center = centerOf(feature)
+			if (!markers.has(key) && center !== undefined) {
+				markers.set(key, show(feature, center))
+			}
+		}
+	}
+}
+
+/** A cluster changes its id when it gains or loses photos, so its thumbnail follows. */
+function keyOf(feature: MapLibre.GeoJSONFeature): string {
+	const clusterId: unknown = feature.properties.cluster_id
+	return clusterId === undefined ? `photo-${String(feature.properties.id)}` : `cluster-${String(clusterId)}`
+}
+
+function centerOf(feature: MapLibre.GeoJSONFeature): LonLat | undefined {
+	if (feature.geometry.type !== 'Point') {
+		return undefined
+	}
+	const [lon, lat] = feature.geometry.coordinates
+	return lon === undefined || lat === undefined ? undefined : [lon, lat]
+}
+
+/** The preview of a photo; without one (file gone, format without previews) the thumbnail gives way to the dot under it. */
+function preview(photoId: string, thumbnail: HTMLElement): HTMLImageElement {
+	const image = document.createElement('img')
+	image.alt = ''
+	image.src = tripPhotoPreviewUrl(photoId, PREVIEW_SIZE, PREVIEW_SIZE)
+	image.addEventListener('error', () => {
+		thumbnail.hidden = true
+	})
+	return image
+}
+
+function countBadge(count: string): HTMLElement {
+	const badge = document.createElement('span')
+	badge.className = `${THUMBNAIL_CLASS}__count`
+	badge.textContent = count
+	return badge
+}

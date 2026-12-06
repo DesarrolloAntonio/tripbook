@@ -18,13 +18,14 @@ use OCA\Tripbook\Sync\Mutation;
 use OCA\Tripbook\Sync\PullService;
 use OCA\Tripbook\Sync\Uuid;
 use OCA\Tripbook\Sync\VersionClock;
+use OCA\Tripbook\Tests\Integration\TripPhotoRows;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 use OCP\Server;
 use PHPUnit\Framework\TestCase;
 
 final class PullServiceTest extends TestCase {
-	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users'];
+	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_trips', 'tripbook_trip_photos', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users'];
 
 	private IDBConnection $connection;
 	private EntityWriter $writer;
@@ -117,8 +118,8 @@ final class PullServiceTest extends TestCase {
 
 	/** @param array<string, mixed> $page */
 	private function assertEmptyPage(array $page): void {
-		$this->assertSame(['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => [], 'travel' => [], 'settings' => null], $page['changes']);
-		$this->assertSame(['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => []], $page['deleted']);
+		$this->assertSame(['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => [], 'trips' => [], 'tripPhotos' => [], 'travel' => [], 'settings' => null], $page['changes']);
+		$this->assertSame(['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => [], 'trips' => [], 'tripPhotos' => []], $page['deleted']);
 	}
 
 	public function testInitialPullReturnsEverythingLive(): void {
@@ -138,7 +139,7 @@ final class PullServiceTest extends TestCase {
 		$this->assertSame([], $page['changes']['photos']);
 		$this->assertSame([], $page['changes']['travel']);
 		$this->assertNull($page['changes']['settings']);
-		$this->assertSame(['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => []], $page['deleted']);
+		$this->assertSame(['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => [], 'trips' => [], 'tripPhotos' => []], $page['deleted']);
 
 		$placeA = null;
 		foreach ($page['changes']['places'] as $place) {
@@ -220,6 +221,21 @@ final class PullServiceTest extends TestCase {
 		$this->assertSame($version, $page['changes']['places'][0]['version']);
 	}
 
+	public function testTripsAndTheirPhotosArePulledAndDeletedTogether(): void {
+		$trip = $this->upsert('trip', ['name' => 'Iceland']);
+		$photo = TripPhotoRows::insert($this->userId, $trip);
+		$initial = $this->pull->pull($this->userId, 0);
+		$this->assertSame([$trip], $this->ids($initial, 'changes', 'trips'));
+		$this->assertSame([$photo], $this->ids($initial, 'changes', 'tripPhotos'));
+		$this->assertSame(42, $initial['changes']['tripPhotos'][0]['fileId']);
+
+		$this->delete('trip', $trip);
+
+		$page = $this->pull->pull($this->userId, $initial['cursor']);
+		$this->assertSame([$trip], $page['deleted']['trips']);
+		$this->assertSame([$photo], $page['deleted']['tripPhotos']);
+	}
+
 	public function testPageNeverSplitsAVersion(): void {
 		$p = $this->place();
 		$memberships = [];
@@ -273,7 +289,7 @@ final class PullServiceTest extends TestCase {
 			$this->assertFalse($page['reset']);
 			$this->assertGreaterThan($cursor, $page['cursor']);
 			$cursor = $page['cursor'];
-			foreach (['places', 'collections', 'memberships', 'photos', 'categories'] as $table) {
+			foreach (['places', 'collections', 'memberships', 'photos', 'categories', 'trips', 'tripPhotos'] as $table) {
 				foreach ($page['changes'][$table] as $row) {
 					// Later versions of the same row replace earlier ones, like on a client.
 					$seen['changes'][$table][(string)$row['id']] = $row;
@@ -295,7 +311,7 @@ final class PullServiceTest extends TestCase {
 		$this->assertLessThan(50, $round);
 		$this->assertSame($full['cursor'], $cursor);
 
-		foreach (['places', 'collections', 'memberships', 'photos', 'categories'] as $table) {
+		foreach (['places', 'collections', 'memberships', 'photos', 'categories', 'trips', 'tripPhotos'] as $table) {
 			$this->assertEqualsCanonicalizing($full['changes'][$table], array_values($seen['changes'][$table] ?? []), $table);
 			$this->assertEqualsCanonicalizing($full['deleted'][$table], array_keys($seen['deleted'][$table] ?? []), $table);
 		}
@@ -325,11 +341,11 @@ final class PullServiceTest extends TestCase {
 		$full = $this->pull->pull($this->userId, 0);
 		$cursor = 0;
 		$arrival = [];
-		$union = ['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => [], 'travel' => []];
+		$union = ['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => [], 'trips' => [], 'tripPhotos' => [], 'travel' => []];
 		for ($round = 1; $round < 50; $round++) {
 			$page = $this->pull->pull($this->userId, $cursor, 1);
 			$cursor = $page['cursor'];
-			foreach (['places', 'collections', 'memberships', 'photos', 'categories'] as $table) {
+			foreach (['places', 'collections', 'memberships', 'photos', 'categories', 'trips', 'tripPhotos'] as $table) {
 				foreach ($page['changes'][$table] as $row) {
 					$arrival[$table . ':' . (string)$row['id']] ??= $round;
 					$union[$table][(string)$row['id']] = $row;
@@ -351,7 +367,7 @@ final class PullServiceTest extends TestCase {
 		$this->assertLessThan($arrival['places:' . $place], $arrival['travel:' . $place]);
 		// ...and the union of the pages is the full state.
 		$this->assertSame($full['cursor'], $cursor);
-		foreach (['places', 'collections', 'memberships', 'photos', 'categories', 'travel'] as $table) {
+		foreach (['places', 'collections', 'memberships', 'photos', 'categories', 'trips', 'tripPhotos', 'travel'] as $table) {
 			$this->assertEqualsCanonicalizing($full['changes'][$table], array_values($union[$table]), $table);
 		}
 		$this->assertSame('Parent renamed', $union['places'][$place]['name']);
@@ -442,7 +458,7 @@ final class PullServiceTest extends TestCase {
 		$this->assertSame([$mine], $this->ids($page, 'changes', 'places'));
 		$this->assertSame([], $page['changes']['collections']);
 		$this->assertSame([], $page['changes']['memberships']);
-		$this->assertSame(['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => []], $page['deleted']);
+		$this->assertSame(['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => [], 'trips' => [], 'tripPhotos' => []], $page['deleted']);
 		$this->assertFalse($page['hasMore']);
 	}
 

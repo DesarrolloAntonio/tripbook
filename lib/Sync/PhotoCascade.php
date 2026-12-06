@@ -7,13 +7,11 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Sync;
 
-use OCA\Tripbook\Db\Category;
-use OCA\Tripbook\Db\Collection;
-use OCA\Tripbook\Db\Membership;
 use OCA\Tripbook\Db\Photo;
 use OCA\Tripbook\Db\PhotoRepository;
 use OCA\Tripbook\Db\Place;
 use OCA\Tripbook\Db\PlaceRepository;
+use OCA\Tripbook\Db\SyncEntity;
 use OCA\Tripbook\Service\PhotoFiles;
 
 /**
@@ -38,14 +36,14 @@ final class PhotoCascade implements DeleteCascade, WriteHook {
 	}
 
 	#[\Override]
-	public function afterWrite(string $userId, Place|Collection|Membership|Photo|Category $row, int $version, array $changed): void {
+	public function afterWrite(string $userId, SyncEntity $row, int $version, array $changed): void {
 		if ($row instanceof Photo) {
 			$this->stampPlace($userId, $row->placeId, $version, null);
 		}
 	}
 
 	#[\Override]
-	public function afterDelete(string $userId, Place|Collection|Membership|Photo|Category $deleted, int $version): void {
+	public function afterDelete(string $userId, SyncEntity $deleted, int $version): void {
 		if ($deleted instanceof Photo) {
 			$this->stampPlace($userId, $deleted->placeId, $version, $deleted->id);
 			$this->files->trashAfterCommit($userId, $deleted->fileId === null ? [] : [$deleted->fileId]);

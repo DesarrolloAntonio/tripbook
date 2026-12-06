@@ -12,7 +12,7 @@ final class CapabilitiesTest extends OcsHttpTestCase {
 		$response = $this->request('GET', '/ocs/v2.php/cloud/capabilities');
 		$this->assertSame(200, $response['status']);
 		$this->assertSame(
-			['apiVersion' => '1.0', 'syncProtocol' => 1],
+			['apiVersion' => '1.0', 'syncProtocol' => 1, 'trips' => true],
 			$response['data']['capabilities']['tripbook'] ?? null,
 		);
 	}

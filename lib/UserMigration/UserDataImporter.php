@@ -13,13 +13,17 @@ use OCA\Tripbook\Db\CollectionRepository;
 use OCA\Tripbook\Db\MembershipRepository;
 use OCA\Tripbook\Db\PhotoRepository;
 use OCA\Tripbook\Db\PlaceRepository;
+use OCA\Tripbook\Db\TripPhotoRepository;
+use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Exception\ValidationFailed;
+use OCA\Tripbook\Service\PhotoFacts;
 use OCA\Tripbook\Service\SettingsService;
 use OCA\Tripbook\Sync\AfterCommit;
 use OCA\Tripbook\Sync\ApplyResult;
 use OCA\Tripbook\Sync\EntityType;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\Mutation;
+use OCA\Tripbook\Sync\Uuid;
 use OCP\IDBConnection;
 use OCP\UserMigration\IImportSource;
 use OCP\UserMigration\UserMigrationException;
@@ -32,13 +36,16 @@ use Symfony\Component\Console\Output\OutputInterface;
  * Everything goes through EntityWriter and SettingsService, so validation, versions and hooks
  * are those of any other write (travel times are queued by the places' own hook). The settings
  * and all the rows are written in one transaction: an import either brings all the data or
- * none. The photos' files are linked later by a background job (PhotoFileLinker), because the
+ * none. The photos' files are linked later by background jobs (PhotoFileLinker, and
+ * TripPhotoFileLinker for the photos of trips, which only exist with their file), because the
  * files migrator imports the Files after this migrator.
+ *
+ * @psalm-import-type TripPhotoRecord from TripPhotoFileLinker
  */
 final class UserDataImporter {
 	private const string ID = 'id';
 
-	/** @var array<string, CategoryRepository|CollectionRepository|PlaceRepository|MembershipRepository|PhotoRepository> entity type => repository */
+	/** @var array<string, CategoryRepository|CollectionRepository|PlaceRepository|MembershipRepository|PhotoRepository|TripRepository|TripPhotoRepository> entity type => repository */
 	private readonly array $repositories;
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
@@ -48,11 +55,14 @@ final class UserDataImporter {
 		private readonly EntityWriter $writer,
 		private readonly SettingsService $settings,
 		private readonly PhotoFileLinker $photoLinker,
+		private readonly TripPhotoFileLinker $tripPhotoLinker,
 		private readonly PlaceRepository $places,
 		CollectionRepository $collections,
 		MembershipRepository $memberships,
 		PhotoRepository $photos,
 		CategoryRepository $categories,
+		TripRepository $trips,
+		TripPhotoRepository $tripPhotos,
 	) {
 		$this->repositories = [
 			EntityType::Category->value => $categories,
@@ -60,6 +70,8 @@ final class UserDataImporter {
 			EntityType::Place->value => $places,
 			EntityType::Membership->value => $memberships,
 			EntityType::Photo->value => $photos,
+			EntityType::Trip->value => $trips,
+			EntityType::TripPhoto->value => $tripPhotos,
 		];
 	}
 
@@ -72,30 +84,39 @@ final class UserDataImporter {
 		}
 
 		$records = [];
-		foreach (EntityType::cases() as $type) {
+		foreach (ExportLayout::TYPES as $type) {
 			$records[$type->value] = $this->hasFile($source, $type) ? $this->readRecords($source, ExportLayout::entities($type)) : [];
 		}
 		$this->assertIdsFree($records);
 		[$records[EntityType::Photo->value], $paths] = $this->withoutPaths($records[EntityType::Photo->value]);
+		$tripPhotos = array_values(array_filter(array_map($this->tripPhotoRecord(...), $records[EntityType::TripPhoto->value])));
+		$tripCovers = $this->tripCovers($records[EntityType::Trip->value]);
 		$settings = array_intersect_key($this->readObject($source, ExportLayout::SETTINGS), array_flip(ExportLayout::SETTINGS_KEYS));
 
 		$this->write($userId, $settings, $records);
 		$this->photoLinker->queue($userId, $paths);
+		$this->tripPhotoLinker->queue($userId, $tripPhotos, $tripCovers);
 
 		$output->writeln(sprintf(
-			'Imported %d categories, %d collections, %d places, %d memberships and %d photos; %d photos will get their files in a background job once the import is finished.',
+			'Imported %d categories, %d collections, %d places, %d memberships, %d photos and %d trips; %d photos and %d trip photos will get their files in background jobs once the import is finished.',
 			count($records[EntityType::Category->value]),
 			count($records[EntityType::Collection->value]),
 			count($records[EntityType::Place->value]),
 			count($records[EntityType::Membership->value]),
 			count($records[EntityType::Photo->value]),
+			count($records[EntityType::Trip->value]),
 			count($paths),
+			count($tripPhotos),
 		));
 	}
 
 	private function hasFile(IImportSource $source, EntityType $type): bool {
-		return $type !== EntityType::Category
-			|| ($source->getMigratorVersion(Application::APP_ID) ?? 0) >= ExportLayout::FIRST_VERSION_WITH_CATEGORIES;
+		$version = $source->getMigratorVersion(Application::APP_ID) ?? 0;
+		return match ($type) {
+			EntityType::Category => $version >= ExportLayout::FIRST_VERSION_WITH_CATEGORIES,
+			EntityType::Trip, EntityType::TripPhoto => $version >= ExportLayout::FIRST_VERSION_WITH_TRIPS,
+			default => true,
+		};
 	}
 
 	/**
@@ -184,8 +205,8 @@ final class UserDataImporter {
 	}
 
 	/**
-	 * The settings, then categories, collections, places, memberships and photos in an order that satisfies
-	 * their references; a place's cover photo is set last, once the photo exists.
+	 * The settings, then the written types in an order that satisfies their references; a place's
+	 * cover photo is set last, once the photo exists.
 	 *
 	 * @param array<string, mixed> $settings
 	 * @param array<string, list<array<string, mixed>>> $records
@@ -196,7 +217,7 @@ final class UserDataImporter {
 		$this->connection->beginTransaction();
 		try {
 			$this->applySettings($userId, $settings);
-			foreach ([EntityType::Category, EntityType::Collection, EntityType::Place, EntityType::Membership, EntityType::Photo] as $type) {
+			foreach (ExportLayout::WRITTEN_TYPES as $type) {
 				foreach ($records[$type->value] as $record) {
 					$this->create($userId, $type, $record);
 				}
@@ -231,10 +252,73 @@ final class UserDataImporter {
 	private function create(string $userId, EntityType $type, array $record): void {
 		$id = $this->idOf($record);
 		unset($record[self::ID]);
-		if ($type === EntityType::Place) {
+		if ($type === EntityType::Place || $type === EntityType::Trip) {
+			// Set once the photo exists: places' below, trips' by TripPhotoFileLinker.
 			unset($record[ExportLayout::COVER_PHOTO_ID]);
 		}
 		$this->apply($userId, new Mutation($type->value, $id, Mutation::UPSERT, null, $record));
+	}
+
+	/**
+	 * A trip photo record of the export in the shape TripPhotoFileLinker takes; null for a photo
+	 * whose file was gone when exported.
+	 *
+	 * @param array<string, mixed> $record
+	 * @return TripPhotoRecord|null
+	 * @throws UserMigrationException the record is malformed
+	 */
+	private function tripPhotoRecord(array $record): ?array {
+		$id = $this->idOf($record);
+		$tripId = $record['tripId'] ?? null;
+		$takenAt = $record['takenAt'] ?? null;
+		$latitude = $record['latitude'] ?? null;
+		$longitude = $record['longitude'] ?? null;
+		$hidden = $record['hidden'] ?? false;
+		$path = $record[ExportLayout::PHOTO_PATH] ?? null;
+		$valid = Uuid::isV7($id)
+			&& is_string($tripId)
+			&& ($takenAt === null || (is_string($takenAt) && self::isTakenAt($takenAt)))
+			&& ($latitude === null || ((is_int($latitude) || is_float($latitude)) && abs($latitude) <= 90))
+			&& ($longitude === null || ((is_int($longitude) || is_float($longitude)) && abs($longitude) <= 180))
+			&& is_bool($hidden)
+			&& ($path === null || is_string($path));
+		if (!$valid) {
+			throw new UserMigrationException('The trip photo ' . $id . ' of the export is malformed');
+		}
+		if ($path === null) {
+			return null;
+		}
+		return [
+			'id' => $id,
+			'tripId' => $tripId,
+			'takenAt' => $takenAt,
+			'latitude' => $latitude === null ? null : (float)$latitude,
+			'longitude' => $longitude === null ? null : (float)$longitude,
+			'hidden' => $hidden,
+			'path' => $path,
+		];
+	}
+
+	private static function isTakenAt(string $value): bool {
+		$time = \DateTimeImmutable::createFromFormat('!' . PhotoFacts::TIME_FORMAT, $value);
+		return $time !== false && $time->format(PhotoFacts::TIME_FORMAT) === $value;
+	}
+
+	/**
+	 * @param list<array<string, mixed>> $trips
+	 * @return array<string, string> cover photo id by trip id
+	 * @throws UserMigrationException
+	 */
+	private function tripCovers(array $trips): array {
+		$covers = [];
+		foreach ($trips as $trip) {
+			/** @psalm-suppress MixedAssignment */
+			$cover = $trip[ExportLayout::COVER_PHOTO_ID] ?? null;
+			if (is_string($cover)) {
+				$covers[$this->idOf($trip)] = $cover;
+			}
+		}
+		return $covers;
 	}
 
 	/**
