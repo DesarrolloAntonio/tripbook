@@ -189,7 +189,8 @@ database (`~/nc35-mysql`, `~/nc35-pgsql`) with this repository linked as
 the symlink.
 
 To look at the app in a browser instead, copy `.env.example` to `.env`, edit it
-and run `docker compose -f compose.dev.yaml up -d`.
+and run `docker compose -f compose.dev.yaml up -d`. It listens on this machine only, unless
+`NEXTCLOUD_BIND` in `.env` names another address.
 
 To fill an account with demo data (twelve famous European places with a
 credited photo from Wikimedia Commons each, or generated placeholders when

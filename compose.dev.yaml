@@ -11,7 +11,8 @@ services:
   nextcloud:
     image: nextcloud:35-apache
     ports:
-      - "8100:80"
+      # Plain HTTP with an admin account: only this machine reaches it unless .env says otherwise.
+      - "${NEXTCLOUD_BIND:-127.0.0.1}:8100:80"
     environment:
       SQLITE_DATABASE: nextcloud
       NEXTCLOUD_ADMIN_USER: ${NEXTCLOUD_ADMIN_USER:?set in .env}
