@@ -44,6 +44,17 @@ describe('TripDays', () => {
 		expect(shownPhotos(wrapper)).toEqual(['a', 'b', 'loose'])
 	})
 
+	it('tells between the stops of a day how long and how far the way was, not between two days', () => {
+		const wrapper = mountDays([aStop({ id: 's1' }), aStop({ id: 's2' }), aStop({ id: 's3' })], [
+			aTripPhoto({ id: 'a', stopId: 's1', takenAt: '2026-08-12T10:00:00', latitude: 64.31, longitude: -20.3 }),
+			aTripPhoto({ id: 'b', stopId: 's1', takenAt: '2026-08-12T10:20:00', latitude: 64.31, longitude: -20.3 }),
+			aTripPhoto({ id: 'c', stopId: 's2', takenAt: '2026-08-12T11:00:00', latitude: 64.33, longitude: -20.12 }),
+			aTripPhoto({ id: 'd', stopId: 's3', takenAt: '2026-08-13T09:00:00', latitude: 64.15, longitude: -21.94 }),
+		])
+
+		expect(wrapper.findAll('.trip-leg').map((leg) => leg.text())).toEqual(['40 min · 9 km'])
+	})
+
 	it('tells each stop its neighbours, also across days', () => {
 		const wrapper = mountDays([aStop({ id: 's1' }), aStop({ id: 's2' })], [
 			aTripPhoto({ id: 'a', stopId: 's1', takenAt: '2026-08-12T10:00:00' }),

@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The map of a trip draws the route between its stops, along the roads where there are any, and
   numbers the stops; clicking a number goes to the stop
 - The trip in figures under its name: days, distance, stops and photos
+- The days of a trip read as a timeline: the stops hang from a line down the day, and between two
+  stops it tells how long and how far the way was
 - Trips read the date and the position of HEIC and AVIF photos too, which PHP's exif extension cannot open
 - API: `/trips`, `/stops` and `/trip-photos`, and the `trip`, `stop` and `tripPhoto` types in sync; capability `trips`
 - Export and import of a user's data include their trips and the stops of those
