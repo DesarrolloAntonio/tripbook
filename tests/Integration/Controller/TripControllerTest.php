@@ -80,8 +80,9 @@ final class TripControllerTest extends OcsHttpTestCase {
 		$this->assertSame(200, $shown['status']);
 		$this->assertSame(['2026-08-12T23:59:00', '2026-08-13T00:01:00', '2026-08-13T12:30:00'], array_column($shown['data']['photos'], 'takenAt'), 'ordered by when they were taken');
 		$this->assertNull($shown['data']['photos'][2]['latitude']);
-		$this->assertCount(2, $shown['data']['stops']);
-		$this->assertSame($shown['data']['stops'][0]['id'], $shown['data']['photos'][0]['stopId']);
+		$stopIds = array_column($shown['data']['stops'], 'id');
+		$this->assertCount(2, $stopIds);
+		$this->assertEqualsCanonicalizing($stopIds, [$shown['data']['photos'][0]['stopId'], $shown['data']['photos'][1]['stopId']], 'one stop where each located photo was taken');
 
 		$listed = $this->request('GET', '/trips');
 		$this->assertSame(200, $listed['status']);
