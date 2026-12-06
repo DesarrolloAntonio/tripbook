@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Tests\Integration\Service;
 
+use OCA\Tripbook\Controller\PhotoCrudController;
 use OCA\Tripbook\Db\PhotoRepository;
 use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Exception\NotFound;
@@ -15,19 +16,24 @@ use OCA\Tripbook\Exception\UpstreamFailed;
 use OCA\Tripbook\Exception\ValidationFailed;
 use OCA\Tripbook\Http\FileDownloader;
 use OCA\Tripbook\Service\CommonsImporter;
+use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\PhotoService;
+use OCA\Tripbook\Service\RestEntities;
 use OCA\Tripbook\Sync\AfterCommit;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\Mutation;
 use OCA\Tripbook\Sync\Uuid;
 use OCA\Tripbook\Sync\Validator\PhotoValidator;
 use OCP\App\IAppManager;
+use OCP\AppFramework\Http;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\Http\Client\IClient;
 use OCP\Http\Client\IClientService;
 use OCP\Http\Client\IResponse;
 use OCP\IDBConnection;
+use OCP\IRequest;
 use OCP\IUserManager;
+use OCP\IUserSession;
 use OCP\Server;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -70,6 +76,7 @@ final class CommonsImporterTest extends TestCase {
 
 	protected function tearDown(): void {
 		Server::get(AfterCommit::class)->discardSince(0);
+		Server::get(IUserSession::class)->setUser(null);
 		Server::get(IUserManager::class)->get($this->userId)?->delete();
 		foreach (self::TABLES as $table) {
 			$qb = $this->connection->getQueryBuilder();
@@ -213,6 +220,49 @@ final class CommonsImporterTest extends TestCase {
 		$this->assertSame('image/png', $photo->mime);
 		$this->assertNotNull($photo->fileId);
 		$this->assertSame(1, $this->livePhotoCount());
+	}
+
+	/** Over HTTP an accepted import would download from Wikimedia: the endpoint is called here, with this downloader. */
+	private function endpoint(): PhotoCrudController {
+		$session = Server::get(IUserSession::class);
+		$session->setUser(Server::get(IUserManager::class)->get($this->userId));
+		return new PhotoCrudController(
+			Server::get(IRequest::class),
+			Server::get(RestEntities::class),
+			new CurrentUser($session),
+			Server::get(PhotoRepository::class),
+			Server::get(PlaceRepository::class),
+			$this->importer,
+			Server::get(PhotoService::class),
+		);
+	}
+
+	public function testTheEndpointAnswersWithThePhotoAndItsVersion(): void {
+		$this->serve(self::bytes(self::png()));
+
+		$response = $this->endpoint()->import($this->placeId, ...self::suggestion());
+
+		$photo = $response->getData();
+		$this->assertSame(Http::STATUS_CREATED, $response->getStatus());
+		$this->assertSame('"' . $photo['version'] . '"', $response->getHeaders()['ETag']);
+		$this->assertSame([$this->placeId, 'Jane Doe, CC BY-SA 4.0', self::PAGE_URL, 'image/png'], [$photo['placeId'], $photo['attribution'], $photo['sourceUrl'], $photo['mime']]);
+		$this->assertIsInt($photo['fileId']);
+	}
+
+	public function testTheEndpointTellsWhyAnImportFailed(): void {
+		$this->client->method('get')->willThrowException(new \RuntimeException('connection refused'));
+		$unreachable = $this->endpoint()->import($this->placeId, ...self::suggestion());
+		$this->assertSame(Http::STATUS_BAD_GATEWAY, $unreachable->getStatus());
+		$this->assertSame(['fullUrl' => 'could not be downloaded'], $unreachable->getData()['errors']);
+	}
+
+	public function testTheEndpointRefusesAFileThatIsTooLarge(): void {
+		$this->serve(self::bytes(self::png()), (string)(PhotoService::MAX_BYTES + 1));
+
+		$tooLarge = $this->endpoint()->import($this->placeId, ...self::suggestion());
+
+		$this->assertSame(Http::STATUS_REQUEST_ENTITY_TOO_LARGE, $tooLarge->getStatus());
+		$this->assertSame(0, $this->livePhotoCount());
 	}
 
 	public function testImportsAfterTheExistingPhotos(): void {
