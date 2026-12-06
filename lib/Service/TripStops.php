@@ -13,6 +13,7 @@ use OCA\Tripbook\Db\TripPhoto;
 use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Exception\NotFound;
+use OCA\Tripbook\Exception\ValidationFailed;
 use OCA\Tripbook\Sync\RowStamper;
 use OCA\Tripbook\Sync\TripFollowsPhotos;
 use OCA\Tripbook\Sync\Uuid;
@@ -61,6 +62,60 @@ final class TripStops {
 		return $plan;
 	}
 
+	/**
+	 * Moves the photos of a stop into another stop of the same trip and deletes it.
+	 *
+	 * @return string the id of the trip
+	 * @throws NotFound one of them is not a live stop of the user
+	 * @throws ValidationFailed they are the same stop, or stops of different trips
+	 */
+	public function merge(string $userId, string $stopId, string $intoId): string {
+		$tripId = $this->liveStop($userId, $stopId)->tripId;
+		$this->inOneVersion($userId, $tripId, function (int $version) use ($userId, $stopId, $intoId): bool {
+			$stop = $this->liveStop($userId, $stopId);
+			$into = $this->liveStop($userId, $intoId);
+			if ($into->id === $stop->id || $into->tripId !== $stop->tripId) {
+				throw new ValidationFailed(['intoId' => 'must be another stop of the same trip']);
+			}
+			$this->move($this->photos->findLiveByStop($userId, $stop->id), $into->id, $version);
+			$stop->deleted = true;
+			$this->stamper->stamp($stop, $version);
+			$this->stops->update($stop);
+			return true;
+		});
+		return $tripId;
+	}
+
+	/**
+	 * Starts a new stop with a photo of the stop and those taken after it.
+	 *
+	 * @return string the id of the trip
+	 * @throws NotFound the stop is not a live stop of the user
+	 * @throws ValidationFailed the photo is not one of the stop, or it is its first one
+	 */
+	public function split(string $userId, string $stopId, string $fromPhotoId): string {
+		$tripId = $this->liveStop($userId, $stopId)->tripId;
+		$this->inOneVersion($userId, $tripId, function (int $version) use ($userId, $tripId, $stopId, $fromPhotoId): bool {
+			$photos = TripPhotos::inTheOrderTaken($this->photos->findLiveByStop($userId, $this->liveStop($userId, $stopId)->id));
+			$at = array_search($fromPhotoId, array_map(static fn (TripPhoto $photo): string => $photo->id, $photos), true);
+			if ($at === false || $at === 0) {
+				throw new ValidationFailed(['fromPhotoId' => 'must be a photo of the stop other than its first one']);
+			}
+			$this->move(array_slice($photos, $at), $this->insert($userId, $tripId, $version)->id, $version);
+			return true;
+		});
+		return $tripId;
+	}
+
+	/** @throws NotFound */
+	private function liveStop(string $userId, string $stopId): Stop {
+		$stop = $this->stops->findOwned($userId, $stopId);
+		if ($stop === null || $stop->deleted) {
+			throw new NotFound('Stop ' . $stopId . ' not found');
+		}
+		return $stop;
+	}
+
 	private function insert(string $userId, string $tripId, int $version): Stop {
 		$stop = new Stop();
 		$stop->id = Uuid::v7();
@@ -72,7 +127,7 @@ final class TripStops {
 	}
 
 	/** @param list<TripPhoto> $photos */
-	private function move(array $photos, ?string $stopId, int $version): void {
+	private function move(array $photos, string $stopId, int $version): void {
 		foreach ($photos as $photo) {
 			$photo->stopId = $stopId;
 			$this->stamper->stamp($photo, $version, ['stopId']);

@@ -478,6 +478,9 @@ are ignored, any other unknown field is a `400`).
 | `POST /trips`, `PUT/DELETE /trips/{id}` | as places | Deleting a trip removes its photos from it; the files stay. |
 | `POST /trips/{id}/photos` | `200` `{added, restored, skipped, trip}` | Body `{fileIds, album?}` (at most 2000 file ids, e.g. the files of a Photos album, with its name) or `{folderId}` (every image under the folder, subfolders included, except folders with a `.nomedia` file; at most 2000). Files the trip has are left alone, hidden ones are shown again (`restored`); files that are not images the user can read are `skipped`. `400` for neither or both, or too many; `404` for an unknown trip or a folder the user does not have. |
 | `POST /trips/{id}/stops/group` | `200` the trip as `GET /trips/{id}` | Puts the photos that have no stop into stops, as an import does; the stops that exist stay. |
+| `PUT/DELETE /stops/{id}` | as places | Only `name` can change. Deleting a stop leaves its photos in the trip, without a stop. |
+| `POST /stops/{id}/merge` | `200` the trip as `GET /trips/{id}` | Body `{intoId}`: the photos of the stop move to that other stop of the same trip and the stop is deleted, in one version. `400` for the same stop or one of another trip. |
+| `POST /stops/{id}/split` | `200` the trip as `GET /trips/{id}` | Body `{fromPhotoId}`: that photo of the stop and those taken after it start a new stop without a name, in one version. `400` when it is not a photo of the stop, or it is its first one. |
 | `PUT/DELETE /trip-photos/{id}` | as places | Only `hidden` and `stopId` can change. Deleting removes the photo from the trip; the file stays. |
 | `GET /trip-photos/{id}/preview?x=<int>&y=<int>` | `200` image | Like the [photo preview](#preview-get-photosidpreviewxintyint), made from the referenced file. `404` also when the file is gone. |
 | `POST /autofill`, `GET /autofill/{id}` | `202`, `200` | See [Autofill](#autofill-post-autofill). |
