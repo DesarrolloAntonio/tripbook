@@ -13,6 +13,7 @@ use OCA\Tripbook\Settings\AdminSection;
 use OCP\App\IAppManager;
 use OCP\IAppConfig;
 use OCP\IGroupManager;
+use OCP\IPreview;
 use OCP\IUser;
 use OCP\IUserManager;
 use OCP\Server;
@@ -74,6 +75,7 @@ final class PageControllerTest extends OcsHttpTestCase {
 			'documentationUrl' => Application::DOCUMENTATION_URL,
 			'version' => Server::get(IAppManager::class)->getAppVersion(Application::APP_ID),
 			'photosEnabled' => $this->appEnabled('photos'),
+			'heicPreviews' => Server::get(IPreview::class)->isMimeSupported('image/heic'),
 		], $config);
 	}
 

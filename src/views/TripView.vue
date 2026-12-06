@@ -10,6 +10,7 @@ import { useRoute, useRouter } from 'vue-router'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
+import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import TripIcon from 'vue-material-design-icons/BagSuitcaseOutline.vue'
 import PhotoLightbox from '../components/PhotoLightbox.vue'
 import TripDays from '../components/TripDays.vue'
@@ -25,10 +26,12 @@ import { useTripsStore } from '../stores/trips.ts'
 const route = useRoute()
 const router = useRouter()
 const trips = useTripsStore()
-const { mapStyleUrl } = useSettingsStore().config
+const { mapStyleUrl, heicPreviews } = useSettingsStore().config
 
 const loading = ref(true)
 const notFound = ref(false)
+/** A photo of the trip has no preview. */
+const previewMissing = ref(false)
 /** Position in `browsed` of the photo in the lightbox; null when closed. */
 const lightboxIndex = ref<number | null>(null)
 
@@ -42,6 +45,7 @@ watch(() => route.params.tripId, async (tripId) => {
 	}
 	loading.value = true
 	notFound.value = false
+	previewMissing.value = false
 	lightboxIndex.value = null
 	try {
 		await trips.open(tripId)
@@ -98,7 +102,10 @@ async function remove(): Promise<void> {
 				@rename="rename"
 				@delete="remove" />
 			<TripMap :photos="trip.photos" :styleUrl="mapStyleUrl" @open="openPhoto" />
-			<TripDays :photos="trip.photos" @open="openPhoto" />
+			<NcNoteCard v-if="previewMissing && !heicPreviews" type="info">
+				{{ t('tripbook', 'This server makes no previews of HEIC photos (the format of iPhones), so those are not shown. An administrator can turn them on by enabling the HEIC preview provider of Nextcloud.') }}
+			</NcNoteCard>
+			<TripDays :photos="trip.photos" @open="openPhoto" @missing="previewMissing = true" />
 			<NcEmptyContent
 				v-if="browsed.length === 0"
 				:name="t('tripbook', 'No photos in this trip')"

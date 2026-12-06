@@ -16,10 +16,12 @@ vi.mock('@nextcloud/dialogs')
 vi.mock('../../../src/api/trips.ts')
 
 /** Renders the page config the way the server does, for `loadState`. */
-function provideConfig(): void {
+function provideConfig(heicPreviews = true): void {
 	const input = Object.assign(document.createElement('input'), { type: 'hidden', id: 'initial-state-tripbook-config' })
-	input.value = btoa(JSON.stringify({ mapStyleUrl: '/style.json' }))
+	input.value = btoa(JSON.stringify({ mapStyleUrl: '/style.json', heicPreviews }))
 	document.body.replaceChildren(input)
+	// loadState() caches what it read: forget it, so that each test reads its own state.
+	Reflect.deleteProperty(window, '_nc_initial_state')
 }
 
 async function mountTrip(id = 'trip-1') {
@@ -67,5 +69,28 @@ describe('TripView', () => {
 
 		expect(deleteTrip).toHaveBeenCalledWith('trip-1')
 		expect(router.currentRoute.value.path).toBe('/')
+	})
+	describe('when a photo has no preview', () => {
+		const HINT = 'This server makes no previews of HEIC photos'
+
+		async function tripWithFailedPreview(heicPreviews: boolean) {
+			provideConfig(heicPreviews)
+			vi.mocked(getTrip).mockResolvedValue({ ...aTrip({ id: 'trip-1' }), photos: [aTripPhoto({ id: 'p1' })] })
+			const { wrapper } = await mountTrip()
+			await wrapper.find('.trip-photo-tile img').trigger('error')
+			return wrapper
+		}
+
+		it('tells that the server makes no HEIC previews, the usual reason', async () => {
+			const wrapper = await tripWithFailedPreview(false)
+
+			expect(wrapper.text()).toContain(HINT)
+		})
+
+		it('says nothing about HEIC on a server that previews it', async () => {
+			const wrapper = await tripWithFailedPreview(true)
+
+			expect(wrapper.text()).not.toContain(HINT)
+		})
 	})
 })

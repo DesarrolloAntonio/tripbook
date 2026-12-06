@@ -27,6 +27,7 @@ const CONFIG: PageConfig = {
 	documentationUrl: 'https://example.org/docs',
 	version: '1.2.3',
 	photosEnabled: false,
+	heicPreviews: true,
 }
 
 const PARIS = { lat: 48.8584, lon: 2.2945, label: 'Paris, France' }

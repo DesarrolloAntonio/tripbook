@@ -30,6 +30,7 @@ const CONFIG: PageConfig = {
 	documentationUrl: 'https://example.org/docs',
 	version: '1.2.3',
 	photosEnabled: false,
+	heicPreviews: true,
 }
 
 /** Renders the page config the way the server does, for `loadState`. */

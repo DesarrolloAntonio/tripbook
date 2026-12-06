@@ -41,6 +41,14 @@ describe('TripHeader', () => {
 		expect(mount(TripHeader, { props: { trip: aTrip(), photos: [] } }).find('img').exists()).toBe(false)
 	})
 
+	it('leaves the cover out when its photo has no preview', async () => {
+		const wrapper = mount(TripHeader, { props: { trip: aTrip(), photos: [aTripPhoto({ id: 'p1' })] } })
+
+		await wrapper.find('.trip-header__cover').trigger('error')
+
+		expect(wrapper.find('.trip-header__cover').exists()).toBe(false)
+	})
+
 	it('asks before deleting and tells that the photos stay', async () => {
 		const wrapper = mount(TripHeader, { props: { trip: aTrip(), photos }, attachTo: '#content-vue' })
 

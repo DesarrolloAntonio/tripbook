@@ -18,6 +18,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
 	open: [photoId: string]
+	/** The photo has no preview. */
+	missing: []
 }>()
 
 /** Square previews, sharp on a high-density screen at the tile's size. */
@@ -25,6 +27,11 @@ const PREVIEW_SIZE = 256
 
 /** The file is gone or has no preview. */
 const missing = ref(false)
+
+function reportMissing(): void {
+	missing.value = true
+	emit('missing')
+}
 </script>
 
 <template>
@@ -38,7 +45,7 @@ const missing = ref(false)
 			:src="tripPhotoPreviewUrl(props.photo.id, PREVIEW_SIZE, PREVIEW_SIZE)"
 			alt=""
 			loading="lazy"
-			@error="missing = true">
+			@error="reportMissing">
 		<span v-else class="trip-photo-tile__missing">
 			<ImageOffIcon :size="ICON_SIZE" />
 		</span>

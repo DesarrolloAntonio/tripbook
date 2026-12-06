@@ -33,6 +33,8 @@ const COVER_WIDTH = 1600
 const COVER_HEIGHT = 600
 
 const confirmingDelete = ref(false)
+/** The cover photo has no preview (file gone, or a format the server makes none of). */
+const coverMissing = ref(false)
 
 const range = computed(() => formatTripRange(tripRange(props.trip, props.photos)))
 
@@ -61,10 +63,11 @@ function rename(name: string): void {
 <template>
 	<header class="trip-header">
 		<img
-			v-if="coverId"
+			v-if="coverId && !coverMissing"
 			class="trip-header__cover"
 			:src="tripPhotoPreviewUrl(coverId, COVER_WIDTH, COVER_HEIGHT)"
-			alt="">
+			alt=""
+			@error="coverMissing = true">
 		<div class="trip-header__title">
 			<div class="trip-header__text">
 				<InlineEditableText :value="props.trip.name" :label="t('tripbook', 'Name')" @save="rename">

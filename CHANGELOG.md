@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Trips read the date and the position of HEIC and AVIF photos too, which PHP's exif extension cannot open
 - API: `/trips` and `/trip-photos`, and the `trip` and `tripPhoto` types in sync; capability `trips`
 - Export and import of a user's data include their trips
+- The page of a trip tells when the server makes no previews of HEIC photos, and how an administrator turns them on (README)
 - The map of a trip shows the photos themselves: a thumbnail on each spot, with the number of photos taken around it
 
 ### Changed

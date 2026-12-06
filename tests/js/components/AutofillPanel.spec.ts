@@ -46,6 +46,7 @@ const CONFIG: PageConfig = {
 	documentationUrl: 'https://example.org/docs',
 	version: '1.2.3',
 	photosEnabled: false,
+	heicPreviews: true,
 }
 
 function aSuggestion(name: string): PhotoSuggestion {

@@ -19,6 +19,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
 	open: [photoId: string]
+	/** A photo has no preview. */
+	missing: []
 }>()
 
 const days = computed(() => groupByDay(props.photos))
@@ -38,7 +40,7 @@ function heading(day: TripDay): string {
 			<h3>{{ heading(day) }}</h3>
 			<ul class="trip-days__photos">
 				<li v-for="photo in day.photos" :key="photo.id">
-					<TripPhotoTile :photo="photo" @open="emit('open', $event)" />
+					<TripPhotoTile :photo="photo" @open="emit('open', $event)" @missing="emit('missing')" />
 				</li>
 			</ul>
 		</section>

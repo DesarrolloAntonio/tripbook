@@ -81,6 +81,19 @@ administration settings (**Administration settings > Tripbook**). The page's con
 connect to the style host and `map_extra_domains` (and load images and fonts from
 them), and load Wikimedia Commons images; nothing else.
 
+### HEIC photos
+
+Trips show the previews that Nextcloud makes of the photos, and Nextcloud makes none of HEIC
+photos (the format of iPhones) unless its HEIC provider is enabled; the page of a trip says so
+when it is not. The provider needs Imagick with HEIC support (`php -r 'print_r(Imagick::queryFormats("HEI*"));'`
+lists `HEIC`). `enabledPreviewProviders` replaces the default list, so name the usual providers too:
+
+```bash
+i=0; for provider in PNG JPEG GIF BMP XBitmap MP3 TXT MarkDown OpenDocument Krita HEIC; do
+  occ config:system:set enabledPreviewProviders $i --value="OC\\Preview\\$provider"; i=$((i+1))
+done
+```
+
 ### Background jobs
 
 Travel times and the autofill run in Nextcloud background jobs, so both need

@@ -261,4 +261,6 @@ export interface PageConfig {
 	version: string
 	/** The Photos app is enabled for the user: its albums can fill a trip. */
 	photosEnabled: boolean
+	/** Whether the server makes previews of HEIC photos: Nextcloud leaves that off unless an administrator enables it. */
+	heicPreviews: boolean
 }
