@@ -39,11 +39,36 @@ install_composer() {
 		echo "composer already installed"
 		return
 	fi
-	local tmp
+	# As https://getcomposer.org/download/ asks: the installer is run only when it is the one
+	# its makers published, and never as root; only the finished program is copied with sudo.
+	local tmp expected actual
 	tmp="$(mktemp -d)"
 	curl -fsSL https://getcomposer.org/installer -o "$tmp/installer.php"
-	$SUDO php "$tmp/installer.php" --install-dir=/usr/local/bin --filename=composer
+	expected="$(curl -fsSL https://composer.github.io/installer.sig)"
+	actual="$(php -r 'echo hash_file("sha384", $argv[1]);' "$tmp/installer.php")"
+	if [ "$expected" != "$actual" ]; then
+		rm -rf "$tmp"
+		echo "The Composer installer does not match its published checksum" >&2
+		exit 1
+	fi
+	php "$tmp/installer.php" --quiet --install-dir="$tmp" --filename=composer
+	$SUDO install -m 0755 "$tmp/composer" /usr/local/bin/composer
 	rm -rf "$tmp"
+}
+
+# The app is linked into the instance and enabled there, and the tests write to its database:
+# an instance that exists already must be the throwaway kind this script makes.
+require_throwaway_instance() {
+	if [ ! -f "$NC_DIR/config/config.php" ]; then
+		return
+	fi
+	local database
+	database="$(cd "$NC_DIR" && php occ config:system:get dbtype 2>/dev/null || true)"
+	if [ "$database" != "sqlite3" ]; then
+		echo "$NC_DIR is a Nextcloud on '${database:-an unknown database}', not the SQLite development install of this script." >&2
+		echo "Point NEXTCLOUD_ROOT at an empty directory or at such an install." >&2
+		exit 1
+	fi
 }
 
 install_nextcloud() {
@@ -71,6 +96,7 @@ link_app() {
 
 install_php
 install_composer
+require_throwaway_instance
 install_nextcloud
 link_app
 (cd "$REPO_DIR" && composer install --no-interaction)
