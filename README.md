@@ -199,7 +199,7 @@ home in Munich), serve the install, for example with
 `php -S localhost:8089 -t ~/nc35`, and run:
 
 ```bash
-php scripts/seed-demo.php http://localhost:8089     # NC_USER / NC_PASS, default admin / admin
+php scripts/seed-demo.php http://localhost:8089     # NC_USER / NC_PASS; on this machine they default to admin / admin
 ```
 
 The script can be run again: it only adds what is missing. Drive times appear
