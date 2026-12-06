@@ -15,4 +15,18 @@ export default [
 			'jsdoc/require-returns': 'off',
 		},
 	},
+	{
+		files: ['src/**'],
+		ignores: ['src/l10n.ts'],
+		rules: {
+			// Its translations are HTML; the app renders text. See src/l10n.ts.
+			'no-restricted-imports': ['error', {
+				paths: [{
+					name: '@nextcloud/l10n',
+					importNames: ['t', 'n', 'translate', 'translatePlural'],
+					message: 'Import t and n from src/l10n.ts, which returns plain text.',
+				}],
+			}],
+		},
+	},
 ]

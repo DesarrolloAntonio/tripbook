@@ -4,8 +4,8 @@
  */
 
 import { showError, showInfo } from '@nextcloud/dialogs'
-import { t } from '@nextcloud/l10n'
 import { conflictingEntity } from './api/http.ts'
+import { t } from './l10n.ts'
 import { logger } from './logger.ts'
 
 /** Tells the user that an action failed (`message` is translated) and logs the cause. */

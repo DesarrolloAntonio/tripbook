@@ -8,13 +8,13 @@ import type { AutofillSource, PhotoSuggestion } from '../api/types.ts'
 import type { AutofillStatus } from '../composables/useAutofill.ts'
 import type { FilledField } from '../models/autofillDraft.ts'
 
-import { t } from '@nextcloud/l10n'
 import { computed, ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import AutofillSources from './AutofillSources.vue'
 import PhotoSuggestions from './PhotoSuggestions.vue'
+import { t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 
 const props = defineProps<{

@@ -6,8 +6,8 @@
 <script setup lang="ts">
 import type { PhotoSuggestion } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
+import { t } from '../l10n.ts'
 
 defineProps<{
 	suggestions: PhotoSuggestion[]

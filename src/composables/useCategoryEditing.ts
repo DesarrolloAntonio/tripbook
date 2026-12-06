@@ -5,8 +5,8 @@
 
 import type { Category, CategoryFields } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import { useRoute, useRouter } from 'vue-router'
+import { t } from '../l10n.ts'
 import { reportError, reportSaveError } from '../reportError.ts'
 import { RouteName } from '../routeNames.ts'
 import { useCategoriesStore } from '../stores/categories.ts'

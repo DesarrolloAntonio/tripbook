@@ -6,7 +6,6 @@
 <script setup lang="ts">
 import type { Collection } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import { computed, ref } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
@@ -15,6 +14,7 @@ import NcDialog from '@nextcloud/vue/components/NcDialog'
 import FolderIcon from 'vue-material-design-icons/FolderOutline.vue'
 import DeleteIcon from 'vue-material-design-icons/TrashCanOutline.vue'
 import { useCollectionEditing } from '../composables/useCollectionEditing.ts'
+import { t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { RouteName } from '../routeNames.ts'
 

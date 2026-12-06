@@ -5,7 +5,7 @@
 
 import type { BuiltInCategory } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
+import { t } from '../l10n.ts'
 
 export const MIN_RATING = 1
 

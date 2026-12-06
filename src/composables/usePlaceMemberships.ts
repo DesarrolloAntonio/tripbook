@@ -6,9 +6,9 @@
 import type { Ref } from 'vue'
 import type { Membership } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import { computed, ref, watch } from 'vue'
 import { listMemberships } from '../api/memberships.ts'
+import { t } from '../l10n.ts'
 import { reportError } from '../reportError.ts'
 import { useCollectionsStore } from '../stores/collections.ts'
 import { useMembershipsStore } from '../stores/memberships.ts'

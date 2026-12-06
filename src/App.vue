@@ -4,9 +4,9 @@
 -->
 
 <script setup lang="ts">
-import { t } from '@nextcloud/l10n'
 import NcContent from '@nextcloud/vue/components/NcContent'
 import AppNavigation from './components/AppNavigation.vue'
+import { t } from './l10n.ts'
 import { useUiStore } from './stores/ui.ts'
 import { lazyComponent } from './utils/lazyComponent.ts'
 

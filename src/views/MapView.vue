@@ -6,7 +6,6 @@
 <script setup lang="ts">
 import type { PlaceFilter } from '../api/places.ts'
 
-import { t } from '@nextcloud/l10n'
 import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
@@ -17,6 +16,7 @@ import MapCanvas from '../components/MapCanvas.vue'
 import { useMapPosition } from '../composables/useMapPosition.ts'
 import { usePlaceFilterEditing } from '../composables/usePlaceFilterEditing.ts'
 import { useRoutePlaceQuery } from '../composables/useRoutePlaceQuery.ts'
+import { t } from '../l10n.ts'
 import { toRouteQuery, withoutFilter } from '../models/placeQuery.ts'
 import { reportError } from '../reportError.ts'
 import { RouteName } from '../routeNames.ts'

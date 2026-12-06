@@ -4,7 +4,7 @@
  */
 
 import { showSuccess } from '@nextcloud/dialogs'
-import { t } from '@nextcloud/l10n'
+import { t } from '../l10n.ts'
 import { reportError } from '../reportError.ts'
 import { usePlacesStore } from '../stores/places.ts'
 import { useUiStore } from '../stores/ui.ts'

@@ -6,12 +6,12 @@
 <script setup lang="ts">
 import type { PlaceSummary } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import { computed, ref } from 'vue'
 import PlaceCard from './PlaceCard.vue'
 import PlaceCardSkeleton from './PlaceCardSkeleton.vue'
 import { useCardSize } from '../composables/useCardSize.ts'
 import { useIntersection } from '../composables/useIntersection.ts'
+import { t } from '../l10n.ts'
 import { CARD_MIN_WIDTH_BASELINES } from '../models/cardSize.ts'
 
 const props = defineProps<{

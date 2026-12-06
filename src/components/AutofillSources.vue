@@ -7,7 +7,7 @@
 import type { AutofillSource } from '../api/types.ts'
 import type { FilledField } from '../models/autofillDraft.ts'
 
-import { t } from '@nextcloud/l10n'
+import { t } from '../l10n.ts'
 import { sourceName } from '../models/autofillDraft.ts'
 
 defineProps<{

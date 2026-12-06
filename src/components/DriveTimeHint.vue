@@ -4,8 +4,8 @@
 -->
 
 <script setup lang="ts">
-import { n, t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import { n, t } from '../l10n.ts'
 
 defineProps<{
 	/** Places the drive time filter hides only because their drive time is not known (yet). */

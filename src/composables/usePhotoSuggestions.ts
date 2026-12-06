@@ -5,9 +5,9 @@
 
 import type { PhotoSuggestion } from '../api/types.ts'
 
-import { n } from '@nextcloud/l10n'
 import { ref } from 'vue'
 import { importPhoto } from '../api/photos.ts'
+import { n } from '../l10n.ts'
 import { reportError } from '../reportError.ts'
 
 /** Photos the autofill found, of which the user picks the ones to import into the new place. */

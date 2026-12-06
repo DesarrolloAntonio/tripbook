@@ -6,10 +6,10 @@
 <script setup lang="ts">
 import type { TripStop as Stop, StopDay } from '../models/tripStops.ts'
 
-import { t } from '@nextcloud/l10n'
 import { computed } from 'vue'
 import TripPhotoGrid from './TripPhotoGrid.vue'
 import TripStop from './TripStop.vue'
+import { t } from '../l10n.ts'
 import { dayNumber, formatDay } from '../utils/formatTripDates.ts'
 
 const props = defineProps<{

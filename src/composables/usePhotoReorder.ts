@@ -6,8 +6,8 @@
 import type { Ref } from 'vue'
 import type { Photo } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import { updatePhoto } from '../api/photos.ts'
+import { t } from '../l10n.ts'
 
 /**
  * Moving photos within their place by drag and drop or one step at a time. `write` is the

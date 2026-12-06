@@ -6,7 +6,6 @@
 <script setup lang="ts">
 import type { Photo } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import { ref, watch } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
@@ -16,6 +15,7 @@ import ArrowRightIcon from 'vue-material-design-icons/ArrowRight.vue'
 import DeleteIcon from 'vue-material-design-icons/DeleteOutline.vue'
 import ImageIcon from 'vue-material-design-icons/ImageOutline.vue'
 import { photoPreviewUrl } from '../api/photos.ts'
+import { t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 
 const props = defineProps<{

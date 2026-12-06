@@ -6,8 +6,8 @@
 <script setup lang="ts">
 import type { Upload } from '../composables/usePhotoUpload.ts'
 
-import { t } from '@nextcloud/l10n'
 import PhotoPicker from './PhotoPicker.vue'
+import { t } from '../l10n.ts'
 
 defineProps<{
 	pending: File[]

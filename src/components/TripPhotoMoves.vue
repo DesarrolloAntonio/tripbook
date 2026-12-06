@@ -6,8 +6,8 @@
 <script setup lang="ts">
 import type { PhotoMoves } from '../models/tripStops.ts'
 
-import { t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import { t } from '../l10n.ts'
 import { stopTitle } from '../utils/stopLabels.ts'
 
 const props = defineProps<{

@@ -9,8 +9,8 @@ import type { GeoJSONSource, MapLayerMouseEvent, Map as MapLibreMap } from 'mapl
 import type { TripPhoto, TripRoute } from '../api/types.ts'
 import type { TripStop } from '../models/tripStops.ts'
 
-import { n, t } from '@nextcloud/l10n'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { n, t } from '../l10n.ts'
 import { logger } from '../logger.ts'
 import { photosWithoutPosition } from '../models/trip.ts'
 import { reportError } from '../reportError.ts'

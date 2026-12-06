@@ -4,12 +4,12 @@
 -->
 
 <script setup lang="ts">
-import { t } from '@nextcloud/l10n'
 import { ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import PencilIcon from 'vue-material-design-icons/PencilOutline.vue'
+import { t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 
 const props = defineProps<{

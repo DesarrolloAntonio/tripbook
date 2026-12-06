@@ -6,11 +6,11 @@
 <script setup lang="ts">
 import type { Upload } from '../composables/usePhotoUpload.ts'
 
-import { t } from '@nextcloud/l10n'
 import { ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcProgressBar from '@nextcloud/vue/components/NcProgressBar'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
+import { t } from '../l10n.ts'
 import { PHOTO_ACCEPT } from '../models/photoFile.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 

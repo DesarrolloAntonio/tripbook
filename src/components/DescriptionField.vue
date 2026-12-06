@@ -4,11 +4,11 @@
 -->
 
 <script setup lang="ts">
-import { t } from '@nextcloud/l10n'
 import { computed, ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcRichText from '@nextcloud/vue/components/NcRichText'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
+import { t } from '../l10n.ts'
 
 const description = defineModel<string>({ required: true })
 

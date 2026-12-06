@@ -4,9 +4,9 @@
 -->
 
 <script setup lang="ts">
-import { t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import HeartIcon from 'vue-material-design-icons/HeartOutline.vue'
+import { t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 
 defineProps<{

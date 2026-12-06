@@ -6,7 +6,6 @@
 <script setup lang="ts">
 import type { TripPhoto } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -14,6 +13,7 @@ import NcModal from '@nextcloud/vue/components/NcModal'
 import PreviousIcon from 'vue-material-design-icons/ChevronLeft.vue'
 import NextIcon from 'vue-material-design-icons/ChevronRight.vue'
 import { tripPhotoPreviewUrl } from '../api/trips.ts'
+import { t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 
 /** The photo shown; null closes the lightbox. */

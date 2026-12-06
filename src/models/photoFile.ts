@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { t } from '@nextcloud/l10n'
 import { ApiError } from '../api/http.ts'
+import { t } from '../l10n.ts'
 
 /** What the server accepts as the content of a photo (PhotoFiles::EXTENSIONS). */
 export const PHOTO_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic']

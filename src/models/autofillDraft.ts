@@ -6,7 +6,7 @@
 import type { AutofillDraft, AutofillSource, FieldSource } from '../api/types.ts'
 import type { PlaceDraft } from './placeDraft.ts'
 
-import { t } from '@nextcloud/l10n'
+import { t } from '../l10n.ts'
 
 /** A form field the autofill filled in, and where its value came from. */
 export interface FilledField {

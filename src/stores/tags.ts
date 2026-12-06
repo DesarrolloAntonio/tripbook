@@ -5,10 +5,10 @@
 
 import type { TagCount } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { listTags } from '../api/tags.ts'
+import { t } from '../l10n.ts'
 import { reportError } from '../reportError.ts'
 
 /** The tags of the user's places, most used first. */

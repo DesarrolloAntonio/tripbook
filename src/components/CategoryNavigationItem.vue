@@ -6,7 +6,6 @@
 <script setup lang="ts">
 import type { Category } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import { computed, ref } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
@@ -16,6 +15,7 @@ import CategoryEditDialog from './CategoryEditDialog.vue'
 import CategoryIcon from './CategoryIcon.vue'
 import FilterNavigationItem from './FilterNavigationItem.vue'
 import { useCategoryEditing } from '../composables/useCategoryEditing.ts'
+import { t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { useCategoriesStore } from '../stores/categories.ts'
 

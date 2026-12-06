@@ -6,12 +6,12 @@
 <script setup lang="ts">
 import type { Place, PlaceStatus, PlaceTravel } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import { computed } from 'vue'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import CarIcon from 'vue-material-design-icons/Car.vue'
 import MapMarkerIcon from 'vue-material-design-icons/MapMarkerOutline.vue'
 import RatingInput from './RatingInput.vue'
+import { t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { useSettingsStore } from '../stores/settings.ts'
 import { travelText } from '../utils/formatTravel.ts'

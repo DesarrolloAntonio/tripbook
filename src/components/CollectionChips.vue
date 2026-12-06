@@ -6,11 +6,11 @@
 <script setup lang="ts">
 import type { Collection } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import { toRef } from 'vue'
 import NcChip from '@nextcloud/vue/components/NcChip'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import { usePlaceMemberships } from '../composables/usePlaceMemberships.ts'
+import { t } from '../l10n.ts'
 
 const props = defineProps<{
 	placeId: string

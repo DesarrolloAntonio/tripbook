@@ -6,8 +6,8 @@
 <script setup lang="ts">
 import type { TripFigures } from '../models/tripStops.ts'
 
-import { n } from '@nextcloud/l10n'
 import { computed } from 'vue'
+import { n } from '../l10n.ts'
 import { formatDistance } from '../utils/formatTravel.ts'
 
 const props = defineProps<{

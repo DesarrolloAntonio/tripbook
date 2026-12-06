@@ -6,9 +6,9 @@
 import type { Ref } from 'vue'
 import type { Photo } from '../api/types.ts'
 
-import { t } from '@nextcloud/l10n'
 import { ref, watch } from 'vue'
 import { deletePhoto, listPhotos, updatePhoto } from '../api/photos.ts'
+import { t } from '../l10n.ts'
 import { reportError } from '../reportError.ts'
 import { usePlacesStore } from '../stores/places.ts'
 

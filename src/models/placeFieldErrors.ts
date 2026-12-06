@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { t } from '@nextcloud/l10n'
 import { ApiError } from '../api/http.ts'
+import { t } from '../l10n.ts'
 import { MAX_DESCRIPTION_LENGTH, MAX_LOCATION_TEXT_LENGTH, MAX_NAME_LENGTH, MAX_RATING, MAX_TAG_LENGTH, MAX_TAGS, MIN_RATING } from './place.ts'
 
 /** Where the form shows an error: the coordinates share one place, "location". */

@@ -7,12 +7,12 @@
 import type { PlaceSummary } from '../api/types.ts'
 import type { WithCover } from '../utils/bannerPlace.ts'
 
-import { n, t } from '@nextcloud/l10n'
 import { computed, ref, watchEffect } from 'vue'
 import CoverOverlay from './CoverOverlay.vue'
 import { photoPreviewUrl } from '../api/photos.ts'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
 import { useSlideshow } from '../composables/useSlideshow.ts'
+import { n, t } from '../l10n.ts'
 import { BANNER_PREVIEW_WIDTH, coverPreviewSize } from '../utils/coverPreview.ts'
 
 type BannerPlace = WithCover<Pick<PlaceSummary, 'id' | 'name' | 'coverPhotoId'>>

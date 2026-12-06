@@ -4,7 +4,7 @@
  */
 
 import { FilePickerClosed, getFilePickerBuilder } from '@nextcloud/dialogs'
-import { t } from '@nextcloud/l10n'
+import { t } from '../l10n.ts'
 
 export interface PickedFolder {
 	id: number

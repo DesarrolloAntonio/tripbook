@@ -4,7 +4,6 @@
 -->
 
 <script setup lang="ts">
-import { t } from '@nextcloud/l10n'
 import { computed, onMounted, reactive, useId } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
@@ -15,6 +14,7 @@ import DiscardChangesDialog from './DiscardChangesDialog.vue'
 import PlaceConflictDialog from './PlaceConflictDialog.vue'
 import PlaceForm from './PlaceForm.vue'
 import { usePlaceForm } from '../composables/usePlaceForm.ts'
+import { t } from '../l10n.ts'
 import { useSettingsStore } from '../stores/settings.ts'
 import { useTagsStore } from '../stores/tags.ts'
 
