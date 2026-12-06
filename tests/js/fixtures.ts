@@ -162,6 +162,8 @@ export function aStop(overrides: Partial<Stop> = {}): Stop {
 		updatedAt: CREATED_AT,
 		tripId: 'trip-1',
 		name: null,
+		placeId: null,
+		match: null,
 		...overrides,
 	}
 }

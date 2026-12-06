@@ -136,6 +136,39 @@ export interface Stop extends SyncedRow {
 	tripId: string
 	/** Null until the server or the user names it. */
 	name: string | null
+	/** The place it was at, or the one the user said it was not: see `match`. Null while nothing is decided. */
+	placeId: string | null
+	match: StopMatch | null
+}
+
+/** What the user decided about the place of a stop. */
+export type StopMatch = 'confirmed' | 'rejected'
+
+/** The place that a stop the user decided nothing about probably was at. */
+export interface PlaceSuggestion {
+	stopId: string
+	placeId: string
+}
+
+/** The places the stops of a trip were at, and the suggested ones, each once. */
+export interface TripPlaces {
+	places: Place[]
+	suggestions: PlaceSuggestion[]
+}
+
+/** A stop and the place it was confirmed at. */
+export interface StopPlace {
+	stop: Stop
+	place: Place
+}
+
+/** A stop of a trip that was at a place. */
+export interface PlaceVisit {
+	tripId: string
+	tripName: string
+	stopId: string
+	/** The local date of the stop, `YYYY-MM-DD`; null when none of its photos has one. */
+	date: string | null
 }
 
 /** A file of the user's Files in a trip; everything but `hidden` and `stopId` is set by the server. */
@@ -193,12 +226,15 @@ export interface Home {
 export interface Settings {
 	home: Home | null
 	photoFolder: string
+	/** How many metres from a stop a place may be to be suggested as its place. */
+	matchRadiusM: number
 	version: number
 }
 
 export interface SettingsChanges {
 	home?: Home | null
 	photoFolder?: string
+	matchRadiusM?: number
 }
 
 export interface TagCount {

@@ -203,6 +203,7 @@ export const usePlacesStore = defineStore('places', () => {
 		void useTagsStore().reload()
 	}
 
+	/** Shows a place as the server has it now, wherever it is listed. */
 	function replace(place: Place): void {
 		remember(place)
 		shifted = true
@@ -284,6 +285,7 @@ export const usePlacesStore = defineStore('places', () => {
 		create,
 		update,
 		remove,
+		replace,
 		dropFromCollection,
 		reloadAfterCategoryRemoved,
 		reloadAfterTagRewrite,

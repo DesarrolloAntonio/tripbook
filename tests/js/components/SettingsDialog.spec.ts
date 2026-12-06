@@ -43,7 +43,7 @@ function provideInitialState(key: string, value: unknown): void {
 }
 
 function settings(overrides: Partial<Settings> = {}): Settings {
-	return { home: null, photoFolder: 'Tripbook', version: 1, ...overrides }
+	return { home: null, photoFolder: 'Tripbook', matchRadiusM: 300, version: 1, ...overrides }
 }
 
 async function openDialog(saved: Settings) {

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Deleted, Stop, StopNaming, Trip, TripDetails, TripFields, TripPhoto, TripPhotoImport, TripPhotoSource, TripRoute, TripSummary } from './types.ts'
+import type { Deleted, Stop, StopNaming, StopPlace, Trip, TripDetails, TripFields, TripPhoto, TripPhotoImport, TripPhotoSource, TripPlaces, TripRoute, TripSummary } from './types.ts'
 
 import { apiUrl, ocsData, path } from './http.ts'
 
@@ -76,6 +76,26 @@ export function nameStops(tripId: string, after?: string): Promise<StopNaming> {
 /** The way from stop to stop, by road where the routing service knows one. */
 export function getTripRoute(tripId: string): Promise<TripRoute> {
 	return ocsData('GET', path`/trips/${tripId}/route`)
+}
+
+/** The places the stops of the trip were at, and the ones suggested for the stops nothing was decided about. */
+export function getTripPlaces(tripId: string): Promise<TripPlaces> {
+	return ocsData('GET', path`/trips/${tripId}/places`)
+}
+
+/** The stop was at the place, which becomes visited. */
+export function confirmStopPlace(stopId: string, placeId: string): Promise<StopPlace> {
+	return ocsData('POST', path`/stops/${stopId}/place`, { body: { placeId } })
+}
+
+/** The stop was not at the place; no place is suggested for it any more. */
+export function rejectStopPlace(stopId: string, placeId: string, version: number): Promise<Stop> {
+	return ocsData('PUT', path`/stops/${stopId}`, { body: { placeId, match: 'rejected' }, ifMatch: version })
+}
+
+/** Forgets what was decided about the place of the stop: a place may be suggested for it again. */
+export function forgetStopPlace(stopId: string, version: number): Promise<Stop> {
+	return ocsData('PUT', path`/stops/${stopId}`, { body: { placeId: null, match: null }, ifMatch: version })
 }
 
 /** URL of a preview of the photo's file that fits in `width` × `height` (an image, not an OCS response). */

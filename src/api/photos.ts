@@ -36,6 +36,11 @@ export function importPhoto(placeId: string, suggestion: Pick<PhotoSuggestion, '
 	return ocsData('POST', path`/places/${placeId}/photos/import`, { body: { fullUrl, pageUrl, author, license } })
 }
 
+/** Gives the place a copy of a photo of a trip; the file of the trip photo stays as it is. */
+export function addTripPhoto(placeId: string, tripPhotoId: string): Promise<Photo> {
+	return ocsData('POST', path`/places/${placeId}/photos/from-trip`, { body: { tripPhotoId } })
+}
+
 /** URL of a preview that fits in `width` × `height` (an image, not an OCS response). */
 export function photoPreviewUrl(id: string, width: number, height: number): string {
 	return apiUrl(path`/photos/${id}/preview`) + `?x=${width}&y=${height}`

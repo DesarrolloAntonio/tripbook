@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { CategoryKey, Deleted, Place, PlaceFields, PlaceSort, PlaceStatus, PlaceSummary, SortOrder } from './types.ts'
+import type { CategoryKey, Deleted, Place, PlaceFields, PlaceSort, PlaceStatus, PlaceSummary, PlaceVisit, SortOrder } from './types.ts'
 
 import { ocs, ocsData, path } from './http.ts'
 
@@ -55,4 +55,9 @@ export function updatePlace(id: string, fields: Partial<PlaceFields>, version: n
 
 export function deletePlace(id: string): Promise<Deleted> {
 	return ocsData('DELETE', path`/places/${id}`)
+}
+
+/** The stops of the user's trips that were at the place, the latest first. */
+export function listPlaceVisits(id: string): Promise<PlaceVisit[]> {
+	return ocsData('GET', path`/places/${id}/visits`)
 }

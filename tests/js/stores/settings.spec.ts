@@ -29,7 +29,7 @@ const CONFIG: PageConfig = {
 }
 
 function settings(overrides: Partial<Settings> = {}): Settings {
-	return { home: null, photoFolder: 'Tripbook', version: 0, ...overrides }
+	return { home: null, photoFolder: 'Tripbook', matchRadiusM: 300, version: 0, ...overrides }
 }
 
 describe('settings store', () => {
