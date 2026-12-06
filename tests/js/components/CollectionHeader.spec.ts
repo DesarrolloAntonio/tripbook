@@ -64,6 +64,17 @@ describe('CollectionHeader', () => {
 		expect(updateCollection).toHaveBeenCalledWith('collection-1', { name: 'Cities' }, 4)
 	})
 
+	it('drops an edit left open when another collection is shown', async () => {
+		const wrapper = await mountHeader(aCollection({ id: 'c1', name: 'Capitals' }))
+		await wrapper.get('button[aria-label="Edit Collection name"]').trigger('click')
+		await wrapper.get('input').setValue('Draft of the first')
+
+		await wrapper.setProps({ collection: aCollection({ id: 'c2', name: 'Beaches' }) })
+
+		expect(wrapper.find('form').exists()).toBe(false)
+		expect(wrapper.get('h2').text()).toBe('Beaches')
+	})
+
 	it('keeps the name when it is emptied', async () => {
 		const wrapper = await mountHeader(aCollection({ name: 'Capitals' }))
 
