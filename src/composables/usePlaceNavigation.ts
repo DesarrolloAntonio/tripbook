@@ -29,6 +29,11 @@ export function usePlaceNavigation() {
 		return locationOf(VIEW_ROUTES[ui.view].place, { id })
 	}
 
+	/** Where the form of a new place opens (also the link that invites to add one). */
+	function newPlaceLocation(): RouteLocationRaw {
+		return locationOf(VIEW_ROUTES[ui.view].newPlace)
+	}
+
 	/** Opens the place over the map, which looks at it. */
 	function showOnMap(place: { id: string, latitude: number, longitude: number }): Promise<unknown> {
 		const position = toMapPositionQuery({ lat: place.latitude, lon: place.longitude, zoom: PLACE_ZOOM })
@@ -37,10 +42,11 @@ export function usePlaceNavigation() {
 
 	return {
 		placeLocation,
+		newPlaceLocation,
 		showOnMap,
 		showList: () => router.push(locationOf(VIEW_ROUTES[ui.view].list)),
 		showPlace: (id: string) => router.push(placeLocation(id)),
-		createPlace: () => router.push(locationOf(VIEW_ROUTES[ui.view].newPlace)),
+		createPlace: () => router.push(newPlaceLocation()),
 		editPlace: (id: string) => router.push(locationOf(VIEW_ROUTES[ui.view].editPlace, { id })),
 	}
 }

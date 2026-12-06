@@ -4,12 +4,12 @@
 -->
 
 <script setup lang="ts">
-import { t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import MapMarkerIcon from 'vue-material-design-icons/MapMarkerOutline.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
-import { RouteName } from '../routeNames.ts'
+import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
+import { t } from '../l10n.ts'
 
 defineProps<{
 	/** Places exist but the filters hide them all. */
@@ -19,6 +19,8 @@ defineProps<{
 defineEmits<{
 	clearFilters: []
 }>()
+
+const { newPlaceLocation } = usePlaceNavigation()
 </script>
 
 <template>
@@ -32,7 +34,7 @@ defineEmits<{
 			<NcButton v-if="filtered" @click="$emit('clearFilters')">
 				{{ t('tripbook', 'Clear filters') }}
 			</NcButton>
-			<NcButton v-else variant="primary" :to="{ name: RouteName.NewPlace }">
+			<NcButton v-else variant="primary" :to="newPlaceLocation()">
 				<template #icon>
 					<PlusIcon />
 				</template>
