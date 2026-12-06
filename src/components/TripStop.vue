@@ -94,7 +94,6 @@ function rename(text: string): void {
 
 	&__number {
 		--size: calc(var(--default-grid-baseline) * 7);
-
 		flex-shrink: 0;
 		min-width: var(--size);
 		// Level with the name, whose row is as tall as its edit button.
