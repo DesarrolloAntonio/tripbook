@@ -63,7 +63,8 @@ final class PhotoCrudController extends OCSController {
 	/**
 	 * List the photos of a place
 	 *
-	 * Live photos ordered by position, then id.
+	 * Live photos ordered by position, then id. As in pulls, `fileId` is null when the file
+	 * is gone from Files.
 	 *
 	 * @param string $place Place id
 	 * @return DataResponse<Http::STATUS_OK, list<TripbookSyncPhoto>, array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
@@ -79,8 +80,8 @@ final class PhotoCrudController extends OCSController {
 		if ($row === null || $row->deleted) {
 			return RestEntities::notFound();
 		}
-		/** @var list<TripbookSyncPhoto> $rows Serializer rows have the documented shape */
-		$rows = array_map(Serializer::toArray(...), $this->photos->findLiveByPlace($userId, $place));
+		/** @var list<TripbookSyncPhoto> $rows photo rows have the documented shape */
+		$rows = array_map($this->photoService->toArray(...), $this->photos->findLiveByPlace($userId, $place));
 		return new DataResponse($rows);
 	}
 
