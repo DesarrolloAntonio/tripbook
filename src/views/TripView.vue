@@ -24,6 +24,7 @@ import { reportError } from '../reportError.ts'
 import { RouteName } from '../routeNames.ts'
 import { useSettingsStore } from '../stores/settings.ts'
 import { useTripsStore } from '../stores/trips.ts'
+import { stopAnchor } from '../utils/stopLabels.ts'
 
 const route = useRoute()
 const router = useRouter()
@@ -38,7 +39,7 @@ const previewMissing = ref(false)
 const lightboxIndex = ref<number | null>(null)
 
 const trip = computed(() => trips.current?.id === route.params.tripId ? trips.current : null)
-const { days, browsed, figures } = useTripStops(trip)
+const { stops, days, browsed, route: tripRoute, figures } = useTripStops(trip)
 const { renameStop, mergeStops } = useStopEditing()
 
 watch(() => route.params.tripId, async (tripId) => {
@@ -63,6 +64,10 @@ watch(() => route.params.tripId, async (tripId) => {
 function openPhoto(photoId: string): void {
 	const index = browsed.value.findIndex((photo) => photo.id === photoId)
 	lightboxIndex.value = index === -1 ? null : index
+}
+
+function scrollToStop(stopId: string): void {
+	document.getElementById(stopAnchor(stopId))?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 async function rename(name: string): Promise<void> {
@@ -104,7 +109,13 @@ async function remove(): Promise<void> {
 				@rename="rename"
 				@delete="remove" />
 			<TripFigures :figures="figures" />
-			<TripMap :photos="trip.photos" :styleUrl="mapStyleUrl" @open="openPhoto" />
+			<TripMap
+				:photos="trip.photos"
+				:stops="stops"
+				:route="tripRoute"
+				:styleUrl="mapStyleUrl"
+				@open="openPhoto"
+				@openStop="scrollToStop" />
 			<NcNoteCard v-if="previewMissing" type="info">
 				{{ heicPreviews
 					? t('tripbook', 'Nextcloud could not make a preview of some photos, so those are not shown. The Nextcloud log tells why.')

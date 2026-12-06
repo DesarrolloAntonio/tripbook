@@ -6,7 +6,8 @@
 <script setup lang="ts">
 import type * as MapLibre from 'maplibre-gl'
 import type { GeoJSONSource, MapLayerMouseEvent, Map as MapLibreMap } from 'maplibre-gl'
-import type { TripPhoto } from '../api/types.ts'
+import type { TripPhoto, TripRoute } from '../api/types.ts'
+import type { TripStop } from '../models/tripStops.ts'
 
 import { n, t } from '@nextcloud/l10n'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -17,14 +18,21 @@ import { loadMapLibre } from '../utils/loadMapLibre.ts'
 import { readMapColors } from '../utils/mapColors.ts'
 import { PHOTO_CLUSTER_LAYER, PHOTO_CLUSTER_MAX_ZOOM, PHOTO_CLUSTER_OPTIONS, PHOTO_POINT_LAYER, photoLayers, PHOTOS_SOURCE, photosBounds, photosToGeoJson } from '../utils/tripMapData.ts'
 import { createThumbnails } from '../utils/tripMapThumbnails.ts'
+import { ROUTE_SOURCE, routeLayers, routeToGeoJson } from '../utils/tripRouteLayers.ts'
+import { createStopMarkers } from '../utils/tripStopMarkers.ts'
 
 const props = defineProps<{
 	photos: TripPhoto[]
+	/** The stops to number on the map; those without a position are left out. */
+	stops: TripStop[]
+	/** The way between the stops. */
+	route: TripRoute
 	styleUrl: string
 }>()
 
 const emit = defineEmits<{
 	open: [photoId: string]
+	openStop: [stopId: string]
 }>()
 
 const FIT_PADDING = 40
@@ -36,6 +44,7 @@ const container = ref<HTMLElement | null>(null)
 const bounds = computed(() => photosBounds(props.photos))
 const unlocatedCount = computed(() => photosWithoutPosition(props.photos))
 let map: MapLibreMap | undefined
+let showStops: ((stops: TripStop[]) => void) | undefined
 let destroyed = false
 
 // The container appears once a photo has a position.
@@ -51,6 +60,8 @@ watch(container, async (element) => {
 })
 
 watch(() => props.photos, () => map?.getSource<GeoJSONSource>(PHOTOS_SOURCE)?.setData(photosToGeoJson(props.photos)))
+watch(() => props.route, () => map?.getSource<GeoJSONSource>(ROUTE_SOURCE)?.setData(routeToGeoJson(props.route)))
+watch(() => props.stops, () => showStops?.(props.stops))
 
 onBeforeUnmount(() => {
 	destroyed = true
@@ -64,16 +75,23 @@ async function createMap(element: HTMLElement): Promise<void> {
 	}
 	map = new maplibre.Map({ container: element, style: props.styleUrl })
 	map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'top-right')
-	map.on('load', () => addPhotos(maplibre))
+	map.on('load', () => addTrip(maplibre))
 	map.on('error', ({ error }) => logger.error('Map error', { error }))
 }
 
-function addPhotos(maplibre: typeof MapLibre): void {
+/** The route goes in first, so that the photos are drawn over it. */
+function addTrip(maplibre: typeof MapLibre): void {
 	if (map === undefined) {
 		return
 	}
+	const colors = readMapColors(getComputedStyle(container.value ?? document.body))
+	map.addSource(ROUTE_SOURCE, { type: 'geojson', data: routeToGeoJson(props.route) })
 	map.addSource(PHOTOS_SOURCE, { type: 'geojson', data: photosToGeoJson(props.photos), ...PHOTO_CLUSTER_OPTIONS })
-	photoLayers(readMapColors(getComputedStyle(container.value ?? document.body))).forEach((layer) => map?.addLayer(layer))
+	for (const layer of [...routeLayers(colors), ...photoLayers(colors)]) {
+		map.addLayer(layer)
+	}
+	showStops = createStopMarkers(maplibre, map, (stopId) => emit('openStop', stopId))
+	showStops(props.stops)
 	map.on('click', PHOTO_POINT_LAYER, openPhoto)
 	map.on('click', PHOTO_CLUSTER_LAYER, openClusterUnder)
 	showThumbnails(maplibre, map)
@@ -189,6 +207,21 @@ function setCursor(cursor: string): void {
 		&[hidden] {
 			display: none;
 		}
+	}
+
+	:deep(.trip-map-stop) {
+		min-width: calc(var(--default-grid-baseline) * 6);
+		padding: 0 var(--default-grid-baseline);
+		margin: 0;
+		border: 2px solid var(--color-primary-element-text);
+		border-radius: var(--border-radius-pill);
+		background: var(--color-primary-element);
+		color: var(--color-primary-element-text);
+		box-shadow: 0 1px 4px var(--color-box-shadow);
+		font-size: var(--font-size-small);
+		font-weight: bold;
+		line-height: calc(var(--default-grid-baseline) * 5);
+		cursor: pointer;
 	}
 
 	:deep(.trip-map-thumbnail__count) {
