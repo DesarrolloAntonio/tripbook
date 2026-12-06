@@ -64,6 +64,7 @@ final class EntityWriter {
 		private readonly VersionClock $clock,
 		private readonly RowStamper $stamper,
 		private readonly AfterCommit $afterCommit,
+		private readonly StorableText $storable,
 		PlaceRepository $places,
 		PlaceValidator $placeValidator,
 		PlaceGuard $placeGuard,
@@ -229,7 +230,9 @@ final class EntityWriter {
 			throw new ValidationFailed(['fields' => 'field names must not be numbers']);
 		}
 		/** @var array<string, mixed> $fields */
-		return $binding->validator->validate($fields, $current);
+		$valid = $binding->validator->validate($fields, $current);
+		$this->storable->check($valid);
+		return $valid;
 	}
 
 	/** @return array{ApplyResult, bool} */

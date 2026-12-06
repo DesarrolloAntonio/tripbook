@@ -301,6 +301,9 @@ Conflicts are detected per field:
 Highlights of the validation rules (shared by push and REST; a violation is
 `rejected`/`validation` naming the field):
 
+On a server whose database cannot store characters of four bytes (a MySQL not converted to
+`utf8mb4`), a text field holding one, as most emoji are, is a `validation` error too.
+
 | Field | Rules |
 |---|---|
 | `latitude`, `longitude` | `null` or numbers in -90..90 / -180..180, both set or both `null`. **Rounded to 7 decimals** (about 1 cm) before they are compared and stored: the server value may differ from the sent one in the last digits; store the value from `server`. |
