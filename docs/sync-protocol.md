@@ -168,6 +168,8 @@ of its old mutations were already applied.
   and all places after the home changed (set, moved or cleared). The calculation runs in a
   background job shortly after the change, one request per second at most, so rows arrive in
   later pulls, not in the response of the push that caused them.
+  A home at another position turns every row `pending` at once, in the version of the
+  settings change: no drive measured from the old home is left to be shown.
 - A travel row can arrive before its place (see [Forward references](#forward-references)):
   store it anyway.
 

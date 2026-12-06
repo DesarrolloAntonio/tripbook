@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Service;
 
+use OCA\Tripbook\Db\TravelRepository;
 use OCA\Tripbook\Db\UserState;
 use OCA\Tripbook\Db\UserStateRepository;
 use OCA\Tripbook\Exception\ValidationFailed;
@@ -23,9 +24,9 @@ use OCP\IDBConnection;
  * version of the user's clock and stores it as `settings_version`, which is how pull knows
  * to send the settings again. A request that changes nothing takes no version.
  *
- * A change of the home (set, moved, cleared) queues a recalculation of the travel time of all
- * the user's places, after the commit. Changing the photo folder does not move existing photo files; only photos uploaded
- * afterwards go to the new folder.
+ * A change of the position of the home (set, moved, cleared) forgets the travel time of all the
+ * user's places and queues its recalculation, after the commit. Changing the photo folder does
+ * not move existing photo files; only photos uploaded afterwards go to the new folder.
  *
  * @psalm-import-type TripbookSyncSettings from ResponseDefinitions
  */
@@ -39,6 +40,7 @@ final class SettingsService {
 		private readonly VersionClock $clock,
 		private readonly AfterCommit $afterCommit,
 		private readonly TravelQueue $travelQueue,
+		private readonly TravelRepository $travel,
 	) {
 	}
 
@@ -101,6 +103,7 @@ final class SettingsService {
 			$state->settingsVersion = $version;
 			$this->states->update($state);
 			if ($homeMoved) {
+				$this->travel->markAllPending($userId, $version);
 				$userId = $state->userId;
 				$this->afterCommit->defer(fn () => $this->travelQueue->enqueueUser($userId));
 			}
