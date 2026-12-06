@@ -14,7 +14,7 @@ import PlaceSidebar from '../../../src/components/PlaceSidebar.vue'
 import { ApiError } from '../../../src/api/http.ts'
 import { deleteMembership, listMemberships } from '../../../src/api/memberships.ts'
 import { listPhotos } from '../../../src/api/photos.ts'
-import { deletePlace, getPlace, listPlaces, updatePlace } from '../../../src/api/places.ts'
+import { deletePlace, getPlace, listPlaces, listPlaceVisits, updatePlace } from '../../../src/api/places.ts'
 import { RouteName } from '../../../src/routeNames.ts'
 import { routes } from '../../../src/router.ts'
 import { useCollectionsStore } from '../../../src/stores/collections.ts'
@@ -76,6 +76,7 @@ describe('PlaceSidebar', () => {
 	beforeEach(() => {
 		setActivePinia(createPinia())
 		vi.resetAllMocks()
+		vi.mocked(listPlaceVisits).mockResolvedValue([])
 		provideInitialState('config', CONFIG)
 		vi.mocked(listMemberships).mockResolvedValue([])
 		vi.mocked(listPhotos).mockResolvedValue([])

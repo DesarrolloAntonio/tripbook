@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the stop links to the place, which becomes visited; say no and it does not ask again
 - Save a stop as a place: the place form opens with the name and the position of the stop, and the
   new place gets the first photo of the stop
+- A place tells the trips it was visited in, each a link to its trip
+- Setting: how near a place must be to a stop to be suggested for it (300 m unless changed)
 - Trips read the date and the position of HEIC and AVIF photos too, which PHP's exif extension cannot open
 - API: `/trips`, `/stops` and `/trip-photos`, and the `trip`, `stop` and `tripPhoto` types in sync; capability `trips`
 - Export and import of a user's data include their trips and the stops of those
