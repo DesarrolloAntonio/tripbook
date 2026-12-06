@@ -26,7 +26,7 @@ explains the semantics.
   informative only and never used for sync.
 - Entity types: `place`, `collection`, `membership` (a place in a collection), `photo`
   (see [Photos](#photos)), `category` (a category of the user's own, see
-  [Categories](#categories)), `trip` and `tripPhoto` (see [Trips](#trips)), plus read-only
+  [Categories](#categories)), `trip`, `stop` and `tripPhoto` (see [Trips](#trips)), plus read-only
   `travel` and `settings` in pulls.
 - **Skip what you do not know.** Later versions of the server may add entity types (and keys
   in `changes` and `deleted`) without changing `syncProtocol`: a client ignores the rows of a
@@ -327,8 +327,9 @@ one by putting its id in `category`.
 ## Trips
 
 A trip (`type: "trip"`) is told by its photos (`type: "tripPhoto"`): references to images in
-the user's Files, which the server never copies, moves or deletes. In pulls they come as
-`changes.trips` / `changes.tripPhotos` and `deleted.trips` / `deleted.tripPhotos`.
+the user's Files, which the server never copies, moves or deletes. Its stops (`type: "stop"`)
+are the places where the traveller stopped, each with some of the photos. In pulls they come
+as `changes.trips` / `changes.stops` / `changes.tripPhotos` and the same keys of `deleted`.
 
 | Trip field | Rules |
 |---|---|
@@ -343,15 +344,28 @@ the user's Files, which the server never copies, moves or deletes. In pulls they
 | `tripId`, `fileId` | **Server-managed**, immutable. `fileId` is the file in the user's Files; it can be gone (deleted, or moved out of reach): show a placeholder. |
 | `takenAt` | **Server-managed**: `null` or `YYYY-MM-DDTHH:MM:SS`, the camera's local time (no time zone, as photos carry none). Read from Nextcloud's file metadata, else the EXIF data, else the file's modification time. Group days by its date part. |
 | `latitude`, `longitude` | **Server-managed**: `null` (the photo has no position) or decimal degrees. |
-| `hidden` | Boolean, default `false`: left out of the trip by the user. The only field a client can change. |
+| `stopId` | `null` (the photo belongs to no stop) or a live stop of the photo's trip. |
+| `hidden` | Boolean, default `false`: left out of the trip by the user. |
+
+| Stop field | Rules |
+|---|---|
+| `tripId` | Required on create: a live trip of the user. Immutable. |
+| `name` | `null` (not named yet, the default) or 1 to 255 characters, trimmed. The server names a stop it made, some time later, by reverse geocoding; it never replaces a name. |
 
 - **Trip photos are created by the server**, with
   [`POST /trips/{id}/photos`](#rest-api); pushing a new `tripPhoto` is
-  `rejected`/`validation` with `errors.type`. Clients can push changes of `hidden` and deletes.
+  `rejected`/`validation` with `errors.type`. Clients can push changes of `hidden` and `stopId`,
+  and deletes.
 - **One import is one version** for every photo it adds or shows again, and for the trip.
 - **Trip version follows its photos**: every applied trip photo change stamps its trip with the
   same version (no trip field changes unless the cover is cleared).
-- **Deleting a trip** tombstones its photos with the same version. The files stay in Files.
+- **A stop stores no position and no time**: where it is and when it was are read from its
+  visible photos (the mean of their positions; from the first `takenAt` to the last). Order the
+  stops of a trip by their first `takenAt`, then by id, and leave out a stop without visible
+  photos.
+- **Trip version follows its stops** too: every applied stop change stamps its trip.
+- **Deleting a stop** frees its photos (`stopId: null`) with the same version; they stay in the trip.
+- **Deleting a trip** tombstones its stops and its photos with the same version. The files stay in Files.
 
 ## Photos
 

@@ -27,7 +27,7 @@ use OCP\Server;
 use PHPUnit\Framework\TestCase;
 
 final class PurgeTombstonesTest extends TestCase {
-	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_trips', 'tripbook_trip_photos', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users', 'tripbook_clients', 'tripbook_push_results', 'tripbook_autofill'];
+	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_trips', 'tripbook_trip_photos', 'tripbook_stops', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users', 'tripbook_clients', 'tripbook_push_results', 'tripbook_autofill'];
 	/**
 	 * The job purges for every user of the instance. Its clock is therefore set long before the app
 	 * existed: only the rows that a test ages are old enough for it, never the data of real users.
@@ -174,16 +174,19 @@ final class PurgeTombstonesTest extends TestCase {
 		$this->assertTrue($this->exists('tripbook_categories', $live));
 	}
 
-	public function testPurgesTripAndTripPhotoTombstones(): void {
+	public function testPurgesTripStopAndTripPhotoTombstones(): void {
 		$trip = $this->upsert($this->userId, 'trip', ['name' => 'Old']);
+		$stop = $this->upsert($this->userId, 'stop', ['tripId' => $trip]);
 		$photo = TripPhotoRows::insert($this->userId, $trip);
 		$this->delete($this->userId, 'trip', $trip);
 		$this->age('tripbook_trips', $trip, 100);
 		$this->age('tripbook_trip_photos', $photo, 100);
+		$this->age('tripbook_stops', $stop, 100);
 
 		$this->runJob();
 
 		$this->assertFalse($this->exists('tripbook_trips', $trip));
+		$this->assertFalse($this->exists('tripbook_stops', $stop));
 		$this->assertFalse($this->exists('tripbook_trip_photos', $photo));
 	}
 

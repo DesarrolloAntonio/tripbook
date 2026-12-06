@@ -12,6 +12,7 @@ use OCA\Tripbook\Db\CollectionRepository;
 use OCA\Tripbook\Db\MembershipRepository;
 use OCA\Tripbook\Db\PhotoRepository;
 use OCA\Tripbook\Db\PlaceRepository;
+use OCA\Tripbook\Db\StopRepository;
 use OCA\Tripbook\Db\Travel;
 use OCA\Tripbook\Db\TravelRepository;
 use OCA\Tripbook\Db\TripPhotoRepository;
@@ -39,8 +40,8 @@ use OCP\IDBConnection;
  *     cursor: int,
  *     hasMore: bool,
  *     reset: bool,
- *     changes: array{places: list<Row>, collections: list<Row>, memberships: list<Row>, photos: list<Row>, categories: list<Row>, trips: list<Row>, tripPhotos: list<Row>, travel: list<TravelRow>, settings: Settings|null},
- *     deleted: array{places: list<string>, collections: list<string>, memberships: list<string>, photos: list<string>, categories: list<string>, trips: list<string>, tripPhotos: list<string>}
+ *     changes: array{places: list<Row>, collections: list<Row>, memberships: list<Row>, photos: list<Row>, categories: list<Row>, trips: list<Row>, stops: list<Row>, tripPhotos: list<Row>, travel: list<TravelRow>, settings: Settings|null},
+ *     deleted: array{places: list<string>, collections: list<string>, memberships: list<string>, photos: list<string>, categories: list<string>, trips: list<string>, stops: list<string>, tripPhotos: list<string>}
  * }
  */
 final class PullService {
@@ -64,6 +65,7 @@ final class PullService {
 		private readonly PhotoFiles $photoFiles,
 		private readonly CategoryRepository $categories,
 		private readonly TripRepository $trips,
+		private readonly StopRepository $stops,
 		private readonly TripPhotoRepository $tripPhotos,
 	) {
 	}
@@ -224,7 +226,7 @@ final class PullService {
 	/**
 	 * Every source of keys: the sync tables and travel.
 	 *
-	 * @return array{places: PlaceRepository, collections: CollectionRepository, memberships: MembershipRepository, photos: PhotoRepository, categories: CategoryRepository, trips: TripRepository, tripPhotos: TripPhotoRepository, travel: TravelRepository}
+	 * @return array{places: PlaceRepository, collections: CollectionRepository, memberships: MembershipRepository, photos: PhotoRepository, categories: CategoryRepository, trips: TripRepository, stops: StopRepository, tripPhotos: TripPhotoRepository, travel: TravelRepository}
 	 */
 	private function sources(): array {
 		return [...$this->syncSources(), self::TRAVEL => $this->travel];
@@ -233,7 +235,7 @@ final class PullService {
 	/**
 	 * The tables of the syncable entities, by their name in a page.
 	 *
-	 * @return array{places: PlaceRepository, collections: CollectionRepository, memberships: MembershipRepository, photos: PhotoRepository, categories: CategoryRepository, trips: TripRepository, tripPhotos: TripPhotoRepository}
+	 * @return array{places: PlaceRepository, collections: CollectionRepository, memberships: MembershipRepository, photos: PhotoRepository, categories: CategoryRepository, trips: TripRepository, stops: StopRepository, tripPhotos: TripPhotoRepository}
 	 */
 	private function syncSources(): array {
 		return [
@@ -243,6 +245,7 @@ final class PullService {
 			'photos' => $this->photos,
 			'categories' => $this->categories,
 			'trips' => $this->trips,
+			'stops' => $this->stops,
 			'tripPhotos' => $this->tripPhotos,
 		];
 	}
@@ -272,8 +275,8 @@ final class PullService {
 			'cursor' => $cursor,
 			'hasMore' => $hasMore,
 			'reset' => $reset,
-			'changes' => ['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => [], 'trips' => [], 'tripPhotos' => [], 'travel' => [], 'settings' => null],
-			'deleted' => ['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => [], 'trips' => [], 'tripPhotos' => []],
+			'changes' => ['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => [], 'trips' => [], 'stops' => [], 'tripPhotos' => [], 'travel' => [], 'settings' => null],
+			'deleted' => ['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => [], 'trips' => [], 'stops' => [], 'tripPhotos' => []],
 		];
 	}
 }

@@ -26,7 +26,7 @@ use OCP\Server;
 use PHPUnit\Framework\TestCase;
 
 final class TripPhotoImporterTest extends TestCase {
-	private const array TABLES = ['tripbook_trips', 'tripbook_trip_photos', 'tripbook_users'];
+	private const array TABLES = ['tripbook_trips', 'tripbook_trip_photos', 'tripbook_stops', 'tripbook_users'];
 	private const string FIXTURES = __DIR__ . '/../../fixtures/trip/';
 
 	private IDBConnection $connection;

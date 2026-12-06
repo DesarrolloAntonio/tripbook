@@ -17,10 +17,20 @@ final class TripPhotoRepository extends SyncRepository {
 
 	/** @return list<TripPhoto> the trip's live photos (hidden ones included), ordered by id */
 	public function findLiveByTrip(string $userId, string $tripId): array {
-		return array_values(array_filter(
-			iterator_to_array($this->findBy(['userId' => $userId, 'tripId' => $tripId], ['id' => \SortDirection::Ascending]), false),
-			static fn (TripPhoto $photo): bool => !$photo->deleted,
-		));
+		return self::live($this->findBy(['userId' => $userId, 'tripId' => $tripId], ['id' => \SortDirection::Ascending]));
+	}
+
+	/**
+	 * @param \Traversable<TripPhoto> $photos
+	 * @return list<TripPhoto>
+	 */
+	private static function live(\Traversable $photos): array {
+		return array_values(array_filter(iterator_to_array($photos, false), static fn (TripPhoto $photo): bool => !$photo->deleted));
+	}
+
+	/** @return list<TripPhoto> the stop's live photos (hidden ones included), ordered by id */
+	public function findLiveByStop(string $userId, string $stopId): array {
+		return self::live($this->findBy(['userId' => $userId, 'stopId' => $stopId], ['id' => \SortDirection::Ascending]));
 	}
 
 	/**

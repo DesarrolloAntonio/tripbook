@@ -148,7 +148,18 @@ namespace OCA\Tripbook;
  *     takenAt: ?string,
  *     latitude: ?float,
  *     longitude: ?float,
+ *     stopId: ?string,
  *     hidden: bool,
+ * }
+ *
+ * @psalm-type TripbookSyncStop = array{
+ *     id: string,
+ *     version: int,
+ *     deleted: bool,
+ *     createdAt: string,
+ *     updatedAt: string,
+ *     tripId: string,
+ *     name: ?string,
  * }
  *
  * @psalm-type TripbookTrip = TripbookSyncTrip&array{
@@ -193,6 +204,7 @@ namespace OCA\Tripbook;
  *         photos: list<TripbookSyncPhoto>,
  *         categories: list<TripbookSyncCategory>,
  *         trips: list<TripbookSyncTrip>,
+ *         stops: list<TripbookSyncStop>,
  *         tripPhotos: list<TripbookSyncTripPhoto>,
  *         travel: list<TripbookSyncTravel>,
  *         settings: ?TripbookSyncSettings,
@@ -204,6 +216,7 @@ namespace OCA\Tripbook;
  *         photos: list<string>,
  *         categories: list<string>,
  *         trips: list<string>,
+ *         stops: list<string>,
  *         tripPhotos: list<string>,
  *     },
  * }

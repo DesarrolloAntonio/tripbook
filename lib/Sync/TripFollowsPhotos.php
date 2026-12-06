@@ -11,8 +11,8 @@ use OCA\Tripbook\Db\Trip;
 use OCA\Tripbook\Db\TripRepository;
 
 /**
- * A trip follows its photos: every change of them stamps the trip with the change's version, so
- * the trip reappears in pull. The trip's own fields change only when a photo change touches
+ * A trip follows its photos and its stops: every change of them stamps the trip with the
+ * change's version, so the trip reappears in pull. The trip's own fields change only when a photo change touches
  * them: the cover photo left the trip, or the first import tells where the photos came from.
  */
 final class TripFollowsPhotos {

@@ -16,4 +16,5 @@ enum EntityType: string {
 	case Category = 'category';
 	case Trip = 'trip';
 	case TripPhoto = 'tripPhoto';
+	case Stop = 'stop';
 }
