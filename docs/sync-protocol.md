@@ -264,7 +264,9 @@ server stores the result of every handled mutation for **30 days** and answers a
 with that **original result** (`status`, `version`, `reason`, `conflictFields`, `server`
 exactly as first returned, so a lost `conflict`, `duplicate` or `validation` is not lost)
 plus `replayed: true`. `server` is the row as it was then, not the current row: the next
-pull brings any later change. When the stored result is gone (handled more than 30 days
+pull brings any later change. One exception keeps the stored results small: the replay of
+an `applied` mutation whose result is larger than 8 kB (a place with a long description)
+has its `status` and `version` but `server: null`; take the row from the next pull. When the stored result is gone (handled more than 30 days
 ago, or the client was forgotten, see [Retention](#retention)), the answer is `applied` /
 `already_applied` with `version: null` and `server: null`, also with `replayed: true`: the
 client cannot learn the outcome any more and must re-read the entity from the next pull.

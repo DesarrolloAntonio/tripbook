@@ -181,6 +181,16 @@ final class PushServiceTest extends TestCase {
 		}
 	}
 
+	public function testTheReplayOfALargeAppliedResultComesWithoutItsRow(): void {
+		$batch = [self::mutation(1, 'place', Uuid::v7(), ['name' => 'A', 'description' => str_repeat('long ', 2000)])];
+
+		$first = $this->push->push($this->userId, $this->clientId, $batch)['results'][0];
+		$replay = $this->push->push($this->userId, $this->clientId, $batch)['results'][0];
+
+		$this->assertNotNull($first['server']);
+		$this->assertSame(['applied', $first['version'], null, true], [$replay['status'], $replay['version'], $replay['server'], $replay['replayed']]);
+	}
+
 	public function testLostResponseReplaysTheOriginalConflictDuplicateAndValidation(): void {
 		$place = Uuid::v7();
 		$collection = Uuid::v7();
