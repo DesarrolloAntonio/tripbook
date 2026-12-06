@@ -18,7 +18,8 @@ use OCA\Tripbook\Sync\VersionClock;
 use OCP\IDBConnection;
 
 /**
- * Per-user settings: the home point (origin of travel times) and the Files folder of photos.
+ * Per-user settings: the home point (origin of travel times), the Files folder of photos and how
+ * near a place must be to a stop of a trip to be suggested as its place.
  *
  * Settings live in the user's state row and sync like an entity: a change takes the next
  * version of the user's clock and stores it as `settings_version`, which is how pull knows
@@ -32,6 +33,8 @@ use OCP\IDBConnection;
  */
 final class SettingsService {
 	public const int MAX_LENGTH = 255;
+	public const int MATCH_RADIUS_MIN = 50;
+	public const int MATCH_RADIUS_MAX = 5000;
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
@@ -55,7 +58,8 @@ final class SettingsService {
 	}
 
 	/**
-	 * Changes the settings present in $changes ("home": object or null, "photoFolder": string);
+	 * Changes the settings present in $changes ("home": object or null, "photoFolder": string,
+	 * "matchRadiusM": integer);
 	 * absent keys stay as they are. Returns the settings after the change.
 	 *
 	 * @param array<string, mixed> $changes
@@ -94,6 +98,10 @@ final class SettingsService {
 				$state->photoFolder = $valid['photoFolder'];
 				$changed = true;
 			}
+			if (isset($valid['matchRadiusM']) && $state->matchRadiusM !== $valid['matchRadiusM']) {
+				$state->matchRadiusM = $valid['matchRadiusM'];
+				$changed = true;
+			}
 
 			if (!$changed) {
 				$this->connection->rollBack();
@@ -123,8 +131,8 @@ final class SettingsService {
 
 	/**
 	 * @param array<string, mixed> $changes
-	 * @return array{home?: array{lat?: float, lon?: float, label?: ?string}, photoFolder?: string}
-	 *                                                                                              home is [] for "no home"
+	 * @return array{home?: array{lat?: float, lon?: float, label?: ?string}, photoFolder?: string, matchRadiusM?: int}
+	 *                                                                                                                  home is [] for "no home"
 	 * @throws ValidationFailed
 	 */
 	private static function validate(array $changes): array {
@@ -141,6 +149,11 @@ final class SettingsService {
 				$folder = self::photoFolder($value, $errors);
 				if ($folder !== null) {
 					$valid['photoFolder'] = $folder;
+				}
+			} elseif ($key === 'matchRadiusM') {
+				$radius = self::matchRadius($value, $errors);
+				if ($radius !== null) {
+					$valid['matchRadiusM'] = $radius;
 				}
 			} else {
 				$errors[$key] = 'unknown setting';
@@ -212,11 +225,27 @@ final class SettingsService {
 		return $value;
 	}
 
-	/** @return TripbookSyncSettings */
-	private static function toArray(UserState $state): array {
+	/**
+	 * @param array<string, string> $errors
+	 * @param-out array<string, string> $errors
+	 */
+	private static function matchRadius(mixed $value, array &$errors): ?int {
+		if (!is_int($value) || $value < self::MATCH_RADIUS_MIN || $value > self::MATCH_RADIUS_MAX) {
+			$errors['matchRadiusM'] = 'must be an integer between ' . self::MATCH_RADIUS_MIN . ' and ' . self::MATCH_RADIUS_MAX;
+			return null;
+		}
+		return $value;
+	}
+
+	/**
+	 * The settings as clients get them, from REST and in pulls.
+	 *
+	 * @return TripbookSyncSettings
+	 */
+	public static function toArray(UserState $state): array {
 		$home = $state->hasHome()
 			? ['lat' => $state->homeLat, 'lon' => $state->homeLon, 'label' => $state->homeLabel]
 			: null;
-		return ['home' => $home, 'photoFolder' => $state->photoFolder, 'version' => $state->settingsVersion];
+		return ['home' => $home, 'photoFolder' => $state->photoFolder, 'matchRadiusM' => $state->matchRadiusM, 'version' => $state->settingsVersion];
 	}
 }

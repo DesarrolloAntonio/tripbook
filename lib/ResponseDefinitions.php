@@ -208,6 +208,7 @@ namespace OCA\Tripbook;
  * @psalm-type TripbookSyncSettings = array{
  *     home: ?array{lat: float, lon: float, label: ?string},
  *     photoFolder: string,
+ *     matchRadiusM: int,
  *     version: int,
  * }
  *

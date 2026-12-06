@@ -77,7 +77,7 @@ Response:
       "name": "Restaurants", "icon": "silverware-fork-knife", "color": "red"
     }],
     "travel": [{"placeId": "019a7c1e-5b2d-7c3e-9f00-1a2b3c4d5e6f", "durationS": 3600, "distanceM": 90000, "status": "ok", "version": 6}],
-    "settings": {"home": {"lat": 40.25, "lon": -3.75, "label": null}, "photoFolder": "Tripbook", "version": 7}
+    "settings": {"home": {"lat": 40.25, "lon": -3.75, "label": null}, "photoFolder": "Tripbook", "matchRadiusM": 300, "version": 7}
   },
   "deleted": {"places": ["019b0000-0000-7000-8000-000000000003"], "collections": [], "memberships": [], "photos": [], "categories": []}
 }
@@ -525,13 +525,15 @@ version whose sent fields were not touched meanwhile is not a conflict and succe
 ### Settings
 
 `GET /settings` returns `{"home": {"lat", "lon", "label"} | null, "photoFolder": "Tripbook",
-"version": 0}`; `version` is the sync version of the last change (`0` if never changed), and
+"matchRadiusM": 300, "version": 0}`; `version` is the sync version of the last change (`0` if never changed), and
 the same object is sent in pulls. `PUT /settings` changes the keys present (`home`: an
-object or `null` to clear it; `photoFolder`) and leaves the others; `version` in the body is
+object or `null` to clear it; `photoFolder`; `matchRadiusM`) and leaves the others; `version` in the body is
 ignored. Rules: `lat` -90..90, `lon` -180..180 (numbers, rounded to 7 decimals like place
 coordinates), `label` null or at most 255
 characters; `photoFolder` a relative path of at most 255 characters whose `/`-separated
-segments are not empty, `.` or `..` (so no leading or trailing `/`). A change takes a new
+segments are not empty, `.` or `..` (so no leading or trailing `/`); `matchRadiusM` an integer
+from 50 to 5000, the metres within which a place is suggested as the place of a stop (see
+[Trips](#trips)). A change takes a new
 version of the user's clock; a request that changes nothing does not. Changing
 `photoFolder` does not move existing photo files: they stay where they are (photo rows keep
 pointing to them by file id) and only later uploads go to the new folder.

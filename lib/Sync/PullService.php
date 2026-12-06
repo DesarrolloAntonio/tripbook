@@ -17,9 +17,10 @@ use OCA\Tripbook\Db\Travel;
 use OCA\Tripbook\Db\TravelRepository;
 use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
-use OCA\Tripbook\Db\UserState;
 use OCA\Tripbook\Db\UserStateRepository;
+use OCA\Tripbook\ResponseDefinitions;
 use OCA\Tripbook\Service\PhotoFiles;
+use OCA\Tripbook\Service\SettingsService;
 use OCP\IDBConnection;
 
 /**
@@ -35,12 +36,12 @@ use OCP\IDBConnection;
  *
  * @psalm-type Row = array<string, mixed>
  * @psalm-type TravelRow = array{placeId: string, durationS: ?int, distanceM: ?int, status: string, version: int}
- * @psalm-type Settings = array{home: array{lat: float, lon: float, label: ?string}|null, photoFolder: string, version: int}
+ * @psalm-import-type TripbookSyncSettings from ResponseDefinitions
  * @psalm-type PullPage = array{
  *     cursor: int,
  *     hasMore: bool,
  *     reset: bool,
- *     changes: array{places: list<Row>, collections: list<Row>, memberships: list<Row>, photos: list<Row>, categories: list<Row>, trips: list<Row>, stops: list<Row>, tripPhotos: list<Row>, travel: list<TravelRow>, settings: Settings|null},
+ *     changes: array{places: list<Row>, collections: list<Row>, memberships: list<Row>, photos: list<Row>, categories: list<Row>, trips: list<Row>, stops: list<Row>, tripPhotos: list<Row>, travel: list<TravelRow>, settings: TripbookSyncSettings|null},
  *     deleted: array{places: list<string>, collections: list<string>, memberships: list<string>, photos: list<string>, categories: list<string>, trips: list<string>, stops: list<string>, tripPhotos: list<string>}
  * }
  */
@@ -205,7 +206,7 @@ final class PullService {
 		}
 
 		if ($withSettings && $state !== null && $settingsVersion <= $top) {
-			$page['changes']['settings'] = self::settingsToArray($state);
+			$page['changes']['settings'] = SettingsService::toArray($state);
 		}
 
 		// 4. A purge that committed while we read may have removed tombstones this client
@@ -259,14 +260,6 @@ final class PullService {
 			'status' => $travel->status,
 			'version' => $travel->version,
 		];
-	}
-
-	/** @return Settings */
-	private static function settingsToArray(UserState $state): array {
-		$home = $state->hasHome()
-			? ['lat' => $state->homeLat, 'lon' => $state->homeLon, 'label' => $state->homeLabel]
-			: null;
-		return ['home' => $home, 'photoFolder' => $state->photoFolder, 'version' => $state->settingsVersion];
 	}
 
 	/** @return PullPage */

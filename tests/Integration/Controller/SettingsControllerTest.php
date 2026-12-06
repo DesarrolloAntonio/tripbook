@@ -16,7 +16,7 @@ final class SettingsControllerTest extends OcsHttpTestCase {
 	public function testDefaultsWithoutAnyWrite(): void {
 		$response = $this->request('GET', '/settings');
 		$this->assertSame(200, $response['status']);
-		$this->assertSame(['home' => null, 'photoFolder' => 'Tripbook', 'version' => 0], $response['data']);
+		$this->assertSame(['home' => null, 'photoFolder' => 'Tripbook', 'matchRadiusM' => 300, 'version' => 0], $response['data']);
 	}
 
 	public function testSettingsChangeBumpsSettingsVersion(): void {
@@ -49,6 +49,18 @@ final class SettingsControllerTest extends OcsHttpTestCase {
 
 		$next = $this->request('POST', '/places', ['name' => 'Otro']);
 		$this->assertGreaterThan($cleared['data']['version'], $next['data']['version'], 'the clock keeps growing');
+	}
+
+	public function testTheRadiusToMatchStopsIsThreeHundredMetresUntilChanged(): void {
+		$this->assertSame(300, $this->request('GET', '/settings')['data']['matchRadiusM']);
+
+		$changed = $this->request('PUT', '/settings', ['matchRadiusM' => 500]);
+		$this->assertSame(200, $changed['status'], json_encode($changed['data']));
+		$this->assertSame(500, $changed['data']['matchRadiusM']);
+		$this->assertGreaterThan(0, $changed['data']['version']);
+
+		$same = $this->request('PUT', '/settings', ['matchRadiusM' => 500]);
+		$this->assertSame($changed['data'], $same['data'], 'no change, no new version');
 	}
 
 	public function testOnlyAnotherPositionOfTheHomeHasTheDrivesComputedAgain(): void {
@@ -101,6 +113,10 @@ final class SettingsControllerTest extends OcsHttpTestCase {
 			'folder trailing slash' => [['photoFolder' => 'a/'], 'photoFolder'],
 			'folder too long' => [['photoFolder' => str_repeat('a', 256)], 'photoFolder'],
 			'folder not string' => [['photoFolder' => 3], 'photoFolder'],
+			'radius too small' => [['matchRadiusM' => 49], 'matchRadiusM'],
+			'radius too large' => [['matchRadiusM' => 5001], 'matchRadiusM'],
+			'radius not an integer' => [['matchRadiusM' => 300.5], 'matchRadiusM'],
+			'radius as text' => [['matchRadiusM' => '300'], 'matchRadiusM'],
 			'unknown key' => [['theme' => 'dark'], 'theme'],
 		];
 	}

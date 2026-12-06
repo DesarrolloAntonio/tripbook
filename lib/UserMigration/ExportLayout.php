@@ -58,7 +58,7 @@ final class ExportLayout {
 	public const string COVER_PHOTO_ID = 'coverPhotoId';
 
 	/** The settings that are exported and imported. */
-	public const array SETTINGS_KEYS = ['home', 'photoFolder'];
+	public const array SETTINGS_KEYS = ['home', 'photoFolder', 'matchRadiusM'];
 
 	public static function entities(EntityType $type): string {
 		return self::ROOT . $type->value . 's.json';
