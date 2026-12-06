@@ -33,3 +33,12 @@ export function dayNumber(first: string, date: string): number {
 	const DAY_MS = 86_400_000
 	return Math.round((asDate(date).getTime() - asDate(first).getTime()) / DAY_MS) + 1
 }
+
+/**
+ * "10:05 AM – 11:30 AM" in the user's locale, one time when both fall in the same minute.
+ * The times are the camera's local ones (no zone), so they are shown as they were written.
+ */
+export function formatTimeRange(first: string, last: string, locale = getCanonicalLocale()): string {
+	const format = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' })
+	return format.formatRange(new Date(`${first}Z`), new Date(`${last}Z`))
+}

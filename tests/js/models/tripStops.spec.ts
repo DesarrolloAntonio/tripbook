@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { daysWithStops, stopsOf, straightRoute, tripFigures } from '../../../src/models/tripStops.ts'
+import { daysWithStops, photosAsShown, stopsOf, straightRoute, tripFigures } from '../../../src/models/tripStops.ts'
 import { aStop, aTripPhoto } from '../fixtures.ts'
 
 const geysir = aStop({ id: 'geysir', name: 'Geysir' })
@@ -81,6 +81,20 @@ describe('daysWithStops', () => {
 		const orphan = photoAt('orphan', 'gone', '2026-08-12T10:00:00')
 
 		expect(daysWithStops([], [orphan])).toEqual([{ date: '2026-08-12', stops: [], loose: [orphan] }])
+	})
+})
+
+describe('photosAsShown', () => {
+	it('goes through each day: its stops first, then its loose photos', () => {
+		const photos = [
+			photoAt('loose', null, '2026-08-12T08:00:00'),
+			photoAt('a', 'geysir', '2026-08-12T10:00:00'),
+			photoAt('b', 'gullfoss', '2026-08-13T10:00:00'),
+		]
+
+		const shown = photosAsShown(daysWithStops(stopsOf([geysir, gullfoss], photos), photos))
+
+		expect(shown.map((photo) => photo.id)).toEqual(['a', 'loose', 'b'])
 	})
 })
 

@@ -95,6 +95,11 @@ export function daysWithStops(stops: TripStop[], photos: TripPhoto[]): StopDay[]
 		.filter((day) => day.stops.length > 0 || day.loose.length > 0)
 }
 
+/** The photos in the order the days show them: each stop of a day, then its loose photos. */
+export function photosAsShown(days: StopDay[]): TripPhoto[] {
+	return days.flatMap((day) => [...day.stops.flatMap((stop) => stop.photos), ...day.loose])
+}
+
 function positions(stops: TripStop[]): LatLon[] {
 	return stops.map((stop) => stop.position).filter((position) => position !== null)
 }

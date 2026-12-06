@@ -14,10 +14,12 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import TripIcon from 'vue-material-design-icons/BagSuitcaseOutline.vue'
 import PhotoLightbox from '../components/PhotoLightbox.vue'
 import TripDays from '../components/TripDays.vue'
+import TripFigures from '../components/TripFigures.vue'
 import TripHeader from '../components/TripHeader.vue'
 import TripMap from '../components/TripMap.vue'
+import { useStopEditing } from '../composables/useStopEditing.ts'
+import { useTripStops } from '../composables/useTripStops.ts'
 import { logger } from '../logger.ts'
-import { groupByDay } from '../models/trip.ts'
 import { reportError } from '../reportError.ts'
 import { RouteName } from '../routeNames.ts'
 import { useSettingsStore } from '../stores/settings.ts'
@@ -36,8 +38,8 @@ const previewMissing = ref(false)
 const lightboxIndex = ref<number | null>(null)
 
 const trip = computed(() => trips.current?.id === route.params.tripId ? trips.current : null)
-/** The visible photos in the order of the days: the lightbox browses them like that. */
-const browsed = computed(() => groupByDay(trip.value?.photos ?? []).flatMap((day) => day.photos))
+const { days, browsed, figures } = useTripStops(trip)
+const { renameStop, mergeStops } = useStopEditing()
 
 watch(() => route.params.tripId, async (tripId) => {
 	if (typeof tripId !== 'string') {
@@ -101,13 +103,19 @@ async function remove(): Promise<void> {
 				:photos="trip.photos"
 				@rename="rename"
 				@delete="remove" />
+			<TripFigures :figures="figures" />
 			<TripMap :photos="trip.photos" :styleUrl="mapStyleUrl" @open="openPhoto" />
 			<NcNoteCard v-if="previewMissing" type="info">
 				{{ heicPreviews
 					? t('tripbook', 'Nextcloud could not make a preview of some photos, so those are not shown. The Nextcloud log tells why.')
 					: t('tripbook', 'This server makes no previews of HEIC photos (the format of iPhones), so those are not shown. An administrator can turn them on by enabling the HEIC preview provider of Nextcloud.') }}
 			</NcNoteCard>
-			<TripDays :photos="trip.photos" @open="openPhoto" @missing="previewMissing = true" />
+			<TripDays
+				:days="days"
+				@open="openPhoto"
+				@missing="previewMissing = true"
+				@renameStop="renameStop"
+				@mergeStops="mergeStops" />
 			<NcEmptyContent
 				v-if="browsed.length === 0"
 				:name="t('tripbook', 'No photos in this trip')"

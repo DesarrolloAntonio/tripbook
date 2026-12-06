@@ -3,12 +3,14 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import { showError } from '@nextcloud/dialogs'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import TripDays from '../../../src/components/TripDays.vue'
 import TripView from '../../../src/views/TripView.vue'
-import { deleteTrip, getTrip, getTripRoute, listTrips, nameStops } from '../../../src/api/trips.ts'
+import { deleteTrip, getTrip, getTripRoute, listTrips, mergeStops, nameStops, renameStop } from '../../../src/api/trips.ts'
 import { routes } from '../../../src/router.ts'
 import { aStop, aTrip, aTripPhoto } from '../fixtures.ts'
 
@@ -50,7 +52,34 @@ describe('TripView', () => {
 		expect(getTrip).toHaveBeenCalledWith('trip-1')
 		expect(wrapper.get('h2').text()).toBe('Iceland')
 		expect(wrapper.get('h3').text()).toBe('Day 1 · Wed, Aug 12')
+		expect(wrapper.get('h4').text()).toBe('Geysir')
+		expect(wrapper.get('.trip-figures').text()).toContain('1 stop')
 		expect(wrapper.findAll('.trip-photo-tile')).toHaveLength(1)
+	})
+
+	it('renames a stop of the trip', async () => {
+		vi.mocked(getTrip).mockResolvedValue({ ...aTrip({ id: 'trip-1' }), stops: [aStop({ id: 's1', name: 'Geysir' })], photos: [aTripPhoto({ id: 'p1', stopId: 's1' })] })
+		vi.mocked(renameStop).mockResolvedValue(aStop({ id: 's1', name: 'Strokkur', version: 2 }))
+		const { wrapper } = await mountTrip()
+
+		await wrapper.get('button[aria-label="Edit Name of the stop"]').trigger('click')
+		await wrapper.get('.trip-stop input').setValue('Strokkur')
+		await wrapper.get('.trip-stop form').trigger('submit')
+		await flushPromises()
+
+		expect(renameStop).toHaveBeenCalledWith('s1', 'Strokkur', 1)
+		expect(wrapper.get('h4').text()).toBe('Strokkur')
+	})
+
+	it('tells when a stop could not be merged', async () => {
+		vi.mocked(getTrip).mockResolvedValue({ ...aTrip({ id: 'trip-1' }), stops: [aStop({ id: 's1' })], photos: [aTripPhoto({ id: 'p1', stopId: 's1' })] })
+		vi.mocked(mergeStops).mockRejectedValue(new Error('down'))
+		const { wrapper } = await mountTrip()
+
+		wrapper.getComponent(TripDays).vm.$emit('mergeStops', 's1', 's0')
+		await flushPromises()
+
+		expect(showError).toHaveBeenCalledWith('Could not merge the stops')
 	})
 
 	it('says so when the trip does not exist', async () => {
