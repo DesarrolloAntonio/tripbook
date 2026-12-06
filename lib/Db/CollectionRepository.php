@@ -7,7 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Db;
 
-use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCA\Tripbook\Service\SearchText;
 
 /**
  * @template-extends SyncRepository<Collection>
@@ -16,31 +16,20 @@ final class CollectionRepository extends SyncRepository {
 	public const string entityClass = Collection::class;
 
 	/**
-	 * The user's live collections ordered by name then id, one page. $search is a
-	 * case-insensitive substring of the name or description.
+	 * The user's live collections ordered by name then id, one page. $search is a substring of
+	 * the name or description, however capitalised or accented. Text is compared in PHP: the
+	 * databases do not agree on it.
 	 *
 	 * @return list<Collection>
 	 */
 	public function search(string $userId, ?string $search, int $limit, int $offset): array {
-		$qb = $this->connection->getQueryBuilder();
-		$qb->select('id')
-			->from($this->getTableName())
-			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
-			->andWhere($qb->expr()->eq('deleted', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)))
-			->orderBy('name', 'ASC')
-			->addOrderBy('id', 'ASC')
-			->setFirstResult($offset)
-			->setMaxResults($limit);
+		$collections = $this->findAllLive($userId);
 		if ($search !== null && $search !== '') {
-			$pattern = $qb->createNamedParameter('%' . $this->connection->escapeLikeParameter($search) . '%');
-			$qb->andWhere($qb->expr()->orX(
-				$qb->expr()->iLike('name', $pattern),
-				$qb->expr()->iLike('description', $pattern),
+			$collections = array_values(array_filter(
+				$collections,
+				static fn (Collection $collection): bool => SearchText::mentions($collection->name, $search) || SearchText::mentions($collection->description, $search),
 			));
 		}
-		$result = $qb->executeQuery();
-		$ids = array_map(strval(...), $result->fetchFirstColumn());
-		$result->closeCursor();
-		return $this->findInOrder($userId, $ids);
+		return array_slice(SearchText::sortedByName($collections, static fn (Collection $collection): string => $collection->name), $offset, $limit);
 	}
 }

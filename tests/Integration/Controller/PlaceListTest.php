@@ -150,6 +150,24 @@ final class PlaceListTest extends OcsHttpTestCase {
 		}
 	}
 
+	public function testNamesSortAndAreFoundAsAPersonReadsThemOnEveryDatabase(): void {
+		foreach (['Zaragoza', 'avila', 'Écija', 'Ávila', 'burgos'] as $name) {
+			$this->createPlace($name);
+		}
+		$this->createPlace('Toledo', ['locationText' => 'Castilla-La Mancha', 'description' => 'La ciudad de las tres culturas, junto al Tajo. CAFÉ en Zocodover.']);
+
+		$names = $this->list('?sort=name')['names'];
+		$this->assertSame(['burgos', 'Écija', 'Toledo', 'Zaragoza'], array_slice($names, 2));
+		$this->assertEqualsCanonicalizing(['avila', 'Ávila'], array_slice($names, 0, 2));
+		$this->assertSame(array_reverse(array_slice($names, 2)), array_slice($this->list('?sort=name&order=desc')['names'], 0, 4));
+		$this->assertSame(['burgos', 'Écija'], $this->list('?sort=name&limit=2&offset=2')['names'], 'pages are cut after sorting');
+
+		$this->assertEqualsCanonicalizing(['avila', 'Ávila'], $this->list('?search=' . rawurlencode('ÁVILA'))['names']);
+		$this->assertEqualsCanonicalizing(['avila', 'Ávila'], $this->list('?search=avila')['names'], 'accents do not matter');
+		$this->assertSame(['Toledo'], $this->list('?search=' . rawurlencode('café'))['names'], 'description');
+		$this->assertSame(['Toledo'], $this->list('?search=MANCHA')['names'], 'location text');
+	}
+
 	public function testItemIncludesTravel(): void {
 		$this->createPlace('Known', [], 1800, Travel::OK);
 		$this->createPlace('Unknown');

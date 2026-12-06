@@ -2560,7 +2560,7 @@
                     {
                         "name": "search",
                         "in": "query",
-                        "description": "Case-insensitive text found in the name or description",
+                        "description": "Text found, whatever its case and accents, in the name or description",
                         "schema": {
                             "type": "string",
                             "nullable": true,
@@ -5678,7 +5678,7 @@
                     {
                         "name": "search",
                         "in": "query",
-                        "description": "Case-insensitive text found in the name, location text or description",
+                        "description": "Text found, whatever its case and accents, in the name, location text or description",
                         "schema": {
                             "type": "string",
                             "nullable": true,

@@ -29,6 +29,10 @@ final class CollectionMembershipControllerTest extends OcsHttpTestCase {
 		$this->assertSame(['Sur', 'Zona'], $names($this->request('GET', '/collections')));
 		$this->assertSame(['Zona'], $names($this->request('GET', '/collections?search=MONTA')));
 		$this->assertSame(['Zona'], $names($this->request('GET', '/collections?limit=1&offset=1')));
+		$this->request('POST', '/collections', ['name' => 'álava']);
+		$this->assertSame(['álava', 'Sur', 'Zona'], $names($this->request('GET', '/collections')), 'by name as a person reads it, on every database');
+		$this->assertSame(['álava'], $names($this->request('GET', '/collections?search=ALAVA')));
+		$this->assertSame(['Zona'], $names($this->request('GET', '/collections?search=' . rawurlencode('MONTAÑA'))));
 
 		$this->assertSame(404, $this->request('GET', '/collections/' . $id, null, [], $this->otherUserId)['status']);
 		$this->assertSame(200, $this->request('DELETE', '/collections/' . $id)['status']);
