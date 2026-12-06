@@ -36,7 +36,7 @@ class WikiClient {
 
 	/**
 	 * @param string $lang Wikipedia language edition tried first; the admin's fallback language second
-	 * @param float|null $lat with $lon: prefer the article located near these coordinates
+	 * @param float|null $lat with $lon: where the place is; an article located farther than NEARBY_RADIUS_KM is not about it
 	 */
 	public function lookup(string $query, string $lang, ?float $lat, ?float $lon): ?Facts {
 		$fallback = $this->config->getValueString(Application::APP_ID, ConfigLexicon::WIKIPEDIA_FALLBACK_LANG, ConfigLexicon::WIKIPEDIA_FALLBACK_LANG_DEFAULT);
@@ -53,7 +53,7 @@ class WikiClient {
 	}
 
 	private function findPage(string $query, string $lang, ?float $lat, ?float $lon): ?WikipediaPage {
-		$firstPage = null;
+		$unlocated = null;
 		foreach ($this->searchArticleKeys($query, $lang) as $key) {
 			$page = $this->fetchPage($key, $lang);
 			if ($page === null) {
@@ -65,9 +65,13 @@ class WikiClient {
 			if ($page->isWithinKm($lat, $lon, self::NEARBY_RADIUS_KM)) {
 				return $page;
 			}
-			$firstPage ??= $page;
+			// An article located elsewhere is about another place of that name; one without a
+			// position cannot be told apart, and is taken when no article is nearby.
+			if (!$page->isLocated()) {
+				$unlocated ??= $page;
+			}
 		}
-		return $firstPage;
+		return $unlocated;
 	}
 
 	/** @return list<string> URL keys of the articles that match, best match first */
