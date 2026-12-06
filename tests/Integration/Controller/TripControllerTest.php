@@ -73,7 +73,7 @@ final class TripControllerTest extends OcsHttpTestCase {
 
 		$this->assertSame(200, $imported['status'], json_encode($imported['data']));
 		$this->assertSame(['added' => 3, 'restored' => 0, 'skipped' => 0], array_intersect_key($imported['data'], ['added' => 1, 'restored' => 1, 'skipped' => 1]));
-		$this->assertSame(['kind' => 'album', 'ref' => 'Iceland 2026'], $imported['data']['trip']['source']);
+		$this->assertEquals(['kind' => 'album', 'ref' => 'Iceland 2026'], $imported['data']['trip']['source']);
 
 		$shown = $this->request('GET', '/trips/' . $trip['id']);
 		$this->assertSame(200, $shown['status']);

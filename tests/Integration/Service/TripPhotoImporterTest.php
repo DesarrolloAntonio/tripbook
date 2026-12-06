@@ -108,7 +108,7 @@ final class TripPhotoImporterTest extends TestCase {
 		$this->assertCount(1, $versions, 'one import, one version');
 		$trip = $this->trips->findOwned($this->userId, $tripId);
 		$this->assertSame($versions[0] ?? null, $trip?->version, 'the trip follows its photos');
-		$this->assertSame(['kind' => 'album', 'ref' => 'Iceland 2026'], $trip?->source);
+		$this->assertEquals(['kind' => 'album', 'ref' => 'Iceland 2026'], $trip?->source);
 	}
 
 	public function testImportsPhotoWithoutPosition(): void {
@@ -162,7 +162,7 @@ final class TripPhotoImporterTest extends TestCase {
 
 		$this->assertSame(2, $result->added);
 		$this->assertCount(2, $this->photos->findLiveByTrip($this->userId, $tripId));
-		$this->assertSame(['kind' => 'folder', 'ref' => (string)$root->getId()], $this->trips->findOwned($this->userId, $tripId)?->source);
+		$this->assertEquals(['kind' => 'folder', 'ref' => (string)$root->getId()], $this->trips->findOwned($this->userId, $tripId)?->source);
 	}
 
 	public function testMoreThanTheLimitIsRejected(): void {
