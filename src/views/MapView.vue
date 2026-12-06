@@ -28,7 +28,7 @@ const router = useRouter()
 const places = usePlacesStore()
 const settings = useSettingsStore()
 const { filter, collectionFixed } = usePlaceFilterEditing()
-const { initial, remember, withPosition } = useMapPosition()
+const { initial, requested, remember, withPosition } = useMapPosition()
 useRoutePlaceQuery('map')
 
 const home = computed(() => settings.settings?.home ?? undefined)
@@ -76,6 +76,7 @@ function openPlace(id: string): Promise<unknown> {
 				:home="home"
 				:styleUrl="settings.config.mapStyleUrl"
 				:initialPosition="initial"
+				:lookAt="requested"
 				@select="openPlace"
 				@move="remember" />
 		</div>

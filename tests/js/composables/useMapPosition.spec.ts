@@ -82,6 +82,15 @@ describe('useMapPosition', () => {
 		expect(position.withPosition({ category: 'hotel' })).toEqual({ category: 'hotel', lat: '41.00000', lon: '-4.00000', z: '7.00' })
 	})
 
+	it('follows the position of the URL, which Back, Forward and "Show on map" change', async () => {
+		const { router, position } = await setup('/map')
+		expect(position.requested.value).toBeNull()
+
+		await router.push('/map/place/p1?lat=43.3&lon=-8.4&z=12')
+
+		expect(position.requested.value).toEqual({ lat: 43.3, lon: -8.4, zoom: 12 })
+	})
+
 	it('leaves the query alone when the URL has no position', async () => {
 		const { position } = await setup('/map')
 

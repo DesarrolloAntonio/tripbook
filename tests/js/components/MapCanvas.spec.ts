@@ -27,6 +27,7 @@ const fake = vi.hoisted(() => ({
 		sources: Map<string, { data: unknown, setData: (data: unknown) => void, getClusterExpansionZoom: (id: number) => Promise<number> }>
 		fitBounds: (bounds: unknown, options: unknown) => void
 		easeTo: (options: unknown) => void
+		jumpTo: (options: unknown) => void
 		addControl: Mock
 		remove: () => void
 	}>,
@@ -56,6 +57,7 @@ vi.mock('maplibre-gl', () => {
 		layers: string[] = []
 		fitBounds = vi.fn()
 		easeTo = vi.fn()
+		jumpTo = vi.fn()
 		remove = vi.fn()
 		addControl = vi.fn()
 		getCanvas = () => ({ style: {} })
@@ -315,6 +317,22 @@ describe('MapCanvas', () => {
 
 		expect(currentMap().options).toMatchObject({ center: [-4, 41], zoom: 7 })
 		expect(currentMap().fitBounds).not.toHaveBeenCalled()
+	})
+
+	it('goes where it is told to look afterwards, e.g. to a place shown on the map', async () => {
+		const wrapper = await mountCanvas({ initialPosition: { lat: 41, lon: -4, zoom: 7 }, lookAt: { lat: 41, lon: -4, zoom: 7 } })
+
+		await wrapper.setProps({ lookAt: { lat: 43.3, lon: -8.4, zoom: 12 } })
+
+		expect(currentMap().jumpTo).toHaveBeenCalledWith({ center: [-8.4, 43.3], zoom: 12 })
+	})
+
+	it('stays put when told to look where it already looks: its own position coming back', async () => {
+		const wrapper = await mountCanvas({ initialPosition: { lat: 41, lon: -4, zoom: 7 }, lookAt: null })
+
+		await wrapper.setProps({ lookAt: { lat: 40.500001, lon: -3.5, zoom: 6 } })
+
+		expect(currentMap().jumpTo).not.toHaveBeenCalled()
 	})
 
 	it('fits the places with padding when there is no position', async () => {

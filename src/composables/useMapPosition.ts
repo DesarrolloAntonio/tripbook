@@ -6,6 +6,7 @@
 import type { LocationQueryRaw } from 'vue-router'
 import type { MapPosition } from '../models/mapPosition.ts'
 
+import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { logger } from '../logger.ts'
 import { initialMapPosition, MAP_POSITION_STORAGE_KEY, parseMapPositionQuery, toMapPositionQuery } from '../models/mapPosition.ts'
@@ -36,6 +37,12 @@ export function useMapPosition() {
 	/** Read once: later changes come from the map itself. Null means "fit the places". */
 	const initial = initialMapPosition(route.query, readSavedPosition())
 
+	/**
+	 * The position of the URL: where the map is to look when something else than the map
+	 * changes it ("Show on map", Back and Forward).
+	 */
+	const requested = computed(() => parseMapPositionQuery(route.query))
+
 	function remember(position: MapPosition): Promise<unknown> {
 		savePosition(position)
 		return router.replace({ query: { ...route.query, ...toMapPositionQuery(position) } })
@@ -47,5 +54,5 @@ export function useMapPosition() {
 		return current === null ? query : { ...query, ...toMapPositionQuery(current) }
 	}
 
-	return { initial, remember, withPosition }
+	return { initial, requested, remember, withPosition }
 }
