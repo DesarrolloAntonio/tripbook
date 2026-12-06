@@ -180,6 +180,18 @@ namespace OCA\Tripbook;
  *     coordinates: list<list<float>>,
  * }
  *
+ * @psalm-type TripbookPlaceVisit = array{
+ *     tripId: string,
+ *     tripName: string,
+ *     stopId: string,
+ *     date: ?string,
+ * }
+ *
+ * @psalm-type TripbookStopPlace = array{
+ *     stop: TripbookSyncStop,
+ *     place: TripbookSyncPlace,
+ * }
+ *
  * @psalm-type TripbookTripPlaces = array{
  *     places: list<TripbookSyncPlace>,
  *     suggestions: list<array{stopId: string, placeId: string}>,

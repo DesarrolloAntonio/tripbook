@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Tests\Integration\Controller;
 
+use OCA\Tripbook\Sync\Uuid;
 use OCA\Tripbook\Tests\Integration\TripPhotoRows;
 
 final class StopControllerTest extends OcsHttpTestCase {
@@ -137,5 +138,88 @@ final class StopControllerTest extends OcsHttpTestCase {
 		$this->assertSame(400, $this->request('POST', $path, ['fromPhotoId' => $elsewhere])['status']);
 		$this->assertSame(404, $this->request('POST', $path, ['fromPhotoId' => $first], [], $this->otherUserId)['status']);
 		$this->assertCount(2, $this->request('GET', '/trips/' . $this->tripId)['data']['stops']);
+	}
+
+	/** @return array<string, mixed> */
+	private function createPlace(string $name = 'Geysir'): array {
+		$created = $this->request('POST', '/places', ['name' => $name]);
+		$this->assertSame(201, $created['status'], json_encode($created['data']));
+		/** @var array<string, mixed> */
+		return $created['data'];
+	}
+
+	public function testConfirmingThePlaceOfAStopLinksThemAndMarksThePlaceAsVisited(): void {
+		$this->photoAt(self::GEYSIR, '2026-08-12T10:00:00');
+		$stop = $this->grouped()['stops'][0];
+		$place = $this->createPlace();
+		$this->assertSame('planned', $place['status']);
+
+		$confirmed = $this->request('POST', '/stops/' . $stop['id'] . '/place', ['placeId' => $place['id']]);
+
+		$this->assertSame(200, $confirmed['status'], json_encode($confirmed['data']));
+		$this->assertSame([$place['id'], 'confirmed'], [$confirmed['data']['stop']['placeId'], $confirmed['data']['stop']['match']]);
+		$this->assertSame('visited', $confirmed['data']['place']['status']);
+		$this->assertSame($confirmed['data']['place'], $this->request('GET', '/places/' . $place['id'])['data']);
+	}
+
+	public function testConfirmingAPlaceAlreadyVisitedLeavesItAsItWas(): void {
+		$this->photoAt(self::GEYSIR, '2026-08-12T10:00:00');
+		$stop = $this->grouped()['stops'][0];
+		$place = $this->request('POST', '/places', ['name' => 'Geysir', 'status' => 'visited'])['data'];
+
+		$confirmed = $this->request('POST', '/stops/' . $stop['id'] . '/place', ['placeId' => $place['id']]);
+
+		$this->assertSame(200, $confirmed['status'], json_encode($confirmed['data']));
+		$this->assertSame($place['version'], $confirmed['data']['place']['version']);
+		$this->assertSame('confirmed', $confirmed['data']['stop']['match']);
+	}
+
+	public function testConfirmingIsRefusedForUnknownStopsAndPlacesAndChangesNothing(): void {
+		$this->photoAt(self::GEYSIR, '2026-08-12T10:00:00');
+		$stop = $this->grouped()['stops'][0];
+		$place = $this->createPlace();
+		$gone = $this->createPlace('Gone');
+		$this->request('DELETE', '/places/' . $gone['id']);
+
+		$this->assertSame(404, $this->request('POST', '/stops/' . Uuid::v7() . '/place', ['placeId' => $place['id']])['status']);
+		$this->assertSame(404, $this->request('POST', '/stops/' . $stop['id'] . '/place', ['placeId' => $gone['id']])['status']);
+		$this->assertSame(404, $this->request('POST', '/stops/' . $stop['id'] . '/place', ['placeId' => $place['id']], [], $this->otherUserId)['status']);
+		$this->assertNull($this->request('GET', '/trips/' . $this->tripId)['data']['stops'][0]['placeId']);
+		$this->assertSame('planned', $this->request('GET', '/places/' . $place['id'])['data']['status']);
+	}
+
+	public function testAPlaceTellsTheTripsItWasVisitedInTheLatestFirst(): void {
+		$place = $this->createPlace();
+		$this->photoAt(self::GEYSIR, '2026-08-12T10:00:00');
+		$first = $this->grouped()['stops'][0];
+		$later = $this->createTrip();
+		$this->photoAt(self::GEYSIR, '2027-06-01T09:00:00', $later);
+		$second = $this->grouped($later)['stops'][0];
+		$this->request('POST', '/stops/' . $first['id'] . '/place', ['placeId' => $place['id']]);
+		$this->request('POST', '/stops/' . $second['id'] . '/place', ['placeId' => $place['id']]);
+		$path = '/places/' . $place['id'] . '/visits';
+
+		$visits = $this->request('GET', $path);
+
+		$this->assertSame(200, $visits['status'], json_encode($visits['data']));
+		$this->assertSame([
+			['tripId' => $later, 'tripName' => 'Iceland', 'stopId' => $second['id'], 'date' => '2027-06-01'],
+			['tripId' => $this->tripId, 'tripName' => 'Iceland', 'stopId' => $first['id'], 'date' => '2026-08-12'],
+		], $visits['data']);
+		$this->assertSame(404, $this->request('GET', $path, null, [], $this->otherUserId)['status']);
+	}
+
+	public function testARejectedPlaceOrADeletedTripIsNoVisit(): void {
+		$place = $this->createPlace();
+		$this->photoAt(self::GEYSIR, '2026-08-12T10:00:00');
+		$stop = $this->grouped()['stops'][0];
+		$path = '/places/' . $place['id'] . '/visits';
+		$this->request('PUT', '/stops/' . $stop['id'], ['placeId' => $place['id'], 'match' => 'rejected'], ['If-Match: "' . $stop['version'] . '"']);
+		$this->assertSame([], $this->request('GET', $path)['data']);
+
+		$this->request('POST', '/stops/' . $stop['id'] . '/place', ['placeId' => $place['id']]);
+		$this->assertCount(1, $this->request('GET', $path)['data']);
+		$this->request('DELETE', '/trips/' . $this->tripId);
+		$this->assertSame([], $this->request('GET', $path)['data']);
 	}
 }
