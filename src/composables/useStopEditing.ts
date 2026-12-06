@@ -3,8 +3,11 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import type { StopPlaceDecision } from '../models/stopPlaces.ts'
+
 import { t } from '../l10n.ts'
 import { reportError } from '../reportError.ts'
+import { useTripPlacesStore } from '../stores/tripPlaces.ts'
 import { useTripsStore } from '../stores/trips.ts'
 
 async function attempt(failure: string, action: () => Promise<void>): Promise<void> {
@@ -18,11 +21,24 @@ async function attempt(failure: string, action: () => Promise<void>): Promise<vo
 /** The edits of the stops of the open trip; a failed one is told to the user. */
 export function useStopEditing() {
 	const trips = useTripsStore()
+	const tripPlaces = useTripPlacesStore()
+
+	function decide(decision: StopPlaceDecision): Promise<void> {
+		switch (decision.kind) {
+			case 'confirm':
+				return tripPlaces.confirm(decision.stop.id, decision.placeId)
+			case 'reject':
+				return tripPlaces.reject(decision.stop, decision.placeId)
+			default:
+				return tripPlaces.undecide(decision.stop)
+		}
+	}
 
 	return {
 		renameStop: (stopId: string, name: string | null) => attempt(t('tripbook', 'Could not rename the stop'), () => trips.renameStop(stopId, name)),
 		mergeStops: (stopId: string, intoId: string) => attempt(t('tripbook', 'Could not merge the stops'), () => trips.mergeStops(stopId, intoId)),
 		splitStop: (stopId: string, fromPhotoId: string) => attempt(t('tripbook', 'Could not start a new stop'), () => trips.splitStop(stopId, fromPhotoId)),
+		decidePlace: (decision: StopPlaceDecision) => attempt(t('tripbook', 'Could not save the place of the stop'), () => decide(decision)),
 		movePhoto: (photoId: string, stopId: string) => attempt(t('tripbook', 'Could not move the photo'), () => trips.movePhoto(photoId, stopId)),
 	}
 }

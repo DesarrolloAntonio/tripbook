@@ -10,9 +10,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import TripDays from '../../../src/components/TripDays.vue'
 import TripView from '../../../src/views/TripView.vue'
-import { deleteTrip, getTrip, getTripRoute, listTrips, mergeStops, movePhoto, nameStops, renameStop, splitStop } from '../../../src/api/trips.ts'
+import { confirmStopPlace, deleteTrip, getTrip, getTripPlaces, getTripRoute, listTrips, mergeStops, movePhoto, nameStops, rejectStopPlace, renameStop, splitStop } from '../../../src/api/trips.ts'
 import { routes } from '../../../src/router.ts'
-import { aStop, aTrip, aTripPhoto } from '../fixtures.ts'
+import { aPlace, aStop, aTrip, aTripPhoto } from '../fixtures.ts'
 
 vi.mock('@nextcloud/dialogs')
 vi.mock('../../../src/api/trips.ts')
@@ -46,6 +46,7 @@ describe('TripView', () => {
 		vi.mocked(listTrips).mockResolvedValue([])
 		vi.mocked(getTripRoute).mockResolvedValue({ distanceM: 0, segments: [] })
 		vi.mocked(nameStops).mockResolvedValue({ stops: [], next: null })
+		vi.mocked(getTripPlaces).mockResolvedValue({ places: [], suggestions: [] })
 	})
 
 	it('shows the trip of the route with its days', async () => {
@@ -130,6 +131,35 @@ describe('TripView', () => {
 		await flushPromises()
 
 		expect(showError).toHaveBeenCalledWith('Could not merge the stops')
+	})
+
+	it('suggests the place near a stop and links them when the user says they were there', async () => {
+		const stop = aStop({ id: 's1', tripId: 'trip-1', name: 'Geysir' })
+		const place = aPlace({ id: 'p1', name: 'Geysir geothermal area' })
+		vi.mocked(getTrip).mockResolvedValue({ ...aTrip({ id: 'trip-1' }), stops: [stop], photos: [aTripPhoto({ id: 'p1', stopId: 's1' })] })
+		vi.mocked(getTripPlaces).mockResolvedValue({ places: [place], suggestions: [{ stopId: 's1', placeId: 'p1' }] })
+		vi.mocked(confirmStopPlace).mockResolvedValue({ stop: { ...stop, placeId: 'p1', match: 'confirmed', version: 9 }, place: { ...place, status: 'visited' } })
+		const { wrapper } = await mountTrip()
+		expect(wrapper.get('.stop-place').text()).toContain('Is this Geysir geothermal area?')
+
+		buttonNamed('Yes, I was here')?.click()
+		await flushPromises()
+
+		expect(confirmStopPlace).toHaveBeenCalledWith('s1', 'p1')
+		expect(wrapper.get('a.stop-place').text()).toBe('Geysir geothermal area')
+	})
+
+	it('tells when the place of a stop could not be saved', async () => {
+		const stop = aStop({ id: 's1', tripId: 'trip-1' })
+		vi.mocked(getTrip).mockResolvedValue({ ...aTrip({ id: 'trip-1' }), stops: [stop], photos: [aTripPhoto({ id: 'p1', stopId: 's1' })] })
+		vi.mocked(getTripPlaces).mockResolvedValue({ places: [aPlace({ id: 'p1' })], suggestions: [{ stopId: 's1', placeId: 'p1' }] })
+		vi.mocked(rejectStopPlace).mockRejectedValue(new Error('down'))
+		await mountTrip()
+
+		buttonNamed('No')?.click()
+		await flushPromises()
+
+		expect(showError).toHaveBeenCalledWith('Could not save the place of the stop')
 	})
 
 	it('says so when the trip does not exist', async () => {

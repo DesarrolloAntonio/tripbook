@@ -6,14 +6,17 @@
 import type { Stop, TripPhoto } from '../../../src/api/types.ts'
 
 import { mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { describe, expect, it } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import TripDays from '../../../src/components/TripDays.vue'
 import TripStop from '../../../src/components/TripStop.vue'
 import { daysWithStops, stopsOf } from '../../../src/models/tripStops.ts'
-import { aStop, aTripPhoto } from '../fixtures.ts'
+import { routes } from '../../../src/router.ts'
+import { aPlace, aStop, aTripPhoto } from '../fixtures.ts'
 
 function mountDays(stops: Stop[], photos: TripPhoto[]) {
-	return mount(TripDays, { props: { days: daysWithStops(stopsOf(stops, photos), photos) } })
+	return mount(TripDays, { props: { days: daysWithStops(stopsOf(stops, photos), photos), places: null } })
 }
 
 function shownPhotos(wrapper: { findAll: ReturnType<typeof mount>['findAll'] }): (string | undefined)[] {
@@ -53,6 +56,21 @@ describe('TripDays', () => {
 		])
 
 		expect(wrapper.findAll('.trip-leg').map((leg) => leg.text())).toEqual(['40 min · 9 km'])
+	})
+
+	it('gives each stop the place it was at or probably was at, and passes on what the user decides', () => {
+		const place = aPlace({ id: 'p1' })
+		const stops = [aStop({ id: 's1' }), aStop({ id: 's2', placeId: 'p1', match: 'confirmed' })]
+		const photos = [aTripPhoto({ id: 'a', stopId: 's1', takenAt: '2026-08-12T10:00:00' }), aTripPhoto({ id: 'b', stopId: 's2', takenAt: '2026-08-13T15:00:00' })]
+		const wrapper = mount(TripDays, {
+			props: { days: daysWithStops(stopsOf(stops, photos), photos), places: { places: [place], suggestions: [{ stopId: 's1', placeId: 'p1' }] } },
+			global: { plugins: [createPinia(), createRouter({ history: createMemoryHistory(), routes })] },
+		})
+		const [first, second] = wrapper.findAllComponents(TripStop)
+
+		expect([first!.props('place'), second!.props('place')]).toEqual([{ kind: 'suggested', place }, { kind: 'confirmed', place }])
+		first!.vm.$emit('decidePlace', { kind: 'reject', stop: stops[0], placeId: 'p1' })
+		expect(wrapper.emitted('decidePlace')).toEqual([[{ kind: 'reject', stop: stops[0], placeId: 'p1' }]])
 	})
 
 	it('tells each stop its neighbours, also across days', () => {

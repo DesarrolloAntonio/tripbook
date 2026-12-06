@@ -362,6 +362,12 @@ OC.L10N.register(
     "Merge with the next stop" : "Unir con la parada siguiente",
     "Could not rename the stop" : "No se pudo cambiar el nombre de la parada",
     "Could not merge the stops" : "No se pudieron unir las paradas",
+    "Is this {place}?" : "¿Es {place}?",
+    "Yes, I was here" : "Sí, estuve aquí",
+    "No" : "No",
+    "Unlink from the place" : "Desvincular del lugar",
+    "Suggest a place again" : "Volver a sugerir un lugar",
+    "Could not save the place of the stop" : "No se pudo guardar el lugar de la parada",
     "Could not start a new stop" : "No se pudo empezar una parada nueva",
     "Could not move the photo" : "No se pudo mover la foto",
     "Stop {number}" : "Parada {number}"

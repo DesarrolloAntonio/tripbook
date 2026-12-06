@@ -11,6 +11,11 @@ export interface StopPlaceLink {
 	place: Place
 }
 
+/** What the user decides about the place of a stop; `undecide` takes a decision back. */
+export type StopPlaceDecision
+	= | { kind: 'confirm' | 'reject', stop: Stop, placeId: string }
+		| { kind: 'undecide', stop: Stop }
+
 function placeIdOf(stop: Stop, places: TripPlaces): string | null {
 	if (stop.match === null) {
 		return places.suggestions.find((suggestion) => suggestion.stopId === stop.id)?.placeId ?? null
