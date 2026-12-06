@@ -17,6 +17,7 @@ use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\Mutation;
 use OCA\Tripbook\Sync\PullService;
 use OCA\Tripbook\Sync\Uuid;
+use OCA\Tripbook\Tests\Integration\CollectionRows;
 use OCA\Tripbook\Tests\Integration\TripPhotoRows;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\IJobList;
@@ -146,6 +147,18 @@ final class PurgeTombstonesTest extends TestCase {
 		$this->assertTrue($this->exists('tripbook_places', $recentPlace));
 		$this->assertTrue($this->exists('tripbook_places', $livePlace), 'live rows are never purged, however old');
 		$this->assertFalse($this->exists('tripbook_places', $otherUserPlace));
+	}
+
+	public function testPurgesMoreTombstonesThanOneBatchHolds(): void {
+		$old = new \DateTimeImmutable('@' . (self::NOW - 200 * self::DAY));
+		$tombstones = CollectionRows::insert($this->userId, 2005, true, $old);
+		$live = CollectionRows::insert($this->userId, 3, false, $old);
+
+		$this->runJob();
+
+		$this->assertSame([], array_filter($tombstones['ids'], fn (string $id): bool => $this->exists('tripbook_collections', $id)));
+		$this->assertCount(3, array_filter($live['ids'], fn (string $id): bool => $this->exists('tripbook_collections', $id)));
+		$this->assertSame($tombstones['version'], $this->purgedVersion($this->userId));
 	}
 
 	public function testPurgesMembershipTombstones(): void {
