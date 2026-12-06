@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { daysWithStops, photoMoves, photosAsShown, stopsOf, straightRoute, tripFigures } from '../../../src/models/tripStops.ts'
+import { daysWithStops, legBetween, photoMoves, photosAsShown, stopsOf, straightRoute, tripFigures } from '../../../src/models/tripStops.ts'
 import { aStop, aTripPhoto } from '../fixtures.ts'
 
 const geysir = aStop({ id: 'geysir', name: 'Geysir' })
@@ -122,6 +122,41 @@ describe('photoMoves', () => {
 		expect(moves(between)).toEqual([null, 'geysir', 'gullfoss'])
 		expect(moves(early)).toEqual([null, null, 'geysir'])
 		expect(moves(undated)).toEqual([null, null, null])
+	})
+})
+
+describe('legBetween', () => {
+	it('measures from the last photo of a stop to the first of the next, in a straight line', () => {
+		const [from, to] = stopsOf([geysir, gullfoss], [
+			photoAt('a', 'geysir', '2026-08-12T10:00:00', 64),
+			photoAt('b', 'geysir', '2026-08-12T10:30:00', 64),
+			photoAt('c', 'gullfoss', '2026-08-12T12:00:00', 65),
+		])
+
+		const leg = legBetween(from!, to!)
+
+		expect(leg.seconds).toBe(5400)
+		expect(leg.distanceM).toBeGreaterThan(111_000)
+		expect(leg.distanceM).toBeLessThan(111_400)
+	})
+
+	it('knows no distance without both positions and no time without both times', () => {
+		const [from, to] = stopsOf([geysir, gullfoss], [
+			photoAt('a', 'geysir', '2026-08-12T10:00:00', 64),
+			photoAt('b', 'gullfoss', null),
+		])
+
+		expect(legBetween(from!, to!)).toEqual({ distanceM: null, seconds: null })
+	})
+
+	it('takes no time when the photos of the two stops overlap', () => {
+		const [from, to] = stopsOf([geysir, gullfoss], [
+			photoAt('a', 'geysir', '2026-08-12T10:00:00'),
+			photoAt('b', 'gullfoss', '2026-08-12T10:10:00'),
+			photoAt('c', 'geysir', '2026-08-12T10:20:00'),
+		])
+
+		expect(legBetween(from!, to!).seconds).toBe(0)
 	})
 })
 

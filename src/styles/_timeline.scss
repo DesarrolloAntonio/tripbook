@@ -1,0 +1,25 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Tripbook contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+// The timeline of a day: a rail down its left side that the stops hang from.
+
+// The width of the marker of a stop; the rail runs down its middle.
+$marker: calc(var(--default-grid-baseline) * 7);
+$rail-width: 2px;
+// From the rail column to what is told beside it.
+$gap: calc(var(--default-grid-baseline) * 2);
+
+// A stretch of the rail down the start side of the element, from `$from` of its top to its bottom.
+@mixin rail($style: solid, $from: 0) {
+	position: relative;
+
+	&::before {
+		position: absolute;
+		inset-block: $from 0;
+		inset-inline-start: calc(($marker - $rail-width) / 2);
+		border-inline-start: $rail-width $style var(--color-border-dark);
+		content: '';
+	}
+}

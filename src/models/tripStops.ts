@@ -35,6 +35,8 @@ export interface TripFigures {
 	distanceM: number | null
 }
 
+const MS_PER_SECOND = 1000
+
 function mean(values: number[]): number {
 	return values.reduce((sum, value) => sum + value, 0) / values.length
 }
@@ -132,6 +134,29 @@ export function photoMoves(stops: TripStop[], photo: TripPhoto): PhotoMoves {
 		}
 	}
 	return { splitOf: null, ...(photo.takenAt === null ? { previous: null, next: null } : aroundLoose(stops, photo.takenAt)) }
+}
+
+/** The way from one stop to the next one: what there is between leaving the first and arriving at the second. */
+export interface StopLeg {
+	/** In a straight line; null when one of the two has no position. */
+	distanceM: number | null
+	/** From the last photo of the first to the first photo of the second; null when a time is missing. */
+	seconds: number | null
+}
+
+function secondsBetween(from: string | null | undefined, to: string | null | undefined): number | null {
+	if (from === null || from === undefined || to === null || to === undefined) {
+		return null
+	}
+	return Math.max(0, Math.round((Date.parse(`${to}Z`) - Date.parse(`${from}Z`)) / MS_PER_SECOND))
+}
+
+export function legBetween(from: TripStop, to: TripStop): StopLeg {
+	const lastDated = from.photos.findLast((photo) => photo.takenAt !== null)
+	return {
+		distanceM: from.position === null || to.position === null ? null : Math.round(distanceInMeters(from.position, to.position)),
+		seconds: secondsBetween(lastDated?.takenAt, to.photos[0]!.takenAt),
+	}
 }
 
 function positions(stops: TripStop[]): LatLon[] {

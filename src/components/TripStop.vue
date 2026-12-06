@@ -76,24 +76,34 @@ function rename(text: string): void {
 				</NcActionButton>
 			</NcActions>
 		</header>
-		<TripPhotoGrid :photos="props.stop.photos" @open="emit('open', $event)" @missing="emit('missing')" />
+		<TripPhotoGrid
+			class="trip-stop__photos"
+			:photos="props.stop.photos"
+			@open="emit('open', $event)"
+			@missing="emit('missing')" />
 	</section>
 </template>
 
 <style scoped lang="scss">
+@use '../styles/timeline.scss';
+
 .trip-stop {
+	// The rail leaves from the middle of the number and runs down beside the photos.
+	@include timeline.rail($from: calc(var(--default-clickable-area) / 2));
 	// Leaves room above when the map scrolls to the stop.
 	scroll-margin-top: calc(var(--default-grid-baseline) * 4);
 
 	&__header {
 		display: flex;
 		align-items: flex-start;
-		gap: calc(var(--default-grid-baseline) * 2);
+		gap: timeline.$gap;
 		margin-bottom: calc(var(--default-grid-baseline) * 2);
 	}
 
 	&__number {
-		--size: calc(var(--default-grid-baseline) * 7);
+		--size: #{timeline.$marker};
+		// Over the rail.
+		position: relative;
 		flex-shrink: 0;
 		min-width: var(--size);
 		// Level with the name, whose row is as tall as its edit button.
@@ -125,6 +135,10 @@ function rename(text: string): void {
 
 	&__details {
 		color: var(--color-text-maxcontrast);
+	}
+
+	&__photos {
+		padding-inline-start: calc(timeline.$marker + timeline.$gap);
 	}
 }
 </style>

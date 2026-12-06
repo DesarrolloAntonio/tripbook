@@ -7,6 +7,7 @@
 import type { TripStop as Stop, StopDay } from '../models/tripStops.ts'
 
 import { computed } from 'vue'
+import TripLeg from './TripLeg.vue'
 import TripPhotoGrid from './TripPhotoGrid.vue'
 import TripStop from './TripStop.vue'
 import { t } from '../l10n.ts'
@@ -44,16 +45,19 @@ function heading(day: StopDay): string {
 	<div class="trip-days">
 		<section v-for="day in props.days" :key="day.date ?? 'undated'" class="trip-days__day">
 			<h3>{{ heading(day) }}</h3>
-			<TripStop
-				v-for="stop in day.stops"
-				:key="stop.stop.id"
-				:stop="stop"
-				:previous="neighbour(stop, -1)"
-				:next="neighbour(stop, 1)"
-				@open="emit('open', $event)"
-				@missing="emit('missing')"
-				@rename="emit('renameStop', stop.stop.id, $event)"
-				@merge="(stopId, intoId) => emit('mergeStops', stopId, intoId)" />
+			<div v-if="day.stops.length > 0" class="trip-days__timeline">
+				<template v-for="(stop, index) in day.stops" :key="stop.stop.id">
+					<TripLeg v-if="index > 0" :from="day.stops[index - 1]!" :to="stop" />
+					<TripStop
+						:stop="stop"
+						:previous="neighbour(stop, -1)"
+						:next="neighbour(stop, 1)"
+						@open="emit('open', $event)"
+						@missing="emit('missing')"
+						@rename="emit('renameStop', stop.stop.id, $event)"
+						@merge="(stopId, intoId) => emit('mergeStops', stopId, intoId)" />
+				</template>
+			</div>
 			<div v-if="day.loose.length > 0">
 				<h4 v-if="day.stops.length > 0" class="trip-days__loose">
 					{{ t('tripbook', 'Other photos') }}
