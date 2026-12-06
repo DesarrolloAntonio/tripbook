@@ -129,7 +129,7 @@ final class TripbookMigratorTest extends TestCase {
 		$this->assertSame('applied', $this->writer->apply($uid, new Mutation('tripPhoto', $hidden->id, Mutation::UPSERT, $hidden->version, ['hidden' => true]))->status);
 		$this->ids['stop'] = (string)$photos[0]->stopId;
 		$stop = Server::get(StopRepository::class)->findOwned($uid, $this->ids['stop']);
-		$this->assertSame('applied', $this->writer->apply($uid, new Mutation('stop', $this->ids['stop'], Mutation::UPSERT, $stop?->version, ['name' => 'Reykjavik']))->status);
+		$this->assertSame('applied', $this->writer->apply($uid, new Mutation('stop', $this->ids['stop'], Mutation::UPSERT, $stop?->version, ['name' => 'Reykjavik', 'placeId' => $this->ids['placeWithCover'], 'match' => 'confirmed']))->status);
 		$trip = Server::get(TripRepository::class)->findOwned($uid, $this->ids['trip']);
 		$this->assertSame('applied', $this->writer->apply($uid, new Mutation('trip', $this->ids['trip'], Mutation::UPSERT, $trip?->version, ['coverPhotoId' => $photos[0]->id]))->status);
 	}
@@ -410,7 +410,8 @@ final class TripbookMigratorTest extends TestCase {
 			['id' => $sourcePhotos[2]->id, 'takenAt' => '2026-08-13T12:30:00', 'hidden' => true, 'stopId' => null, 'file' => 'day2-no-position.jpg'],
 		], $this->targetTripPhotos());
 		$this->assertNotNull($sourcePhotos[1]->stopId);
-		$this->assertSame('Reykjavik', Server::get(StopRepository::class)->findOwned($this->target->getUID(), $this->ids['stop'])?->name);
+		$stop = Server::get(StopRepository::class)->findOwned($this->target->getUID(), $this->ids['stop']);
+		$this->assertSame(['Reykjavik', $this->ids['placeWithCover'], 'confirmed'], [$stop?->name, $stop?->placeId, $stop?->match]);
 		$this->assertSame($sourcePhotos[0]->id, Server::get(TripRepository::class)->findOwned($this->target->getUID(), $this->ids['trip'])?->coverPhotoId);
 	}
 

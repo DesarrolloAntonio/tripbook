@@ -1074,7 +1074,9 @@
                     "createdAt",
                     "updatedAt",
                     "tripId",
-                    "name"
+                    "name",
+                    "placeId",
+                    "match"
                 ],
                 "properties": {
                     "id": {
@@ -1097,6 +1099,14 @@
                         "type": "string"
                     },
                     "name": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "placeId": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "match": {
                         "type": "string",
                         "nullable": true
                     }

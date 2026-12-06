@@ -358,6 +358,8 @@ as `changes.trips` / `changes.stops` / `changes.tripPhotos` and the same keys of
 |---|---|
 | `tripId` | Required on create: a live trip of the user. Immutable. |
 | `name` | `null` (not named yet, the default) or 1 to 255 characters, trimmed. The server names a stop it made, some time later, by reverse geocoding; it never replaces a name. |
+| `placeId` | `null` (the default) or a live place of the user: the place the stop was at, or the one the user said it was not. Set and cleared together with `match`. |
+| `match` | `null` (nothing decided, the default), `confirmed` (the stop was at `placeId`) or `rejected` (it was not: clients suggest no place for the stop any more). A suggestion is never stored. |
 
 - **Trip photos are created by the server**, with
   [`POST /trips/{id}/photos`](#rest-api); pushing a new `tripPhoto` is
@@ -377,6 +379,7 @@ as `changes.trips` / `changes.stops` / `changes.tripPhotos` and the same keys of
   photos.
 - **Trip version follows its stops** too: every applied stop change stamps its trip.
 - **Deleting a stop** frees its photos (`stopId: null`) with the same version; they stay in the trip.
+- **Deleting a place** clears `placeId` and `match` of the stops linked to it, with the same version.
 - **Deleting a trip** tombstones its stops and its photos with the same version. The files stay in Files.
 
 ## Photos

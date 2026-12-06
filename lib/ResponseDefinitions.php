@@ -160,6 +160,8 @@ namespace OCA\Tripbook;
  *     updatedAt: string,
  *     tripId: string,
  *     name: ?string,
+ *     placeId: ?string,
+ *     match: ?string,
  * }
  *
  * @psalm-type TripbookTrip = TripbookSyncTrip&array{

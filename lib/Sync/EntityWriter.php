@@ -96,7 +96,7 @@ final class EntityWriter {
 		StopCascade $stopCascade,
 	) {
 		$this->bindings = [
-			EntityType::Place->value => new EntityBinding($places, $placeValidator, static fn (): Place => new Place(), [$membershipCascade, $photoCascade, $travelHook, $referenceCacheHook], $placeGuard, [$travelHook, $referenceCacheHook]),
+			EntityType::Place->value => new EntityBinding($places, $placeValidator, static fn (): Place => new Place(), [$membershipCascade, $photoCascade, $stopCascade, $travelHook, $referenceCacheHook], $placeGuard, [$travelHook, $referenceCacheHook]),
 			EntityType::Collection->value => new EntityBinding($collections, $collectionValidator, static fn (): Collection => new Collection(), [$membershipCascade]),
 			EntityType::Membership->value => new EntityBinding($memberships, $membershipValidator, static fn (): Membership => new Membership(), [], $membershipGuard),
 			EntityType::Photo->value => new EntityBinding($photos, $photoValidator, static fn (): Photo => new Photo(), [$photoCascade, $referenceCacheHook], $photoGuard, [$photoCascade, $referenceCacheHook]),
