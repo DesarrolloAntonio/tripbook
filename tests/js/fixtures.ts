@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Category, Collection, Membership, Photo, Place, PlaceSummary, Stats, Trip, TripPhoto, TripSummary } from '../../src/api/types.ts'
+import type { Category, Collection, Membership, Photo, Place, PlaceSummary, Stats, Stop, Trip, TripPhoto, TripSummary } from '../../src/api/types.ts'
 
 const CREATED_AT = '2026-11-25T10:00:00+00:00'
 
@@ -147,7 +147,21 @@ export function aTripPhoto(overrides: Partial<TripPhoto> = {}): TripPhoto {
 		takenAt: '2026-08-12T10:00:00',
 		latitude: null,
 		longitude: null,
+		stopId: null,
 		hidden: false,
+		...overrides,
+	}
+}
+
+export function aStop(overrides: Partial<Stop> = {}): Stop {
+	return {
+		id: 'stop-1',
+		version: 1,
+		deleted: false,
+		createdAt: CREATED_AT,
+		updatedAt: CREATED_AT,
+		tripId: 'trip-1',
+		name: null,
 		...overrides,
 	}
 }

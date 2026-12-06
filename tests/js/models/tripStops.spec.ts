@@ -1,0 +1,128 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Tripbook contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import { describe, expect, it } from 'vitest'
+import { daysWithStops, stopsOf, straightRoute, tripFigures } from '../../../src/models/tripStops.ts'
+import { aStop, aTripPhoto } from '../fixtures.ts'
+
+const geysir = aStop({ id: 'geysir', name: 'Geysir' })
+const gullfoss = aStop({ id: 'gullfoss' })
+
+function photoAt(id: string, stopId: string | null, takenAt: string | null, latitude: number | null = null): ReturnType<typeof aTripPhoto> {
+	return aTripPhoto({ id, stopId, takenAt, latitude, longitude: latitude === null ? null : -20 })
+}
+
+describe('stopsOf', () => {
+	it('numbers the stops in the order they were first photographed, with their photos in order', () => {
+		const late = photoAt('late', 'geysir', '2026-08-12T11:00:00')
+		const early = photoAt('early', 'geysir', '2026-08-12T10:00:00')
+		const before = photoAt('before', 'gullfoss', '2026-08-12T09:00:00')
+
+		const stops = stopsOf([geysir, gullfoss], [late, early, before])
+
+		expect(stops.map((stop) => [stop.number, stop.stop.id, stop.photos.map((photo) => photo.id)])).toEqual([
+			[1, 'gullfoss', ['before']],
+			[2, 'geysir', ['early', 'late']],
+		])
+	})
+
+	it('is in the middle of its photos that have a position', () => {
+		const photos = [
+			photoAt('a', 'geysir', '2026-08-12T10:00:00', 64),
+			photoAt('b', 'geysir', '2026-08-12T10:05:00', 65),
+			photoAt('c', 'geysir', '2026-08-12T10:10:00'),
+		]
+
+		expect(stopsOf([geysir], photos)[0]!.position).toEqual({ lat: 64.5, lon: -20 })
+		expect(stopsOf([geysir], [photos[2]!])[0]!.position).toBeNull()
+	})
+
+	it('leaves out the stops without visible photos', () => {
+		const hidden = aTripPhoto({ id: 'hidden', stopId: 'geysir', takenAt: '2026-08-12T10:00:00', hidden: true })
+
+		expect(stopsOf([geysir, gullfoss], [hidden])).toEqual([])
+	})
+
+	it('puts the stops without a dated photo last, and orders a tie by id', () => {
+		const stops = stopsOf([gullfoss, geysir, aStop({ id: 'undated' })], [
+			photoAt('u', 'undated', null),
+			photoAt('b', 'gullfoss', '2026-08-12T10:00:00'),
+			photoAt('a', 'geysir', '2026-08-12T10:00:00'),
+		])
+
+		expect(stops.map((stop) => stop.stop.id)).toEqual(['geysir', 'gullfoss', 'undated'])
+	})
+})
+
+describe('daysWithStops', () => {
+	it('gives each day its stops and the photos that are in none', () => {
+		const first = photoAt('first', 'geysir', '2026-08-12T10:00:00')
+		const loose = photoAt('loose', null, '2026-08-12T12:00:00')
+		const next = photoAt('next', 'gullfoss', '2026-08-13T10:00:00')
+		const photos = [first, loose, next]
+		const stops = stopsOf([geysir, gullfoss], photos)
+
+		expect(daysWithStops(stops, photos)).toEqual([
+			{ date: '2026-08-12', stops: [stops[0]], loose: [loose] },
+			{ date: '2026-08-13', stops: [stops[1]], loose: [] },
+		])
+	})
+
+	it('keeps a stop that goes past midnight whole in the day it began', () => {
+		const photos = [photoAt('evening', 'geysir', '2026-08-12T23:50:00'), photoAt('night', 'geysir', '2026-08-13T00:10:00')]
+		const stops = stopsOf([geysir], photos)
+
+		expect(daysWithStops(stops, photos)).toEqual([{ date: '2026-08-12', stops, loose: [] }])
+	})
+
+	it('shows as loose the photos of a stop it does not know', () => {
+		const orphan = photoAt('orphan', 'gone', '2026-08-12T10:00:00')
+
+		expect(daysWithStops([], [orphan])).toEqual([{ date: '2026-08-12', stops: [], loose: [orphan] }])
+	})
+})
+
+describe('straightRoute', () => {
+	it('joins the stops that have a position with one straight line', () => {
+		const photos = [
+			photoAt('a', 'geysir', '2026-08-12T10:00:00', 64),
+			photoAt('b', 'gullfoss', '2026-08-12T12:00:00', 65),
+		]
+
+		const route = straightRoute(stopsOf([geysir, gullfoss], photos))
+
+		expect(route.segments).toEqual([{ kind: 'straight', coordinates: [[-20, 64], [-20, 65]] }])
+		expect(route.distanceM).toBeGreaterThan(111_000)
+		expect(route.distanceM).toBeLessThan(111_400)
+	})
+
+	it('is empty with fewer than two located stops', () => {
+		const photos = [photoAt('a', 'geysir', '2026-08-12T10:00:00', 64), photoAt('b', 'gullfoss', '2026-08-12T12:00:00')]
+
+		expect(straightRoute(stopsOf([geysir, gullfoss], photos))).toEqual({ distanceM: 0, segments: [] })
+	})
+})
+
+describe('tripFigures', () => {
+	const photos = [
+		photoAt('a', 'geysir', '2026-08-12T10:00:00', 64),
+		photoAt('b', 'gullfoss', '2026-08-13T12:00:00', 65),
+		photoAt('undated', null, null),
+		aTripPhoto({ id: 'hidden', takenAt: '2026-08-14T10:00:00', hidden: true }),
+	]
+	const stops = stopsOf([geysir, gullfoss], photos)
+
+	it('counts the days, stops and visible photos, and takes the distance of the route', () => {
+		expect(tripFigures(stops, photos, { distanceM: 150_000, segments: [] })).toEqual({ days: 2, stops: 2, photos: 3, distanceM: 150_000 })
+	})
+
+	it('measures straight legs while the route is not known', () => {
+		expect(tripFigures(stops, photos, null).distanceM).toBe(straightRoute(stops).distanceM)
+	})
+
+	it('has no distance with fewer than two located stops', () => {
+		expect(tripFigures(stops.slice(0, 1), photos, { distanceM: 0, segments: [] }).distanceM).toBeNull()
+	})
+})

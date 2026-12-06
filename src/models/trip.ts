@@ -20,17 +20,24 @@ function visible(photos: TripPhoto[]): TripPhoto[] {
 	return photos.filter((photo) => !photo.hidden)
 }
 
-function dayOf(photo: TripPhoto): string | null {
+/** The camera's local date of the photo; null when it has none. */
+export function dayOf(photo: TripPhoto): string | null {
 	return photo.takenAt?.slice(0, 10) ?? null
+}
+
+/** The visible photos in the order they were taken; the undated ones last. */
+export function inOrderTaken(photos: TripPhoto[]): TripPhoto[] {
+	const shown = visible(photos)
+	const dated = shown
+		.filter((photo) => photo.takenAt !== null)
+		.sort((a, b) => a.takenAt!.localeCompare(b.takenAt!))
+	return [...dated, ...shown.filter((photo) => photo.takenAt === null)]
 }
 
 /** Visible photos in the order they were taken, by the camera's local date; undated ones last. */
 export function groupByDay(photos: TripPhoto[]): TripDay[] {
-	const dated = visible(photos)
-		.filter((photo) => photo.takenAt !== null)
-		.sort((a, b) => a.takenAt!.localeCompare(b.takenAt!))
 	const days: TripDay[] = []
-	for (const photo of dated) {
+	for (const photo of inOrderTaken(photos)) {
 		const date = dayOf(photo)
 		const last = days.at(-1)
 		if (last?.date === date) {
@@ -38,10 +45,6 @@ export function groupByDay(photos: TripPhoto[]): TripDay[] {
 		} else {
 			days.push({ date, photos: [photo] })
 		}
-	}
-	const undated = visible(photos).filter((photo) => photo.takenAt === null)
-	if (undated.length > 0) {
-		days.push({ date: null, photos: undated })
 	}
 	return days
 }

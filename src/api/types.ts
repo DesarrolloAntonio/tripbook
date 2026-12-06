@@ -131,7 +131,14 @@ export interface TripSummary extends Trip {
 	lastTakenAt: string | null
 }
 
-/** A file of the user's Files in a trip; everything but `hidden` is set by the server. */
+/** A place where the traveller stopped: some photos of the trip, which tell where and when it was. */
+export interface Stop extends SyncedRow {
+	tripId: string
+	/** Null until the server or the user names it. */
+	name: string | null
+}
+
+/** A file of the user's Files in a trip; everything but `hidden` and `stopId` is set by the server. */
 export interface TripPhoto extends SyncedRow {
 	tripId: string
 	fileId: number
@@ -139,11 +146,32 @@ export interface TripPhoto extends SyncedRow {
 	takenAt: string | null
 	latitude: number | null
 	longitude: number | null
+	/** The stop it was taken at; null when it belongs to none. */
+	stopId: string | null
 	hidden: boolean
 }
 
-export interface TripWithPhotos extends Trip {
+export interface TripDetails extends Trip {
+	stops: Stop[]
 	photos: TripPhoto[]
+}
+
+/** A stretch of the way between stops: along the road, or straight where no road is known. */
+export interface RouteSegment {
+	kind: 'road' | 'straight'
+	/** Longitude and latitude of each point, as in GeoJSON. */
+	coordinates: [number, number][]
+}
+
+export interface TripRoute {
+	distanceM: number
+	segments: RouteSegment[]
+}
+
+/** The stops that one call named, and where the next call goes on (null when none is left). */
+export interface StopNaming {
+	stops: Stop[]
+	next: string | null
 }
 
 /** Files to add to a trip: picked files (of an album, named) or every image in a folder. */

@@ -3,11 +3,13 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { TripPhotoImport, TripPhotoSource, TripSummary, TripWithPhotos } from '../api/types.ts'
+import type { Stop, TripDetails, TripPhotoImport, TripPhotoSource, TripRoute, TripSummary } from '../api/types.ts'
 
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { createTrip, deleteTrip, getTrip, importPhotos, listTrips, updateTrip } from '../api/trips.ts'
+import { conflictingEntity } from '../api/http.ts'
+import * as api from '../api/trips.ts'
+import { hasUnnamedStops, isUngrouped, withPhoto, withStops } from '../models/tripDetails.ts'
 
 export interface CreatedTrip {
 	id: string
@@ -17,15 +19,104 @@ export interface CreatedTrip {
 
 export const useTripsStore = defineStore('trips', () => {
 	const items = ref<TripSummary[]>([])
-	/** The trip on screen, with its photos. */
-	const current = ref<TripWithPhotos | null>(null)
+	/** The trip on screen, with its stops and photos. */
+	const current = ref<TripDetails | null>(null)
+	/** The way between the stops of `current`; null until the server has answered. */
+	const route = ref<TripRoute | null>(null)
+	let routeRequests = 0
+	const tripsBeingNamed = new Set<string>()
 
 	async function load(): Promise<void> {
-		items.value = await listTrips()
+		items.value = await api.listTrips()
 	}
 
 	async function open(id: string): Promise<void> {
-		current.value = await getTrip(id)
+		const details = await api.getTrip(id)
+		show(isUngrouped(details) ? await api.groupStops(id).catch(() => details) : details)
+	}
+
+	/** Puts the trip on screen as the server gave it, and asks for what follows from its stops. */
+	function show(details: TripDetails): void {
+		current.value = details
+		void loadRoute(details.id)
+		void nameStops(details.id)
+	}
+
+	/** Only the answer to the last request counts; without one the stops are joined by straight legs. */
+	async function loadRoute(tripId: string): Promise<void> {
+		const request = ++routeRequests
+		route.value = null
+		const loaded = await api.getTripRoute(tripId).catch(() => null)
+		if (request === routeRequests && current.value?.id === tripId) {
+			route.value = loaded
+		}
+	}
+
+	/** The server names the stops in the background too; asking shows the names as they come. */
+	async function nameStops(tripId: string): Promise<void> {
+		if (tripsBeingNamed.has(tripId) || current.value === null || !hasUnnamedStops(current.value)) {
+			return
+		}
+		tripsBeingNamed.add(tripId)
+		await nameStopsInTurns(tripId).catch(() => undefined)
+		tripsBeingNamed.delete(tripId)
+	}
+
+	async function nameStopsInTurns(tripId: string): Promise<void> {
+		let after: string | undefined
+		do {
+			const turn = await api.nameStops(tripId, after)
+			if (current.value?.id !== tripId) {
+				return
+			}
+			current.value = withStops(current.value, turn.stops)
+			after = turn.next ?? undefined
+		} while (after !== undefined)
+	}
+
+	/**
+	 * Names a stop of the open trip; null gives it back to the server to name. A name the
+	 * server gave it meanwhile does not stand in the way: the rename is then based on that one.
+	 */
+	async function renameStop(stopId: string, name: string | null): Promise<void> {
+		const stop = current.value?.stops.find((candidate) => candidate.id === stopId)
+		if (stop === undefined) {
+			return
+		}
+		const renamed = await api.renameStop(stopId, name, stop.version).catch((error: unknown) => {
+			const latest = conflictingEntity<Stop>(error, stopId)
+			if (latest === undefined) {
+				throw error
+			}
+			return api.renameStop(stopId, name, latest.version)
+		})
+		if (current.value?.id === renamed.tripId) {
+			current.value = withStops(current.value, [renamed])
+			void nameStops(renamed.tripId)
+		}
+	}
+
+	/** Moves the photos of a stop into another one of the open trip. */
+	async function mergeStops(stopId: string, intoId: string): Promise<void> {
+		show(await api.mergeStops(stopId, intoId))
+	}
+
+	/** Starts a new stop at a photo of the stop, with the photos taken from then on. */
+	async function splitStop(stopId: string, fromPhotoId: string): Promise<void> {
+		show(await api.splitStop(stopId, fromPhotoId))
+	}
+
+	/** Puts a photo of the open trip in another of its stops. */
+	async function movePhoto(photoId: string, stopId: string): Promise<void> {
+		const photo = current.value?.photos.find((candidate) => candidate.id === photoId)
+		if (photo === undefined) {
+			return
+		}
+		const moved = await api.movePhoto(photoId, stopId, photo.version)
+		if (current.value?.id === moved.tripId) {
+			current.value = withPhoto(current.value, moved)
+			void loadRoute(moved.tripId)
+		}
 	}
 
 	/**
@@ -33,12 +124,12 @@ export const useTripsStore = defineStore('trips', () => {
 	 * figures. When the photos cannot be added, the trip is deleted again rather than left empty.
 	 */
 	async function create(name: string, source: TripPhotoSource): Promise<CreatedTrip> {
-		const trip = await createTrip({ name })
+		const trip = await api.createTrip({ name })
 		let result: TripPhotoImport
 		try {
-			result = await importPhotos(trip.id, source)
+			result = await api.importPhotos(trip.id, source)
 		} catch (error) {
-			await deleteTrip(trip.id).catch(() => undefined)
+			await api.deleteTrip(trip.id).catch(() => undefined)
 			throw error
 		}
 		await load()
@@ -50,7 +141,7 @@ export const useTripsStore = defineStore('trips', () => {
 		if (version === undefined) {
 			return
 		}
-		const trip = await updateTrip(id, { name }, version)
+		const trip = await api.updateTrip(id, { name }, version)
 		items.value = items.value.map((item) => item.id === id ? { ...item, ...trip } : item)
 		if (current.value?.id === id) {
 			current.value = { ...current.value, ...trip }
@@ -58,12 +149,12 @@ export const useTripsStore = defineStore('trips', () => {
 	}
 
 	async function remove(id: string): Promise<void> {
-		await deleteTrip(id)
+		await api.deleteTrip(id)
 		items.value = items.value.filter((trip) => trip.id !== id)
 		if (current.value?.id === id) {
 			current.value = null
 		}
 	}
 
-	return { items, current, load, open, create, rename, remove }
+	return { items, current, route, load, open, create, rename, remove, renameStop, mergeStops, splitStop, movePhoto }
 })

@@ -8,9 +8,9 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import TripView from '../../../src/views/TripView.vue'
-import { deleteTrip, getTrip, listTrips } from '../../../src/api/trips.ts'
+import { deleteTrip, getTrip, getTripRoute, listTrips, nameStops } from '../../../src/api/trips.ts'
 import { routes } from '../../../src/router.ts'
-import { aTrip, aTripPhoto } from '../fixtures.ts'
+import { aStop, aTrip, aTripPhoto } from '../fixtures.ts'
 
 vi.mock('@nextcloud/dialogs')
 vi.mock('../../../src/api/trips.ts')
@@ -38,10 +38,12 @@ describe('TripView', () => {
 		provideConfig()
 		vi.resetAllMocks()
 		vi.mocked(listTrips).mockResolvedValue([])
+		vi.mocked(getTripRoute).mockResolvedValue({ distanceM: 0, segments: [] })
+		vi.mocked(nameStops).mockResolvedValue({ stops: [], next: null })
 	})
 
 	it('shows the trip of the route with its days', async () => {
-		vi.mocked(getTrip).mockResolvedValue({ ...aTrip({ id: 'trip-1', name: 'Iceland' }), photos: [aTripPhoto({ id: 'p1' })] })
+		vi.mocked(getTrip).mockResolvedValue({ ...aTrip({ id: 'trip-1', name: 'Iceland' }), stops: [aStop({ id: 's1', name: 'Geysir' })], photos: [aTripPhoto({ id: 'p1', stopId: 's1' })] })
 
 		const { wrapper } = await mountTrip()
 
@@ -60,7 +62,7 @@ describe('TripView', () => {
 	})
 
 	it('goes back to the places once the trip is deleted', async () => {
-		vi.mocked(getTrip).mockResolvedValue({ ...aTrip({ id: 'trip-1' }), photos: [] })
+		vi.mocked(getTrip).mockResolvedValue({ ...aTrip({ id: 'trip-1' }), stops: [], photos: [] })
 		vi.mocked(deleteTrip).mockResolvedValue({ id: 'trip-1', version: 3 })
 		const { wrapper, router } = await mountTrip()
 
@@ -70,12 +72,13 @@ describe('TripView', () => {
 		expect(deleteTrip).toHaveBeenCalledWith('trip-1')
 		expect(router.currentRoute.value.path).toBe('/')
 	})
+
 	describe('when a photo has no preview', () => {
 		const HINT = 'This server makes no previews of HEIC photos'
 
 		async function tripWithFailedPreview(heicPreviews: boolean) {
 			provideConfig(heicPreviews)
-			vi.mocked(getTrip).mockResolvedValue({ ...aTrip({ id: 'trip-1' }), photos: [aTripPhoto({ id: 'p1' })] })
+			vi.mocked(getTrip).mockResolvedValue({ ...aTrip({ id: 'trip-1' }), stops: [aStop({ id: 's1', name: 'Geysir' })], photos: [aTripPhoto({ id: 'p1', stopId: 's1' })] })
 			const { wrapper } = await mountTrip()
 			await wrapper.find('.trip-photo-tile img').trigger('error')
 			return wrapper
