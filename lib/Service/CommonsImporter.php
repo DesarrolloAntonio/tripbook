@@ -9,18 +9,12 @@ namespace OCA\Tripbook\Service;
 
 use OCA\Tripbook\Autofill\CommonsClient;
 use OCA\Tripbook\Db\Photo;
-use OCA\Tripbook\Db\PhotoRepository;
 use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Exception\NotFound;
 use OCA\Tripbook\Exception\TooLarge;
 use OCA\Tripbook\Exception\UpstreamFailed;
 use OCA\Tripbook\Exception\ValidationFailed;
 use OCA\Tripbook\Http\FileDownloader;
-use OCA\Tripbook\Sync\ApplyResult;
-use OCA\Tripbook\Sync\EntityType;
-use OCA\Tripbook\Sync\EntityWriter;
-use OCA\Tripbook\Sync\Mutation;
-use OCA\Tripbook\Sync\Uuid;
 use OCA\Tripbook\Sync\Validator\PhotoValidator;
 use OCA\Tripbook\Sync\Validator\UrlField;
 
@@ -41,10 +35,8 @@ final class CommonsImporter {
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		private readonly PlaceRepository $places,
-		private readonly PhotoRepository $photos,
 		private readonly PhotoValidator $validator,
-		private readonly EntityWriter $writer,
-		private readonly PhotoService $photoService,
+		private readonly PlacePhotoAdder $adder,
 		private readonly FileDownloader $downloader,
 	) {
 	}
@@ -66,9 +58,7 @@ final class CommonsImporter {
 
 		$content = $this->downloader->download($suggestion['fullUrl'], PhotoService::MAX_BYTES);
 		try {
-			$mime = self::imageType($content);
-			$photoId = $this->createPhoto($userId, $placeId, $fields);
-			return $this->storeContentOrDelete($userId, $photoId, $mime, $content);
+			return $this->adder->add($userId, $placeId, $fields, self::imageType($content), $content);
 		} finally {
 			// storeContent() closes the stream it stores; close it on the other paths.
 			/** @psalm-suppress RedundantCondition psalm cannot know that storeContent() closed it */
@@ -113,34 +103,5 @@ final class CommonsImporter {
 	private static function imageType($content): string {
 		return PhotoFiles::typeOf($content)
 			?? throw new ValidationFailed(['fullUrl' => 'must be an image of type ' . implode(', ', array_keys(PhotoFiles::EXTENSIONS))]);
-	}
-
-	/**
-	 * @param array<string, mixed> $fields validated photo fields
-	 * @throws NotFound the place was deleted meanwhile
-	 */
-	private function createPhoto(string $userId, string $placeId, array $fields): string {
-		$id = Uuid::v7();
-		$fields['position'] = count($this->photos->findLiveByPlace($userId, $placeId));
-		$result = $this->writer->apply($userId, new Mutation(EntityType::Photo->value, $id, Mutation::UPSERT, null, $fields));
-		// The fields are valid and the id is new: a rejection means that the place is gone.
-		if ($result->status !== ApplyResult::APPLIED) {
-			throw new NotFound('Place ' . $placeId . ' not found');
-		}
-		return $id;
-	}
-
-	/**
-	 * A photo without content is of no use: if storing fails, the new photo is deleted again.
-	 *
-	 * @param resource $content
-	 */
-	private function storeContentOrDelete(string $userId, string $photoId, string $mime, $content): Photo {
-		try {
-			return $this->photoService->storeContent($userId, $photoId, $mime, $content);
-		} catch (\Throwable $e) {
-			$this->writer->apply($userId, new Mutation(EntityType::Photo->value, $photoId, Mutation::DELETE, null, []));
-			throw $e;
-		}
 	}
 }

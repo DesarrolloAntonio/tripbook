@@ -18,6 +18,7 @@ use OCA\Tripbook\Http\FileDownloader;
 use OCA\Tripbook\Service\CommonsImporter;
 use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\PhotoService;
+use OCA\Tripbook\Service\PlacePhotoAdder;
 use OCA\Tripbook\Service\RestEntities;
 use OCA\Tripbook\Sync\AfterCommit;
 use OCA\Tripbook\Sync\EntityWriter;
@@ -61,10 +62,8 @@ final class CommonsImporterTest extends TestCase {
 		$clients->method('newClient')->willReturn($this->client);
 		$this->importer = new CommonsImporter(
 			Server::get(PlaceRepository::class),
-			Server::get(PhotoRepository::class),
 			Server::get(PhotoValidator::class),
-			Server::get(EntityWriter::class),
-			Server::get(PhotoService::class),
+			Server::get(PlacePhotoAdder::class),
 			new FileDownloader($clients, Server::get(IAppManager::class)),
 		);
 		$this->userId = 'commons-' . bin2hex(random_bytes(6));
