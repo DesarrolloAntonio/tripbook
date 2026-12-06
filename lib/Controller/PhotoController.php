@@ -57,7 +57,8 @@ final class PhotoController extends OCSController {
 	/**
 	 * Upload the content of a photo
 	 *
-	 * The raw request body is the image (at most 25 MB) and Content-Type its type (the body is
+	 * The raw request body is the image (at most 25 MB) and Content-Type its type, which the
+	 * server checks against the bytes: what the image is, is what gets stored (the body is
 	 * not described in this spec: the extractor has no raw-body request type). Uploading
 	 * again replaces the content. The photo and its place get a new version. At most 600
 	 * uploads per 10 minutes and user (more gives 429).
@@ -69,7 +70,7 @@ final class PhotoController extends OCSController {
 	 * 400: Empty or unreadable body, or no Content-Length (chunked uploads are not supported)
 	 * 404: Unknown, deleted or other user's photo
 	 * 413: Body larger than 25 MB
-	 * 415: Content-Type is not image/jpeg, image/png, image/webp or image/heic
+	 * 415: Content-Type, or the body itself, is not image/jpeg, image/png, image/webp or image/heic
 	 * 423: The photo's file is locked; try again later
 	 * 507: The user's storage is full
 	 */
@@ -79,9 +80,9 @@ final class PhotoController extends OCSController {
 	#[RequestHeader(name: 'content-length', description: 'Size of the body in bytes, at most 26214400')]
 	#[ApiRoute(verb: 'PUT', url: '/api/v1/photos/{id}/content')]
 	public function uploadContent(string $id): DataResponse {
-		$mime = strtolower(trim(explode(';', $this->request->getHeader('content-type'))[0]));
-		if (!isset(PhotoFiles::EXTENSIONS[$mime])) {
-			return RestEntities::error(Http::STATUS_UNSUPPORTED_MEDIA_TYPE, ['Content-Type' => 'must be one of ' . implode(', ', array_keys(PhotoFiles::EXTENSIONS))]);
+		$declared = strtolower(trim(explode(';', $this->request->getHeader('content-type'))[0]));
+		if (!isset(PhotoFiles::EXTENSIONS[$declared])) {
+			return self::unsupportedType();
 		}
 		$length = $this->request->getHeader('content-length');
 		if ($length !== '' && (int)$length > PhotoService::MAX_BYTES) {
@@ -109,6 +110,11 @@ final class PhotoController extends OCSController {
 		try {
 			if (BoundedStream::size($content) === 0) {
 				return self::emptyBody();
+			}
+			// The bytes say what the image is; the header only what the client believes.
+			$mime = PhotoFiles::typeOf($content);
+			if ($mime === null) {
+				return self::unsupportedType();
 			}
 			$photo = $this->photoService->storeContent($userId, $id, $mime, $content);
 		} catch (NotFound) {
@@ -166,6 +172,11 @@ final class PhotoController extends OCSController {
 	/** @return DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}> */
 	private static function notFound(): DataResponse {
 		return RestEntities::error(Http::STATUS_NOT_FOUND, ['id' => 'photo not found']);
+	}
+
+	/** @return DataResponse<Http::STATUS_UNSUPPORTED_MEDIA_TYPE, TripbookError, array{}> */
+	private static function unsupportedType(): DataResponse {
+		return RestEntities::error(Http::STATUS_UNSUPPORTED_MEDIA_TYPE, ['Content-Type' => 'must be one of ' . implode(', ', array_keys(PhotoFiles::EXTENSIONS))]);
 	}
 
 	/** @return DataResponse<Http::STATUS_REQUEST_ENTITY_TOO_LARGE, TripbookError, array{}> */

@@ -37,8 +37,6 @@ use OCA\Tripbook\Sync\Validator\UrlField;
 final class CommonsImporter {
 	/** URL parts an image URL may have: no credentials, port or fragment. */
 	private const array URL_PARTS = ['scheme', 'host', 'path', 'query'];
-	/** Enough of the start of a file to recognize its type. */
-	private const int SNIFF_BYTES = 4096;
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
@@ -109,19 +107,12 @@ final class CommonsImporter {
 	}
 
 	/**
-	 * The type of the content by its bytes (what the server sent is not trusted).
-	 *
-	 * @param resource $content rewound again afterwards
+	 * @param resource $content
 	 * @throws ValidationFailed when it is not an accepted image type
 	 */
 	private static function imageType($content): string {
-		$head = fread($content, self::SNIFF_BYTES);
-		rewind($content);
-		$mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($head === false ? '' : $head);
-		if (!is_string($mime) || !isset(PhotoFiles::EXTENSIONS[$mime])) {
-			throw new ValidationFailed(['fullUrl' => 'must be an image of type ' . implode(', ', array_keys(PhotoFiles::EXTENSIONS))]);
-		}
-		return $mime;
+		return PhotoFiles::typeOf($content)
+			?? throw new ValidationFailed(['fullUrl' => 'must be an image of type ' . implode(', ', array_keys(PhotoFiles::EXTENSIONS))]);
 	}
 
 	/**
