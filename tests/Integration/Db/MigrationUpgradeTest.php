@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Tripbook\Tests\Integration\Db;
+
+use OC\DB\Connection;
+use OC\DB\ConnectionFactory;
+use OC\DB\MigrationService;
+use OC\SystemConfig;
+use OCA\Tripbook\AppInfo\Application;
+use OCP\Migration\IOutput;
+use OCP\Server;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * The migrations as an upgrade goes through them: one after the other, over tables that hold
+ * rows. They run on a database of their own (an SQLite file, where changing a column or an
+ * index rebuilds the table and copies its rows), never on the tables of the instance.
+ */
+final class MigrationUpgradeTest extends TestCase {
+	private const string FIRST_SCHEMA = '1000Date20261201000000';
+	private const string MEMBERSHIP_PAIRS_NOT_UNIQUE = '1000Date20261202000000';
+	private const string BEFORE_CUSTOM_CATEGORIES = '1000Date20261206000000';
+	private const string CUSTOM_CATEGORIES = '1000Date20261207000000';
+	private const array SYNC_COLUMNS = ['user_id' => 'ana', 'version' => 3, 'field_versions' => '{}', 'deleted' => 0, 'created_at' => '2026-12-01 10:00:00', 'updated_at' => '2026-12-01 10:00:00'];
+	private const string CATEGORY_ID = '019b0000-0000-7000-8000-000000000001';
+
+	private string $file;
+	private Connection $database;
+	private MigrationService $migrations;
+
+	protected function setUp(): void {
+		if (!extension_loaded('pdo_sqlite')) {
+			$this->markTestSkipped('needs pdo_sqlite for its own database');
+		}
+		$this->file = tempnam(sys_get_temp_dir(), 'tripbook-upgrade-') . '.db';
+		$this->database = (new ConnectionFactory(Server::get(SystemConfig::class)))->getConnection('sqlite3', ['path' => $this->file, 'tablePrefix' => 'oc_']);
+		$this->migrations = new MigrationService(Application::APP_ID, $this->database, $this->createMock(IOutput::class));
+	}
+
+	protected function tearDown(): void {
+		if (isset($this->database)) {
+			$this->database->close();
+			unlink($this->file);
+		}
+	}
+
+	/** @param array<string, string|int|null> $row */
+	private function insert(string $table, array $row): void {
+		$this->database->insert('oc_tripbook_' . $table, $row);
+	}
+
+	/** @return list<array<string, mixed>> */
+	private function rows(string $table): array {
+		return $this->database->executeQuery('SELECT * FROM oc_tripbook_' . $table . ' ORDER BY id')->fetchAllAssociative();
+	}
+
+	private function insertPlace(string $id, string $category): void {
+		$this->insert('places', ['id' => $id, 'name' => 'Lake', 'category' => $category, 'status' => 'planned', 'tags' => '["water"]', ...self::SYNC_COLUMNS]);
+	}
+
+	private function insertMembership(string $id, bool $deleted): void {
+		$this->insert('memberships', ['id' => $id, 'place_id' => 'p1', 'collection_id' => 'c1', ...self::SYNC_COLUMNS, 'deleted' => (int)$deleted]);
+	}
+
+	public function testAPairOfPlaceAndCollectionMayBeStoredAgainOnceTheUpgradeDroppedItsUniqueIndex(): void {
+		$this->migrations->migrate(self::FIRST_SCHEMA);
+		$this->insertMembership('m1', true);
+
+		$this->migrations->migrate(self::MEMBERSHIP_PAIRS_NOT_UNIQUE);
+		$this->insertMembership('m2', false);
+
+		$this->assertSame(['m1', 'm2'], array_column($this->rows('memberships'), 'id'), 'the tombstone was kept and its pair is live again next to it');
+	}
+
+	public function testPlacesKeepTheirCategoryWhenItsColumnIsWidenedForTheIdOfACustomOne(): void {
+		$this->migrations->migrate(self::BEFORE_CUSTOM_CATEGORIES);
+		$this->insertPlace('p1', 'hotel');
+		$before = $this->rows('places');
+
+		$this->migrations->migrate(self::CUSTOM_CATEGORIES);
+		$this->insertPlace('p2', self::CATEGORY_ID);
+
+		$this->assertSame([...$before[0], 'category' => 'hotel'], array_intersect_key($this->rows('places')[0], $before[0]));
+		$this->assertSame(self::CATEGORY_ID, $this->rows('places')[1]['category']);
+		$this->assertSame([], $this->rows('categories'));
+	}
+
+	public function testRowsOfTheFirstSchemaAreThereAfterEveryLaterMigration(): void {
+		$this->migrations->migrate(self::FIRST_SCHEMA);
+		$this->insertPlace('p1', 'hotel');
+		$this->insert('collections', ['id' => 'c1', 'name' => 'North', ...self::SYNC_COLUMNS]);
+		$this->insertMembership('m1', false);
+		$this->insert('photos', ['id' => 'f1', 'place_id' => 'p1', 'position' => 0, 'file_id' => 7, ...self::SYNC_COLUMNS]);
+		$this->insert('users', ['user_id' => 'ana', 'version' => 3, 'purged_version' => 0]);
+
+		$this->migrations->migrate();
+
+		foreach (['places' => 'Lake', 'collections' => 'North'] as $table => $name) {
+			$this->assertSame([$name], array_column($this->rows($table), 'name'), $table);
+		}
+		$this->assertSame(['p1'], array_column($this->rows('memberships'), 'place_id'));
+		$this->assertSame([7], array_map(intval(...), array_column($this->rows('photos'), 'file_id')));
+		$this->assertSame([3], array_map(intval(...), array_column($this->database->executeQuery('SELECT version FROM oc_tripbook_users')->fetchAllAssociative(), 'version')));
+	}
+}
