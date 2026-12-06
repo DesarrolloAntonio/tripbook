@@ -5,7 +5,7 @@
 
 import type { Ref } from 'vue'
 
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 /** How long each slide stays before the next one. */
 export const SLIDE_INTERVAL_MS = 6000
@@ -20,6 +20,7 @@ const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
 export function useSlideshow(count: Ref<number>, intervalMs = SLIDE_INTERVAL_MS) {
 	const index = ref(0)
 	const held = ref(false)
+	const timed = ref(false)
 	let timer: ReturnType<typeof setInterval> | undefined
 
 	function show(slide: number): void {
@@ -38,12 +39,15 @@ export function useSlideshow(count: Ref<number>, intervalMs = SLIDE_INTERVAL_MS)
 	onMounted(() => {
 		if (!window.matchMedia?.(REDUCED_MOTION).matches) {
 			timer = setInterval(advance, intervalMs)
+			timed.value = true
 		}
 	})
 	onBeforeUnmount(() => clearInterval(timer))
 
 	return {
 		index,
+		/** The slides change by themselves right now, not at the user's hand. */
+		rotating: computed(() => timed.value && !held.value),
 		show,
 		hold: () => { held.value = true },
 		release: () => { held.value = false },

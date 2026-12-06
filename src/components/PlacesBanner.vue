@@ -25,7 +25,7 @@ const props = defineProps<{
 }>()
 
 const { placeLocation } = usePlaceNavigation()
-const { index, show, hold, release } = useSlideshow(computed(() => props.places.length))
+const { index, rotating, show, hold, release } = useSlideshow(computed(() => props.places.length))
 
 const previewSize = coverPreviewSize(BANNER_PREVIEW_WIDTH)
 const current = computed(() => props.places[index.value] ?? props.places[0])
@@ -80,7 +80,8 @@ function imageUrl(place: BannerPlace): string {
 						</p>
 					</div>
 					<div v-if="current" class="places-banner__side">
-						<RouterLink class="places-banner__credit" :to="placeLocation(current.id)" aria-live="polite">
+						<!-- Announced when the user changes the slide, not every time the timer does. -->
+						<RouterLink class="places-banner__credit" :to="placeLocation(current.id)" :aria-live="rotating ? 'off' : 'polite'">
 							{{ current.name }}
 						</RouterLink>
 						<div v-if="places.length > 1" class="places-banner__dots">
