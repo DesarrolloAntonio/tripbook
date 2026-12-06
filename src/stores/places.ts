@@ -13,8 +13,10 @@ import { computed, ref, shallowRef } from 'vue'
 import { conflictingEntity } from '../api/http.ts'
 import { fetchRange, fetchUpTo } from '../api/paging.ts'
 import { createPlace, deletePlace, getPlace, listPlaces, updatePlace } from '../api/places.ts'
+import { t } from '../l10n.ts'
 import { toRouteQuery } from '../models/placeQuery.ts'
 import { sameTag } from '../models/tags.ts'
+import { reportError } from '../reportError.ts'
 import { createListRequests } from './listRequests.ts'
 import { useStatsStore } from './stats.ts'
 import { useTagsStore } from './tags.ts'
@@ -217,10 +219,17 @@ export const usePlacesStore = defineStore('places', () => {
 		return reloadAfterServerChange((place) => place.tags.some((candidate) => sameTag(candidate, tag)))
 	}
 
-	/** The server changed many places at once; `changed` tells the cached ones it may have changed. */
+	/**
+	 * The server changed many places at once; `changed` tells the cached ones it may have changed.
+	 * The change is made by then: failing to read it is told, not thrown to who made it.
+	 */
 	async function reloadAfterServerChange(changed: (place: Place) => boolean): Promise<void> {
 		const cached = Object.values(byId.value).filter(changed)
-		await Promise.all([relist(), ...cached.map((place) => refresh(place.id))])
+		try {
+			await Promise.all([relist(), ...cached.map((place) => refresh(place.id))])
+		} catch (error) {
+			reportError(t('tripbook', 'Could not load the places'), error)
+		}
 	}
 
 	/** Drops a place taken out of a collection from the lists showing that collection. */

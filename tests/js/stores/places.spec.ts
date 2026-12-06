@@ -8,10 +8,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../../src/api/http.ts'
 import { createPlace, deletePlace, getPlace, listPlaces, updatePlace } from '../../../src/api/places.ts'
 import { parsePlaceQuery } from '../../../src/models/placeQuery.ts'
+import { reportError } from '../../../src/reportError.ts'
 import { PLACES_PAGE_SIZE, usePlacesStore } from '../../../src/stores/places.ts'
 import { aPlace, aSummary, summaries } from '../fixtures.ts'
 
 vi.mock('../../../src/api/places.ts')
+vi.mock('../../../src/reportError.ts')
 const reloadTags = vi.hoisted(() => vi.fn())
 vi.mock('../../../src/stores/stats.ts', () => ({ useStatsStore: () => ({ reload: vi.fn() }) }))
 vi.mock('../../../src/stores/tags.ts', () => ({ useTagsStore: () => ({ reload: reloadTags }) }))
@@ -281,6 +283,18 @@ describe('places store', () => {
 		await usePlacesStore().relist()
 
 		expect(listPlaces).not.toHaveBeenCalled()
+	})
+
+	it('tells, and does not throw, when the places cannot be read again after the server changed them', async () => {
+		vi.mocked(listPlaces).mockResolvedValue({ items: summaries(1), hiddenNoTravel: 0 })
+		const places = usePlacesStore()
+		await places.loadPage(true)
+		const offline = new Error('offline')
+		vi.mocked(listPlaces).mockRejectedValue(offline)
+
+		await places.reloadAfterTagRewrite('spa')
+
+		expect(reportError).toHaveBeenCalledExactlyOnceWith('Could not load the places', offline)
 	})
 
 	it('reads the lists and the cached places of a deleted category again', async () => {
