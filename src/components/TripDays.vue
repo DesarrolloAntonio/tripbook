@@ -29,6 +29,7 @@ const emit = defineEmits<{
 	renameStop: [stopId: string, name: string | null]
 	mergeStops: [stopId: string, intoId: string]
 	decidePlace: [decision: StopPlaceDecision]
+	saveAsPlace: [stopId: string]
 }>()
 
 /** Every stop of the trip in the order visited: the neighbours of a stop may be in another day. */
@@ -63,7 +64,8 @@ function heading(day: StopDay): string {
 						@missing="emit('missing')"
 						@rename="emit('renameStop', stop.stop.id, $event)"
 						@merge="(stopId, intoId) => emit('mergeStops', stopId, intoId)"
-						@decidePlace="emit('decidePlace', $event)" />
+						@decidePlace="emit('decidePlace', $event)"
+						@saveAsPlace="emit('saveAsPlace', stop.stop.id)" />
 				</template>
 			</div>
 			<div v-if="day.loose.length > 0">

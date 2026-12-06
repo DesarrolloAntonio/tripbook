@@ -106,10 +106,23 @@ describe('TripStop', () => {
 	it('offers only the merges that there are', async () => {
 		const first = mountStop(before, null, geysir)
 		await openMenu(first)
-		expect(menuEntries()).toEqual(['Merge with the next stop'])
+		expect(menuEntries()).toEqual(['Save as place', 'Merge with the next stop'])
 		first.unmount()
 
-		expect(mountStop(geysir).find('button[aria-label="Stop actions"]').exists()).toBe(false)
+		const alone = mountStop(geysir)
+		await openMenu(alone)
+		expect(menuEntries()).toEqual(['Save as place'])
+	})
+
+	it('can be saved as a place, unless it is at one already', async () => {
+		const wrapper = mountStop(geysir)
+		await chooseInMenu(wrapper, 'Save as place')
+		expect(wrapper.emitted('saveAsPlace')).toEqual([[]])
+		wrapper.unmount()
+
+		const confirmed = mountStop(withDecision(geysir, 'confirmed'))
+		await openMenu(confirmed)
+		expect(menuEntries()).not.toContain('Save as place')
 	})
 
 	it('asks about the suggested place and passes on what the user answers', async () => {
@@ -131,10 +144,7 @@ describe('TripStop', () => {
 	] as const)('takes back a %s place from its menu', async (match, entry) => {
 		const decided = withDecision(geysir, match)
 		const wrapper = mountStop(decided)
-		await openMenu(wrapper)
-
-		expect(menuEntries()).toEqual([entry])
-		menuButtons()[0]!.click()
+		await chooseInMenu(wrapper, entry)
 
 		expect(wrapper.emitted('decidePlace')).toEqual([[{ kind: 'undecide', stop: decided.stop }]])
 	})

@@ -368,6 +368,8 @@ OC.L10N.register(
     "Unlink from the place" : "Desvincular del lugar",
     "Suggest a place again" : "Volver a sugerir un lugar",
     "Could not save the place of the stop" : "No se pudo guardar el lugar de la parada",
+    "Save as place" : "Guardar como lugar",
+    "Could not add the photo of the stop to the place" : "No se pudo añadir la foto de la parada al lugar",
     "Could not start a new stop" : "No se pudo empezar una parada nueva",
     "Could not move the photo" : "No se pudo mover la foto",
     "Stop {number}" : "Parada {number}"

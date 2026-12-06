@@ -40,8 +40,14 @@ export function usePlaceNavigation() {
 		return router.push({ name: RouteName.MapPlace, params: { id: place.id }, query: { ...route.query, ...position } })
 	}
 
+	/** The form of a new place over the grid, which starts with what the stop of the trip tells. */
+	function createPlaceFromStop(stopId: string): Promise<unknown> {
+		return router.push({ name: RouteName.NewPlace, query: { stop: stopId } })
+	}
+
 	return {
 		placeLocation,
+		createPlaceFromStop,
 		newPlaceLocation,
 		showOnMap,
 		showList: () => router.push(locationOf(VIEW_ROUTES[ui.view].list)),

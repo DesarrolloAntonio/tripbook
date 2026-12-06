@@ -12,6 +12,7 @@ import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import MergeIcon from 'vue-material-design-icons/CallMerge.vue'
 import UnlinkIcon from 'vue-material-design-icons/MapMarkerOffOutline.vue'
+import SaveAsPlaceIcon from 'vue-material-design-icons/MapMarkerPlusOutline.vue'
 import SuggestIcon from 'vue-material-design-icons/MapMarkerQuestionOutline.vue'
 import InlineEditableText from './InlineEditableText.vue'
 import StopPlace from './StopPlace.vue'
@@ -39,6 +40,8 @@ const emit = defineEmits<{
 	/** The photos of `stopId` go to `intoId`: the earlier stop of the two stays. */
 	merge: [stopId: string, intoId: string]
 	decidePlace: [decision: StopPlaceDecision]
+	/** The stop becomes a new place of the user. */
+	saveAsPlace: []
 }>()
 
 /** "10:05 AM – 11:30 AM · 12 photos"; without the times when no photo has one. */
@@ -82,7 +85,13 @@ function rename(text: string): void {
 					@confirm="decide('confirm')"
 					@reject="decide('reject')" />
 			</div>
-			<NcActions v-if="props.previous || props.next || decided" forceMenu :aria-label="t('tripbook', 'Stop actions')">
+			<NcActions forceMenu :aria-label="t('tripbook', 'Stop actions')">
+				<NcActionButton v-if="decided !== 'confirmed'" closeAfterClick @click="emit('saveAsPlace')">
+					<template #icon>
+						<SaveAsPlaceIcon :size="ICON_SIZE" />
+					</template>
+					{{ t('tripbook', 'Save as place') }}
+				</NcActionButton>
 				<NcActionButton v-if="decided" closeAfterClick @click="emit('decidePlace', { kind: 'undecide', stop: props.stop.stop })">
 					<template #icon>
 						<UnlinkIcon v-if="decided === 'confirmed'" :size="ICON_SIZE" />

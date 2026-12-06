@@ -20,13 +20,15 @@ import { usePhotoUpload } from './usePhotoUpload.ts'
 import { usePlaceAutofill } from './usePlaceAutofill.ts'
 import { usePlaceConflict } from './usePlaceConflict.ts'
 import { usePlaceNavigation } from './usePlaceNavigation.ts'
+import { useStopOrigin } from './useStopOrigin.ts'
 import { useUnsavedChangesGuard } from './useUnsavedChangesGuard.ts'
 
 /**
  * The create / edit form of a place (`placeId` null creates one): its draft, the chosen
  * collections and photos, saving them in that order, and field errors from the API. Photos
  * wait for a new place to be saved; an existing place gets them at once. A saved place opens
- * in the sidebar; closing goes back, after asking when that would lose changes.
+ * in the sidebar; closing goes back, after asking when that would lose changes. A new place
+ * made from a stop of a trip starts with what the stop tells, and goes back to the trip.
  */
 export function usePlaceForm(placeId: string | null) {
 	const places = usePlacesStore()
@@ -34,7 +36,8 @@ export function usePlaceForm(placeId: string | null) {
 	const navigation = usePlaceNavigation()
 	// A new place created from a collection starts in it.
 	const memberships = useMembershipDraft(placeId === null && ui.collectionId !== null ? [ui.collectionId] : [])
-	const draft = ref<PlaceDraft>(emptyDraft())
+	const stopOrigin = placeId === null ? useStopOrigin() : null
+	const draft = ref<PlaceDraft>({ ...emptyDraft(), ...stopOrigin?.draft })
 	const edit = usePlaceConflict(draft)
 	// Every photo write stamps the place with a new version: the edit moves onto it.
 	const photos = usePhotoUpload(placeId ?? undefined, () => edit.catchUp(placeId))
@@ -96,7 +99,7 @@ export function usePlaceForm(placeId: string | null) {
 				await relist()
 			}
 			unsaved.release()
-			await navigation.showPlace(saved.id)
+			await (stopOrigin?.placeSaved(saved.id) ?? navigation.showPlace(saved.id))
 		} catch (error) {
 			handleSaveFailure(error)
 		} finally {
@@ -141,9 +144,12 @@ export function usePlaceForm(placeId: string | null) {
 		}
 	}
 
-	/** Back to the sidebar of the edited place, or to the list for a new one. */
+	/** Back to the sidebar of the edited place; for a new one, to the trip it was made from or to the list. */
 	function close(): Promise<unknown> {
-		return placeId === null ? navigation.showList() : navigation.showPlace(placeId)
+		if (placeId !== null) {
+			return navigation.showPlace(placeId)
+		}
+		return stopOrigin?.leave() ?? navigation.showList()
 	}
 
 	return {
