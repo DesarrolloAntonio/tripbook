@@ -71,7 +71,8 @@ export function usePhotoUpload(placeId?: MaybeRefOrGetter<string | undefined>, o
 		if (files.length === 0) {
 			return
 		}
-		let position = (await listPhotos(id)).length
+		// After the last photo, which is not where their number says once some were deleted.
+		let position = Math.max(-1, ...(await listPhotos(id)).map((photo) => photo.position)) + 1
 		for (const file of files) {
 			await uploadOne(id, file, position++)
 		}

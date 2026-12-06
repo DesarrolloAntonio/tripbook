@@ -68,14 +68,14 @@ describe('usePhotoUpload', () => {
 		expect(onUploaded).toHaveBeenCalledOnce()
 	})
 
-	it('appends the photos of a batch after the existing ones', async () => {
-		vi.mocked(listPhotos).mockResolvedValue([aPhoto({ id: 'a' }), aPhoto({ id: 'b' })])
+	it('appends the photos of a batch after the last one, whatever were deleted before it', async () => {
+		vi.mocked(listPhotos).mockResolvedValue([aPhoto({ id: 'a', position: 1 }), aPhoto({ id: 'b', position: 4 })])
 		const { enqueue } = usePhotoUpload('place-1')
 
 		await enqueue([anImage('one.png'), anImage('two.png')])
 
-		expect(createPhoto).toHaveBeenNthCalledWith(1, 'place-1', { position: 2 })
-		expect(createPhoto).toHaveBeenNthCalledWith(2, 'place-1', { position: 3 })
+		expect(createPhoto).toHaveBeenNthCalledWith(1, 'place-1', { position: 5 })
+		expect(createPhoto).toHaveBeenNthCalledWith(2, 'place-1', { position: 6 })
 	})
 
 	it('shows the upload while it runs and the sent share', async () => {
