@@ -7,7 +7,9 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Tests\Integration\Controller;
 
+use OCA\Tripbook\BackgroundJob\RecalculateTravel;
 use OCA\Tripbook\Sync\PullService;
+use OCP\BackgroundJob\IJobList;
 use OCP\Server;
 
 final class SettingsControllerTest extends OcsHttpTestCase {
@@ -47,6 +49,22 @@ final class SettingsControllerTest extends OcsHttpTestCase {
 
 		$next = $this->request('POST', '/places', ['name' => 'Otro']);
 		$this->assertGreaterThan($cleared['data']['version'], $next['data']['version'], 'the clock keeps growing');
+	}
+
+	public function testOnlyAnotherPositionOfTheHomeHasTheDrivesComputedAgain(): void {
+		$jobs = Server::get(IJobList::class);
+		$job = ['userId' => $this->userId];
+		$this->request('PUT', '/settings', ['home' => ['lat' => 40.4, 'lon' => -3.7, 'label' => 'Home']]);
+		$this->assertTrue($jobs->has(RecalculateTravel::class, $job));
+		$jobs->remove(RecalculateTravel::class, $job);
+
+		$renamed = $this->request('PUT', '/settings', ['home' => ['lat' => 40.4, 'lon' => -3.7, 'label' => 'Flat']]);
+		$this->assertSame('Flat', $renamed['data']['home']['label']);
+		$this->assertFalse($jobs->has(RecalculateTravel::class, $job), 'a label changes no drive');
+
+		$this->request('PUT', '/settings', ['home' => ['lat' => 41.4, 'lon' => -3.7, 'label' => 'Flat']]);
+		$this->assertTrue($jobs->has(RecalculateTravel::class, $job));
+		$jobs->remove(RecalculateTravel::class, $job);
 	}
 
 	public function testHomeIsRoundedToSevenDecimals(): void {

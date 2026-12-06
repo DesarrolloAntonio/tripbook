@@ -74,15 +74,18 @@ final class SettingsService {
 			$version = $this->clock->next($userId);
 			$state = $this->states->getOrCreate($userId);
 			$changed = false;
-			$homeChanged = false;
+			$homeMoved = false;
 			if (array_key_exists('home', $valid)) {
 				$home = $valid['home'];
 				$lat = $home['lat'] ?? null;
 				$lon = $home['lon'] ?? null;
 				$label = $home['label'] ?? null;
-				if ($state->homeLat !== $lat || $state->homeLon !== $lon || $state->homeLabel !== $label) {
+				// Only another position changes the drives; another label is just a name.
+				$moved = $state->homeLat !== $lat || $state->homeLon !== $lon;
+				if ($moved || $state->homeLabel !== $label) {
 					[$state->homeLat, $state->homeLon, $state->homeLabel] = [$lat, $lon, $label];
-					$changed = $homeChanged = true;
+					$changed = true;
+					$homeMoved = $moved;
 				}
 			}
 			if (isset($valid['photoFolder']) && $state->photoFolder !== $valid['photoFolder']) {
@@ -97,7 +100,7 @@ final class SettingsService {
 			}
 			$state->settingsVersion = $version;
 			$this->states->update($state);
-			if ($homeChanged) {
+			if ($homeMoved) {
 				$userId = $state->userId;
 				$this->afterCommit->defer(fn () => $this->travelQueue->enqueueUser($userId));
 			}
