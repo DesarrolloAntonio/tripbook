@@ -7,15 +7,24 @@
 # docs, scripts, dev tooling, node_modules, vendor) stays out. The app has no runtime Composer
 # dependencies (Nextcloud autoloads lib/), so vendor/ is not shipped.
 #
+# The tarball is the commit: its sources are read from HEAD, not from the working tree, where a
+# file may lie around unversioned; and it is not built at all from a tree that differs from HEAD.
+#
 # Usage: scripts/build-release.sh   (set SKIP_NPM_CI=1 to reuse an installed node_modules)
 set -euo pipefail
 
 APP_ID=tripbook
-SHIPPED_PATHS=(appinfo lib templates img l10n css js dist LICENSE LICENSES README.md CHANGELOG.md openapi.json)
+SOURCE_PATHS=(appinfo lib templates img l10n LICENSE LICENSES README.md CHANGELOG.md openapi.json)
+BUILT_PATHS=(css js dist)
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-version=$(sed -n 's|.*<version>\(.*\)</version>.*|\1|p' appinfo/info.xml)
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+	echo "The working tree differs from HEAD: commit or stash the changes, the tarball is built from the commit" >&2
+	exit 1
+fi
+
+version=$(git show HEAD:appinfo/info.xml | sed -n 's|.*<version>\(.*\)</version>.*|\1|p')
 if [ -z "$version" ]; then
 	echo "Could not read the version from appinfo/info.xml" >&2
 	exit 1
@@ -33,7 +42,8 @@ staging=$(mktemp -d)
 trap 'rm -rf "$staging"' EXIT
 
 mkdir -p "$staging/$APP_ID" build
-for path in "${SHIPPED_PATHS[@]}"; do
+git archive HEAD "${SOURCE_PATHS[@]}" | tar -x -C "$staging/$APP_ID"
+for path in "${BUILT_PATHS[@]}"; do
 	cp -R "$path" "$staging/$APP_ID/"
 done
 
