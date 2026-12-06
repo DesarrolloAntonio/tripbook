@@ -153,7 +153,9 @@ jobs:
         with:
           submodules: true
           repository: nextcloud/server
-          ref: stable35
+          # A release, by its commit: this code runs with the private key on disk, so it is
+          # the code that was looked at, not whatever the branch holds on the day.
+          ref: 7764ef4927e5f85071e495ce7602ccd247bb6b30 # v35.0.3
           path: server
           persist-credentials: false
 
