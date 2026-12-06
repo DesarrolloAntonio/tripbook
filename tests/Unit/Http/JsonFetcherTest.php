@@ -63,7 +63,7 @@ final class JsonFetcherTest extends TestCase {
 			'http://10.0.0.5:5000/route',
 			$this->callback(static fn (array $options): bool => ($options['nextcloud']['allow_local_address'] ?? null) === true
 				&& $options['timeout'] === JsonFetcher::TIMEOUT_SECONDS
-				&& $options['headers']['User-Agent'] === 'Tripbook-Nextcloud-App/1.0.0'),
+				&& $options['headers']['User-Agent'] === 'Tripbook-Nextcloud-App/1.0.0 (+https://github.com/DesarrolloAntonio/tripbook)'),
 		)->willReturn($this->okResponse());
 
 		$this->assertSame(['ok' => true], $this->fetcherUsing($http)->getFromConfiguredService('http://10.0.0.5:5000/route'));

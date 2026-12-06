@@ -43,7 +43,7 @@ final class OsrmClientTest extends TestCase {
 			->with(
 				'https://osrm.example.org/route/v1/driving/-3.75,40.25;-4.1,41.5?overview=false',
 				$this->callback(static fn (array $options): bool => $options['timeout'] === 10
-					&& $options['headers']['User-Agent'] === 'Tripbook-Nextcloud-App/1.2.3'),
+					&& $options['headers']['User-Agent'] === 'Tripbook-Nextcloud-App/1.2.3 (+https://github.com/DesarrolloAntonio/tripbook)'),
 			)
 			->willReturn($this->response(200, '{"code":"Ok","routes":[{"duration":5400.4,"distance":120345.6}]}'));
 

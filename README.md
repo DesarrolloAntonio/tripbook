@@ -151,7 +151,7 @@ IP address and the area of the map being viewed, and **Wikimedia**
 suggestions of the autofill. Photos of places are served by the Nextcloud
 server. Point `map_style_url` at a self-hosted style to keep map views private.
 
-Requests carry the User-Agent `Tripbook-Nextcloud-App/<version>` and no user
+Requests carry the User-Agent `Tripbook-Nextcloud-App/<version> (+<repository URL>)` and no user
 name or other identifier, but the services see the server's IP address and can
 log what they receive. The defaults are the public OpenStreetMap community
 instances, which have their own usage policies and are not meant for heavy
