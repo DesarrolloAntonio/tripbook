@@ -100,6 +100,40 @@ export function photosAsShown(days: StopDay[]): TripPhoto[] {
 	return days.flatMap((day) => [...day.stops.flatMap((stop) => stop.photos), ...day.loose])
 }
 
+/** What can be done with a photo: start a stop at it, or give it to the stop before or after. */
+export interface PhotoMoves {
+	/** The stop that a new one can be started in at this photo; null for its first photo and for a loose one. */
+	splitOf: string | null
+	previous: TripStop | null
+	next: TripStop | null
+}
+
+function startsBy(stop: TripStop, takenAt: string): boolean {
+	const first = stop.photos[0]!.takenAt
+	return first !== null && first <= takenAt
+}
+
+/** A loose photo is between the last stop begun before it was taken and the one begun after. */
+function aroundLoose(stops: TripStop[], takenAt: string): Pick<PhotoMoves, 'previous' | 'next'> {
+	return {
+		previous: stops.findLast((stop) => startsBy(stop, takenAt)) ?? null,
+		next: stops.find((stop) => stop.photos[0]!.takenAt !== null && !startsBy(stop, takenAt)) ?? null,
+	}
+}
+
+export function photoMoves(stops: TripStop[], photo: TripPhoto): PhotoMoves {
+	const index = stops.findIndex((stop) => stop.stop.id === photo.stopId)
+	const own = stops[index]
+	if (own !== undefined) {
+		return {
+			splitOf: own.photos[0]!.id === photo.id ? null : own.stop.id,
+			previous: stops[index - 1] ?? null,
+			next: stops[index + 1] ?? null,
+		}
+	}
+	return { splitOf: null, ...(photo.takenAt === null ? { previous: null, next: null } : aroundLoose(stops, photo.takenAt)) }
+}
+
 function positions(stops: TripStop[]): LatLon[] {
 	return stops.map((stop) => stop.position).filter((position) => position !== null)
 }

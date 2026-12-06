@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { daysWithStops, photosAsShown, stopsOf, straightRoute, tripFigures } from '../../../src/models/tripStops.ts'
+import { daysWithStops, photoMoves, photosAsShown, stopsOf, straightRoute, tripFigures } from '../../../src/models/tripStops.ts'
 import { aStop, aTripPhoto } from '../fixtures.ts'
 
 const geysir = aStop({ id: 'geysir', name: 'Geysir' })
@@ -95,6 +95,33 @@ describe('photosAsShown', () => {
 		const shown = photosAsShown(daysWithStops(stopsOf([geysir, gullfoss], photos), photos))
 
 		expect(shown.map((photo) => photo.id)).toEqual(['a', 'loose', 'b'])
+	})
+})
+
+describe('photoMoves', () => {
+	const first = photoAt('first', 'geysir', '2026-08-12T10:00:00')
+	const second = photoAt('second', 'geysir', '2026-08-12T10:30:00')
+	const later = photoAt('later', 'gullfoss', '2026-08-12T15:00:00')
+	const between = photoAt('between', null, '2026-08-12T12:00:00')
+	const early = photoAt('early', null, '2026-08-12T07:00:00')
+	const undated = photoAt('undated', null, null)
+	const stops = stopsOf([geysir, gullfoss], [first, second, later, between, early, undated])
+
+	function moves(photo: typeof first): (string | null | undefined)[] {
+		const found = photoMoves(stops, photo)
+		return [found.splitOf, found.previous?.stop.id ?? null, found.next?.stop.id ?? null]
+	}
+
+	it('starts a new stop at any photo of a stop but its first', () => {
+		expect(moves(first)).toEqual([null, null, 'gullfoss'])
+		expect(moves(second)).toEqual(['geysir', null, 'gullfoss'])
+		expect(moves(later)).toEqual([null, 'geysir', null])
+	})
+
+	it('offers a loose photo the stops begun before and after it was taken', () => {
+		expect(moves(between)).toEqual([null, 'geysir', 'gullfoss'])
+		expect(moves(early)).toEqual([null, null, 'geysir'])
+		expect(moves(undated)).toEqual([null, null, null])
 	})
 })
 

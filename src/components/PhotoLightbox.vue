@@ -86,6 +86,10 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 					<NextIcon :size="ICON_SIZE * 2" />
 				</template>
 			</NcButton>
+			<div class="photo-lightbox__actions">
+				<!-- What the page offers to do with the photo on screen. -->
+				<slot name="actions" :photo="photo" />
+			</div>
 			<a
 				class="photo-lightbox__file"
 				:href="generateUrl(`/f/${photo.fileId}`)"
@@ -125,6 +129,12 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 
 	&__next {
 		inset-inline-end: calc(var(--default-grid-baseline) * 2);
+	}
+
+	&__actions {
+		position: absolute;
+		bottom: calc(var(--default-grid-baseline) * 3);
+		inset-inline-start: calc(var(--default-grid-baseline) * 3);
 	}
 
 	&__file {

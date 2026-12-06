@@ -17,9 +17,11 @@ import TripDays from '../components/TripDays.vue'
 import TripFigures from '../components/TripFigures.vue'
 import TripHeader from '../components/TripHeader.vue'
 import TripMap from '../components/TripMap.vue'
+import TripPhotoMoves from '../components/TripPhotoMoves.vue'
 import { useStopEditing } from '../composables/useStopEditing.ts'
 import { useTripStops } from '../composables/useTripStops.ts'
 import { logger } from '../logger.ts'
+import { photoMoves } from '../models/tripStops.ts'
 import { reportError } from '../reportError.ts'
 import { RouteName } from '../routeNames.ts'
 import { useSettingsStore } from '../stores/settings.ts'
@@ -35,12 +37,23 @@ const loading = ref(true)
 const notFound = ref(false)
 /** A photo of the trip has no preview. */
 const previewMissing = ref(false)
-/** Position in `browsed` of the photo in the lightbox; null when closed. */
-const lightboxIndex = ref<number | null>(null)
+/** The photo in the lightbox; null when closed. Kept by id, as moving a photo to another stop changes the order. */
+const lightboxPhotoId = ref<string | null>(null)
 
 const trip = computed(() => trips.current?.id === route.params.tripId ? trips.current : null)
 const { stops, days, browsed, route: tripRoute, figures } = useTripStops(trip)
-const { renameStop, mergeStops } = useStopEditing()
+const { renameStop, mergeStops, splitStop, movePhoto } = useStopEditing()
+
+/** Position in `browsed` of the photo in the lightbox. */
+const lightboxIndex = computed({
+	get: () => {
+		const index = browsed.value.findIndex((photo) => photo.id === lightboxPhotoId.value)
+		return index === -1 ? null : index
+	},
+	set: (index) => {
+		lightboxPhotoId.value = index === null ? null : browsed.value[index]?.id ?? null
+	},
+})
 
 watch(() => route.params.tripId, async (tripId) => {
 	if (typeof tripId !== 'string') {
@@ -49,7 +62,7 @@ watch(() => route.params.tripId, async (tripId) => {
 	loading.value = true
 	notFound.value = false
 	previewMissing.value = false
-	lightboxIndex.value = null
+	lightboxPhotoId.value = null
 	try {
 		await trips.open(tripId)
 	} catch (error) {
@@ -62,8 +75,7 @@ watch(() => route.params.tripId, async (tripId) => {
 }, { immediate: true })
 
 function openPhoto(photoId: string): void {
-	const index = browsed.value.findIndex((photo) => photo.id === photoId)
-	lightboxIndex.value = index === -1 ? null : index
+	lightboxPhotoId.value = photoId
 }
 
 function scrollToStop(stopId: string): void {
@@ -135,7 +147,14 @@ async function remove(): Promise<void> {
 					<TripIcon />
 				</template>
 			</NcEmptyContent>
-			<PhotoLightbox v-model:index="lightboxIndex" :photos="browsed" />
+			<PhotoLightbox v-model:index="lightboxIndex" :photos="browsed">
+				<template #actions="{ photo }">
+					<TripPhotoMoves
+						:moves="photoMoves(stops, photo)"
+						@split="splitStop($event, photo.id)"
+						@move="movePhoto(photo.id, $event)" />
+				</template>
+			</PhotoLightbox>
 		</div>
 	</NcAppContent>
 </template>

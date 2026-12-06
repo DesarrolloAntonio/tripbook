@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import TripDays from '../../../src/components/TripDays.vue'
 import TripView from '../../../src/views/TripView.vue'
-import { deleteTrip, getTrip, getTripRoute, listTrips, mergeStops, nameStops, renameStop } from '../../../src/api/trips.ts'
+import { deleteTrip, getTrip, getTripRoute, listTrips, mergeStops, movePhoto, nameStops, renameStop, splitStop } from '../../../src/api/trips.ts'
 import { routes } from '../../../src/router.ts'
 import { aStop, aTrip, aTripPhoto } from '../fixtures.ts'
 
@@ -26,10 +26,14 @@ function provideConfig(heicPreviews = true): void {
 	Reflect.deleteProperty(window, '_nc_initial_state')
 }
 
+function buttonNamed(name: string): HTMLButtonElement | undefined {
+	return [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === name)
+}
+
 async function mountTrip(id = 'trip-1') {
 	const router = createRouter({ history: createMemoryHistory(), routes })
 	await router.push(`/trip/${id}`)
-	const wrapper = mount(TripView, { global: { plugins: [router], stubs: { TripMap: true, TripHeader: { props: ['trip'], emits: ['delete', 'rename'], template: '<h2 @click="$emit(\'delete\')">{{ trip.name }}</h2>' } } } })
+	const wrapper = mount(TripView, { attachTo: document.body, global: { plugins: [router], stubs: { TripMap: true, TripHeader: { props: ['trip'], emits: ['delete', 'rename'], template: '<h2 @click="$emit(\'delete\')">{{ trip.name }}</h2>' } } } })
 	await flushPromises()
 	return { wrapper, router }
 }
@@ -69,6 +73,52 @@ describe('TripView', () => {
 
 		expect(renameStop).toHaveBeenCalledWith('s1', 'Strokkur', 1)
 		expect(wrapper.get('h4').text()).toBe('Strokkur')
+	})
+
+	it('starts a new stop at the photo in the viewer, which stays on it', async () => {
+		const stops = [aStop({ id: 's1', name: 'Geysir' })]
+		const photos = [
+			aTripPhoto({ id: 'p1', stopId: 's1', takenAt: '2026-08-12T10:00:00' }),
+			aTripPhoto({ id: 'p2', fileId: 22, stopId: 's1', takenAt: '2026-08-12T11:00:00' }),
+		]
+		vi.mocked(getTrip).mockResolvedValue({ ...aTrip({ id: 'trip-1' }), stops, photos })
+		vi.mocked(splitStop).mockResolvedValue({
+			...aTrip({ id: 'trip-1', version: 5 }),
+			stops: [...stops, aStop({ id: 's2', name: 'Strokkur' })],
+			photos: [photos[0]!, { ...photos[1]!, stopId: 's2' }],
+		})
+		const { wrapper } = await mountTrip()
+
+		await wrapper.findAll('.trip-photo-tile')[1]!.trigger('click')
+		await flushPromises()
+		buttonNamed('Start a new stop here')!.click()
+		await flushPromises()
+
+		expect(splitStop).toHaveBeenCalledWith('s1', 'p2')
+		expect(wrapper.findAll('h4').map((heading) => heading.text())).toEqual(['Geysir', 'Strokkur'])
+		expect(document.querySelector('.photo-lightbox__file')?.getAttribute('href')).toContain('/f/22')
+		expect(buttonNamed('Start a new stop here')).toBeUndefined()
+		wrapper.unmount()
+	})
+
+	it('moves the photo in the viewer to the stop before', async () => {
+		const stops = [aStop({ id: 's1' }), aStop({ id: 's2' })]
+		const photos = [
+			aTripPhoto({ id: 'p1', stopId: 's1', takenAt: '2026-08-12T10:00:00' }),
+			aTripPhoto({ id: 'p2', stopId: 's2', takenAt: '2026-08-12T15:00:00' }),
+		]
+		vi.mocked(getTrip).mockResolvedValue({ ...aTrip({ id: 'trip-1' }), stops, photos })
+		vi.mocked(movePhoto).mockResolvedValue({ ...photos[1]!, stopId: 's1', version: 6 })
+		const { wrapper } = await mountTrip()
+
+		await wrapper.findAll('.trip-photo-tile')[1]!.trigger('click')
+		await flushPromises()
+		buttonNamed('Move to the previous stop')!.click()
+		await flushPromises()
+
+		expect(movePhoto).toHaveBeenCalledWith('p2', 's1', 1)
+		expect(wrapper.findAll('.trip-stop')).toHaveLength(1)
+		wrapper.unmount()
 	})
 
 	it('tells when a stop could not be merged', async () => {
