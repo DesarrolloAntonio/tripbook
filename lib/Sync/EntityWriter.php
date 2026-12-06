@@ -176,7 +176,7 @@ final class EntityWriter {
 		}
 
 		try {
-			$fields = $binding->validator->validate($mutation->fields, $current);
+			$fields = $this->validated($binding, $mutation->fields, $current);
 		} catch (ValidationFailed $e) {
 			return [ApplyResult::invalid($e->errors), false];
 		}
@@ -217,13 +217,28 @@ final class EntityWriter {
 			: ApplyResult::conflict($version, $conflicts, $server), true];
 	}
 
+	/**
+	 * @param array<array-key, mixed> $fields
+	 * @return array<string, mixed> the fields as the validator of the type normalizes them
+	 * @throws ValidationFailed
+	 */
+	private function validated(EntityBinding $binding, array $fields, ?SyncEntity $current): array {
+		// PHP makes an integer key of a name like "7", which no validator takes; and the
+		// number is not to be trusted, as merging arrays on the way here renumbers such keys.
+		if (array_filter(array_keys($fields), is_int(...)) !== []) {
+			throw new ValidationFailed(['fields' => 'field names must not be numbers']);
+		}
+		/** @var array<string, mixed> $fields */
+		return $binding->validator->validate($fields, $current);
+	}
+
 	/** @return array{ApplyResult, bool} */
 	private function create(EntityBinding $binding, string $userId, Mutation $mutation, int $version): array {
 		if ($binding->repository->idExists($mutation->id)) {
 			return [ApplyResult::rejected(ApplyResult::REASON_NOT_FOUND), false];
 		}
 		try {
-			$fields = $binding->validator->validate($mutation->fields, null);
+			$fields = $this->validated($binding, $mutation->fields, null);
 		} catch (ValidationFailed $e) {
 			return [ApplyResult::invalid($e->errors), false];
 		}
