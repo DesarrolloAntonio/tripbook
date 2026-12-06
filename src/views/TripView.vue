@@ -102,8 +102,10 @@ async function remove(): Promise<void> {
 				@rename="rename"
 				@delete="remove" />
 			<TripMap :photos="trip.photos" :styleUrl="mapStyleUrl" @open="openPhoto" />
-			<NcNoteCard v-if="previewMissing && !heicPreviews" type="info">
-				{{ t('tripbook', 'This server makes no previews of HEIC photos (the format of iPhones), so those are not shown. An administrator can turn them on by enabling the HEIC preview provider of Nextcloud.') }}
+			<NcNoteCard v-if="previewMissing" type="info">
+				{{ heicPreviews
+					? t('tripbook', 'Nextcloud could not make a preview of some photos, so those are not shown. The Nextcloud log tells why; with HEIC photos (the format of iPhones) it is usually an Imagick that cannot read them.')
+					: t('tripbook', 'This server makes no previews of HEIC photos (the format of iPhones), so those are not shown. An administrator can turn them on by enabling the HEIC preview provider of Nextcloud.') }}
 			</NcNoteCard>
 			<TripDays :photos="trip.photos" @open="openPhoto" @missing="previewMissing = true" />
 			<NcEmptyContent

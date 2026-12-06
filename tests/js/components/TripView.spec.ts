@@ -87,10 +87,11 @@ describe('TripView', () => {
 			expect(wrapper.text()).toContain(HINT)
 		})
 
-		it('says nothing about HEIC on a server that previews it', async () => {
+		it('points at the log on a server that previews HEIC, where the reason is another', async () => {
 			const wrapper = await tripWithFailedPreview(true)
 
 			expect(wrapper.text()).not.toContain(HINT)
+			expect(wrapper.text()).toContain('Nextcloud could not make a preview of some photos')
 		})
 	})
 })

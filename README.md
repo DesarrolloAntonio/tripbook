@@ -86,7 +86,7 @@ them), and load Wikimedia Commons images; nothing else.
 Trips show the previews that Nextcloud makes of the photos, and Nextcloud makes none of HEIC
 photos (the format of iPhones) unless its HEIC provider is enabled; the page of a trip says so
 when it is not. The provider needs Imagick with HEIC support (`php -r 'print_r(Imagick::queryFormats("HEI*"));'`
-lists `HEIC`). `enabledPreviewProviders` replaces the default list, so name the usual providers too:
+lists `HEIC`); if previews still fail with the provider enabled, the Nextcloud log tells why. `enabledPreviewProviders` replaces the default list, so name the usual providers too:
 
 ```bash
 i=0; for provider in PNG JPEG GIF BMP XBitmap MP3 TXT MarkDown OpenDocument Krita HEIC; do

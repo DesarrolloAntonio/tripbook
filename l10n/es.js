@@ -344,6 +344,7 @@ OC.L10N.register(
     "Could not delete the trip" : "No se pudo borrar el viaje",
     "Trip not found" : "Viaje no encontrado",
     "No photos in this trip" : "No hay fotos en este viaje",
+    "Nextcloud could not make a preview of some photos, so those are not shown. The Nextcloud log tells why; with HEIC photos (the format of iPhones) it is usually an Imagick that cannot read them." : "Nextcloud no ha podido generar la vista previa de algunas fotos, así que no se muestran. El registro de Nextcloud indica el motivo; con las fotos HEIC (el formato de los iPhone) suele ser un Imagick que no sabe leerlas.",
     "This server makes no previews of HEIC photos (the format of iPhones), so those are not shown. An administrator can turn them on by enabling the HEIC preview provider of Nextcloud." : "Este servidor no genera vistas previas de las fotos HEIC (el formato de los iPhone), así que no se muestran. Un administrador puede activarlas habilitando el proveedor de vistas previas HEIC de Nextcloud.",
     "The album or folder had no images that could be read." : "El álbum o la carpeta no tenía imágenes que se pudieran leer.",
     "A trip takes at most {max} photos: choose a smaller album." : "Un viaje admite como mucho {max} fotos: elige un álbum más pequeño.",
