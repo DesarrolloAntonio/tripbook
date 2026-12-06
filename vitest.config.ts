@@ -19,5 +19,11 @@ export default defineConfig({
 		setupFiles: ['tests/js/setup.ts'],
 		// @nextcloud libraries import their CSS; let Vite process it.
 		server: { deps: { inline: [/@nextcloud\//] } },
+		coverage: {
+			provider: 'v8',
+			include: ['src/**/*.{ts,vue}'],
+			reporter: ['text-summary', 'json-summary', 'html'],
+			reportsDirectory: 'build/coverage/js',
+		},
 	},
 })

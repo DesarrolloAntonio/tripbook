@@ -1,0 +1,125 @@
+# SPDX-FileCopyrightText: 2026 Tripbook contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# How much of the code the tests run, written to the summary of the run. It measures and
+# reports; it fails no build. What the integration tests reach only over HTTP runs in the
+# processes of a web server and is not counted: the PHP figures are a lower bound.
+name: Coverage
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coverage-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  php:
+    runs-on: ubuntu-latest
+
+    name: PHP tests
+
+    steps:
+      - name: Checkout server
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          submodules: true
+          repository: nextcloud/server
+          ref: stable35
+          persist-credentials: false
+
+      - name: Checkout app
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          path: apps/tripbook
+          persist-credentials: false
+
+      - name: Set up php
+        uses: shivammathur/setup-php@44454db4f0199b8b9685a5d763dc37cbf79108e1 # v2.36.0
+        with:
+          php-version: '8.3'
+          extensions: bz2, ctype, curl, dom, fileinfo, gd, iconv, intl, json, libxml, mbstring, openssl, pcntl, posix, session, simplexml, xmlreader, xmlwriter, zip, zlib, sqlite, pdo_sqlite
+          coverage: pcov
+          ini-file: development
+          ini-values: disable_functions=, pcov.directory=${{ github.workspace }}/apps/tripbook, pcov.exclude="~/(vendor|vendor-bin|tests|node_modules)/~"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install app dependencies
+        working-directory: apps/tripbook
+        run: composer i
+
+      - name: Set up Nextcloud
+        run: |
+          mkdir -p data
+          php occ maintenance:install --verbose --database=sqlite --admin-user admin --admin-pass admin
+          php occ app:enable --force tripbook
+
+      - name: Tests with coverage
+        working-directory: apps/tripbook
+        env:
+          NEXTCLOUD_ROOT: ${{ github.workspace }}
+          COMPOSER_PROCESS_TIMEOUT: 0
+        run: composer run test:coverage
+
+      - name: Summary
+        working-directory: apps/tripbook
+        run: |
+          for suite in unit integration; do
+            {
+              echo "### PHP, $suite tests"
+              echo '```'
+              cat "build/coverage/php-$suite.txt"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          done
+
+  javascript:
+    runs-on: ubuntu-latest
+
+    name: JavaScript tests
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Read package.json node and npm engines version
+        uses: skjnldsv/read-package-engines-version-actions@06d6baf7d8f41934ab630e97d9e6c0bc9c9ac5e4 # v3
+        id: versions
+        with:
+          fallbackNode: '^24'
+          fallbackNpm: '^11.3'
+
+      - name: Set up node ${{ steps.versions.outputs.nodeVersion }}
+        uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: ${{ steps.versions.outputs.nodeVersion }}
+
+      - name: Set up npm ${{ steps.versions.outputs.npmVersion }}
+        run: npm i -g 'npm@${{ steps.versions.outputs.npmVersion }}'
+
+      - name: Install dependencies
+        env:
+          CYPRESS_INSTALL_BINARY: 0
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+        run: npm ci
+
+      - name: Tests with coverage
+        run: npm run test:coverage
+
+      - name: Summary
+        run: |
+          {
+            echo '### JavaScript, unit tests'
+            echo '| | covered |'
+            echo '|---|---|'
+            jq -r '.total | to_entries[] | select(.key != "branchesTrue") | "| \(.key) | \(.value.pct) % (\(.value.covered) of \(.value.total)) |"' build/coverage/js/coverage-summary.json
+          } >> "$GITHUB_STEP_SUMMARY"

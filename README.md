@@ -217,7 +217,12 @@ npm run lint                # ESLint
 npm run stylelint           # Stylelint
 npm run test                # Vitest unit tests (tests/js)
 npm run test:e2e            # Playwright end-to-end and accessibility tests (tests/e2e)
+composer test:coverage      # both PHPUnit suites with coverage (needs pcov or Xdebug) into build/coverage
+npm run test:coverage       # Vitest with coverage into build/coverage/js
 ```
+
+The Coverage workflow writes both to the summary of every run. Code that the integration
+tests reach only over HTTP runs in a web server and is not counted in the PHP figures.
 
 `tests/bootstrap.php` finds Nextcloud through `NEXTCLOUD_ROOT` (default `~/nc35`).
 
