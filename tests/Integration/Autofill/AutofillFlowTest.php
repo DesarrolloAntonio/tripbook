@@ -321,6 +321,33 @@ final class AutofillFlowTest extends TestCase {
 		$this->assertSame('running', $this->fetch($id)['status']);
 	}
 
+	public function testATaskOfAnotherUserDoesNotFinishTheRequest(): void {
+		$this->withAi(true);
+		$this->wiki->method('lookup')->willReturn(self::facts());
+		$id = $this->start($this->query);
+		$this->runQueuedJobs();
+
+		$foreign = new Task(TextToText::ID, ['input' => ''], Application::APP_ID, 'somebody-else', $id);
+		$foreign->setOutput(['output' => '{"description": "Not yours."}']);
+		(new AutofillTaskListener($this->service, $this->ai, new NullLogger()))->handle(new TaskSuccessfulEvent($foreign));
+
+		$this->assertSame('running', $this->fetch($id)['status']);
+	}
+
+	public function testARequestThatTimedOutStaysAsItEndedWhenItsAnswerComesLate(): void {
+		$this->withAi(true);
+		$this->wiki->method('lookup')->willReturn(self::facts());
+		$id = $this->start($this->query);
+		$this->runQueuedJobs();
+		$this->backdate($id, AutofillRequest::RUNNING_TIMEOUT_SECONDS + 60);
+		$this->expire();
+		$ended = $this->fetch($id);
+
+		$this->finishScheduledTasks('{"description": "Too late."}');
+
+		$this->assertSame($ended, $this->fetch($id));
+	}
+
 	public function testPipelineFailureMarksTheRequestFailed(): void {
 		$this->withAi(false);
 		$this->wiki->method('lookup')->willThrowException(new \RuntimeException('Wikipedia broke'));
