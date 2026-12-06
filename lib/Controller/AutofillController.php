@@ -16,6 +16,7 @@ use OCA\Tripbook\Exception\NotFound;
 use OCA\Tripbook\ResponseDefinitions;
 use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\RestEntities;
+use OCA\Tripbook\Service\SearchText;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -73,7 +74,8 @@ final class AutofillController extends OCSController {
 			return RestEntities::error(Http::STATUS_FORBIDDEN, ['autofill' => 'disabled']);
 		}
 		$query = trim($query);
-		if ($query === '' || mb_strlen($query) > self::MAX_QUERY_LENGTH) {
+		// Also as it is stored: lowercasing makes some letters longer ("İ" becomes two characters).
+		if ($query === '' || max(mb_strlen($query), mb_strlen(SearchText::normalize($query))) > self::MAX_QUERY_LENGTH) {
 			return RestEntities::error(Http::STATUS_BAD_REQUEST, ['query' => 'must have 1 to ' . self::MAX_QUERY_LENGTH . ' characters']);
 		}
 		$language = LanguageCode::primary($lang ?? $this->l10nFactory->findLanguage());

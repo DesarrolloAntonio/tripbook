@@ -485,6 +485,7 @@ final class AutofillFlowTest extends TestCase {
 	public function testInvalidInputReturns400(): void {
 		$this->assertSame(['query' => 'must have 1 to 200 characters'], self::errorsOf($this->controller()->create('   ', 'en')));
 		$this->assertSame(['query' => 'must have 1 to 200 characters'], self::errorsOf($this->controller()->create(str_repeat('a', 201), 'en')));
+		$this->assertSame(['query' => 'must have 1 to 200 characters'], self::errorsOf($this->controller()->create(str_repeat('İ', 150), 'en')), 'longer once in lower case');
 		$this->assertSame(['lang' => 'must be a language code such as "en" or "de_DE"'], self::errorsOf($this->controller()->create('tower', 'evil.example.org/#')));
 		$this->assertSame([], $this->queued);
 	}
