@@ -71,7 +71,7 @@ A place link pasted in Talk or Text shows as a card:
   and [`openapi.json`](openapi.json).
 - **Nextcloud integrations**: your places and trips in the unified search; a "Places to
   visit" dashboard widget with the planned places, their cover and drive time;
-  rich link previews for place links, and a Smart Picker entry to find and
+  rich link previews for place and trip links, and Smart Picker entries to find and
   insert them.
 - **Moving your data**: the Nextcloud *User migration* app exports and imports
   your categories, collections, places, photo links and home point together with your
