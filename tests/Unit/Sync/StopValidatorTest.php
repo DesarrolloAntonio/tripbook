@@ -47,7 +47,7 @@ final class StopValidatorTest extends TestCase {
 	public function testANewStopNeedsItsTripAndMayComeWithoutAName(): void {
 		$this->assertSame(['tripId' => 'required'], $this->errors(['name' => 'Geysir']));
 		$this->assertSame(['tripId' => self::TRIP_ID], (new StopValidator())->validate(['tripId' => self::TRIP_ID], null));
-		$this->assertSame(['name' => null, 'placeId' => null, 'match' => null, 'note' => null, 'date' => null], (new StopValidator())->defaults());
+		$this->assertSame(['name' => null, 'placeId' => null, 'match' => null, 'note' => null, 'date' => null, 'latitude' => null, 'longitude' => null, 'position' => null], (new StopValidator())->defaults());
 	}
 
 	public function testTheTripIsAUuidAndNeverChanges(): void {
@@ -94,7 +94,21 @@ final class StopValidatorTest extends TestCase {
 		$this->assertArrayHasKey('date', $this->errors(['date' => 'Aug 12'], $this->stop()));
 	}
 
+	public function testCoordinatesComeTogetherAndPositionIsANonNegativeInteger(): void {
+		$validator = new StopValidator();
+		$this->assertSame(
+			['latitude' => 47.5622123, 'longitude' => 13.6493457, 'position' => 2],
+			$validator->validate(['latitude' => 47.56221234, 'longitude' => 13.64934567, 'position' => 2], $this->stop()),
+		);
+		$this->assertSame(['latitude' => null, 'longitude' => null, 'position' => null], $validator->validate(['latitude' => null, 'longitude' => null, 'position' => null], $this->stop()));
+		$both = 'latitude and longitude must be both set or both null';
+		$this->assertSame(['latitude' => $both, 'longitude' => $both], $this->errors(['latitude' => 47.5], $this->stop()));
+		$this->assertArrayHasKey('latitude', $this->errors(['latitude' => 91.0, 'longitude' => 13.0], $this->stop()));
+		$this->assertArrayHasKey('position', $this->errors(['position' => -1], $this->stop()));
+		$this->assertArrayHasKey('position', $this->errors(['position' => 'first'], $this->stop()));
+	}
+
 	public function testUnknownFieldsAreRejected(): void {
-		$this->assertSame(['latitude' => 'unknown field'], $this->errors(['latitude' => 64.3], $this->stop()));
+		$this->assertSame(['altitude' => 'unknown field'], $this->errors(['altitude' => 1200], $this->stop()));
 	}
 }

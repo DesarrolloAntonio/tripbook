@@ -244,6 +244,9 @@ final class TripController extends OCSController {
 	 * @param ?string $placeId Optional live place of the user
 	 * @param ?string $date Optional calendar date YYYY-MM-DD
 	 * @param ?string $note Optional Markdown note
+	 * @param ?float $latitude Optional latitude for a stop placed without a place
+	 * @param ?float $longitude Optional longitude for a stop placed without a place
+	 * @param ?int $position Optional manual order within the day (0 or greater)
 	 * @return DataResponse<Http::STATUS_CREATED, TripbookCreatedStop, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, TripbookError, array{}>
 	 *
 	 * 201: Created; the stop and (when `placeId` was given) the place
@@ -252,9 +255,18 @@ final class TripController extends OCSController {
 	 */
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/trips/{id}/stops')]
-	public function createStop(string $id, ?string $name = null, ?string $placeId = null, ?string $date = null, ?string $note = null): DataResponse {
+	public function createStop(
+		string $id,
+		?string $name = null,
+		?string $placeId = null,
+		?string $date = null,
+		?string $note = null,
+		?float $latitude = null,
+		?float $longitude = null,
+		?int $position = null,
+	): DataResponse {
 		try {
-			$created = $this->stopVisits->create($this->currentUser->id(), $id, $name, $placeId, $date, $note);
+			$created = $this->stopVisits->create($this->currentUser->id(), $id, $name, $placeId, $date, $note, $latitude, $longitude, $position);
 		} catch (ValidationFailed $e) {
 			return RestEntities::error(Http::STATUS_BAD_REQUEST, $e->errors);
 		} catch (NotFound) {

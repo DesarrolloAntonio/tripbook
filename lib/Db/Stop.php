@@ -45,4 +45,15 @@ final class Stop extends SyncEntity {
 	/** Calendar date Y-m-d for a stop built without photos; null when photos decide its day. */
 	#[Column(name: 'stop_date', type: ColumnType::String, length: 10, nullable: true)]
 	public ?string $date = null;
+
+	/** Optional coordinates for a stop placed without photos (search or map pin). */
+	#[Column(name: 'latitude', type: ColumnType::Float, nullable: true)]
+	public ?float $latitude = null;
+
+	#[Column(name: 'longitude', type: ColumnType::Float, nullable: true)]
+	public ?float $longitude = null;
+
+	/** Optional manual order among stops of the same day (0, 1, 2…); null to sort by photo time. */
+	#[Column(name: 'position', type: ColumnType::Integer, nullable: true)]
+	public ?int $position = null;
 }

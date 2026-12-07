@@ -55,9 +55,27 @@ final class StopVisits {
 	 * @throws NotFound the trip or the place is not a live row of the user
 	 * @throws ValidationFailed invalid stop fields
 	 */
-	public function create(string $userId, string $tripId, ?string $name, ?string $placeId, ?string $date, ?string $note): array {
+	public function create(
+		string $userId,
+		string $tripId,
+		?string $name,
+		?string $placeId,
+		?string $date,
+		?string $note,
+		?float $latitude = null,
+		?float $longitude = null,
+		?int $position = null,
+	): array {
 		$stopId = Uuid::v7();
-		$fields = ['tripId' => $tripId, 'name' => $name, 'date' => $date, 'note' => $note];
+		$fields = [
+			'tripId' => $tripId,
+			'name' => $name,
+			'date' => $date,
+			'note' => $note,
+			'latitude' => $latitude,
+			'longitude' => $longitude,
+			'position' => $position,
+		];
 		if ($placeId !== null) {
 			$fields['placeId'] = $placeId;
 			$fields['match'] = Stop::MATCH_CONFIRMED;

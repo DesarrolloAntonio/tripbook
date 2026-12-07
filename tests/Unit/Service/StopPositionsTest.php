@@ -93,4 +93,27 @@ final class StopPositionsTest extends TestCase {
 		], $positions);
 		$this->assertEquals([new StopPosition('manual', 47.5622, 13.6493)], StopPositions::of([], '2026-08-13', [$stop], [$place]));
 	}
+
+	public function testPlannedStopsUseOwnCoordinatesAndManualOrderWithinADay(): void {
+		$second = new Stop();
+		$second->id = '01a0-second';
+		$second->date = '2026-08-13';
+		$second->latitude = 47.2692;
+		$second->longitude = 11.4041;
+		$second->position = 1;
+
+		$first = new Stop();
+		$first->id = '01z0-first';
+		$first->date = '2026-08-13';
+		$first->latitude = 47.8095;
+		$first->longitude = 13.0550;
+		$first->position = 0;
+
+		$positions = StopPositions::of([], '2026-08-13', [$second, $first]);
+
+		$this->assertEquals([
+			new StopPosition('01z0-first', 47.8095, 13.0550),
+			new StopPosition('01a0-second', 47.2692, 11.4041),
+		], $positions);
+	}
 }

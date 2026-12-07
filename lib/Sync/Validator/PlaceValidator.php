@@ -59,13 +59,7 @@ final class PlaceValidator implements EntityValidator {
 			$errors['name'] = 'required';
 		}
 
-		if (!isset($errors['latitude']) && !isset($errors['longitude'])) {
-			$latitude = array_key_exists('latitude', $normalized) ? $normalized['latitude'] : $current?->latitude;
-			$longitude = array_key_exists('longitude', $normalized) ? $normalized['longitude'] : $current?->longitude;
-			if (($latitude === null) !== ($longitude === null)) {
-				$errors['latitude'] = $errors['longitude'] = 'latitude and longitude must be both set or both null';
-			}
-		}
+		$errors += CoordinateField::pairErrors($normalized, $errors, $current?->latitude, $current?->longitude);
 
 		if ($errors !== []) {
 			throw new ValidationFailed($errors);
@@ -117,8 +111,8 @@ final class PlaceValidator implements EntityValidator {
 			'name' => $this->name($value),
 			'description' => $this->optionalString($value, self::MAX_DESCRIPTION_LENGTH),
 			'locationText' => $this->optionalString($value, self::MAX_LOCATION_TEXT_LENGTH),
-			'latitude' => $this->coordinate($value, self::MAX_LATITUDE),
-			'longitude' => $this->coordinate($value, self::MAX_LONGITUDE),
+			'latitude' => CoordinateField::latitude($value),
+			'longitude' => CoordinateField::longitude($value),
 			'category' => $this->category($value),
 			'status' => $this->oneOf($value, self::STATUSES),
 			'rating' => $this->rating($value),
@@ -155,17 +149,6 @@ final class PlaceValidator implements EntityValidator {
 			throw new \DomainException('must be at most ' . $maxLength . ' characters');
 		}
 		return $string;
-	}
-
-	private function coordinate(mixed $value, float $limit): ?float {
-		if ($value === null) {
-			return null;
-		}
-		if ((!is_int($value) && !is_float($value)) || !is_finite((float)$value) || abs((float)$value) > $limit) {
-			throw new \DomainException('must be a number between -' . $limit . ' and ' . $limit);
-		}
-		// Rounded, so that a value sent again compares equal to the stored one (no float churn).
-		return round((float)$value, self::COORDINATE_DECIMALS);
 	}
 
 	/** A built-in category, or the id of a custom one (PlaceGuard checks that it is a live category of the user). */

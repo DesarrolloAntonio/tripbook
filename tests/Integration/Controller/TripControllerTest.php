@@ -179,7 +179,13 @@ final class TripControllerTest extends OcsHttpTestCase {
 		$this->assertNotEmpty($route['data']['segments']);
 
 		$this->assertSame(400, $this->request('POST', $path, ['name' => 'Bad', 'date' => '2026-02-30'])['status']);
+		$this->assertSame(400, $this->request('POST', $path, ['name' => 'Half', 'latitude' => 47.5])['status']);
 		$this->assertSame(404, $this->request('POST', $path, ['name' => 'Foreign'], [], $this->otherUserId)['status']);
+
+		$pinned = $this->request('POST', $path, ['name' => 'Innsbruck', 'date' => '2026-07-14', 'latitude' => 47.2692, 'longitude' => 11.4041, 'position' => 0]);
+		$this->assertSame(201, $pinned['status'], json_encode($pinned['data']));
+		$this->assertSame([47.2692, 11.4041, 0], [$pinned['data']['stop']['latitude'], $pinned['data']['stop']['longitude'], $pinned['data']['stop']['position']]);
+		$this->assertNull($pinned['data']['place']);
 	}
 
 	/** @return array{string, list<string>} the trip id, and the ids of its stops in the order visited: one at Geysir, one at Gullfoss */

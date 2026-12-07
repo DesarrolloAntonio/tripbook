@@ -1142,7 +1142,10 @@
                     "placeId",
                     "match",
                     "note",
-                    "date"
+                    "date",
+                    "latitude",
+                    "longitude",
+                    "position"
                 ],
                 "properties": {
                     "id": {
@@ -1182,6 +1185,21 @@
                     },
                     "date": {
                         "type": "string",
+                        "nullable": true
+                    },
+                    "latitude": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "longitude": {
+                        "type": "number",
+                        "format": "double",
+                        "nullable": true
+                    },
+                    "position": {
+                        "type": "integer",
+                        "format": "int64",
                         "nullable": true
                     }
                 }
@@ -7396,7 +7414,7 @@
             "put": {
                 "operationId": "stop-update",
                 "summary": "Update a stop",
-                "description": "Writable fields: `name`, `placeId`, `match`, `note` and `date`. `If-Match` is required (the version last read).",
+                "description": "Writable fields: `name`, `placeId`, `match`, `note`, `date`, `latitude`, `longitude` and `position`. `If-Match` is required (the version last read).",
                 "tags": [
                     "stop"
                 ],
@@ -9960,6 +9978,27 @@
                                         "nullable": true,
                                         "default": null,
                                         "description": "Optional Markdown note"
+                                    },
+                                    "latitude": {
+                                        "type": "number",
+                                        "format": "double",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Optional latitude for a stop placed without a place"
+                                    },
+                                    "longitude": {
+                                        "type": "number",
+                                        "format": "double",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Optional longitude for a stop placed without a place"
+                                    },
+                                    "position": {
+                                        "type": "integer",
+                                        "format": "int64",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Optional manual order within the day (0 or greater)"
                                     }
                                 }
                             }

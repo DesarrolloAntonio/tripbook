@@ -165,6 +165,9 @@ namespace OCA\Tripbook;
  *     match: ?string,
  *     note: ?string,
  *     date: ?string,
+ *     latitude: ?float,
+ *     longitude: ?float,
+ *     position: ?int,
  * }
  *
  * @psalm-type TripbookTrip = TripbookSyncTrip&array{
