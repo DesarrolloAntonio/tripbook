@@ -21,7 +21,23 @@ export function withStops(details: TripDetails, stops: Stop[]): TripDetails {
 
 /** The trip with this photo as the server has it now. */
 export function withPhoto(details: TripDetails, photo: TripPhoto): TripDetails {
-	return { ...details, version: stamped(details, [photo]), photos: replaced(details.photos, [photo]) }
+	const coverPhotoId = photo.hidden && details.coverPhotoId === photo.id ? null : details.coverPhotoId
+	return { ...details, coverPhotoId, version: stamped(details, [photo]), photos: replaced(details.photos, [photo]) }
+}
+
+/** The trip with a newly created stop appended. */
+export function withAddedStop(details: TripDetails, stop: Stop): TripDetails {
+	return { ...details, version: stamped(details, [stop]), stops: [...details.stops, stop] }
+}
+
+/** The trip after a stop was deleted: its photos remain without a stop. */
+export function withoutStop(details: TripDetails, stopId: string, version: number): TripDetails {
+	return {
+		...details,
+		version: Math.max(details.version, version),
+		stops: details.stops.filter((stop) => stop.id !== stopId),
+		photos: details.photos.map((photo) => photo.stopId === stopId ? { ...photo, stopId: null, version } : photo),
+	}
 }
 
 /** Whether the trip has photos and they were never put into stops (it was made before stops existed). */

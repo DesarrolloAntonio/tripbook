@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Deleted, Stop, StopNaming, StopPlace, Trip, TripDetails, TripFields, TripPhoto, TripPhotoImport, TripPhotoSource, TripPlaces, TripRoute, TripSummary } from './types.ts'
+import type { CreatedStop, CreateStopFields, Deleted, Stop, StopNaming, StopPlace, Trip, TripDetails, TripFields, TripPhoto, TripPhotoImport, TripPhotoSource, TripPlaces, TripRoute, TripSummary } from './types.ts'
 
 import { apiUrl, ocsData, path } from './http.ts'
 
@@ -51,6 +51,21 @@ export function movePhoto(id: string, stopId: string | null, version: number): P
 /** Names the stop; null gives it back to the server to name. */
 export function renameStop(id: string, name: string | null, version: number): Promise<Stop> {
 	return ocsData('PUT', path`/stops/${id}`, { body: { name }, ifMatch: version })
+}
+
+/** Saves the Markdown note of a stop; null clears it. */
+export function updateStopNote(id: string, note: string | null, version: number): Promise<Stop> {
+	return ocsData('PUT', path`/stops/${id}`, { body: { note }, ifMatch: version })
+}
+
+/** Creates a stop of the trip by hand; linking a place marks it visited in the same transaction. */
+export function createStop(tripId: string, fields: CreateStopFields): Promise<CreatedStop> {
+	return ocsData('POST', path`/trips/${tripId}/stops`, { body: fields })
+}
+
+/** Deletes a stop; its photos stay in the trip without a stop. */
+export function deleteStop(id: string): Promise<Deleted> {
+	return ocsData('DELETE', path`/stops/${id}`)
 }
 
 /** Moves the photos of the stop into `intoId` and deletes it; answers the trip as it is then. */

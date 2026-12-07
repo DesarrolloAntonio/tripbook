@@ -119,6 +119,7 @@ export function aTrip(overrides: Partial<Trip> = {}): Trip {
 		startDate: null,
 		endDate: null,
 		notes: null,
+		dayNotes: null,
 		coverPhotoId: null,
 		source: null,
 		...overrides,
@@ -164,6 +165,8 @@ export function aStop(overrides: Partial<Stop> = {}): Stop {
 		name: null,
 		placeId: null,
 		match: null,
+		note: null,
+		date: null,
 		...overrides,
 	}
 }

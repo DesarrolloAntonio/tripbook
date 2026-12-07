@@ -15,7 +15,7 @@ import { addTripPhoto, createPhoto, deletePhoto, importPhoto, listPhotos, update
 import { createPlace, deletePlace, getPlace, listPlaces, listPlaceVisits, updatePlace } from '../../../src/api/places.ts'
 import { updateSettings } from '../../../src/api/settings.ts'
 import { removeTag, renameTag } from '../../../src/api/tags.ts'
-import { confirmStopPlace, forgetStopPlace, getTripPlaces, getTripRoute, mergeStops, movePhoto, rejectStopPlace, renameStop, setPhotoHidden, splitStop, updateTrip } from '../../../src/api/trips.ts'
+import { confirmStopPlace, createStop, deleteStop, forgetStopPlace, getTripPlaces, getTripRoute, mergeStops, movePhoto, rejectStopPlace, renameStop, setPhotoHidden, splitStop, updateStopNote, updateTrip } from '../../../src/api/trips.ts'
 
 vi.mock('@nextcloud/axios', async (importOriginal) => ({
 	...await importOriginal<typeof NextcloudAxios>(),
@@ -155,5 +155,16 @@ describe('the requests of the API modules', () => {
 
 		await getTripRoute('t1', '2026-08-12')
 		expect(sent()).toEqual({ request: 'GET /trips/t1/route', params: { day: '2026-08-12' } })
+	})
+
+	it('manual stops can be created, annotated and deleted', async () => {
+		await createStop('t1', { placeId: 'p1', date: '2026-07-13', note: 'Lake' })
+		expect(sent()).toEqual({ request: 'POST /trips/t1/stops', body: { placeId: 'p1', date: '2026-07-13', note: 'Lake' } })
+
+		await updateStopNote('s1', 'Updated', 3)
+		expect(sent()).toEqual({ request: 'PUT /stops/s1', ifMatch: '"3"', body: { note: 'Updated' } })
+
+		await deleteStop('s1')
+		expect(sent()).toEqual({ request: 'DELETE /stops/s1' })
 	})
 })

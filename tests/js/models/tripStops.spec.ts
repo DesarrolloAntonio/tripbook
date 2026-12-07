@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { daysWithStops, legBetween, photoMoves, photosAsShown, stopsOf, straightRoute, tripFigures } from '../../../src/models/tripStops.ts'
-import { aStop, aTripPhoto } from '../fixtures.ts'
+import { aPlace, aStop, aTripPhoto } from '../fixtures.ts'
 
 const geysir = aStop({ id: 'geysir', name: 'Geysir' })
 const gullfoss = aStop({ id: 'gullfoss' })
@@ -53,6 +53,16 @@ describe('stopsOf', () => {
 		])
 
 		expect(stops.map((stop) => stop.stop.id)).toEqual(['geysir', 'gullfoss', 'undated'])
+	})
+
+	it('keeps manual stops without photos, using their confirmed place coordinates and stop date', () => {
+		const manual = aStop({ id: 'manual', name: 'Hallstatt', placeId: 'p1', match: 'confirmed', date: '2026-08-14' })
+		const place = aPlace({ id: 'p1', latitude: 47.5622, longitude: 13.6493 })
+
+		const stops = stopsOf([manual], [], [place])
+		expect(stops).toEqual([{ stop: manual, number: 1, photos: [], position: { lat: 47.5622, lon: 13.6493 } }])
+		expect(daysWithStops(stops, [])).toEqual([{ date: '2026-08-14', stops, loose: [] }])
+		expect(tripFigures(stops, [], null)).toEqual({ days: 1, stops: 1, photos: 0, distanceM: null })
 	})
 })
 

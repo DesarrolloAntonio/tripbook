@@ -6,6 +6,7 @@
 import type { FeatureCollection, Point } from 'geojson'
 import type { AddLayerObject } from 'maplibre-gl'
 import type { TripPhoto } from '../api/types.ts'
+import type { TripStop } from '../models/tripStops.ts'
 import type { MapColors } from './mapColors.ts'
 import type { Bounds } from './placeGeoJson.ts'
 
@@ -49,15 +50,23 @@ export function photosToGeoJson(photos: readonly TripPhoto[]): FeatureCollection
 	}
 }
 
-/** The box around the visible located photos; null when none has a position. */
-export function photosBounds(photos: readonly TripPhoto[]): Bounds | null {
-	const located = locatedPhotos(photos)
-	if (located.length === 0) {
+/** The box around the visible located photos and located stops; null when neither has a position. */
+export function tripMapBounds(photos: readonly TripPhoto[], stops: readonly TripStop[]): Bounds | null {
+	const points = [
+		...locatedPhotos(photos).map((photo) => ({ lat: photo.latitude, lon: photo.longitude })),
+		...stops.map((stop) => stop.position).filter((position) => position !== null),
+	]
+	if (points.length === 0) {
 		return null
 	}
-	const longitudes = located.map((photo) => photo.longitude)
-	const latitudes = located.map((photo) => photo.latitude)
+	const longitudes = points.map((point) => point.lon)
+	const latitudes = points.map((point) => point.lat)
 	return [Math.min(...longitudes), Math.min(...latitudes), Math.max(...longitudes), Math.max(...latitudes)]
+}
+
+/** The box around the visible located photos; null when none has a position. */
+export function photosBounds(photos: readonly TripPhoto[]): Bounds | null {
+	return tripMapBounds(photos, [])
 }
 
 /** Clusters with their counts and single photos, all in the theme's primary color. */

@@ -116,6 +116,8 @@ export interface TripFields {
 	startDate: string | null
 	endDate: string | null
 	notes: string | null
+	/** Markdown notes per day, keyed by `YYYY-MM-DD`. */
+	dayNotes: Record<string, string> | null
 	coverPhotoId: string | null
 }
 
@@ -139,6 +141,24 @@ export interface Stop extends SyncedRow {
 	/** The place it was at, or the one the user said it was not: see `match`. Null while nothing is decided. */
 	placeId: string | null
 	match: StopMatch | null
+	/** Markdown note for this stop; null when none. */
+	note: string | null
+	/** Calendar date `YYYY-MM-DD` for a stop without photos; null when photos decide its day. */
+	date: string | null
+}
+
+/** Fields accepted when creating a stop by hand. */
+export interface CreateStopFields {
+	name?: string | null
+	placeId?: string | null
+	date?: string | null
+	note?: string | null
+}
+
+/** Answer of creating a stop by hand: the new stop, and its place when one was linked. */
+export interface CreatedStop {
+	stop: Stop
+	place: Place | null
 }
 
 /** What the user decided about the place of a stop. */
@@ -208,7 +228,7 @@ export interface StopNaming {
 }
 
 /** Files to add to a trip: picked files (of an album, named) or every image in a folder. */
-export type TripPhotoSource = { fileIds: number[], album?: string } | { folderId: number }
+export type TripPhotoSource = ({ fileIds: number[], album?: string } | { folderId: number }) & { onlyNew?: boolean }
 
 export interface TripPhotoImport {
 	added: number

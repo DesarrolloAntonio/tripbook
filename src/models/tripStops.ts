@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Stop, TripPhoto, TripRoute } from '../api/types.ts'
+import type { Place, Stop, TripPhoto, TripRoute } from '../api/types.ts'
 import type { LatLon } from '../utils/geo.ts'
 
 import { distanceInMeters } from '../utils/geo.ts'
@@ -59,10 +59,37 @@ function photosByStop(photos: TripPhoto[]): Map<string, TripPhoto[]> {
 	return byStop
 }
 
-/** Earlier first photo first, the stops without a dated photo last; the id settles a tie. */
+function placePosition(stop: Stop, placesById: Map<string, Place>): LatLon | null {
+	if (stop.match !== 'confirmed' || stop.placeId === null) {
+		return null
+	}
+	const place = placesById.get(stop.placeId)
+	return place !== undefined && place.latitude !== null && place.longitude !== null
+		? { lat: place.latitude, lon: place.longitude }
+		: null
+}
+
+function isManualStop(stop: Stop, anyPhotoStopIds: Set<string>): boolean {
+	return !anyPhotoStopIds.has(stop.id) && (
+		stop.match === 'confirmed'
+		|| stop.name !== null
+		|| stop.date !== null
+		|| stop.note !== null
+	)
+}
+
+function stopTime(stop: Omit<TripStop, 'number'>): string | null {
+	return stop.photos[0]?.takenAt ?? (stop.stop.date === null ? null : `${stop.stop.date}T00:00:00`)
+}
+
+function stopDay(stop: TripStop): string | null {
+	return stop.photos[0] === undefined ? stop.stop.date : dayOf(stop.photos[0])
+}
+
+/** Earlier first photo (or stop date) first, undated stops last; the id settles a tie. */
 function byFirstPhoto(a: Omit<TripStop, 'number'>, b: Omit<TripStop, 'number'>): number {
-	const first = a.photos[0]!.takenAt
-	const other = b.photos[0]!.takenAt
+	const first = stopTime(a)
+	const other = stopTime(b)
 	if (first === other) {
 		return a.stop.id.localeCompare(b.stop.id)
 	}
@@ -72,27 +99,38 @@ function byFirstPhoto(a: Omit<TripStop, 'number'>, b: Omit<TripStop, 'number'>):
 	return first.localeCompare(other)
 }
 
-/** The stops that have visible photos, numbered in the order they were visited. */
-export function stopsOf(stops: Stop[], photos: TripPhoto[]): TripStop[] {
+/** The stops that have visible photos (or were built by hand), numbered in the order they were visited. */
+export function stopsOf(stops: Stop[], photos: TripPhoto[], places: readonly Place[] = []): TripStop[] {
 	const byStop = photosByStop(photos)
+	const anyPhotoStopIds = new Set(photos.map((photo) => photo.stopId).filter((id): id is string => id !== null))
+	const placesById = new Map(places.map((place) => [place.id, place]))
 	return stops
-		.filter((stop) => byStop.has(stop.id))
-		.map((stop) => ({ stop, photos: byStop.get(stop.id)!, position: middle(byStop.get(stop.id)!) }))
+		.filter((stop) => byStop.has(stop.id) || isManualStop(stop, anyPhotoStopIds))
+		.map((stop) => {
+			const ownPhotos = byStop.get(stop.id) ?? []
+			return { stop, photos: ownPhotos, position: middle(ownPhotos) ?? placePosition(stop, placesById) }
+		})
 		.sort(byFirstPhoto)
 		.map((stop, index) => ({ ...stop, number: index + 1 }))
 }
 
 /**
- * The days of the trip with something to show. A stop goes whole to the day of its first photo;
- * the photos of a day that are in none of the stops are its loose ones.
+ * The days of the trip with something to show. A stop goes whole to the day of its first photo
+ * (or its own date when it has no photos); the photos of a day that are in none of the stops are its loose ones.
  */
 export function daysWithStops(stops: TripStop[], photos: TripPhoto[]): StopDay[] {
 	const shownStops = new Set(stops.map((stop) => stop.stop.id))
-	return groupByDay(photos)
-		.map((day) => ({
-			date: day.date,
-			stops: stops.filter((stop) => dayOf(stop.photos[0]!) === day.date),
-			loose: day.photos.filter((photo) => photo.stopId === null || !shownStops.has(photo.stopId)),
+	const photoDays = new Map(groupByDay(photos).map((day) => [day.date, day.photos]))
+	const allDates = new Set<string | null>([...photoDays.keys(), ...stops.map(stopDay)])
+	const orderedDates: Array<string | null> = [
+		...[...allDates].filter((date): date is string => date !== null).sort((a, b) => a.localeCompare(b)),
+		...(allDates.has(null) ? [null] : []),
+	]
+	return orderedDates
+		.map((date) => ({
+			date,
+			stops: stops.filter((stop) => stopDay(stop) === date),
+			loose: (photoDays.get(date) ?? []).filter((photo) => photo.stopId === null || !shownStops.has(photo.stopId)),
 		}))
 		.filter((day) => day.stops.length > 0 || day.loose.length > 0)
 }
@@ -111,15 +149,15 @@ export interface PhotoMoves {
 }
 
 function startsBy(stop: TripStop, takenAt: string): boolean {
-	const first = stop.photos[0]!.takenAt
-	return first !== null && first <= takenAt
+	const first = stop.photos[0]?.takenAt
+	return first !== null && first !== undefined && first <= takenAt
 }
 
 /** A loose photo is between the last stop begun before it was taken and the one begun after. */
 function aroundLoose(stops: TripStop[], takenAt: string): Pick<PhotoMoves, 'previous' | 'next'> {
 	return {
 		previous: stops.findLast((stop) => startsBy(stop, takenAt)) ?? null,
-		next: stops.find((stop) => stop.photos[0]!.takenAt !== null && !startsBy(stop, takenAt)) ?? null,
+		next: stops.find((stop) => stop.photos[0]?.takenAt !== null && stop.photos[0]?.takenAt !== undefined && !startsBy(stop, takenAt)) ?? null,
 	}
 }
 
@@ -128,7 +166,7 @@ export function photoMoves(stops: TripStop[], photo: TripPhoto): PhotoMoves {
 	const own = stops[index]
 	if (own !== undefined) {
 		return {
-			splitOf: own.photos[0]!.id === photo.id ? null : own.stop.id,
+			splitOf: own.photos[0]?.id === photo.id ? null : own.stop.id,
 			previous: stops[index - 1] ?? null,
 			next: stops[index + 1] ?? null,
 		}
@@ -155,7 +193,7 @@ export function legBetween(from: TripStop, to: TripStop): StopLeg {
 	const lastDated = from.photos.findLast((photo) => photo.takenAt !== null)
 	return {
 		distanceM: from.position === null || to.position === null ? null : Math.round(distanceInMeters(from.position, to.position)),
-		seconds: secondsBetween(lastDated?.takenAt, to.photos[0]!.takenAt),
+		seconds: secondsBetween(lastDated?.takenAt, to.photos[0]?.takenAt),
 	}
 }
 
@@ -178,8 +216,9 @@ export function straightRoute(stops: TripStop[]): TripRoute {
 
 /** The trip in numbers; the distance is the one of `route`, or in straight legs while there is none. */
 export function tripFigures(stops: TripStop[], photos: TripPhoto[], route: TripRoute | null): TripFigures {
+	const datedDays = daysWithStops(stops, photos).filter((day) => day.date !== null).length
 	return {
-		days: groupByDay(photos).filter((day) => day.date !== null).length,
+		days: datedDays,
 		stops: stops.length,
 		photos: inOrderTaken(photos).length,
 		distanceM: positions(stops).length < 2 ? null : (route ?? straightRoute(stops)).distanceM,
