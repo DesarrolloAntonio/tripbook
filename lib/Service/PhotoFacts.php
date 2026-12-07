@@ -16,9 +16,10 @@ use OCP\FilesMetadata\Model\IFilesMetadata;
  * When and where a photo was taken.
  *
  * Nextcloud's file metadata comes first (the Photos app extracts it on upload); files it has
- * no metadata for (Photos not installed, files from before it) are read directly (EXIF), and
- * the modification time is the last resort for the date. Times are the camera's local time:
- * photos carry no time zone, and the day the traveller lived is what a trip shows.
+ * no metadata for (Photos not installed, files from before it) are read directly (EXIF).
+ * When a photo has no capture date from the camera (or Nextcloud fell back to the file's
+ * modification time), `takenAt` stays null so it lands in "Undated" instead of inventing a
+ * trip day from the upload timestamp. Times are the camera's local time.
  *
  * @psalm-type Facts = array{takenAt: ?string, latitude: ?float, longitude: ?float}
  */
@@ -42,19 +43,26 @@ final class PhotoFacts {
 		$hasGps = false;
 		$takenAt = null;
 		$position = null;
+		$suspectMtimeFallback = false;
 		if ($stored !== null) {
 			$hasDate = $stored->hasKey(self::DATE_KEY);
 			$hasGps = $stored->hasKey(self::GPS_KEY);
-			$takenAt = $hasDate ? gmdate(self::TIME_FORMAT, $stored->getInt(self::DATE_KEY)) : null;
+			if ($hasDate) {
+				$storedTime = $stored->getInt(self::DATE_KEY);
+				$suspectMtimeFallback = $storedTime === $file->getMTime();
+				$takenAt = gmdate(self::TIME_FORMAT, $storedTime);
+			}
 			$position = $hasGps ? self::position($stored->getArray(self::GPS_KEY)) : null;
 		}
 
-		if (!$hasDate || !$hasGps) {
+		if (!$hasDate || !$hasGps || $suspectMtimeFallback) {
 			$exif = self::exif($file);
-			$takenAt = $hasDate ? $takenAt : self::exifTime($exif);
+			$exifTime = self::exifTime($exif);
+			if (!$hasDate || $suspectMtimeFallback) {
+				$takenAt = $exifTime;
+			}
 			$position = $hasGps ? $position : self::exifPosition($exif);
 		}
-		$takenAt ??= gmdate(self::TIME_FORMAT, $file->getMTime());
 
 		return ['takenAt' => $takenAt, 'latitude' => $position[0] ?? null, 'longitude' => $position[1] ?? null];
 	}

@@ -36,6 +36,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   driving time and distance between planned stops, and add photos later from an album or folder
 - Share any trip with a revocable public read-only link, choosing whether to show the map, figures,
   day-by-day timeline, notes and photos; hidden photos and locations near your home are never exposed
+
+### Fixed
+
+- Photos without an EXIF capture date (such as messaging-app or downloaded images) now stay undated
+  instead of inheriting their file upload modification time as a fake capture timestamp
 - Stops meet your places: a stop near one of your places asks whether you were there. Say yes and
   the stop links to the place, which becomes visited; say no and it does not ask again
 - Save a stop as a place: the place form opens with the name and the position of the stop, and the

@@ -82,10 +82,17 @@ final class PhotoFactsTest extends TestCase {
 		$this->assertSame(['takenAt' => '2026-08-01T10:00:00', 'latitude' => 40.4168, 'longitude' => -3.7038], $facts);
 	}
 
-	public function testWithoutAnyDateTheModificationTimeIsUsed(): void {
+	public function testWithoutACameraDateThePhotoStaysUndated(): void {
+		$mtime = gmmktime(18, 45, 0, 7, 30, 2026);
+
 		$this->assertSame(
-			['takenAt' => '2026-07-30T18:45:00', 'latitude' => null, 'longitude' => null],
-			$this->facts(null, [], gmmktime(18, 45, 0, 7, 30, 2026)),
+			['takenAt' => null, 'latitude' => null, 'longitude' => null],
+			$this->facts(null, [], $mtime),
+		);
+		$this->assertSame(
+			['takenAt' => null, 'latitude' => null, 'longitude' => null],
+			$this->facts(null, ['photos-original_date_time' => $mtime], $mtime),
+			'Nextcloud metadata equal to file mtime on an EXIF-less photo is not a capture time',
 		);
 	}
 
