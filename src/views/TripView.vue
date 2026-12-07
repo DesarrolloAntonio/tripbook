@@ -11,6 +11,7 @@ import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import TripIcon from 'vue-material-design-icons/BagSuitcaseOutline.vue'
+import HiddenPhotosDialog from '../components/HiddenPhotosDialog.vue'
 import PhotoLightbox from '../components/PhotoLightbox.vue'
 import TripDayBar from '../components/TripDayBar.vue'
 import TripDays from '../components/TripDays.vue'
@@ -20,6 +21,7 @@ import TripMap from '../components/TripMap.vue'
 import TripPhotoMoves from '../components/TripPhotoMoves.vue'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
 import { useStopEditing } from '../composables/useStopEditing.ts'
+import { useTripActions } from '../composables/useTripActions.ts'
 import { useTripStops } from '../composables/useTripStops.ts'
 import { t } from '../l10n.ts'
 import { logger } from '../logger.ts'
@@ -43,13 +45,17 @@ const previewMissing = ref(false)
 /** The photo in the lightbox; null when closed. Kept by id, as moving a photo to another stop changes the order. */
 const lightboxPhotoId = ref<string | null>(null)
 const selectedDay = ref(ALL_DAYS)
+const showingHidden = ref(false)
 const tripDays = ref<InstanceType<typeof TripDays> | null>(null)
 
 const trip = computed(() => trips.current?.id === route.params.tripId ? trips.current : null)
 const { stops, days, browsed, route: tripRoute, figures } = useTripStops(trip)
 const { renameStop, mergeStops, splitStop, movePhoto, decidePlace } = useStopEditing()
+const { importing, setCover, hidePhoto, restorePhoto, addNewPhotos } = useTripActions()
 const tripPlaces = useTripPlacesStore()
 const { createPlaceFromStop } = usePlaceNavigation()
+
+const hiddenPhotos = computed(() => trip.value?.photos.filter((photo) => photo.hidden) ?? [])
 
 /** Falls back to all days if the chosen day disappeared after an edit. */
 const activeDay = computed(() => days.value.some((day) => dayKey(day.date) === selectedDay.value) ? selectedDay.value : ALL_DAYS)
@@ -112,6 +118,14 @@ function selectDay(key: string): void {
 	}
 }
 
+async function hideShownPhoto(photoId: string): Promise<void> {
+	const index = shownBrowsed.value.findIndex((photo) => photo.id === photoId)
+	const nextId = shownBrowsed.value[index + 1]?.id ?? shownBrowsed.value[index - 1]?.id ?? null
+	if (await hidePhoto(photoId)) {
+		lightboxPhotoId.value = nextId
+	}
+}
+
 async function rename(name: string): Promise<void> {
 	if (trip.value === null) {
 		return
@@ -148,8 +162,12 @@ async function remove(): Promise<void> {
 			<TripHeader
 				:trip="trip"
 				:photos="trip.photos"
+				:stops="trip.stops"
+				:importing="importing"
 				@rename="rename"
-				@delete="remove" />
+				@delete="remove"
+				@addNewPhotos="addNewPhotos"
+				@openHidden="showingHidden = true" />
 			<TripFigures :figures="figures" />
 			<TripDayBar
 				v-if="days.length > 1"
@@ -193,10 +211,17 @@ async function remove(): Promise<void> {
 				<template #actions="{ photo }">
 					<TripPhotoMoves
 						:moves="photoMoves(stops, photo)"
+						:isCover="trip.coverPhotoId === photo.id"
+						@setCover="setCover(photo.id)"
+						@hide="hideShownPhoto(photo.id)"
 						@split="splitStop($event, photo.id)"
 						@move="movePhoto(photo.id, $event)" />
 				</template>
 			</PhotoLightbox>
+			<HiddenPhotosDialog
+				v-model:open="showingHidden"
+				:photos="hiddenPhotos"
+				@restore="restorePhoto" />
 		</div>
 	</NcAppContent>
 </template>

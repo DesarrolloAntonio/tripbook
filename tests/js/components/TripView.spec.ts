@@ -11,7 +11,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import TripDays from '../../../src/components/TripDays.vue'
 import TripMap from '../../../src/components/TripMap.vue'
 import TripView from '../../../src/views/TripView.vue'
-import { confirmStopPlace, deleteTrip, getTrip, getTripPlaces, getTripRoute, listTrips, mergeStops, movePhoto, nameStops, rejectStopPlace, renameStop, splitStop } from '../../../src/api/trips.ts'
+import { confirmStopPlace, deleteTrip, getTrip, getTripPlaces, getTripRoute, listTrips, mergeStops, movePhoto, nameStops, rejectStopPlace, renameStop, setPhotoHidden, splitStop, updateTrip } from '../../../src/api/trips.ts'
 import { routes } from '../../../src/router.ts'
 import { aPlace, aStop, aTrip, aTripPhoto } from '../fixtures.ts'
 
@@ -171,6 +171,31 @@ describe('TripView', () => {
 
 		expect(movePhoto).toHaveBeenCalledWith('p2', 's1', 1)
 		expect(wrapper.findAll('.trip-stop')).toHaveLength(1)
+		wrapper.unmount()
+	})
+
+	it('sets a photo as cover and hides a photo from the viewer', async () => {
+		const stops = [aStop({ id: 's1', name: 'Geysir' })]
+		const photos = [
+			aTripPhoto({ id: 'p1', stopId: 's1', takenAt: '2026-08-12T10:00:00' }),
+			aTripPhoto({ id: 'p2', stopId: 's1', takenAt: '2026-08-12T11:00:00' }),
+		]
+		vi.mocked(getTrip).mockResolvedValue({ ...aTrip({ id: 'trip-1', version: 4 }), stops, photos })
+		vi.mocked(updateTrip).mockResolvedValue(aTrip({ id: 'trip-1', coverPhotoId: 'p2', version: 5 }))
+		vi.mocked(setPhotoHidden).mockResolvedValue({ ...photos[1]!, hidden: true, version: 6 })
+		const { wrapper } = await mountTrip()
+
+		await wrapper.findAll('.trip-photo-tile')[1]!.trigger('click')
+		await flushPromises()
+		buttonNamed('Set as cover')!.click()
+		await flushPromises()
+		expect(updateTrip).toHaveBeenCalledWith('trip-1', { coverPhotoId: 'p2' }, 4)
+		expect(buttonNamed('Trip cover')).toBeDefined()
+
+		buttonNamed('Hide from trip')!.click()
+		await flushPromises()
+		expect(setPhotoHidden).toHaveBeenCalledWith('p2', true, 1)
+		expect(wrapper.findAll('.trip-photo-tile')).toHaveLength(1)
 		wrapper.unmount()
 	})
 

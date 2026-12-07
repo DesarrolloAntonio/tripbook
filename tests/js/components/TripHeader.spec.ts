@@ -4,7 +4,7 @@
  */
 
 import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import TripHeader from '../../../src/components/TripHeader.vue'
 import { aTrip, aTripPhoto } from '../fixtures.ts'
 
@@ -52,13 +52,30 @@ describe('TripHeader', () => {
 	it('asks before deleting and tells that the photos stay', async () => {
 		const wrapper = mount(TripHeader, { props: { trip: aTrip(), photos }, attachTo: '#content-vue' })
 
-		await wrapper.get('button[aria-label="Delete"]').trigger('click')
+		await wrapper.get('button[aria-label="Trip actions"]').trigger('click')
+		await vi.waitFor(() => expect(buttonNamed('Delete')).toBeDefined())
+		buttonNamed('Delete')?.click()
 		await flushPromises()
 
 		expect(document.body.textContent).toContain('Your photos stay in Files.')
 		buttonNamed('Delete trip')?.click()
 		await flushPromises()
 		expect(wrapper.emitted('delete')).toHaveLength(1)
+		wrapper.unmount()
+	})
+
+	it('offers Add new photos when sourced and Hidden photos when any are hidden', async () => {
+		const wrapper = mount(TripHeader, {
+			props: { trip: aTrip({ source: { kind: 'folder', ref: '42' } }), photos },
+			attachTo: '#content-vue',
+		})
+
+		await wrapper.get('button[aria-label="Trip actions"]').trigger('click')
+		await vi.waitFor(() => expect(buttonNamed('Add new photos')).toBeDefined())
+		expect(buttonNamed('Hidden photos (1)')).toBeDefined()
+		buttonNamed('Add new photos')?.click()
+		await flushPromises()
+		expect(wrapper.emitted('addNewPhotos')).toHaveLength(1)
 		wrapper.unmount()
 	})
 })

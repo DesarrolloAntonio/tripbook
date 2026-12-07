@@ -382,6 +382,18 @@
     "Days of the trip" : "Días del viaje",
     "Show all" : "Ver todas",
     "Show fewer" : "Ver menos",
-    "_Show %n more photo_::_Show %n more photos_" : ["Mostrar %n foto más","Mostrar %n fotos más","Mostrar %n fotos más"]
+    "_Show %n more photo_::_Show %n more photos_" : ["Mostrar %n foto más","Mostrar %n fotos más","Mostrar %n fotos más"],
+    "Trip cover" : "Portada del viaje",
+    "Hide from trip" : "Ocultar del viaje",
+    "Hidden photos" : "Fotos ocultas",
+    "Hidden photos ({count})" : "Fotos ocultas ({count})",
+    "Show again" : "Mostrar de nuevo",
+    "Add new photos" : "Añadir fotos nuevas",
+    "No new photos found" : "No hay fotos nuevas",
+    "Cover updated" : "Portada actualizada",
+    "Could not update the cover" : "No se pudo cambiar la portada",
+    "Could not hide the photo" : "No se pudo ocultar la foto",
+    "Could not show the photo again" : "No se pudo volver a mostrar la foto",
+    "Could not add new photos" : "No se pudieron añadir fotos nuevas"
 },"pluralForm" :"nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

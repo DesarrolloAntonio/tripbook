@@ -146,7 +146,8 @@ test('a trip from a folder shows its days, its stops, its map and its photos, an
 	await visit.click()
 	await expect(page.getByRole('heading', { level: 2, name: TRIP_NAME })).toBeVisible()
 
-	await page.getByRole('button', { name: 'Delete' }).click()
+	await page.getByRole('button', { name: 'Trip actions' }).click()
+	await page.getByRole('menuitem', { name: 'Delete' }).click()
 	await expect(page.getByText('Your photos stay in Files.')).toBeVisible()
 	await page.getByRole('button', { name: 'Delete trip' }).click()
 	await expect(page).toHaveURL(/\/apps\/tripbook\/$/)
