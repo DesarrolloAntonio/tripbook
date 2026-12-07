@@ -5,17 +5,21 @@
 
 import type { CreateStopFields, TripPhotoSource } from '../api/types.ts'
 
-import { showInfo, showSuccess } from '@nextcloud/dialogs'
+import { showError, showInfo, showSuccess } from '@nextcloud/dialogs'
 import { ref } from 'vue'
 import { albumFileIds } from '../api/albums.ts'
 import { n, t } from '../l10n.ts'
 import { reportError } from '../reportError.ts'
 import { useTripsStore } from '../stores/trips.ts'
 
+const MAX_GPX_BYTES = 2 * 1024 * 1024
+
 /** Trip-level actions (cover, hiding/restoring photos, importing new photos) with user feedback. */
 export function useTripActions() {
 	const trips = useTripsStore()
 	const importing = ref(false)
+	const importingGpx = ref(false)
+	const refreshing = ref(false)
 	const addingStop = ref(false)
 	const savingDates = ref(false)
 
@@ -94,6 +98,50 @@ export function useTripActions() {
 		}
 	}
 
+	async function refreshPhotoMetadata(): Promise<void> {
+		if (refreshing.value) {
+			return
+		}
+		refreshing.value = true
+		try {
+			const result = await trips.refreshPhotos()
+			if (result === null) {
+				return
+			}
+			if (result.updated > 0) {
+				showSuccess(n('tripbook', 'Updated %n photo', 'Updated %n photos', result.updated))
+			} else {
+				showInfo(t('tripbook', 'All photo dates and locations are up to date'))
+			}
+		} catch (error) {
+			reportError(t('tripbook', 'Could not refresh photo metadata'), error)
+		} finally {
+			refreshing.value = false
+		}
+	}
+
+	async function importGpxFile(file: File): Promise<void> {
+		if (importingGpx.value) {
+			return
+		}
+		if (file.size > MAX_GPX_BYTES) {
+			showError(t('tripbook', 'This GPX file is too large (maximum 2 MB).'))
+			return
+		}
+		importingGpx.value = true
+		try {
+			const xml = await file.text()
+			const result = await trips.importGpx(xml)
+			if (result !== null) {
+				showSuccess(n('tripbook', 'Imported %n stop from GPX', 'Imported %n stops from GPX', result.added))
+			}
+		} catch (error) {
+			reportError(t('tripbook', 'Could not import the GPX file'), error)
+		} finally {
+			importingGpx.value = false
+		}
+	}
+
 	async function saveDates(startDate: string | null, endDate: string | null): Promise<boolean> {
 		savingDates.value = true
 		try {
@@ -138,6 +186,8 @@ export function useTripActions() {
 
 	return {
 		importing,
+		importingGpx,
+		refreshing,
 		addingStop,
 		savingDates,
 		setCover,
@@ -145,6 +195,8 @@ export function useTripActions() {
 		restorePhoto,
 		addNewPhotos,
 		importPhotos,
+		refreshPhotoMetadata,
+		importGpxFile,
 		saveDates,
 		saveNotes,
 		saveDayNote,

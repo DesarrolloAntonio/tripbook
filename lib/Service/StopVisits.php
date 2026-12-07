@@ -111,6 +111,64 @@ final class StopVisits {
 	}
 
 	/**
+	 * Creates multiple ordered stops in a trip from parsed GPX waypoints in one transaction.
+	 *
+	 * @param list<array{name: ?string, latitude: float, longitude: float, date: ?string, note: ?string}> $waypoints
+	 * @return int number of stops created
+	 * @throws NotFound the trip is not a live row of the user
+	 * @throws ValidationFailed invalid stop fields
+	 */
+	public function importWaypoints(string $userId, string $tripId, array $waypoints): int {
+		$mark = $this->afterCommit->mark();
+		$this->connection->beginTransaction();
+		try {
+			$this->live($this->trips->findOwned($userId, $tripId));
+			/** @var array<string, int> $nextPosition next position index per date bucket */
+			$nextPosition = [];
+			foreach ($this->stops->findLiveByTrip($userId, $tripId) as $existing) {
+				$bucket = $existing->date ?? '';
+				$candidate = $existing->position !== null ? $existing->position + 1 : 1;
+				$nextPosition[$bucket] = max($nextPosition[$bucket] ?? 0, $candidate);
+			}
+			foreach ($waypoints as $waypoint) {
+				$bucket = $waypoint['date'] ?? '';
+				$position = $nextPosition[$bucket] ?? 0;
+				$nextPosition[$bucket] = $position + 1;
+				$result = $this->writer->apply($userId, new Mutation(
+					EntityType::Stop->value,
+					Uuid::v7(),
+					Mutation::UPSERT,
+					null,
+					[
+						'tripId' => $tripId,
+						'name' => $waypoint['name'],
+						'date' => $waypoint['date'],
+						'note' => $waypoint['note'],
+						'latitude' => $waypoint['latitude'],
+						'longitude' => $waypoint['longitude'],
+						'position' => $position,
+					],
+				));
+				if ($result->status !== ApplyResult::APPLIED) {
+					if ($result->reason === ApplyResult::REASON_VALIDATION) {
+						/** @var array<string, string> $errors */
+						$errors = $result->server !== null && is_array($result->server['errors'] ?? null) ? $result->server['errors'] : [];
+						throw new ValidationFailed($errors);
+					}
+					throw new NotFound('Stop could not be created');
+				}
+			}
+			$this->connection->commit();
+		} catch (\Throwable $e) {
+			$this->connection->rollBack();
+			$this->afterCommit->discardSince($mark);
+			throw $e;
+		}
+		$this->afterCommit->run();
+		return count($waypoints);
+	}
+
+	/**
 	 * The stop was at the place: links them and marks the place as visited, both or neither.
 	 *
 	 * @return array{stop: Stop, place: Place} as they are afterwards

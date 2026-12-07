@@ -6,6 +6,7 @@
 import type { APIRequestContext, Locator } from '@playwright/test'
 
 import { expect, request, test } from '@playwright/test'
+import { Buffer } from 'node:buffer'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { login, PASSWORD, tripbookApi, USER } from './support/nextcloud.ts'
@@ -226,6 +227,16 @@ test('a planned trip scaffolds its days, adds located stops, reorders them and m
 
 	await expect(page.locator('.trip-days__day').nth(0).locator('.trip-stop h4')).toHaveText(['Innsbruck'])
 	await expect(page.locator('.trip-days__day').nth(1).locator('.trip-stop h4')).toHaveText(['Salzburg'])
+
+	// Importing a GPX file appends its waypoints as ordered stops on the matching day.
+	const gpxImported = page.waitForResponse((response) => response.url().endsWith(`/trips/${plannedTripId}/gpx`) && response.request().method() === 'POST')
+	await page.locator('input.trip-view__file-input').setInputFiles({
+		name: 'alps.gpx',
+		mimeType: 'application/gpx+xml',
+		buffer: Buffer.from('<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1"><wpt lat="47.5622" lon="13.6493"><name>Hallstatt</name><time>2026-09-02T11:00:00Z</time></wpt></gpx>'),
+	})
+	expect((await gpxImported).status()).toBe(200)
+	await expect(page.locator('.trip-days__day').nth(1).locator('.trip-stop h4')).toHaveText(['Salzburg', 'Hallstatt'])
 })
 
 test('a shared trip opens without login and respects visibility toggles and revocation', async ({ page, browser }) => {

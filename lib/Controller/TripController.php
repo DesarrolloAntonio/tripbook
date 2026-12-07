@@ -19,6 +19,7 @@ use OCA\Tripbook\Exception\ValidationFailed;
 use OCA\Tripbook\ResponseDefinitions;
 use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\GpxExporter;
+use OCA\Tripbook\Service\GpxImporter;
 use OCA\Tripbook\Service\RestEntities;
 use OCA\Tripbook\Service\StopNames;
 use OCA\Tripbook\Service\StopPositions;
@@ -60,6 +61,8 @@ use OCP\L10N\IFactory;
  * @psalm-import-type TripbookTripRoute from ResponseDefinitions
  * @psalm-import-type TripbookTripPlaces from ResponseDefinitions
  * @psalm-import-type TripbookTripImport from ResponseDefinitions
+ * @psalm-import-type TripbookTripPhotoRefresh from ResponseDefinitions
+ * @psalm-import-type TripbookTripGpxImport from ResponseDefinitions
  * @psalm-import-type TripbookDeleted from ResponseDefinitions
  * @psalm-import-type TripbookError from ResponseDefinitions
  *
@@ -246,6 +249,33 @@ final class TripController extends OCSController {
 	}
 
 	/**
+	 * Refresh capture dates and coordinates of a trip's photos from Files
+	 *
+	 * Re-reads EXIF capture dates and GPS coordinates from each photo's file without changing
+	 * stops, notes, cover photo or hidden state.
+	 *
+	 * @param string $id Trip id
+	 * @return DataResponse<Http::STATUS_OK, TripbookTripPhotoRefresh, array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 *
+	 * 200: Counts of updated, unchanged and missing photos, and the refreshed trip
+	 * 404: Unknown, deleted or other user's trip
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/trips/{id}/photos/refresh')]
+	public function refreshPhotos(string $id): DataResponse {
+		$userId = $this->currentUser->id();
+		try {
+			$result = $this->importer->refresh($userId, $id);
+		} catch (NotFound) {
+			return RestEntities::notFound();
+		}
+		$details = $this->details->of($userId, $id);
+		return $details === null
+			? RestEntities::notFound()
+			: new DataResponse([...$result, 'trip' => $details]);
+	}
+
+	/**
 	 * Create a stop of a trip by hand
 	 *
 	 * Adds a stop without photos to the trip; when `placeId` is given, links it as confirmed and
@@ -417,6 +447,38 @@ final class TripController extends OCSController {
 			GpxExporter::filename($trip->name),
 			GpxExporter::CONTENT_TYPE,
 		);
+	}
+
+	/**
+	 * Import waypoints from a GPX 1.0/1.1 file as ordered stops of a trip
+	 *
+	 * Reads `<wpt>` waypoints (or `<rtept>` route points when no waypoints are present) and
+	 * appends them as stops of the trip in one transaction.
+	 *
+	 * @param string $id Trip id
+	 * @param string $xml GPX XML content (at most 2 MB and 200 waypoints)
+	 * @return DataResponse<Http::STATUS_OK, TripbookTripGpxImport, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 *
+	 * 200: Number of stops imported and the updated trip
+	 * 400: Invalid or empty GPX XML
+	 * 404: Unknown, deleted or other user's trip
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/trips/{id}/gpx')]
+	public function importGpx(string $id, string $xml): DataResponse {
+		$userId = $this->currentUser->id();
+		try {
+			$waypoints = GpxImporter::parse($xml);
+			$added = $this->stopVisits->importWaypoints($userId, $id, $waypoints);
+		} catch (ValidationFailed $e) {
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, $e->errors);
+		} catch (NotFound) {
+			return RestEntities::notFound();
+		}
+		$details = $this->details->of($userId, $id);
+		return $details === null
+			? RestEntities::notFound()
+			: new DataResponse(['added' => $added, 'trip' => $details]);
 	}
 
 	/**

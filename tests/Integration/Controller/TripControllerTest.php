@@ -368,4 +368,57 @@ final class TripControllerTest extends OcsHttpTestCase {
 		$this->assertSame(404, $this->binary('/trip-photos/' . $photo['id'] . '/preview')['status']);
 		$this->assertSame(200, $this->request('GET', '/trips/' . $trip['id'])['status'], 'the trip still opens');
 	}
+
+	public function testRefreshingPhotoMetadataUpdatesChangedFacts(): void {
+		$trip = $this->createTrip();
+		$fileId = $this->upload('day1-geotagged.jpg');
+		// Simulate an older import row whose timestamp/location differed from the file's real EXIF.
+		$photoId = TripPhotoRows::insert($this->userId, $trip['id'], $fileId, '2020-01-01T00:00:00', null, null);
+
+		$refreshed = $this->request('POST', '/trips/' . $trip['id'] . '/photos/refresh');
+		$this->assertSame(200, $refreshed['status'], json_encode($refreshed['data']));
+		$this->assertSame(1, $refreshed['data']['updated']);
+		$this->assertSame(0, $refreshed['data']['unchanged']);
+		$this->assertSame(0, $refreshed['data']['missing']);
+		$this->assertSame($photoId, $refreshed['data']['trip']['photos'][0]['id']);
+		$this->assertSame('2026-08-12T23:59:00', $refreshed['data']['trip']['photos'][0]['takenAt']);
+		$this->assertNotNull($refreshed['data']['trip']['photos'][0]['latitude']);
+
+		$again = $this->request('POST', '/trips/' . $trip['id'] . '/photos/refresh');
+		$this->assertSame(200, $again['status']);
+		$this->assertSame(0, $again['data']['updated']);
+		$this->assertSame(1, $again['data']['unchanged']);
+
+		$this->assertSame(404, $this->request('POST', '/trips/' . $trip['id'] . '/photos/refresh', null, [], $this->otherUserId)['status']);
+	}
+
+	public function testImportingGpxWaypointsCreatesOrderedStops(): void {
+		$trip = $this->createTrip('Alps GPX');
+		$xml = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+  <wpt lat="47.8095" lon="13.0550">
+    <name>Salzburg</name>
+    <desc>Historic centre</desc>
+    <time>2026-09-01T08:00:00Z</time>
+  </wpt>
+  <wpt lat="47.2692" lon="11.4041">
+    <name>Innsbruck</name>
+    <time>2026-09-01T14:00:00Z</time>
+  </wpt>
+</gpx>
+XML;
+
+		$imported = $this->request('POST', '/trips/' . $trip['id'] . '/gpx', ['xml' => $xml]);
+		$this->assertSame(200, $imported['status'], json_encode($imported['data']));
+		$this->assertSame(2, $imported['data']['added']);
+		$stops = $imported['data']['trip']['stops'];
+		$this->assertCount(2, $stops);
+		$this->assertSame(['Salzburg', 'Innsbruck'], array_column($stops, 'name'));
+		$this->assertSame([0, 1], array_column($stops, 'position'));
+		$this->assertSame('Historic centre', $stops[0]['note']);
+
+		$this->assertSame(400, $this->request('POST', '/trips/' . $trip['id'] . '/gpx', ['xml' => '<not-gpx/>'])['status']);
+		$this->assertSame(404, $this->request('POST', '/trips/' . $trip['id'] . '/gpx', ['xml' => $xml], [], $this->otherUserId)['status']);
+	}
 }
