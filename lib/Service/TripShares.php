@@ -136,7 +136,7 @@ final class TripShares {
 		return [
 			'tripId' => $share->tripId,
 			'token' => $share->token,
-			'url' => $this->urlGenerator->linkToRouteAbsolute('tripbook.public_trip.show', ['token' => $share->token]),
+			'url' => $this->urlGenerator->linkToRouteAbsolute('tripbook.publictrip.show', ['token' => $share->token]),
 			'showMap' => $share->showMap,
 			'showFigures' => $share->showFigures,
 			'showDays' => $share->showDays,

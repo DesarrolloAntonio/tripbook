@@ -20,7 +20,7 @@ use PHPUnit\Framework\TestCase;
  * users per test and removes them and their rows afterwards.
  */
 abstract class OcsHttpTestCase extends TestCase {
-	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_trips', 'tripbook_trip_photos', 'tripbook_stops', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users', 'tripbook_clients', 'tripbook_push_results'];
+	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_trips', 'tripbook_trip_shares', 'tripbook_trip_photos', 'tripbook_stops', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users', 'tripbook_clients', 'tripbook_push_results'];
 	protected const string BASE = '/ocs/v2.php/apps/tripbook/api/v1';
 
 	/** @var resource|null */
@@ -150,7 +150,19 @@ abstract class OcsHttpTestCase extends TestCase {
 	}
 
 	/**
+	 * Unauthenticated GET (no user credentials), for testing public share pages and endpoints.
+	 *
+	 * @param string $path absolute path on the server, e.g. /apps/tripbook/s/{token}
 	 * @param list<string> $headers
+	 * @return array{status: int, headers: array<string, string>, body: string}
+	 */
+	protected function anonymous(string $path, array $headers = []): array {
+		return $this->send('GET', self::$origin . '/index.php' . $path, $headers, null, '');
+	}
+
+	/**
+	 * @param list<string> $headers
+	 * @param ?string $user null for default test user, '' for unauthenticated request
 	 * @return array{status: int, headers: array<string, string>, body: string} header names are lower case
 	 */
 	private function send(string $method, string $url, array $headers, ?string $body, ?string $user): array {
@@ -159,12 +171,11 @@ abstract class OcsHttpTestCase extends TestCase {
 			curl_setopt($curl, CURLOPT_POSTFIELDS, $body);
 		}
 		$responseHeaders = [];
-		curl_setopt_array($curl, [
+		$options = [
 			CURLOPT_CUSTOMREQUEST => $method,
 			CURLOPT_HTTPHEADER => $headers,
 			CURLOPT_RETURNTRANSFER => true,
 			CURLOPT_TIMEOUT => 60,
-			CURLOPT_USERPWD => ($user ?? $this->userId) . ':' . $this->password,
 			CURLOPT_HEADERFUNCTION => static function ($curl, string $line) use (&$responseHeaders): int {
 				$parts = explode(':', $line, 2);
 				if (count($parts) === 2) {
@@ -172,7 +183,11 @@ abstract class OcsHttpTestCase extends TestCase {
 				}
 				return strlen($line);
 			},
-		]);
+		];
+		if ($user !== '') {
+			$options[CURLOPT_USERPWD] = ($user ?? $this->userId) . ':' . $this->password;
+		}
+		curl_setopt_array($curl, $options);
 		$raw = curl_exec($curl);
 		$this->assertIsString($raw, curl_error($curl));
 		return ['status' => curl_getinfo($curl, CURLINFO_RESPONSE_CODE), 'headers' => $responseHeaders, 'body' => $raw];

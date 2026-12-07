@@ -18,11 +18,49 @@ use OCA\Tripbook\ResponseDefinitions;
  * Pure projection of a trip for a public share: enforces visibility toggles, excludes hidden
  * photos, omits internal identifiers, and strips coordinates within 1 km of the owner's home.
  *
- * @psalm-import-type TripbookPublicTrip from ResponseDefinitions
- * @psalm-import-type TripbookPublicStop from ResponseDefinitions
- * @psalm-import-type TripbookPublicPhoto from ResponseDefinitions
- * @psalm-import-type TripbookPublicFigures from ResponseDefinitions
  * @psalm-import-type TripbookTripRoute from ResponseDefinitions
+ *
+ * @psalm-type TripbookPublicStop = array{
+ *     id: string,
+ *     name: ?string,
+ *     placeName: ?string,
+ *     note: ?string,
+ *     date: ?string,
+ *     latitude: ?float,
+ *     longitude: ?float,
+ *     position: ?int,
+ * }
+ * @psalm-type TripbookPublicPhoto = array{
+ *     id: string,
+ *     takenAt: ?string,
+ *     latitude: ?float,
+ *     longitude: ?float,
+ *     stopId: ?string,
+ * }
+ * @psalm-type TripbookPublicFigures = array{
+ *     days: int,
+ *     stops: int,
+ *     photos: int,
+ *     distanceM: ?int,
+ * }
+ * @psalm-type TripbookPublicTrip = array{
+ *     token: string,
+ *     name: string,
+ *     startDate: ?string,
+ *     endDate: ?string,
+ *     notes: ?string,
+ *     dayNotes: ?array<string, string>,
+ *     coverPhotoId: ?string,
+ *     showMap: bool,
+ *     showFigures: bool,
+ *     showDays: bool,
+ *     showNotes: bool,
+ *     showPhotos: bool,
+ *     figures: ?TripbookPublicFigures,
+ *     stops: list<TripbookPublicStop>,
+ *     photos: list<TripbookPublicPhoto>,
+ *     route: ?TripbookTripRoute,
+ * }
  */
 final class PublicTripProjector {
 	/** Coordinates within this radius of the owner's home are never published. */

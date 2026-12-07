@@ -23,7 +23,7 @@ use OCP\Files\SimpleFS\ISimpleFile;
  * Loads a shared trip by public token, delegating privacy sanitization and toggle filtering
  * to PublicTripProjector.
  *
- * @psalm-import-type TripbookPublicTrip from ResponseDefinitions
+ * @psalm-import-type TripbookPublicTrip from PublicTripProjector
  * @psalm-import-type TripbookTripRoute from ResponseDefinitions
  */
 final class PublicTripReader {

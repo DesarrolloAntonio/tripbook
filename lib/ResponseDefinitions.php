@@ -235,51 +235,6 @@ namespace OCA\Tripbook;
  *     updatedAt: string,
  * }
  *
- * @psalm-type TripbookPublicStop = array{
- *     id: string,
- *     name: ?string,
- *     placeName: ?string,
- *     note: ?string,
- *     date: ?string,
- *     latitude: ?float,
- *     longitude: ?float,
- *     position: ?int,
- * }
- *
- * @psalm-type TripbookPublicPhoto = array{
- *     id: string,
- *     takenAt: ?string,
- *     latitude: ?float,
- *     longitude: ?float,
- *     stopId: ?string,
- * }
- *
- * @psalm-type TripbookPublicFigures = array{
- *     days: int,
- *     stops: int,
- *     photos: int,
- *     distanceM: ?int,
- * }
- *
- * @psalm-type TripbookPublicTrip = array{
- *     token: string,
- *     name: string,
- *     startDate: ?string,
- *     endDate: ?string,
- *     notes: ?string,
- *     dayNotes: ?array<string, string>,
- *     coverPhotoId: ?string,
- *     showMap: bool,
- *     showFigures: bool,
- *     showDays: bool,
- *     showNotes: bool,
- *     showPhotos: bool,
- *     figures: ?TripbookPublicFigures,
- *     stops: list<TripbookPublicStop>,
- *     photos: list<TripbookPublicPhoto>,
- *     route: ?TripbookTripRoute,
- * }
- *
  * @psalm-type TripbookStopNaming = array{
  *     stops: list<TripbookSyncStop>,
  *     next: ?string,
