@@ -129,7 +129,7 @@ final class TripControllerTest extends OcsHttpTestCase {
 		$route = $this->request('GET', $path);
 
 		$this->assertSame(200, $route['status'], json_encode($route['data']));
-		$this->assertSame(['distanceM' => 0, 'segments' => []], $route['data']);
+		$this->assertSame(['distanceM' => 0, 'segments' => [], 'legs' => []], $route['data']);
 		$this->assertSame(404, $this->request('GET', $path, null, [], $this->otherUserId)['status']);
 	}
 
@@ -142,7 +142,7 @@ final class TripControllerTest extends OcsHttpTestCase {
 
 		$day = $this->request('GET', $path . '?day=2026-08-12');
 		$this->assertSame(200, $day['status'], json_encode($day['data']));
-		$this->assertSame(['distanceM' => 0, 'segments' => []], $day['data']);
+		$this->assertSame(['distanceM' => 0, 'segments' => [], 'legs' => []], $day['data']);
 
 		$bad = $this->request('GET', $path . '?day=yesterday');
 		$this->assertSame(400, $bad['status']);
