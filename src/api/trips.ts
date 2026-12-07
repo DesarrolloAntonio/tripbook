@@ -150,6 +150,16 @@ export function publicTripPhotoPreviewUrl(token: string, photoId: string, width:
 	return generateUrl('/apps/tripbook/s/{token}/photos/{photoId}/preview', { token, photoId }) + `?x=${width}&y=${height}`
 }
 
+/** Download URL for a trip's GPX 1.1 file (waypoints + road route). */
+export function tripGpxUrl(tripId: string): string {
+	return apiUrl(path`/trips/${tripId}/gpx`)
+}
+
+/** Public GPX 1.1 download URL for a shared trip (when map is enabled). */
+export function publicTripGpxUrl(token: string): string {
+	return generateUrl('/apps/tripbook/s/{token}/gpx', { token })
+}
+
 /** Public road route of a shared trip, optionally scoped to one day. */
 export async function getPublicTripRoute(token: string, day?: string): Promise<TripRoute> {
 	const url = generateUrl('/apps/tripbook/s/{token}/route', { token })

@@ -86,10 +86,28 @@ final class TripControllerTest extends OcsHttpTestCase {
 
 		$listed = $this->request('GET', '/trips');
 		$this->assertSame(200, $listed['status']);
-		$this->assertSame([['id' => $trip['id'], 'photoCount' => 3, 'firstTakenAt' => '2026-08-12T23:59:00', 'lastTakenAt' => '2026-08-13T12:30:00']], array_map(
-			static fn (array $t): array => array_intersect_key($t, ['id' => 1, 'photoCount' => 1, 'firstTakenAt' => 1, 'lastTakenAt' => 1]),
+		$this->assertSame([[
+			'id' => $trip['id'],
+			'photoCount' => 3,
+			'firstTakenAt' => '2026-08-12T23:59:00',
+			'lastTakenAt' => '2026-08-13T12:30:00',
+			'firstPhotoId' => $shown['data']['photos'][0]['id'],
+			'stopCount' => 2,
+			'shared' => false,
+		]], array_map(
+			static fn (array $t): array => array_intersect_key($t, [
+				'id' => 1,
+				'photoCount' => 1,
+				'firstTakenAt' => 1,
+				'lastTakenAt' => 1,
+				'firstPhotoId' => 1,
+				'stopCount' => 1,
+				'shared' => 1,
+			]),
 			$listed['data'],
 		));
+		$this->assertSame(200, $this->request('POST', '/trips/' . $trip['id'] . '/share')['status']);
+		$this->assertTrue($this->request('GET', '/trips')['data'][0]['shared']);
 		$this->assertSame([], $this->request('GET', '/trips', null, [], $this->otherUserId)['data']);
 	}
 

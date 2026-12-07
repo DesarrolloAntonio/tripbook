@@ -1444,7 +1444,10 @@
                         "required": [
                             "photoCount",
                             "firstTakenAt",
-                            "lastTakenAt"
+                            "lastTakenAt",
+                            "firstPhotoId",
+                            "stopCount",
+                            "shared"
                         ],
                         "properties": {
                             "photoCount": {
@@ -1458,6 +1461,17 @@
                             "lastTakenAt": {
                                 "type": "string",
                                 "nullable": true
+                            },
+                            "firstPhotoId": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "stopCount": {
+                                "type": "integer",
+                                "format": "int64"
+                            },
+                            "shared": {
+                                "type": "boolean"
                             }
                         }
                     }
@@ -9034,7 +9048,7 @@
             "get": {
                 "operationId": "trip-index",
                 "summary": "List trips",
-                "description": "Live trips of the user, the latest created first, with how many visible photos each has and when the first and the last were taken.",
+                "description": "Live trips of the user, the latest created first, with summary counts of visible photos, live stops, the first visible photo id, capture date span, and whether a public share exists.",
                 "tags": [
                     "trip"
                 ],
@@ -10642,6 +10656,116 @@
                                             }
                                         }
                                     }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown, deleted or other user's trip",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Error"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/tripbook/api/v1/trips/{id}/gpx": {
+            "get": {
+                "operationId": "trip-gpx",
+                "summary": "Export a trip as GPX 1.1",
+                "description": "Downloads a GPX 1.1 XML file containing the located stops of the trip as waypoints and its road route as track segments.",
+                "tags": [
+                    "trip"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Trip id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "GPX 1.1 XML file",
+                        "content": {
+                            "application/gpx+xml": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
                                 }
                             }
                         }

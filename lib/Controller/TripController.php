@@ -12,11 +12,13 @@ use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Db\StopRepository;
 use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
+use OCA\Tripbook\Db\TripShareRepository;
 use OCA\Tripbook\Exception\NotFound;
 use OCA\Tripbook\Exception\UpstreamFailed;
 use OCA\Tripbook\Exception\ValidationFailed;
 use OCA\Tripbook\ResponseDefinitions;
 use OCA\Tripbook\Service\CurrentUser;
+use OCA\Tripbook\Service\GpxExporter;
 use OCA\Tripbook\Service\RestEntities;
 use OCA\Tripbook\Service\StopNames;
 use OCA\Tripbook\Service\StopPositions;
@@ -31,8 +33,10 @@ use OCA\Tripbook\Sync\Serializer;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\Attribute\RequestHeader;
 use OCP\AppFramework\Http\Attribute\UserRateLimit;
+use OCP\AppFramework\Http\DataDownloadResponse;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\OCSController;
 use OCP\IRequest;
@@ -74,6 +78,7 @@ final class TripController extends OCSController {
 		private readonly TripPhotoRepository $tripPhotoRepository,
 		private readonly StopRepository $stops,
 		private readonly PlaceRepository $places,
+		private readonly TripShareRepository $shares,
 		private readonly TripDetails $details,
 		private readonly TripStops $tripStops,
 		private readonly StopVisits $stopVisits,
@@ -89,8 +94,8 @@ final class TripController extends OCSController {
 	/**
 	 * List trips
 	 *
-	 * Live trips of the user, the latest created first, with how many visible photos each has
-	 * and when the first and the last were taken.
+	 * Live trips of the user, the latest created first, with summary counts of visible photos,
+	 * live stops, the first visible photo id, capture date span, and whether a public share exists.
 	 *
 	 * @return DataResponse<Http::STATUS_OK, list<TripbookTrip>, array{}>
 	 *
@@ -101,9 +106,16 @@ final class TripController extends OCSController {
 	public function index(): DataResponse {
 		$userId = $this->currentUser->id();
 		$summaries = $this->tripPhotoRepository->summaries($userId);
+		$stopCounts = $this->stops->countsByTrip($userId);
+		$sharedTrips = $this->shares->sharedTripIds($userId);
 		$rows = [];
 		foreach (array_reverse($this->trips->findAllLive($userId)) as $trip) {
-			$rows[] = [...Serializer::toArray($trip), ...($summaries[$trip->id] ?? ['photoCount' => 0, 'firstTakenAt' => null, 'lastTakenAt' => null])];
+			$rows[] = [
+				...Serializer::toArray($trip),
+				...($summaries[$trip->id] ?? ['photoCount' => 0, 'firstTakenAt' => null, 'lastTakenAt' => null, 'firstPhotoId' => null]),
+				'stopCount' => $stopCounts[$trip->id] ?? 0,
+				'shared' => isset($sharedTrips[$trip->id]),
+			];
 		}
 		/** @var list<TripbookTrip> $rows Serializer rows have the documented shape */
 		return new DataResponse($rows);
@@ -371,6 +383,40 @@ final class TripController extends OCSController {
 		$stops = $this->stops->findLiveByTrip($userId, $id);
 		$places = $stops === [] ? [] : $this->places->findAllLive($userId);
 		return new DataResponse($this->tripRoute->between(StopPositions::of($photos, $day, $stops, $places)));
+	}
+
+	/**
+	 * Export a trip as GPX 1.1
+	 *
+	 * Downloads a GPX 1.1 XML file containing the located stops of the trip as waypoints and its
+	 * road route as track segments.
+	 *
+	 * @param string $id Trip id
+	 * @return DataDownloadResponse<Http::STATUS_OK, 'application/gpx+xml', array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 *
+	 * 200: GPX 1.1 XML file
+	 * 404: Unknown, deleted or other user's trip
+	 */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/trips/{id}/gpx')]
+	public function gpx(string $id): DataDownloadResponse|DataResponse {
+		$userId = $this->currentUser->id();
+		$trip = $this->trips->findOwned($userId, $id);
+		if ($trip === null || $trip->deleted) {
+			return RestEntities::notFound();
+		}
+		$photos = $this->tripPhotoRepository->findLiveByTrip($userId, $id);
+		$stops = $this->stops->findLiveByTrip($userId, $id);
+		$places = $stops === [] ? [] : $this->places->findAllLive($userId);
+		$positions = StopPositions::of($photos, null, $stops, $places);
+		$route = $this->tripRoute->between($positions);
+		$waypoints = GpxExporter::waypoints($positions, $stops, $places);
+		return new DataDownloadResponse(
+			GpxExporter::build($trip->name, $trip->notes, $waypoints, $route),
+			GpxExporter::filename($trip->name),
+			GpxExporter::CONTENT_TYPE,
+		);
 	}
 
 	/**

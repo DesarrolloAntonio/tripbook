@@ -19,6 +19,7 @@ export interface CreatedTrip {
 
 export const useTripsStore = defineStore('trips', () => {
 	const items = ref<TripSummary[]>([])
+	const loaded = ref(false)
 	/** The trip on screen, with its stops and photos. */
 	const current = ref<TripDetails | null>(null)
 	/** The way between the stops of `current`; null until the server has answered. */
@@ -30,6 +31,7 @@ export const useTripsStore = defineStore('trips', () => {
 
 	async function load(): Promise<void> {
 		items.value = await api.listTrips()
+		loaded.value = true
 	}
 
 	async function open(id: string): Promise<void> {
@@ -339,6 +341,7 @@ export const useTripsStore = defineStore('trips', () => {
 
 	return {
 		items,
+		loaded,
 		current,
 		route,
 		dayRoutes,

@@ -350,7 +350,7 @@ as `changes.trips` / `changes.stops` / `changes.tripPhotos` and the same keys of
 | Trip photo field | Rules |
 |---|---|
 | `tripId`, `fileId` | **Server-managed**, immutable. `fileId` is the file in the user's Files; it can be gone (deleted, or moved out of reach): show a placeholder. |
-| `takenAt` | **Server-managed**: `null` or `YYYY-MM-DDTHH:MM:SS`, the camera's local time (no time zone, as photos carry none). Read from Nextcloud's file metadata, else the EXIF data, else the file's modification time. Group days by its date part. |
+| `takenAt` | **Server-managed**: `null` or `YYYY-MM-DDTHH:MM:SS`, the camera's local time (no time zone, as photos carry none). Read from Nextcloud's file metadata or the EXIF `DateTimeOriginal` tag; stays `null` when the file has no capture date. Group days by its date part. |
 | `latitude`, `longitude` | **Server-managed**: `null` (the photo has no position) or decimal degrees. |
 | `stopId` | `null` (the photo belongs to no stop) or a live stop of the photo's trip. |
 | `hidden` | Boolean, default `false`: left out of the trip by the user. |

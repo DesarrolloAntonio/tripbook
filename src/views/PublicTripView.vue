@@ -8,18 +8,20 @@ import type { PublicTrip, TripRoute } from '../api/types.ts'
 import type { StopDay, TripStop } from '../models/tripStops.ts'
 
 import { computed, ref, watch } from 'vue'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcRichText from '@nextcloud/vue/components/NcRichText'
 import TripIcon from 'vue-material-design-icons/BagSuitcaseOutline.vue'
 import OpenIcon from 'vue-material-design-icons/ChevronDown.vue'
 import FoldedIcon from 'vue-material-design-icons/ChevronRight.vue'
+import ExportIcon from 'vue-material-design-icons/DownloadOutline.vue'
 import PhotoLightbox from '../components/PhotoLightbox.vue'
 import TripDayBar from '../components/TripDayBar.vue'
 import TripFigures from '../components/TripFigures.vue'
 import TripLeg from '../components/TripLeg.vue'
 import TripMap from '../components/TripMap.vue'
 import TripPhotoGrid from '../components/TripPhotoGrid.vue'
-import { getPublicTripRoute, publicTripPhotoPreviewUrl } from '../api/trips.ts'
+import { getPublicTripRoute, publicTripGpxUrl, publicTripPhotoPreviewUrl } from '../api/trips.ts'
 import { n, t } from '../l10n.ts'
 import { adaptPublicTrip } from '../models/publicTrip.ts'
 import { tripRange } from '../models/trip.ts'
@@ -161,10 +163,24 @@ function scrollToStop(stopId: string): void {
 					:src="previewUrl(props.trip.coverPhotoId, COVER_WIDTH, COVER_HEIGHT)"
 					alt=""
 					@error="coverMissing = true">
-				<h1>{{ props.trip.name }}</h1>
-				<p v-if="range" class="public-trip__range">
-					{{ range }}
-				</p>
+				<div class="public-trip__heading-row">
+					<div>
+						<h1>{{ props.trip.name }}</h1>
+						<p v-if="range" class="public-trip__range">
+							{{ range }}
+						</p>
+					</div>
+					<NcButton
+						v-if="props.trip.showMap && stops.some((stop) => stop.position !== null)"
+						:href="publicTripGpxUrl(props.trip.token)"
+						download
+						variant="secondary">
+						<template #icon>
+							<ExportIcon :size="ICON_SIZE" />
+						</template>
+						{{ t('tripbook', 'Export GPX') }}
+					</NcButton>
+				</div>
 			</header>
 
 			<TripFigures v-if="props.trip.showFigures && props.trip.figures" :figures="props.trip.figures" />
@@ -330,6 +346,14 @@ function scrollToStop(stopId: string): void {
 			font-size: 1.75rem;
 			font-weight: bold;
 		}
+	}
+
+	&__heading-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: calc(var(--default-grid-baseline) * 2);
 	}
 
 	&__cover {

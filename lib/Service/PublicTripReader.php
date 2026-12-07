@@ -88,6 +88,31 @@ final class PublicTripReader {
 	}
 
 	/**
+	 * GPX 1.1 export of a shared trip, enforcing home privacy, showMap and showNotes.
+	 *
+	 * @return array{filename: string, xml: string}|null null when token is invalid, trip deleted, or map is disabled
+	 */
+	public function gpx(string $token): ?array {
+		$resolved = $this->resolve($token);
+		if ($resolved === null || !$resolved[0]->showMap) {
+			return null;
+		}
+		[$share, $trip] = $resolved;
+		$home = $this->ownerHome($share->userId);
+		$rawPhotos = $this->photos->findLiveByTrip($share->userId, $trip->id);
+		$rawStops = $this->stops->findLiveByTrip($share->userId, $trip->id);
+		$rawPlaces = $rawStops === [] ? [] : $this->places->findAllLive($share->userId);
+		$clean = PublicTripProjector::sanitize($rawPhotos, $rawStops, $rawPlaces, $home);
+		$positions = StopPositions::of($clean['photos'], null, $clean['stops'], $clean['places']);
+		$route = $this->tripRoute->between($positions);
+		$waypoints = GpxExporter::waypoints($positions, $clean['stops'], $clean['places'], $share->showNotes);
+		return [
+			'filename' => GpxExporter::filename($trip->name),
+			'xml' => GpxExporter::build($trip->name, $share->showNotes ? $trip->notes : null, $waypoints, $route),
+		];
+	}
+
+	/**
 	 * Preview of a visible photo belonging to the shared trip.
 	 *
 	 * @throws NotFound unknown/revoked token, photos disabled, hidden/unknown photo, or no preview

@@ -264,6 +264,34 @@ test('a shared trip opens without login and respects visibility toggles and revo
 		await tileImage.scrollIntoViewIfNeeded()
 		await expect.poll(() => tileImage.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
 
+		const publicGpxHref = await anonPage.getByRole('link', { name: 'Export GPX' }).getAttribute('href')
+		expect(publicGpxHref).toBeTruthy()
+		const publicGpx = await anonContext.request.get(publicGpxHref!)
+		expect(publicGpx.status()).toBe(200)
+		expect(await publicGpx.text()).toContain('<wpt')
+
+		// Owner GPX download works and the Trips overview gallery shows cover cards and filters.
+		const ownerGpx = await page.request.get(`/ocs/v2.php/apps/tripbook/api/v1/trips/${sharedTripId}/gpx`)
+		expect(ownerGpx.status()).toBe(200)
+		expect(await ownerGpx.text()).toContain('<wpt')
+
+		await page.goto('/index.php/apps/tripbook/trips', { waitUntil: 'domcontentloaded' })
+		const sharedCard = page.locator('article.trip-card', { hasText: SHARED_TRIP_NAME })
+		await expect(sharedCard).toBeVisible()
+		await expect(sharedCard.getByText('Shared', { exact: true })).toBeVisible()
+		const cardCover = sharedCard.locator('img.trip-card__cover')
+		await cardCover.scrollIntoViewIfNeeded()
+		await expect.poll(() => cardCover.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+
+		await page.getByRole('button', { name: /Shared/ }).click()
+		await expect(sharedCard).toBeVisible()
+		await expect(page.locator('article.trip-card', { hasText: PLANNED_TRIP_NAME })).toHaveCount(0)
+
+		await sharedCard.getByRole('link', { name: SHARED_TRIP_NAME }).click()
+		await expect(page).toHaveURL(new RegExp(`/trip/${sharedTripId}$`))
+		await page.getByRole('button', { name: 'Share trip' }).click()
+		await expect(shareDialog).toBeVisible()
+
 		const notesSaved = page.waitForResponse((response) => response.url().endsWith(`/trips/${sharedTripId}/share`) && response.request().method() === 'PUT')
 		await shareDialog.getByText('Show notes').click()
 		expect((await notesSaved).status()).toBe(200)

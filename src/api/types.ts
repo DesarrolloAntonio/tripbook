@@ -126,11 +126,14 @@ export interface Trip extends SyncedRow, TripFields {
 	source: TripSource | null
 }
 
-/** A trip as listed, with figures of its visible photos. */
+/** A trip as listed, with figures of its visible photos, stops and share state. */
 export interface TripSummary extends Trip {
 	photoCount: number
 	firstTakenAt: string | null
 	lastTakenAt: string | null
+	firstPhotoId: string | null
+	stopCount: number
+	shared: boolean
 }
 
 /** A place where the traveller stopped: some photos of the trip, which tell where and when it was. */
