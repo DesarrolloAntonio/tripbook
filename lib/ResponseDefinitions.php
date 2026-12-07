@@ -222,6 +222,19 @@ namespace OCA\Tripbook;
  *     legs: list<TripbookRouteLeg>,
  * }
  *
+ * @psalm-type TripbookTripShare = array{
+ *     tripId: string,
+ *     token: string,
+ *     url: string,
+ *     showMap: bool,
+ *     showFigures: bool,
+ *     showDays: bool,
+ *     showNotes: bool,
+ *     showPhotos: bool,
+ *     createdAt: string,
+ *     updatedAt: string,
+ * }
+ *
  * @psalm-type TripbookStopNaming = array{
  *     stops: list<TripbookSyncStop>,
  *     next: ?string,

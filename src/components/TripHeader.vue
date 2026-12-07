@@ -9,11 +9,13 @@ import type { Stop, Trip, TripPhoto } from '../api/types.ts'
 import { computed, ref, watch } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import CalendarIcon from 'vue-material-design-icons/CalendarRangeOutline.vue'
 import HiddenIcon from 'vue-material-design-icons/EyeOffOutline.vue'
 import AddPhotosIcon from 'vue-material-design-icons/ImagePlusOutline.vue'
 import AddStopIcon from 'vue-material-design-icons/MapMarkerPlusOutline.vue'
+import ShareIcon from 'vue-material-design-icons/ShareVariantOutline.vue'
 import DeleteIcon from 'vue-material-design-icons/TrashCanOutline.vue'
 import InlineEditableText from './InlineEditableText.vue'
 import { tripPhotoPreviewUrl } from '../api/trips.ts'
@@ -32,6 +34,7 @@ const props = defineProps<{
 const emit = defineEmits<{
 	rename: [name: string]
 	delete: []
+	share: []
 	editDates: []
 	addStop: []
 	addPhotos: []
@@ -94,55 +97,63 @@ function rename(name: string): void {
 					{{ range }}
 				</p>
 			</div>
-			<NcActions forceMenu :aria-label="t('tripbook', 'Trip actions')">
-				<NcActionButton closeAfterClick @click="emit('addStop')">
+			<div class="trip-header__actions">
+				<NcButton variant="tertiary" :aria-label="t('tripbook', 'Share trip')" @click="emit('share')">
 					<template #icon>
-						<AddStopIcon :size="ICON_SIZE" />
+						<ShareIcon :size="ICON_SIZE" />
 					</template>
-					{{ t('tripbook', 'Add stop') }}
-				</NcActionButton>
-				<NcActionButton closeAfterClick @click="emit('editDates')">
-					<template #icon>
-						<CalendarIcon :size="ICON_SIZE" />
-					</template>
-					{{ t('tripbook', 'Edit dates') }}
-				</NcActionButton>
-				<NcActionButton
-					v-if="props.trip.source"
-					:disabled="props.importing"
-					closeAfterClick
-					@click="emit('addNewPhotos')">
-					<template #icon>
-						<AddPhotosIcon :size="ICON_SIZE" />
-					</template>
-					{{ t('tripbook', 'Add new photos') }}
-				</NcActionButton>
-				<NcActionButton
-					v-else
-					:disabled="props.importing"
-					closeAfterClick
-					@click="emit('addPhotos')">
-					<template #icon>
-						<AddPhotosIcon :size="ICON_SIZE" />
-					</template>
-					{{ t('tripbook', 'Add photos') }}
-				</NcActionButton>
-				<NcActionButton
-					v-if="hiddenCount > 0"
-					closeAfterClick
-					@click="emit('openHidden')">
-					<template #icon>
-						<HiddenIcon :size="ICON_SIZE" />
-					</template>
-					{{ t('tripbook', 'Hidden photos ({count})', { count: hiddenCount }) }}
-				</NcActionButton>
-				<NcActionButton closeAfterClick @click="confirmingDelete = true">
-					<template #icon>
-						<DeleteIcon :size="ICON_SIZE" />
-					</template>
-					{{ t('tripbook', 'Delete') }}
-				</NcActionButton>
-			</NcActions>
+					{{ t('tripbook', 'Share') }}
+				</NcButton>
+				<NcActions forceMenu :aria-label="t('tripbook', 'Trip actions')">
+					<NcActionButton closeAfterClick @click="emit('addStop')">
+						<template #icon>
+							<AddStopIcon :size="ICON_SIZE" />
+						</template>
+						{{ t('tripbook', 'Add stop') }}
+					</NcActionButton>
+					<NcActionButton closeAfterClick @click="emit('editDates')">
+						<template #icon>
+							<CalendarIcon :size="ICON_SIZE" />
+						</template>
+						{{ t('tripbook', 'Edit dates') }}
+					</NcActionButton>
+					<NcActionButton
+						v-if="props.trip.source"
+						:disabled="props.importing"
+						closeAfterClick
+						@click="emit('addNewPhotos')">
+						<template #icon>
+							<AddPhotosIcon :size="ICON_SIZE" />
+						</template>
+						{{ t('tripbook', 'Add new photos') }}
+					</NcActionButton>
+					<NcActionButton
+						v-else
+						:disabled="props.importing"
+						closeAfterClick
+						@click="emit('addPhotos')">
+						<template #icon>
+							<AddPhotosIcon :size="ICON_SIZE" />
+						</template>
+						{{ t('tripbook', 'Add photos') }}
+					</NcActionButton>
+					<NcActionButton
+						v-if="hiddenCount > 0"
+						closeAfterClick
+						@click="emit('openHidden')">
+						<template #icon>
+							<HiddenIcon :size="ICON_SIZE" />
+						</template>
+						{{ t('tripbook', 'Hidden photos ({count})', { count: hiddenCount }) }}
+					</NcActionButton>
+					<NcActionButton closeAfterClick @click="confirmingDelete = true">
+						<template #icon>
+							<DeleteIcon :size="ICON_SIZE" />
+						</template>
+						{{ t('tripbook', 'Delete') }}
+					</NcActionButton>
+				</NcActions>
+			</div>
 		</div>
 		<NcDialog
 			v-model:open="confirmingDelete"
@@ -170,6 +181,13 @@ function rename(name: string): void {
 		align-items: flex-start;
 		justify-content: space-between;
 		gap: calc(var(--default-grid-baseline) * 2);
+	}
+
+	&__actions {
+		display: flex;
+		align-items: center;
+		gap: var(--default-grid-baseline);
+		flex-shrink: 0;
 	}
 
 	// Takes the row, so that the name field and its buttons have room while editing.

@@ -30,6 +30,7 @@ const props = defineProps<{
 	styleUrl: string
 	/** Changing this key refits the map to the current photos (e.g. when filtering by day). */
 	focusKey?: string
+	previewUrl?: (id: string, width: number, height: number) => string
 }>()
 
 const emit = defineEmits<{
@@ -130,6 +131,7 @@ function showThumbnails(maplibre: typeof MapLibre, shownOn: MapLibreMap): void {
 		openPhoto: (photoId) => emit('open', photoId),
 		openCluster,
 		photoOfCluster: firstPhotoOf,
+		previewUrl: props.previewUrl,
 	})
 	shownOn.on('moveend', sync)
 	shownOn.on('sourcedata', (event) => {

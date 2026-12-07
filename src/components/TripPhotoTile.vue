@@ -14,6 +14,7 @@ import { ICON_SIZE } from '../models/ui.ts'
 
 const props = defineProps<{
 	photo: TripPhoto
+	previewUrl?: (id: string, width: number, height: number) => string
 }>()
 
 const emit = defineEmits<{
@@ -42,7 +43,7 @@ function reportMissing(): void {
 		@click="emit('open', props.photo.id)">
 		<img
 			v-if="!missing"
-			:src="tripPhotoPreviewUrl(props.photo.id, PREVIEW_SIZE, PREVIEW_SIZE)"
+			:src="(props.previewUrl ?? tripPhotoPreviewUrl)(props.photo.id, PREVIEW_SIZE, PREVIEW_SIZE)"
 			alt=""
 			loading="lazy"
 			@error="reportMissing">

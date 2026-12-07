@@ -22,6 +22,8 @@ const index = defineModel<number | null>('index', { required: true })
 const props = defineProps<{
 	/** The photos in the order they are browsed. */
 	photos: TripPhoto[]
+	previewUrl?: (id: string, width: number, height: number) => string
+	hideFileLink?: boolean
 }>()
 
 /** Large enough for a full screen, small enough to load quickly. */
@@ -65,7 +67,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 		:closeOnClickOutside="false"
 		@close="close">
 		<div class="photo-lightbox">
-			<img :src="tripPhotoPreviewUrl(photo.id, PREVIEW_SIZE, PREVIEW_SIZE)" alt="">
+			<img :src="(props.previewUrl ?? tripPhotoPreviewUrl)(photo.id, PREVIEW_SIZE, PREVIEW_SIZE)" alt="">
 			<NcButton
 				class="photo-lightbox__previous"
 				variant="tertiary"
@@ -91,6 +93,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 				<slot name="actions" :photo="photo" />
 			</div>
 			<a
+				v-if="!props.hideFileLink"
 				class="photo-lightbox__file"
 				:href="generateUrl(`/f/${photo.fileId}`)"
 				target="_blank"

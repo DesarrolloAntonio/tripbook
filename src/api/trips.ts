@@ -3,8 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { CreatedStop, CreateStopFields, Deleted, Stop, StopNaming, StopPlace, Trip, TripDetails, TripFields, TripPhoto, TripPhotoImport, TripPhotoSource, TripPlaces, TripRoute, TripSummary, UpdateStopFields } from './types.ts'
+import type { CreatedStop, CreateStopFields, Deleted, Stop, StopNaming, StopPlace, Trip, TripDetails, TripFields, TripPhoto, TripPhotoImport, TripPhotoSource, TripPlaces, TripRoute, TripShare, TripShareOptions, TripSummary, UpdateStopFields } from './types.ts'
 
+import axios from '@nextcloud/axios'
+import { generateUrl } from '@nextcloud/router'
 import { apiUrl, ocsData, path } from './http.ts'
 
 /** The most files one import takes (the server refuses more). */
@@ -121,4 +123,36 @@ export function forgetStopPlace(stopId: string, version: number): Promise<Stop> 
 /** URL of a preview of the photo's file that fits in `width` × `height` (an image, not an OCS response). */
 export function tripPhotoPreviewUrl(id: string, width: number, height: number): string {
 	return apiUrl(path`/trip-photos/${id}/preview`) + `?x=${width}&y=${height}`
+}
+
+/** Current public share link of a trip, or null when not shared. */
+export function getTripShare(tripId: string): Promise<TripShare | null> {
+	return ocsData('GET', path`/trips/${tripId}/share`)
+}
+
+/** Creates (or updates) the revocable public share link of a trip. */
+export function createTripShare(tripId: string, options: TripShareOptions = {}): Promise<TripShare> {
+	return ocsData('POST', path`/trips/${tripId}/share`, { body: options })
+}
+
+/** Updates visibility toggles and/or regenerates the public share token. */
+export function updateTripShare(tripId: string, changes: TripShareOptions & { regenerate?: boolean }): Promise<TripShare> {
+	return ocsData('PUT', path`/trips/${tripId}/share`, { body: changes })
+}
+
+/** Revokes the public share link of a trip. */
+export function deleteTripShare(tripId: string): Promise<{ revoked: boolean }> {
+	return ocsData('DELETE', path`/trips/${tripId}/share`)
+}
+
+/** Public preview URL for a visible photo on a shared trip page (no login required). */
+export function publicTripPhotoPreviewUrl(token: string, photoId: string, width: number, height: number): string {
+	return generateUrl('/apps/tripbook/s/{token}/photos/{photoId}/preview', { token, photoId }) + `?x=${width}&y=${height}`
+}
+
+/** Public road route of a shared trip, optionally scoped to one day. */
+export async function getPublicTripRoute(token: string, day?: string): Promise<TripRoute> {
+	const url = generateUrl('/apps/tripbook/s/{token}/route', { token })
+	const response = await axios.get<TripRoute>(url, day === undefined ? {} : { params: { day } })
+	return response.data
 }

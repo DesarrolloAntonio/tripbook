@@ -15,7 +15,7 @@ import { addTripPhoto, createPhoto, deletePhoto, importPhoto, listPhotos, update
 import { createPlace, deletePlace, getPlace, listPlaces, listPlaceVisits, updatePlace } from '../../../src/api/places.ts'
 import { updateSettings } from '../../../src/api/settings.ts'
 import { removeTag, renameTag } from '../../../src/api/tags.ts'
-import { confirmStopPlace, createStop, deleteStop, forgetStopPlace, getTripPlaces, getTripRoute, mergeStops, movePhoto, rejectStopPlace, renameStop, setPhotoHidden, splitStop, updateStop, updateStopNote, updateTrip } from '../../../src/api/trips.ts'
+import { confirmStopPlace, createStop, createTripShare, deleteStop, deleteTripShare, forgetStopPlace, getTripPlaces, getTripRoute, getTripShare, mergeStops, movePhoto, rejectStopPlace, renameStop, setPhotoHidden, splitStop, updateStop, updateStopNote, updateTrip, updateTripShare } from '../../../src/api/trips.ts'
 
 vi.mock('@nextcloud/axios', async (importOriginal) => ({
 	...await importOriginal<typeof NextcloudAxios>(),
@@ -169,5 +169,19 @@ describe('the requests of the API modules', () => {
 
 		await deleteStop('s1')
 		expect(sent()).toEqual({ request: 'DELETE /stops/s1' })
+	})
+
+	it('trip share links can be read, created, updated and revoked', async () => {
+		await getTripShare('t1')
+		expect(sent()).toEqual({ request: 'GET /trips/t1/share' })
+
+		await createTripShare('t1', { showNotes: false })
+		expect(sent()).toEqual({ request: 'POST /trips/t1/share', body: { showNotes: false } })
+
+		await updateTripShare('t1', { showPhotos: false, regenerate: true })
+		expect(sent()).toEqual({ request: 'PUT /trips/t1/share', body: { showPhotos: false, regenerate: true } })
+
+		await deleteTripShare('t1')
+		expect(sent()).toEqual({ request: 'DELETE /trips/t1/share' })
 	})
 })
