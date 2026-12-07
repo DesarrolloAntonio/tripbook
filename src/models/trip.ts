@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Trip, TripPhoto } from '../api/types.ts'
+import type { Stop, Trip, TripPhoto } from '../api/types.ts'
 
 /** The visible photos of one local date; `date` is null for the photos without one. */
 export interface TripDay {
@@ -49,9 +49,11 @@ export function groupByDay(photos: TripPhoto[]): TripDay[] {
 	return days
 }
 
-/** The dates the user set, each side falling back to the first or last day of the visible photos. */
-export function tripRange(trip: Trip, photos: TripPhoto[]): TripRange {
-	const dates = groupByDay(photos).map((day) => day.date).filter((date) => date !== null)
+/** The dates the user set, each side falling back to the first or last day of the visible photos or stops. */
+export function tripRange(trip: Trip, photos: TripPhoto[], stops: readonly Stop[] = []): TripRange {
+	const photoDates = groupByDay(photos).map((day) => day.date).filter((date) => date !== null)
+	const stopDates = stops.map((stop) => stop.date).filter((date) => date !== null)
+	const dates = [...new Set([...photoDates, ...stopDates])].sort((a, b) => a.localeCompare(b))
 	return {
 		start: trip.startDate ?? dates.at(0) ?? null,
 		end: trip.endDate ?? dates.at(-1) ?? null,

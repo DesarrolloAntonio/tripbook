@@ -3,13 +3,13 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Stop, TripDetails, TripPhotoImport, TripPhotoSource, TripRoute, TripSummary } from '../api/types.ts'
+import type { CreatedStop, CreateStopFields, Stop, TripDetails, TripFields, TripPhotoImport, TripPhotoSource, TripRoute, TripSummary } from '../api/types.ts'
 
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { conflictingEntity } from '../api/http.ts'
 import * as api from '../api/trips.ts'
-import { hasUnnamedStops, isUngrouped, withPhoto, withStops } from '../models/tripDetails.ts'
+import { hasUnnamedStops, isUngrouped, withAddedStop, withoutStop, withPhoto, withStops } from '../models/tripDetails.ts'
 
 export interface CreatedTrip {
 	id: string
@@ -110,6 +110,113 @@ export const useTripsStore = defineStore('trips', () => {
 		void nameStops(renamed.tripId)
 	}
 
+	/** Saves the Markdown note of a stop of the open trip; null clears it. */
+	async function setStopNote(stopId: string, note: string | null): Promise<void> {
+		const stop = current.value?.stops.find((candidate) => candidate.id === stopId)
+		if (stop === undefined) {
+			return
+		}
+		const trimmed = note !== null && note.trim() === '' ? null : note
+		const updated = await api.updateStopNote(stopId, trimmed, stop.version).catch((error: unknown) => {
+			const latest = conflictingEntity<Stop>(error, stopId)
+			if (latest === undefined) {
+				throw error
+			}
+			return api.updateStopNote(stopId, trimmed, latest.version)
+		})
+		showStop(updated)
+	}
+
+	/** Creates a stop by hand in the open trip and refreshes its route. */
+	async function addStop(fields: CreateStopFields): Promise<CreatedStop> {
+		if (current.value === null) {
+			throw new Error('No trip is open')
+		}
+		const created = await api.createStop(current.value.id, fields)
+		if (current.value?.id === created.stop.tripId) {
+			current.value = withAddedStop(current.value, created.stop)
+			void loadRoute(created.stop.tripId)
+		}
+		return created
+	}
+
+	/** Deletes a stop of the open trip; its photos stay in the trip without a stop. */
+	async function removeStop(stopId: string): Promise<void> {
+		const tripId = current.value?.id
+		if (tripId === undefined) {
+			return
+		}
+		const deleted = await api.deleteStop(stopId)
+		if (current.value?.id === tripId) {
+			current.value = withoutStop(current.value, stopId, deleted.version)
+			void loadRoute(tripId)
+		}
+	}
+
+	/** Hides or shows again a photo of the open trip; the file stays untouched. */
+	async function setPhotoHidden(photoId: string, hidden: boolean): Promise<void> {
+		const photo = current.value?.photos.find((candidate) => candidate.id === photoId)
+		if (photo === undefined) {
+			return
+		}
+		const updated = await api.setPhotoHidden(photoId, hidden, photo.version)
+		if (current.value?.id === updated.tripId) {
+			current.value = withPhoto(current.value, updated)
+			void loadRoute(updated.tripId)
+			void load()
+		}
+	}
+
+	/** Adds new photos to the open trip from an album or folder and reloads the trip. */
+	async function importIntoCurrent(source: TripPhotoSource): Promise<TripPhotoImport> {
+		const tripId = current.value?.id
+		if (tripId === undefined) {
+			throw new Error('No trip is open')
+		}
+		const result = await api.importPhotos(tripId, source)
+		if (result.added + result.restored > 0) {
+			await Promise.all([open(tripId), load()])
+		}
+		return result
+	}
+
+	/** Updates fields of the open trip (cover, notes, day notes). */
+	async function updateCurrent(fields: Partial<TripFields>): Promise<void> {
+		if (current.value === null) {
+			return
+		}
+		const updated = await api.updateTrip(current.value.id, fields, current.value.version)
+		items.value = items.value.map((item) => item.id === updated.id ? { ...item, ...updated } : item)
+		if (current.value?.id === updated.id) {
+			current.value = { ...current.value, ...updated }
+		}
+	}
+
+	async function setCover(coverPhotoId: string | null): Promise<void> {
+		await updateCurrent({ coverPhotoId })
+	}
+
+	async function setNotes(notes: string | null): Promise<void> {
+		await updateCurrent({ notes: notes !== null && notes.trim() === '' ? null : notes })
+	}
+
+	async function setDayNote(date: string, note: string | null): Promise<void> {
+		const next = { ...(current.value?.dayNotes ?? {}) }
+		if (note === null || note.trim() === '') {
+			delete next[date]
+		} else {
+			next[date] = note
+		}
+		await updateCurrent({ dayNotes: Object.keys(next).length === 0 ? null : next })
+	}
+
+	/** Creates an empty trip to build by hand from places. */
+	async function createEmpty(name: string): Promise<string> {
+		const trip = await api.createTrip({ name })
+		await load()
+		return trip.id
+	}
+
 	/** Shows a stop of the open trip as the server has it now. */
 	function showStop(stop: Stop): void {
 		if (current.value?.id === stop.tripId) {
@@ -177,5 +284,30 @@ export const useTripsStore = defineStore('trips', () => {
 		}
 	}
 
-	return { items, current, route, dayRoutes, load, open, loadDayRoute, create, rename, remove, renameStop, mergeStops, splitStop, movePhoto, showStop }
+	return {
+		items,
+		current,
+		route,
+		dayRoutes,
+		load,
+		open,
+		loadDayRoute,
+		create,
+		createEmpty,
+		rename,
+		remove,
+		renameStop,
+		setStopNote,
+		addStop,
+		removeStop,
+		mergeStops,
+		splitStop,
+		movePhoto,
+		setPhotoHidden,
+		importIntoCurrent,
+		setCover,
+		setNotes,
+		setDayNote,
+		showStop,
+	}
 })

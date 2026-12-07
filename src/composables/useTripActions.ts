@@ -1,0 +1,111 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Tripbook contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import type { CreateStopFields } from '../api/types.ts'
+
+import { showInfo, showSuccess } from '@nextcloud/dialogs'
+import { ref } from 'vue'
+import { albumFileIds } from '../api/albums.ts'
+import { n, t } from '../l10n.ts'
+import { reportError } from '../reportError.ts'
+import { useTripsStore } from '../stores/trips.ts'
+
+/** Trip-level actions (cover, hiding/restoring photos, importing new photos) with user feedback. */
+export function useTripActions() {
+	const trips = useTripsStore()
+	const importing = ref(false)
+	const addingStop = ref(false)
+
+	async function setCover(photoId: string): Promise<void> {
+		try {
+			await trips.setCover(photoId)
+			showSuccess(t('tripbook', 'Cover updated'))
+		} catch (error) {
+			reportError(t('tripbook', 'Could not update the cover'), error)
+		}
+	}
+
+	async function hidePhoto(photoId: string): Promise<boolean> {
+		try {
+			await trips.setPhotoHidden(photoId, true)
+			return true
+		} catch (error) {
+			reportError(t('tripbook', 'Could not hide the photo'), error)
+			return false
+		}
+	}
+
+	async function restorePhoto(photoId: string): Promise<void> {
+		try {
+			await trips.setPhotoHidden(photoId, false)
+		} catch (error) {
+			reportError(t('tripbook', 'Could not show the photo again'), error)
+		}
+	}
+
+	async function addNewPhotos(): Promise<void> {
+		const source = trips.current?.source
+		if (source === null || source === undefined || importing.value) {
+			return
+		}
+		importing.value = true
+		try {
+			const payload = source.kind === 'folder'
+				? { folderId: Number(source.ref), onlyNew: true }
+				: { fileIds: await albumFileIds(source.ref), album: source.ref, onlyNew: true }
+			const result = await trips.importIntoCurrent(payload)
+			if (result.added > 0) {
+				showSuccess(n('tripbook', 'Added %n photo', 'Added %n photos', result.added))
+			} else {
+				showInfo(t('tripbook', 'No new photos found'))
+			}
+		} catch (error) {
+			reportError(t('tripbook', 'Could not add new photos'), error)
+		} finally {
+			importing.value = false
+		}
+	}
+
+	async function saveNotes(notes: string | null): Promise<void> {
+		try {
+			await trips.setNotes(notes)
+		} catch (error) {
+			reportError(t('tripbook', 'Could not save the notes'), error)
+		}
+	}
+
+	async function saveDayNote(date: string, note: string | null): Promise<void> {
+		try {
+			await trips.setDayNote(date, note)
+		} catch (error) {
+			reportError(t('tripbook', 'Could not save the notes'), error)
+		}
+	}
+
+	async function addStop(fields: CreateStopFields): Promise<boolean> {
+		addingStop.value = true
+		try {
+			await trips.addStop(fields)
+			return true
+		} catch (error) {
+			reportError(t('tripbook', 'Could not add the stop'), error)
+			return false
+		} finally {
+			addingStop.value = false
+		}
+	}
+
+	return {
+		importing,
+		addingStop,
+		setCover,
+		hidePhoto,
+		restorePhoto,
+		addNewPhotos,
+		saveNotes,
+		saveDayNote,
+		addStop,
+	}
+}

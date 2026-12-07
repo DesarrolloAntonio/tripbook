@@ -33,6 +33,14 @@ final class Trip extends SyncEntity {
 	#[Column(name: 'notes', type: ColumnType::Text, nullable: true)]
 	public ?string $notes = null;
 
+	/**
+	 * Markdown notes per day, keyed by YYYY-MM-DD.
+	 *
+	 * @var array<string, string>|null
+	 */
+	#[Column(name: 'day_notes', type: ColumnType::Json, nullable: true)]
+	public ?array $dayNotes = null;
+
 	#[Column(name: 'cover_photo_id', type: ColumnType::String, length: 36, nullable: true)]
 	public ?string $coverPhotoId = null;
 

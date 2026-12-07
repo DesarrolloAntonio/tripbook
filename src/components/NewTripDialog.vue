@@ -27,7 +27,7 @@ import { useSettingsStore } from '../stores/settings.ts'
 import { useTripsStore } from '../stores/trips.ts'
 import { pickFolder } from '../utils/pickFolder.ts'
 
-type SourceKind = 'album' | 'folder'
+type SourceKind = 'album' | 'folder' | 'manual'
 
 const open = defineModel<boolean>('open', { required: true })
 
@@ -51,7 +51,12 @@ const albumOptions = computed(() => albums.value.map((option) => ({
 })))
 
 const albumTooLarge = computed(() => kind.value === 'album' && (album.value?.count ?? 0) > MAX_IMPORT_FILES)
-const hasSource = computed(() => kind.value === 'album' ? album.value !== null && !albumTooLarge.value : folder.value !== null)
+const hasSource = computed(() => {
+	if (kind.value === 'manual') {
+		return true
+	}
+	return kind.value === 'album' ? album.value !== null && !albumTooLarge.value : folder.value !== null
+})
 
 const buttons = computed(() => [
 	{ label: t('tripbook', 'Cancel') },
@@ -92,6 +97,12 @@ async function photoSource(): Promise<TripPhotoSource> {
 async function create(): Promise<void> {
 	creating.value = true
 	try {
+		if (kind.value === 'manual') {
+			const id = await trips.createEmpty(name.value.trim())
+			open.value = false
+			await router.push({ name: RouteName.Trip, params: { tripId: id } })
+			return
+		}
 		const created = await trips.create(name.value.trim(), await photoSource())
 		showSuccess(n('tripbook', 'Added %n photo', 'Added %n photos', created.added))
 		if (created.skipped > 0) {
@@ -156,6 +167,13 @@ async function create(): Promise<void> {
 					</NcButton>
 					<span v-if="folder" class="new-trip__folder-path">{{ folder.path }}</span>
 				</div>
+				<NcCheckboxRadioSwitch
+					v-model="kind"
+					type="radio"
+					name="trip-source"
+					value="manual">
+					{{ t('tripbook', 'Without photos (build from places)') }}
+				</NcCheckboxRadioSwitch>
 			</fieldset>
 		</div>
 	</NcDialog>

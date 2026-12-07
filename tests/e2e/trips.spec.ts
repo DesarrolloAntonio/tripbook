@@ -122,8 +122,22 @@ test('a trip from a folder shows its days, its stops, its map and its photos, an
 	await expect(lightbox.getByRole('button', { name: 'Previous photo' })).toBeDisabled()
 	await page.keyboard.press('ArrowRight')
 	await expect(lightbox.getByRole('button', { name: 'Previous photo' })).toBeEnabled()
+	await lightbox.getByRole('button', { name: 'Set as cover' }).click()
+	await expect(lightbox.getByRole('button', { name: 'Trip cover' })).toBeDisabled()
+	await lightbox.getByRole('button', { name: 'Hide from trip' }).click()
+	await expect(page.locator('.trip-figures li')).toContainText(['2 photos'])
 	await page.keyboard.press('Escape')
 	await expect(lightbox).toBeHidden()
+
+	await page.getByRole('button', { name: 'Trip actions' }).click()
+	await page.getByRole('menuitem', { name: 'Hidden photos (1)' }).click()
+	await page.getByRole('button', { name: 'Show again' }).click()
+	await expect(page.locator('.trip-figures li')).toContainText(['3 photos'])
+
+	await page.getByRole('button', { name: 'Add trip notes' }).click()
+	await page.getByRole('textbox', { name: 'Trip notes' }).fill('Ring road adventure')
+	await page.getByRole('button', { name: 'Save', exact: true }).click()
+	await expect(page.getByText('Ring road adventure')).toBeVisible()
 
 	await page.getByRole('button', { name: 'Stop actions' }).first().click()
 	await page.getByRole('menuitem', { name: 'Save as place' }).click()
@@ -146,7 +160,8 @@ test('a trip from a folder shows its days, its stops, its map and its photos, an
 	await visit.click()
 	await expect(page.getByRole('heading', { level: 2, name: TRIP_NAME })).toBeVisible()
 
-	await page.getByRole('button', { name: 'Delete' }).click()
+	await page.getByRole('button', { name: 'Trip actions' }).click()
+	await page.getByRole('menuitem', { name: 'Delete' }).click()
 	await expect(page.getByText('Your photos stay in Files.')).toBeVisible()
 	await page.getByRole('button', { name: 'Delete trip' }).click()
 	await expect(page).toHaveURL(/\/apps\/tripbook\/$/)

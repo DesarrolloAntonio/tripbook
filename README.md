@@ -43,14 +43,18 @@ A place link pasted in Talk or Text shows as a card:
   summary, category, website, freely licensed photos from Wikimedia Commons),
   optionally written up by the instance's AI through Nextcloud's text
   generation. Suggested photos are imported by the server with their credit.
-- **Trips from your photos**: pick a Photos album or a folder of Files and get
-  the page of the trip: the photos day by day, grouped into the stops where
-  they were taken (named after what is there, and yours to rename, merge and
-  split), a map with the photos and the route between the stops, and the trip
-  in figures (days, distance, stops, photos). A stop near one of your places
-  asks whether you were there — saying yes links the stop and marks the place
-  visited, and a place lists the trips it was visited in — or you can save any
-  stop as a new place with its photo. The photos stay where they are.
+- **Trips from your photos (or built by hand)**: pick a Photos album, a folder
+  of Files, or start empty from your places to get the page of the trip: the
+  photos day by day with a day filter above the map, grouped into the stops
+  where they were taken (named after what is there, and yours to rename, merge,
+  split, add and delete), a map with the photos and the road route between the
+  stops, and the trip in figures (days, distance, stops, photos). Write
+  Markdown notes for the trip, each day and each stop, choose the cover photo,
+  hide unwanted photos without touching Files, and pull newly added files from
+  the same source. A stop near one of your places asks whether you were there —
+  saying yes links the stop and marks the place visited, and a place lists the
+  trips it was visited in — or you can save any stop as a new place with its
+  photo. The photos stay where they are.
 - **Sync API** for offline-first clients (pull/push with per-field conflict
   detection, idempotent resends, tombstones) and a **REST API** for scripts
   and other clients. Both are OCS endpoints under

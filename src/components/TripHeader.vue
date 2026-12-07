@@ -4,12 +4,15 @@
 -->
 
 <script setup lang="ts">
-import type { Trip, TripPhoto } from '../api/types.ts'
+import type { Stop, Trip, TripPhoto } from '../api/types.ts'
 
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
+import HiddenIcon from 'vue-material-design-icons/EyeOffOutline.vue'
+import AddPhotosIcon from 'vue-material-design-icons/ImagePlusOutline.vue'
+import AddStopIcon from 'vue-material-design-icons/MapMarkerPlusOutline.vue'
 import DeleteIcon from 'vue-material-design-icons/TrashCanOutline.vue'
 import InlineEditableText from './InlineEditableText.vue'
 import { tripPhotoPreviewUrl } from '../api/trips.ts'
@@ -21,11 +24,16 @@ import { formatTripRange } from '../utils/formatTripDates.ts'
 const props = defineProps<{
 	trip: Trip
 	photos: TripPhoto[]
+	stops?: Stop[]
+	importing?: boolean
 }>()
 
 const emit = defineEmits<{
 	rename: [name: string]
 	delete: []
+	addStop: []
+	addNewPhotos: []
+	openHidden: []
 }>()
 
 /** Wide enough for the banner on a large screen. */
@@ -36,7 +44,8 @@ const confirmingDelete = ref(false)
 /** The cover photo has no preview (file gone, or a format the server makes none of). */
 const coverMissing = ref(false)
 
-const range = computed(() => formatTripRange(tripRange(props.trip, props.photos)))
+const range = computed(() => formatTripRange(tripRange(props.trip, props.photos, props.stops)))
+const hiddenCount = computed(() => props.photos.filter((photo) => photo.hidden).length)
 
 /** The chosen cover while it is visible, else the first photo of the trip. */
 const coverId = computed(() => {
@@ -45,6 +54,10 @@ const coverId = computed(() => {
 		return props.trip.coverPhotoId
 	}
 	return groupByDay(props.photos)[0]?.photos[0]?.id ?? null
+})
+
+watch(coverId, () => {
+	coverMissing.value = false
 })
 
 const deleteButtons = computed(() => [
@@ -78,7 +91,32 @@ function rename(name: string): void {
 					{{ range }}
 				</p>
 			</div>
-			<NcActions :aria-label="t('tripbook', 'Trip actions')">
+			<NcActions forceMenu :aria-label="t('tripbook', 'Trip actions')">
+				<NcActionButton closeAfterClick @click="emit('addStop')">
+					<template #icon>
+						<AddStopIcon :size="ICON_SIZE" />
+					</template>
+					{{ t('tripbook', 'Add stop') }}
+				</NcActionButton>
+				<NcActionButton
+					v-if="props.trip.source"
+					:disabled="props.importing"
+					closeAfterClick
+					@click="emit('addNewPhotos')">
+					<template #icon>
+						<AddPhotosIcon :size="ICON_SIZE" />
+					</template>
+					{{ t('tripbook', 'Add new photos') }}
+				</NcActionButton>
+				<NcActionButton
+					v-if="hiddenCount > 0"
+					closeAfterClick
+					@click="emit('openHidden')">
+					<template #icon>
+						<HiddenIcon :size="ICON_SIZE" />
+					</template>
+					{{ t('tripbook', 'Hidden photos ({count})', { count: hiddenCount }) }}
+				</NcActionButton>
 				<NcActionButton closeAfterClick @click="confirmingDelete = true">
 					<template #icon>
 						<DeleteIcon :size="ICON_SIZE" />

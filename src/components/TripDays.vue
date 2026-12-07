@@ -11,6 +11,7 @@ import type { TripStop as Stop, StopDay } from '../models/tripStops.ts'
 import { computed, nextTick, ref } from 'vue'
 import OpenIcon from 'vue-material-design-icons/ChevronDown.vue'
 import FoldedIcon from 'vue-material-design-icons/ChevronRight.vue'
+import MarkdownNote from './MarkdownNote.vue'
 import TripLeg from './TripLeg.vue'
 import TripPhotoGrid from './TripPhotoGrid.vue'
 import TripStop from './TripStop.vue'
@@ -25,6 +26,8 @@ const props = defineProps<{
 	places: TripPlaces | null
 	/** Date of the trip's first day, so filtering to a later day keeps its real day number. */
 	firstDate?: string | null
+	/** Markdown notes per day, keyed by YYYY-MM-DD. */
+	dayNotes?: Record<string, string> | null
 }>()
 
 const emit = defineEmits<{
@@ -32,7 +35,10 @@ const emit = defineEmits<{
 	/** A photo has no preview. */
 	missing: []
 	renameStop: [stopId: string, name: string | null]
+	saveStopNote: [stopId: string, note: string | null]
+	saveDayNote: [date: string, note: string | null]
 	mergeStops: [stopId: string, intoId: string]
+	deleteStop: [stopId: string]
 	decidePlace: [decision: StopPlaceDecision]
 	saveAsPlace: [stopId: string]
 }>()
@@ -120,6 +126,12 @@ defineExpose({ revealStop, unfold })
 				</span>
 			</header>
 			<template v-if="!isFolded(day)">
+				<MarkdownNote
+					v-if="day.date !== null"
+					:value="props.dayNotes?.[day.date] ?? null"
+					:label="t('tripbook', 'Day notes')"
+					:addLabel="t('tripbook', 'Add day notes')"
+					@save="emit('saveDayNote', day.date, $event)" />
 				<div v-if="day.stops.length > 0" class="trip-days__timeline">
 					<template v-for="(stop, index) in day.stops" :key="stop.stop.id">
 						<TripLeg v-if="index > 0" :from="day.stops[index - 1]!" :to="stop" />
@@ -131,7 +143,9 @@ defineExpose({ revealStop, unfold })
 							@open="emit('open', $event)"
 							@missing="emit('missing')"
 							@rename="emit('renameStop', stop.stop.id, $event)"
+							@saveNote="emit('saveStopNote', stop.stop.id, $event)"
 							@merge="(stopId, intoId) => emit('mergeStops', stopId, intoId)"
+							@delete="emit('deleteStop', stop.stop.id)"
 							@decidePlace="emit('decidePlace', $event)"
 							@saveAsPlace="emit('saveAsPlace', stop.stop.id)" />
 					</template>

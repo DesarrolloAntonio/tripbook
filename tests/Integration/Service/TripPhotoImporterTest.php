@@ -164,6 +164,20 @@ final class TripPhotoImporterTest extends TestCase {
 		$this->assertSame([false, false], array_map(static fn ($p): bool => $p->hidden, $photos));
 	}
 
+	public function testOnlyNewAddsNewPhotosWithoutUnhidingHiddenOnes(): void {
+		$tripId = $this->trip();
+		$first = $this->upload('day1-geotagged.jpg');
+		$this->importer->importFiles($this->userId, $tripId, [$first]);
+		$hidden = $this->photos->findLiveByTrip($this->userId, $tripId)[0];
+		$this->writer->apply($this->userId, new Mutation('tripPhoto', $hidden->id, Mutation::UPSERT, $hidden->version, ['hidden' => true]));
+		$second = $this->upload('day2-geotagged.jpg');
+
+		$result = $this->importer->importFiles($this->userId, $tripId, [$first, $second], onlyNew: true);
+
+		$this->assertSame([1, 0, 0], [$result->added, $result->restored, $result->skipped]);
+		$this->assertTrue($this->photos->findOwned($this->userId, $hidden->id)?->hidden);
+	}
+
 	public function testImportFolderWalksSubfoldersAndSkipsFoldersHiddenFromPhotos(): void {
 		$tripId = $this->trip();
 		$this->upload('day1-geotagged.jpg', 'Iceland');

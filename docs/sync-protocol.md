@@ -343,6 +343,7 @@ as `changes.trips` / `changes.stops` / `changes.tripPhotos` and the same keys of
 | `name` | Required on create; 1 to 255 characters, trimmed. |
 | `startDate`, `endDate` | `null` or a date `YYYY-MM-DD`, default `null`; `endDate` is not before `startDate`. Only what the user set: with `null`, show the dates of the photos. Coupled: a conflict on one is a conflict on both. |
 | `notes` | `null` or a string of at most 100 000 characters (Markdown). |
+| `dayNotes` | `null` or an object mapping `YYYY-MM-DD` dates to Markdown strings (at most 366 entries, blank values dropped). |
 | `coverPhotoId` | `null` or a visible (`hidden: false`) live photo of this trip. Hiding or deleting that photo clears it, with the same version. |
 | `source` | **Server-managed**: `null`, or where the photos came from, set by the first import: `{"kind": "album", "ref": <album name>}` or `{"kind": "folder", "ref": <folder file id as a string>}`. |
 
@@ -360,6 +361,8 @@ as `changes.trips` / `changes.stops` / `changes.tripPhotos` and the same keys of
 | `name` | `null` (not named yet, the default) or 1 to 255 characters, trimmed. The server names a stop it made, some time later, by reverse geocoding; it never replaces a name. |
 | `placeId` | `null` (the default) or a live place of the user: the place the stop was at, or the one the user said it was not. Set and cleared together with `match`. |
 | `match` | `null` (nothing decided, the default), `confirmed` (the stop was at `placeId`) or `rejected` (it was not: clients suggest no place for the stop any more). A suggestion is never stored. |
+| `note` | `null` (the default) or a Markdown string of at most 100 000 characters. |
+| `date` | `null` (the default) or a date `YYYY-MM-DD`, used by stops without photos to sit on a day. |
 
 - **Trip photos are created by the server**, with
   [`POST /trips/{id}/photos`](#rest-api); pushing a new `tripPhoto` is
@@ -487,7 +490,8 @@ are ignored, any other unknown field is a `400`).
 | `GET /trips` | `200` list | Live trips, the latest created first. Each item is a trip row plus `photoCount`, `firstTakenAt` and `lastTakenAt` over its visible photos (`0`, `null`, `null` without any). |
 | `GET /trips/{id}` | `200` + `ETag` | The trip row plus `stops` (its live stops, by id) and `photos`: its live photos, hidden ones included, by `takenAt` (undated last), then id. |
 | `POST /trips`, `PUT/DELETE /trips/{id}` | as places | Deleting a trip removes its photos from it; the files stay. |
-| `POST /trips/{id}/photos` | `200` `{added, restored, skipped, trip}` | Body `{fileIds, album?}` (at most 2000 file ids, e.g. the files of a Photos album, with its name) or `{folderId}` (every image under the folder, subfolders included, except folders with a `.nomedia` file; at most 2000). Files the trip has are left alone, hidden ones are shown again (`restored`); files that are not images the user can read are `skipped`. `400` for neither or both, or too many; `404` for an unknown trip or a folder the user does not have. |
+| `POST /trips/{id}/photos` | `200` `{added, restored, skipped, trip}` | Body `{fileIds, album?, onlyNew?}` (at most 2000 file ids, e.g. the files of a Photos album, with its name) or `{folderId, onlyNew?}` (every image under the folder, subfolders included, except folders with a `.nomedia` file; at most 2000). Files the trip has are left alone, hidden ones are shown again (`restored`) unless `onlyNew: true`; files that are not images the user can read are `skipped`. `400` for neither or both, or too many; `404` for an unknown trip or a folder the user does not have. |
+| `POST /trips/{id}/stops` | `201` `{stop, place}` | Creates a stop of the trip by hand (`{name?, placeId?, date?, note?}`). When `placeId` is given, links it as `confirmed` and marks the place `visited` in the same transaction (`place` is `null` when omitted). `400` on invalid fields, `404` for an unknown trip or place. |
 | `POST /trips/{id}/stops/group` | `200` the trip as `GET /trips/{id}` | Puts the photos that have no stop into stops, as an import does; the stops that exist stay. |
 | `GET /trips/{id}/places` | `200` `{places, suggestions}` | `places`: the places the stops of the trip were at (`match: confirmed`) and the suggested ones, each once. `suggestions`: `{stopId, placeId}` for each stop with a position and no `match`: the nearest place with coordinates at most `matchRadiusM` (settings) away. Worked out on every read, never stored. |
 | `POST /stops/{id}/place` `{placeId}` | `200` `{stop, place}` | The stop was at the place: `placeId` and `match: confirmed` on the stop, and `status: visited` on the place if it was not; both or neither. A client that syncs pushes the two changes itself. |

@@ -16,7 +16,7 @@ import { photosWithoutPosition } from '../models/trip.ts'
 import { reportError } from '../reportError.ts'
 import { loadMapLibre } from '../utils/loadMapLibre.ts'
 import { readMapColors } from '../utils/mapColors.ts'
-import { PHOTO_CLUSTER_LAYER, PHOTO_CLUSTER_MAX_ZOOM, PHOTO_CLUSTER_OPTIONS, PHOTO_POINT_LAYER, photoLayers, PHOTOS_SOURCE, photosBounds, photosToGeoJson } from '../utils/tripMapData.ts'
+import { PHOTO_CLUSTER_LAYER, PHOTO_CLUSTER_MAX_ZOOM, PHOTO_CLUSTER_OPTIONS, PHOTO_POINT_LAYER, photoLayers, PHOTOS_SOURCE, photosToGeoJson, tripMapBounds } from '../utils/tripMapData.ts'
 import { createThumbnails } from '../utils/tripMapThumbnails.ts'
 import { ROUTE_SOURCE, routeLayers, routeToGeoJson } from '../utils/tripRouteLayers.ts'
 import { createStopMarkers } from '../utils/tripStopMarkers.ts'
@@ -43,7 +43,7 @@ const FIT_PADDING = 40
 const FIT_MAX_ZOOM = 14
 
 const container = ref<HTMLElement | null>(null)
-const bounds = computed(() => photosBounds(props.photos))
+const bounds = computed(() => tripMapBounds(props.photos, props.stops))
 const unlocatedCount = computed(() => photosWithoutPosition(props.photos))
 let map: MapLibreMap | undefined
 let showStops: ((stops: TripStop[]) => void) | undefined

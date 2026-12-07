@@ -7,10 +7,13 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Service;
 
+use OCA\Tripbook\Db\Place;
+use OCA\Tripbook\Db\Stop;
 use OCA\Tripbook\Db\TripPhoto;
 
 /**
- * Reads where and when the stops of a trip were from its photos (stops store neither).
+ * Reads where and when the stops of a trip were from its photos, falling back to a confirmed
+ * place's coordinates and the stop's own date for stops without located photos.
  */
 final class StopPositions {
 	public const string UNDATED = 'undated';
@@ -18,17 +21,19 @@ final class StopPositions {
 	/**
 	 * @param list<TripPhoto> $photos the live photos of one trip
 	 * @param ?string $day optional YYYY-MM-DD date (or `undated`) to keep only stops starting on that day
-	 * @return list<StopPosition> the stops with visible located photos, in the order they were
-	 *                            first photographed (undated ones last), then by id
+	 * @param list<Stop> $stops optional live stops of the trip, to include photo-less confirmed stops
+	 * @param list<Place> $places optional live places of the user, to locate photo-less stops
+	 * @return list<StopPosition> the stops with a position, in the order they were
+	 *                            first photographed or dated (undated ones last), then by id
 	 */
-	public static function of(array $photos, ?string $day = null): array {
-		/** @var array<string, array{latitudes: list<float>, longitudes: list<float>, first: ?string}> $stops */
-		$stops = [];
+	public static function of(array $photos, ?string $day = null, array $stops = [], array $places = []): array {
+		/** @var array<string, array{latitudes: list<float>, longitudes: list<float>, first: ?string}> $byStop */
+		$byStop = [];
 		foreach ($photos as $photo) {
 			if ($photo->stopId === null || $photo->hidden) {
 				continue;
 			}
-			$stop = $stops[$photo->stopId] ?? ['latitudes' => [], 'longitudes' => [], 'first' => null];
+			$stop = $byStop[$photo->stopId] ?? ['latitudes' => [], 'longitudes' => [], 'first' => null];
 			if ($photo->latitude !== null && $photo->longitude !== null) {
 				$stop['latitudes'][] = $photo->latitude;
 				$stop['longitudes'][] = $photo->longitude;
@@ -36,15 +41,44 @@ final class StopPositions {
 			if ($photo->takenAt !== null && ($stop['first'] === null || $photo->takenAt < $stop['first'])) {
 				$stop['first'] = $photo->takenAt;
 			}
-			$stops[$photo->stopId] = $stop;
+			$byStop[$photo->stopId] = $stop;
 		}
-		$located = array_filter($stops, static fn (array $stop): bool => $stop['latitudes'] !== [] && self::matchesDay($stop['first'], $day));
+		self::addManualStops($byStop, $stops, $places);
+		$located = array_filter($byStop, static fn (array $stop): bool => $stop['latitudes'] !== [] && self::matchesDay($stop['first'], $day));
 		uksort($located, static fn (string $a, string $b): int => [$located[$a]['first'] === null, $located[$a]['first'], $a] <=> [$located[$b]['first'] === null, $located[$b]['first'], $b]);
 		$positions = [];
 		foreach ($located as $stopId => $stop) {
 			$positions[] = new StopPosition($stopId, array_sum($stop['latitudes']) / count($stop['latitudes']), array_sum($stop['longitudes']) / count($stop['longitudes']));
 		}
 		return $positions;
+	}
+
+	/**
+	 * @param array<string, array{latitudes: list<float>, longitudes: list<float>, first: ?string}> $byStop
+	 * @param list<Stop> $stops
+	 * @param list<Place> $places
+	 */
+	private static function addManualStops(array &$byStop, array $stops, array $places): void {
+		if ($stops === [] || $places === []) {
+			return;
+		}
+		$placesById = [];
+		foreach ($places as $place) {
+			if ($place->latitude !== null && $place->longitude !== null) {
+				$placesById[$place->id] = $place;
+			}
+		}
+		foreach ($stops as $stop) {
+			if (($byStop[$stop->id]['latitudes'] ?? []) !== [] || $stop->match !== Stop::MATCH_CONFIRMED || $stop->placeId === null) {
+				continue;
+			}
+			$place = $placesById[$stop->placeId] ?? null;
+			if ($place === null || $place->latitude === null || $place->longitude === null) {
+				continue;
+			}
+			$first = $byStop[$stop->id]['first'] ?? ($stop->date === null ? null : $stop->date . 'T00:00:00');
+			$byStop[$stop->id] = ['latitudes' => [$place->latitude], 'longitudes' => [$place->longitude], 'first' => $first];
+		}
 	}
 
 	private static function matchesDay(?string $first, ?string $day): bool {

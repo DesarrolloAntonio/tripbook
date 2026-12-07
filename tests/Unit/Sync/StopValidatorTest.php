@@ -9,6 +9,7 @@ namespace OCA\Tripbook\Tests\Unit\Sync;
 
 use OCA\Tripbook\Db\Stop;
 use OCA\Tripbook\Exception\ValidationFailed;
+use OCA\Tripbook\Sync\Validator\PlaceValidator;
 use OCA\Tripbook\Sync\Validator\StopValidator;
 use PHPUnit\Framework\TestCase;
 
@@ -46,7 +47,7 @@ final class StopValidatorTest extends TestCase {
 	public function testANewStopNeedsItsTripAndMayComeWithoutAName(): void {
 		$this->assertSame(['tripId' => 'required'], $this->errors(['name' => 'Geysir']));
 		$this->assertSame(['tripId' => self::TRIP_ID], (new StopValidator())->validate(['tripId' => self::TRIP_ID], null));
-		$this->assertSame(['name' => null, 'placeId' => null, 'match' => null], (new StopValidator())->defaults());
+		$this->assertSame(['name' => null, 'placeId' => null, 'match' => null, 'note' => null, 'date' => null], (new StopValidator())->defaults());
 	}
 
 	public function testTheTripIsAUuidAndNeverChanges(): void {
@@ -81,6 +82,16 @@ final class StopValidatorTest extends TestCase {
 	public function testThePlaceIsAUuidAndTheDecisionOneOfTwo(): void {
 		$this->assertSame(['placeId' => 'must be null or a lowercase UUID v7'], $this->errors(['placeId' => 'geysir', 'match' => 'confirmed'], $this->stop()));
 		$this->assertSame(['match' => 'must be null, confirmed or rejected'], $this->errors(['placeId' => self::PLACE_ID, 'match' => 'suggested'], $this->stop()));
+	}
+
+	public function testTheNoteIsNullOrMarkdownWithinTheLimitAndDateIsACalendarDate(): void {
+		$validator = new StopValidator();
+		$this->assertSame(['note' => 'Great views', 'date' => '2026-08-12'], $validator->validate(['note' => 'Great views', 'date' => '2026-08-12'], $this->stop()));
+		$this->assertSame(['note' => null, 'date' => null], $validator->validate(['note' => null, 'date' => null], $this->stop()));
+		$this->assertArrayHasKey('note', $this->errors(['note' => 123], $this->stop()));
+		$this->assertArrayHasKey('note', $this->errors(['note' => str_repeat('a', PlaceValidator::MAX_DESCRIPTION_LENGTH + 1)], $this->stop()));
+		$this->assertArrayHasKey('date', $this->errors(['date' => '2026-02-30'], $this->stop()));
+		$this->assertArrayHasKey('date', $this->errors(['date' => 'Aug 12'], $this->stop()));
 	}
 
 	public function testUnknownFieldsAreRejected(): void {

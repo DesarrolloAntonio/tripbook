@@ -34,6 +34,8 @@ final class StopValidator implements EntityValidator {
 					'name' => $this->name($value),
 					'placeId' => $this->placeId($value),
 					'match' => $this->match($value),
+					'note' => TripFields::markdownText($value),
+					'date' => TripFields::calendarDate($value),
 					default => throw new \DomainException('unknown field'),
 				};
 			} catch (\DomainException $e) {
@@ -52,7 +54,7 @@ final class StopValidator implements EntityValidator {
 
 	#[\Override]
 	public function defaults(): array {
-		return ['name' => null, 'placeId' => null, 'match' => null];
+		return ['name' => null, 'placeId' => null, 'match' => null, 'note' => null, 'date' => null];
 	}
 
 	#[\Override]

@@ -18,8 +18,7 @@ use OCA\Tripbook\Sync\Uuid;
  */
 final class TripValidator implements EntityValidator {
 	public const int MAX_NAME_LENGTH = 255;
-
-	private const string DATE_FORMAT = 'Y-m-d';
+	public const int MAX_DAY_NOTES = 366;
 
 	#[\Override]
 	public function validate(array $fields, ?SyncEntity $current): array {
@@ -34,8 +33,9 @@ final class TripValidator implements EntityValidator {
 			try {
 				$normalized[$field] = match ($field) {
 					'name' => $this->name($value),
-					'startDate', 'endDate' => $this->date($value),
-					'notes' => $this->notes($value),
+					'startDate', 'endDate' => TripFields::calendarDate($value),
+					'notes' => TripFields::markdownText($value),
+					'dayNotes' => $this->dayNotes($value),
 					'coverPhotoId' => $value === null || (is_string($value) && Uuid::isV7($value)) ? $value : throw new \DomainException('must be null or a lowercase UUID v7'),
 					'source' => throw new \DomainException('is set by the server'),
 					default => throw new \DomainException('unknown field'),
@@ -59,7 +59,7 @@ final class TripValidator implements EntityValidator {
 
 	#[\Override]
 	public function defaults(): array {
-		return ['startDate' => null, 'endDate' => null, 'notes' => null, 'coverPhotoId' => null, 'source' => null];
+		return ['startDate' => null, 'endDate' => null, 'notes' => null, 'dayNotes' => null, 'coverPhotoId' => null, 'source' => null];
 	}
 
 	#[\Override]
@@ -72,28 +72,33 @@ final class TripValidator implements EntityValidator {
 			?? throw new \DomainException('must be 1-' . self::MAX_NAME_LENGTH . ' characters');
 	}
 
-	private function date(mixed $value): ?string {
+	/** @return array<string, string>|null */
+	private function dayNotes(mixed $value): ?array {
 		if ($value === null) {
 			return null;
 		}
-		$date = is_string($value) ? \DateTimeImmutable::createFromFormat('!' . self::DATE_FORMAT, $value) : false;
-		if ($date === false || $date->format(self::DATE_FORMAT) !== $value) {
-			throw new \DomainException('must be null or a date YYYY-MM-DD');
+		if (!is_array($value)) {
+			throw new \DomainException('must be null or an object of YYYY-MM-DD dates to strings');
 		}
-		return $date->format(self::DATE_FORMAT);
-	}
-
-	private function notes(mixed $value): ?string {
-		if ($value === null) {
-			return null;
+		$notes = [];
+		/** @psalm-suppress MixedAssignment */
+		foreach ($value as $day => $text) {
+			$key = TripFields::calendarDate(is_string($day) ? $day : null);
+			if ($key === null) {
+				throw new \DomainException('keys must be YYYY-MM-DD dates');
+			}
+			$validated = TripFields::markdownText($text);
+			if ($validated === null) {
+				continue;
+			}
+			if (trim($validated) !== '') {
+				$notes[$key] = $validated;
+			}
 		}
-		if (!is_string($value) || !mb_check_encoding($value, 'UTF-8')) {
-			throw new \DomainException('must be null or a UTF-8 string');
+		if (count($notes) > self::MAX_DAY_NOTES) {
+			throw new \DomainException('at most ' . self::MAX_DAY_NOTES . ' day notes');
 		}
-		if (mb_strlen($value) > PlaceValidator::MAX_DESCRIPTION_LENGTH) {
-			throw new \DomainException('must be at most ' . PlaceValidator::MAX_DESCRIPTION_LENGTH . ' characters');
-		}
-		return $value;
+		return $notes === [] ? null : $notes;
 	}
 
 	/**

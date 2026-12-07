@@ -8,6 +8,8 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Controller;
 
 use OCA\Tripbook\AppInfo\Application;
+use OCA\Tripbook\Db\PlaceRepository;
+use OCA\Tripbook\Db\StopRepository;
 use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Exception\NotFound;
@@ -18,6 +20,7 @@ use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\RestEntities;
 use OCA\Tripbook\Service\StopNames;
 use OCA\Tripbook\Service\StopPositions;
+use OCA\Tripbook\Service\StopVisits;
 use OCA\Tripbook\Service\TripDetails;
 use OCA\Tripbook\Service\TripPhotoImporter;
 use OCA\Tripbook\Service\TripPlaces;
@@ -38,7 +41,7 @@ use OCP\L10N\IFactory;
 /**
  * REST API for trips and for adding photos to them. Same semantics as the places API.
  *
- * Writable fields: name (required on create), startDate, endDate, notes and coverPhotoId, sent
+ * Writable fields: name (required on create), startDate, endDate, notes, dayNotes and coverPhotoId, sent
  * as a JSON object body. The photos of a trip are files of the user's Files, added with
  * POST /trips/{id}/photos; see TripPhotoController for changing them.
  *
@@ -47,6 +50,8 @@ use OCP\L10N\IFactory;
  * @psalm-import-type TripbookTrip from ResponseDefinitions
  * @psalm-import-type TripbookTripDetails from ResponseDefinitions
  * @psalm-import-type TripbookSyncStop from ResponseDefinitions
+ * @psalm-import-type TripbookSyncPlace from ResponseDefinitions
+ * @psalm-import-type TripbookCreatedStop from ResponseDefinitions
  * @psalm-import-type TripbookStopNaming from ResponseDefinitions
  * @psalm-import-type TripbookTripRoute from ResponseDefinitions
  * @psalm-import-type TripbookTripPlaces from ResponseDefinitions
@@ -67,8 +72,11 @@ final class TripController extends OCSController {
 		private readonly CurrentUser $currentUser,
 		private readonly TripRepository $trips,
 		private readonly TripPhotoRepository $tripPhotoRepository,
+		private readonly StopRepository $stops,
+		private readonly PlaceRepository $places,
 		private readonly TripDetails $details,
 		private readonly TripStops $tripStops,
+		private readonly StopVisits $stopVisits,
 		private readonly StopNames $stopNames,
 		private readonly TripRoute $tripRoute,
 		private readonly TripPlaces $tripPlaces,
@@ -193,6 +201,7 @@ final class TripController extends OCSController {
 	 * @param ?list<int> $fileIds Files to add, at most 2000
 	 * @param ?string $album Name of the Photos album the files come from
 	 * @param ?int $folderId Folder whose images (subfolders included) to add
+	 * @param bool $onlyNew When true, hidden photos already in the trip stay hidden
 	 * @return DataResponse<Http::STATUS_OK, TripbookTripImport, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, TripbookError, array{}>
 	 *
 	 * 200: Imported; the counts and the trip after the import
@@ -201,15 +210,15 @@ final class TripController extends OCSController {
 	 */
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/trips/{id}/photos')]
-	public function importPhotos(string $id, ?array $fileIds = null, ?string $album = null, ?int $folderId = null): DataResponse {
+	public function importPhotos(string $id, ?array $fileIds = null, ?string $album = null, ?int $folderId = null, bool $onlyNew = false): DataResponse {
 		if (($fileIds === null) === ($folderId === null)) {
 			return RestEntities::error(Http::STATUS_BAD_REQUEST, ['fileIds' => 'send either fileIds or folderId']);
 		}
 		$userId = $this->currentUser->id();
 		try {
 			$result = $fileIds !== null
-				? $this->importer->importFiles($userId, $id, array_map(intval(...), $fileIds), $album)
-				: $this->importer->importFolder($userId, $id, (int)$folderId);
+				? $this->importer->importFiles($userId, $id, array_map(intval(...), $fileIds), $album, $onlyNew)
+				: $this->importer->importFolder($userId, $id, (int)$folderId, $onlyNew);
 		} catch (ValidationFailed $e) {
 			return RestEntities::error(Http::STATUS_BAD_REQUEST, $e->errors);
 		} catch (NotFound) {
@@ -222,6 +231,40 @@ final class TripController extends OCSController {
 		/** @var TripbookSyncTrip $row Serializer rows have the documented shape */
 		$row = Serializer::toArray($trip);
 		return new DataResponse(['added' => $result->added, 'restored' => $result->restored, 'skipped' => $result->skipped, 'trip' => $row]);
+	}
+
+	/**
+	 * Create a stop of a trip by hand
+	 *
+	 * Adds a stop without photos to the trip; when `placeId` is given, links it as confirmed and
+	 * marks the place visited in the same transaction.
+	 *
+	 * @param string $id Trip id
+	 * @param ?string $name Optional stop name (1-255 characters)
+	 * @param ?string $placeId Optional live place of the user
+	 * @param ?string $date Optional calendar date YYYY-MM-DD
+	 * @param ?string $note Optional Markdown note
+	 * @return DataResponse<Http::STATUS_CREATED, TripbookCreatedStop, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 *
+	 * 201: Created; the stop and (when `placeId` was given) the place
+	 * 400: Invalid fields
+	 * 404: Unknown, deleted or other user's trip or place
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/trips/{id}/stops')]
+	public function createStop(string $id, ?string $name = null, ?string $placeId = null, ?string $date = null, ?string $note = null): DataResponse {
+		try {
+			$created = $this->stopVisits->create($this->currentUser->id(), $id, $name, $placeId, $date, $note);
+		} catch (ValidationFailed $e) {
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, $e->errors);
+		} catch (NotFound) {
+			return RestEntities::notFound();
+		}
+		/** @var TripbookSyncStop $stop Serializer rows have the documented shape */
+		$stop = Serializer::toArray($created['stop']);
+		/** @var ?TripbookSyncPlace $place Serializer rows have the documented shape */
+		$place = $created['place'] === null ? null : Serializer::toArray($created['place']);
+		return new DataResponse(['stop' => $stop, 'place' => $place], Http::STATUS_CREATED);
 	}
 
 	/**
@@ -312,7 +355,10 @@ final class TripController extends OCSController {
 		if ($trip === null || $trip->deleted) {
 			return RestEntities::notFound();
 		}
-		return new DataResponse($this->tripRoute->between(StopPositions::of($this->tripPhotoRepository->findLiveByTrip($userId, $id), $day)));
+		$photos = $this->tripPhotoRepository->findLiveByTrip($userId, $id);
+		$stops = $this->stops->findLiveByTrip($userId, $id);
+		$places = $stops === [] ? [] : $this->places->findAllLive($userId);
+		return new DataResponse($this->tripRoute->between(StopPositions::of($photos, $day, $stops, $places)));
 	}
 
 	/**

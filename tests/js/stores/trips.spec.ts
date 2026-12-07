@@ -9,7 +9,7 @@ import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../../src/api/http.ts'
-import { createTrip, deleteTrip, getTrip, getTripRoute, groupStops, importPhotos, listTrips, mergeStops, movePhoto, nameStops, renameStop, splitStop, updateTrip } from '../../../src/api/trips.ts'
+import { createStop, createTrip, deleteStop, deleteTrip, getTrip, getTripRoute, groupStops, importPhotos, listTrips, mergeStops, movePhoto, nameStops, renameStop, setPhotoHidden, splitStop, updateStopNote, updateTrip } from '../../../src/api/trips.ts'
 import { useTripsStore } from '../../../src/stores/trips.ts'
 import { aStop, aTrip, aTripPhoto, aTripSummary } from '../fixtures.ts'
 
@@ -152,6 +152,40 @@ describe('trips store', () => {
 
 		await trips.mergeStops('s1', 's0')
 		expect(trips.dayRoutes).toEqual({})
+	})
+
+	it('updates cover, trip notes, day notes, stop notes, hidden photos and manual stops', async () => {
+		const trip = details({ version: 4, coverPhotoId: 'p1' })
+		vi.mocked(getTrip).mockResolvedValue(trip)
+		vi.mocked(updateTrip).mockImplementation(async (_id, fields) => ({ ...aTrip({ id: 't1', version: 5 }), ...fields }))
+		vi.mocked(updateStopNote).mockResolvedValue(aStop({ id: 's1', tripId: 't1', note: 'Great view', version: 6 }))
+		vi.mocked(setPhotoHidden).mockResolvedValue(aTripPhoto({ id: 'p1', tripId: 't1', hidden: true, version: 7 }))
+		vi.mocked(createStop).mockResolvedValue({ stop: aStop({ id: 's2', tripId: 't1', name: 'Salzburg', version: 8 }), place: null })
+		vi.mocked(deleteStop).mockResolvedValue({ id: 's2', version: 9 })
+		const trips = useTripsStore()
+		await trips.open('t1')
+
+		await trips.setCover('p1')
+		expect(updateTrip).toHaveBeenCalledWith('t1', { coverPhotoId: 'p1' }, 4)
+
+		await trips.setNotes('Sunny trip')
+		expect(updateTrip).toHaveBeenCalledWith('t1', { notes: 'Sunny trip' }, 5)
+
+		await trips.setDayNote('2026-08-12', 'Day one')
+		expect(updateTrip).toHaveBeenCalledWith('t1', { dayNotes: { '2026-08-12': 'Day one' } }, 5)
+
+		await trips.setStopNote('s1', 'Great view')
+		expect(trips.current?.stops[0]?.note).toBe('Great view')
+
+		await trips.setPhotoHidden('p1', true)
+		expect(trips.current?.photos[0]?.hidden).toBe(true)
+		expect(trips.current?.coverPhotoId).toBeNull()
+
+		await trips.addStop({ name: 'Salzburg' })
+		expect(trips.current?.stops).toHaveLength(2)
+
+		await trips.removeStop('s2')
+		expect(trips.current?.stops).toHaveLength(1)
 	})
 
 	it('has the photos of a trip made before stops existed put into stops', async () => {

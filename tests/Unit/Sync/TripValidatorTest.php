@@ -66,6 +66,17 @@ final class TripValidatorTest extends TestCase {
 		$this->assertArrayHasKey('notes', $this->errors(['name' => 'T', 'notes' => str_repeat('a', PlaceValidator::MAX_DESCRIPTION_LENGTH + 1)]));
 	}
 
+	public function testDayNotesAreNullOrAMapOfCalendarDatesToMarkdown(): void {
+		$validator = new TripValidator();
+		$this->assertSame(['name' => 'T', 'dayNotes' => ['2026-08-12' => 'Arrived late']], $validator->validate(['name' => 'T', 'dayNotes' => ['2026-08-12' => 'Arrived late', '2026-08-13' => '   ']], null));
+		$this->assertSame(['name' => 'T', 'dayNotes' => null], $validator->validate(['name' => 'T', 'dayNotes' => []], null));
+		$this->assertSame(['name' => 'T', 'dayNotes' => null], $validator->validate(['name' => 'T', 'dayNotes' => ['2026-08-12' => '']], null));
+		$this->assertArrayHasKey('dayNotes', $this->errors(['name' => 'T', 'dayNotes' => 'not an array']));
+		$this->assertArrayHasKey('dayNotes', $this->errors(['name' => 'T', 'dayNotes' => ['2026-02-30' => 'Bad date']]));
+		$this->assertArrayHasKey('dayNotes', $this->errors(['name' => 'T', 'dayNotes' => ['2026-08-12' => 42]]));
+		$this->assertArrayHasKey('dayNotes', $this->errors(['name' => 'T', 'dayNotes' => ['2026-08-12' => str_repeat('a', PlaceValidator::MAX_DESCRIPTION_LENGTH + 1)]]));
+	}
+
 	public function testCoverIsNullOrAUuid(): void {
 		$this->assertSame([], $this->errors(['name' => 'T', 'coverPhotoId' => null]));
 		$this->assertSame([], $this->errors(['name' => 'T', 'coverPhotoId' => Uuid::v7()]));
@@ -80,7 +91,7 @@ final class TripValidatorTest extends TestCase {
 
 	public function testDefaultsAndCoupledDates(): void {
 		$validator = new TripValidator();
-		$this->assertSame(['startDate' => null, 'endDate' => null, 'notes' => null, 'coverPhotoId' => null, 'source' => null], $validator->defaults());
+		$this->assertSame(['startDate' => null, 'endDate' => null, 'notes' => null, 'dayNotes' => null, 'coverPhotoId' => null, 'source' => null], $validator->defaults());
 		$this->assertSame([['startDate', 'endDate']], $validator->coupledFields());
 	}
 }
