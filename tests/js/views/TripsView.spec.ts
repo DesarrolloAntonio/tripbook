@@ -12,9 +12,13 @@ import * as api from '../../../src/api/trips.ts'
 import { RouteName } from '../../../src/routeNames.ts'
 import { aTripSummary } from '../fixtures.ts'
 
+vi.mock('@nextcloud/initial-state', () => ({
+	loadState: () => ({ mapStyleUrl: 'https://tiles.example.test/style.json' }),
+}))
+
 vi.mock('../../../src/api/trips.ts', async () => {
 	const actual = await vi.importActual<typeof api>('../../../src/api/trips.ts')
-	return { ...actual, listTrips: vi.fn() }
+	return { ...actual, listTrips: vi.fn(), getTripsMap: vi.fn() }
 })
 
 const stubs = {
@@ -23,6 +27,7 @@ const stubs = {
 	NcEmptyContent: { props: ['name', 'description'], template: '<div class="empty"><h3>{{ name }}</h3><p>{{ description }}</p><slot name="action" /></div>' },
 	NcTextField: { props: ['modelValue', 'label'], template: '<input :aria-label="label" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />', emits: ['update:modelValue', 'trailingButtonClick'] },
 	NewTripDialog: { template: '<div class="new-trip-dialog" />' },
+	TripsOverviewMap: { props: ['trips', 'entries', 'loading'], template: '<div class="trips-overview-map-stub">{{ entries.length }}</div>' },
 }
 
 async function mountView() {
@@ -94,5 +99,20 @@ describe('TripsView', () => {
 		await sharedButton!.trigger('click')
 		expect(wrapper.findAll('article.trip-card')).toHaveLength(1)
 		expect(wrapper.text()).toContain('Iceland')
+	})
+
+	it('switches to the overview map and loads mapped trips on demand', async () => {
+		vi.mocked(api.listTrips).mockResolvedValue([aTripSummary({ id: 't1', name: 'Iceland', photoCount: 4 })])
+		vi.mocked(api.getTripsMap).mockResolvedValue([{ tripId: 't1', points: [{ lat: 64.3, lon: -20.1, name: 'Gullfoss' }] }])
+
+		const wrapper = await mountView()
+		expect(api.getTripsMap).not.toHaveBeenCalled()
+
+		const mapButton = wrapper.findAll('button.trips-view__mode-btn').find((btn) => btn.text().includes('Map'))
+		await mapButton!.trigger('click')
+		await flushPromises()
+
+		expect(api.getTripsMap).toHaveBeenCalledTimes(1)
+		expect(wrapper.find('.trips-overview-map-stub').text()).toBe('1')
 	})
 })

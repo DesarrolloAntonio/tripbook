@@ -46,6 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stops from `<wpt>` waypoints or `<rtept>` route points
 - Find trips directly from Nextcloud's unified search by trip name, notes or stop name
 - Rich link preview cards and Smart Picker entries for trip links pasted in Nextcloud Talk, Text, Notes and Deck
+- All-trips overview map (`Map` view toggle in `/trips`) showing every trip's stops and routes together
+  with solid lines for documented trips, dashed lines for planned trips, hover previews and click-to-open navigation
 
 ### Fixed
 

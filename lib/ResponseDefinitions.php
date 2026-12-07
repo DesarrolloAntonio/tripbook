@@ -262,6 +262,17 @@ namespace OCA\Tripbook;
  *     trip: TripbookTripDetails,
  * }
  *
+ * @psalm-type TripbookTripsMapPoint = array{
+ *     lat: float,
+ *     lon: float,
+ *     name: ?string,
+ * }
+ *
+ * @psalm-type TripbookTripsMapEntry = array{
+ *     tripId: string,
+ *     points: list<TripbookTripsMapPoint>,
+ * }
+ *
  * @psalm-type TripbookSyncTravel = array{
  *     placeId: string,
  *     durationS: ?int,

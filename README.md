@@ -58,7 +58,7 @@ A place link pasted in Talk or Text shows as a card:
   there — saying yes links the stop and marks the place visited, and a place lists
   the trips it was visited in — or you can save any stop as a new place with its
   photo. Browse all your trips in the Trips overview gallery (`/trips`) with cover
-  cards, filters (Planned, With photos, Shared) and search, import or export trips as GPX 1.1
+  cards, an all-trips overview map, filters (Planned, With photos, Shared) and search, import or export trips as GPX 1.1
   for OsmAnd, Organic Maps or Garmin, refresh photo EXIF metadata without losing stops or notes,
   and share any trip via a revocable public
   read-only link, choosing which sections to expose (map, figures, days, notes,

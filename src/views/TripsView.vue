@@ -4,27 +4,42 @@
 -->
 
 <script setup lang="ts">
+import type { TripsMapEntry } from '../api/types.ts'
 import type { TripFilter } from '../models/tripsFilter.ts'
 
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import TripIcon from 'vue-material-design-icons/BagSuitcaseOutline.vue'
+import MapIcon from 'vue-material-design-icons/MapOutline.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
+import GridIcon from 'vue-material-design-icons/ViewGridOutline.vue'
 import NewTripDialog from '../components/NewTripDialog.vue'
 import TripCard from '../components/TripCard.vue'
+import TripsOverviewMap from '../components/TripsOverviewMap.vue'
+import { getTripsMap } from '../api/trips.ts'
 import { n, t } from '../l10n.ts'
 import { countByTripFilter, filterTrips } from '../models/tripsFilter.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { reportError } from '../reportError.ts'
+import { RouteName } from '../routeNames.ts'
+import { useSettingsStore } from '../stores/settings.ts'
 import { useTripsStore } from '../stores/trips.ts'
 
+const router = useRouter()
 const trips = useTripsStore()
+const { mapStyleUrl } = useSettingsStore().config
+
 const activeFilter = ref<TripFilter>('all')
 const search = ref('')
 const creating = ref(false)
+const viewMode = ref<'grid' | 'map'>('grid')
+const mapEntries = ref<TripsMapEntry[]>([])
+const mapLoaded = ref(false)
+const loadingMap = ref(false)
 
 const counts = computed(() => countByTripFilter(trips.items))
 const visibleTrips = computed(() => filterTrips(trips.items, activeFilter.value, search.value))
@@ -49,6 +64,26 @@ function resetFilters(): void {
 	activeFilter.value = 'all'
 	search.value = ''
 }
+
+async function setViewMode(mode: 'grid' | 'map'): Promise<void> {
+	viewMode.value = mode
+	if (mode !== 'map' || mapLoaded.value || loadingMap.value) {
+		return
+	}
+	loadingMap.value = true
+	try {
+		mapEntries.value = await getTripsMap()
+		mapLoaded.value = true
+	} catch (error) {
+		reportError(t('tripbook', 'Could not load the map'), error)
+	} finally {
+		loadingMap.value = false
+	}
+}
+
+function openTrip(tripId: string): void {
+	void router.push({ name: RouteName.Trip, params: { tripId } })
+}
 </script>
 
 <template>
@@ -61,12 +96,38 @@ function resetFilters(): void {
 						{{ n('tripbook', '%n trip', '%n trips', trips.items.length) }}
 					</p>
 				</div>
-				<NcButton variant="primary" @click="creating = true">
-					<template #icon>
-						<PlusIcon :size="ICON_SIZE" />
-					</template>
-					{{ t('tripbook', 'New trip') }}
-				</NcButton>
+				<div class="trips-view__header-actions">
+					<div
+						v-if="trips.items.length > 0"
+						class="trips-view__mode"
+						role="group"
+						:aria-label="t('tripbook', 'View mode')">
+						<button
+							type="button"
+							class="trips-view__mode-btn"
+							:class="{ 'trips-view__mode-btn--active': viewMode === 'grid' }"
+							:aria-pressed="viewMode === 'grid'"
+							@click="setViewMode('grid')">
+							<GridIcon :size="ICON_SIZE" />
+							<span>{{ t('tripbook', 'Grid') }}</span>
+						</button>
+						<button
+							type="button"
+							class="trips-view__mode-btn"
+							:class="{ 'trips-view__mode-btn--active': viewMode === 'map' }"
+							:aria-pressed="viewMode === 'map'"
+							@click="setViewMode('map')">
+							<MapIcon :size="ICON_SIZE" />
+							<span>{{ t('tripbook', 'Map') }}</span>
+						</button>
+					</div>
+					<NcButton variant="primary" @click="creating = true">
+						<template #icon>
+							<PlusIcon :size="ICON_SIZE" />
+						</template>
+						{{ t('tripbook', 'New trip') }}
+					</NcButton>
+				</div>
 			</header>
 
 			<div v-if="trips.items.length > 0" class="trips-view__controls">
@@ -127,6 +188,14 @@ function resetFilters(): void {
 				</template>
 			</NcEmptyContent>
 
+			<TripsOverviewMap
+				v-else-if="viewMode === 'map' && visibleTrips.length > 0"
+				:trips="visibleTrips"
+				:entries="mapEntries"
+				:loading="loadingMap"
+				:styleUrl="mapStyleUrl"
+				@openTrip="openTrip" />
+
 			<ul v-else-if="visibleTrips.length > 0" class="trips-view__grid" :aria-label="t('tripbook', 'Trips')">
 				<li v-for="trip in visibleTrips" :key="trip.id">
 					<TripCard :trip="trip" />
@@ -169,6 +238,42 @@ function resetFilters(): void {
 	&__subtitle {
 		margin: 0;
 		color: var(--color-text-maxcontrast);
+	}
+
+	&__header-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: calc(var(--default-grid-baseline) * 3);
+	}
+
+	&__mode {
+		display: inline-flex;
+		padding: 2px;
+		border: 1px solid var(--color-border-dark);
+		border-radius: var(--border-radius-pill);
+		background-color: var(--color-background-dark);
+	}
+
+	&__mode-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--default-grid-baseline);
+		min-height: 32px;
+		padding: 0 calc(var(--default-grid-baseline) * 3);
+		border: 0;
+		border-radius: var(--border-radius-pill);
+		background-color: transparent;
+		color: var(--color-main-text);
+		font: inherit;
+		font-size: var(--font-size-small);
+		cursor: pointer;
+
+		&--active {
+			background-color: var(--color-main-background);
+			font-weight: 600;
+			box-shadow: 0 1px 3px var(--color-box-shadow);
+		}
 	}
 
 	&__controls {
