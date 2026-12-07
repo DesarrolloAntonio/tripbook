@@ -7,14 +7,16 @@
 import type { StopPlaceDecision, StopPlaceLink } from '../models/stopPlaces.ts'
 import type { TripStop } from '../models/tripStops.ts'
 
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import MergeIcon from 'vue-material-design-icons/CallMerge.vue'
 import UnlinkIcon from 'vue-material-design-icons/MapMarkerOffOutline.vue'
 import SaveAsPlaceIcon from 'vue-material-design-icons/MapMarkerPlusOutline.vue'
 import SuggestIcon from 'vue-material-design-icons/MapMarkerQuestionOutline.vue'
+import NoteIcon from 'vue-material-design-icons/PencilOutline.vue'
 import InlineEditableText from './InlineEditableText.vue'
+import MarkdownNote from './MarkdownNote.vue'
 import StopPlace from './StopPlace.vue'
 import TripPhotoGrid from './TripPhotoGrid.vue'
 import { n, t } from '../l10n.ts'
@@ -37,6 +39,8 @@ const emit = defineEmits<{
 	missing: []
 	/** Null gives the name back to the server to find. */
 	rename: [name: string | null]
+	/** Saves the Markdown note of the stop; null clears it. */
+	saveNote: [note: string | null]
 	/** The photos of `stopId` go to `intoId`: the earlier stop of the two stays. */
 	merge: [stopId: string, intoId: string]
 	decidePlace: [decision: StopPlaceDecision]
@@ -44,8 +48,13 @@ const emit = defineEmits<{
 	saveAsPlace: []
 }>()
 
-/** "10:05 AM – 11:30 AM · 12 photos"; without the times when no photo has one. */
+const noteEditor = ref<InstanceType<typeof MarkdownNote> | null>(null)
+
+/** "10:05 AM – 11:30 AM · 12 photos"; without the times when no photo has one, null without photos. */
 const details = computed(() => {
+	if (props.stop.photos.length === 0) {
+		return null
+	}
 	const count = n('tripbook', '%n photo', '%n photos', props.stop.photos.length)
 	const dated = props.stop.photos.map((photo) => photo.takenAt).filter((takenAt) => takenAt !== null)
 	return dated.length === 0 ? count : `${formatTimeRange(dated.at(0)!, dated.at(-1)!)} · ${count}`
@@ -76,7 +85,7 @@ function rename(text: string): void {
 				<InlineEditableText :value="props.stop.stop.name ?? ''" :label="t('tripbook', 'Name of the stop')" @save="rename">
 					<h4>{{ stopTitle(props.stop) }}</h4>
 				</InlineEditableText>
-				<p class="trip-stop__details">
+				<p v-if="details" class="trip-stop__details">
 					{{ details }}
 				</p>
 				<StopPlace
@@ -86,6 +95,12 @@ function rename(text: string): void {
 					@reject="decide('reject')" />
 			</div>
 			<NcActions forceMenu :aria-label="t('tripbook', 'Stop actions')">
+				<NcActionButton closeAfterClick @click="noteEditor?.edit()">
+					<template #icon>
+						<NoteIcon :size="ICON_SIZE" />
+					</template>
+					{{ props.stop.stop.note ? t('tripbook', 'Edit note') : t('tripbook', 'Add note') }}
+				</NcActionButton>
 				<NcActionButton v-if="decided !== 'confirmed'" closeAfterClick @click="emit('saveAsPlace')">
 					<template #icon>
 						<SaveAsPlaceIcon :size="ICON_SIZE" />
@@ -114,10 +129,18 @@ function rename(text: string): void {
 			</NcActions>
 		</header>
 		<TripPhotoGrid
+			v-if="props.stop.photos.length > 0"
 			class="trip-stop__photos"
 			:photos="props.stop.photos"
 			@open="emit('open', $event)"
 			@missing="emit('missing')" />
+		<div class="trip-stop__note">
+			<MarkdownNote
+				ref="noteEditor"
+				:value="props.stop.stop.note"
+				:label="t('tripbook', 'Stop note')"
+				@save="emit('saveNote', $event)" />
+		</div>
 	</section>
 </template>
 
@@ -174,8 +197,13 @@ function rename(text: string): void {
 		color: var(--color-text-maxcontrast);
 	}
 
-	&__photos {
+	&__photos,
+	&__note {
 		padding-inline-start: calc(timeline.$marker + timeline.$gap);
+	}
+
+	&__note:not(:empty) {
+		margin-top: calc(var(--default-grid-baseline) * 2);
 	}
 }
 </style>

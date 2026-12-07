@@ -12,6 +12,7 @@ import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import TripIcon from 'vue-material-design-icons/BagSuitcaseOutline.vue'
 import HiddenPhotosDialog from '../components/HiddenPhotosDialog.vue'
+import MarkdownNote from '../components/MarkdownNote.vue'
 import PhotoLightbox from '../components/PhotoLightbox.vue'
 import TripDayBar from '../components/TripDayBar.vue'
 import TripDays from '../components/TripDays.vue'
@@ -50,8 +51,8 @@ const tripDays = ref<InstanceType<typeof TripDays> | null>(null)
 
 const trip = computed(() => trips.current?.id === route.params.tripId ? trips.current : null)
 const { stops, days, browsed, route: tripRoute, figures } = useTripStops(trip)
-const { renameStop, mergeStops, splitStop, movePhoto, decidePlace } = useStopEditing()
-const { importing, setCover, hidePhoto, restorePhoto, addNewPhotos } = useTripActions()
+const { renameStop, saveStopNote, mergeStops, splitStop, movePhoto, decidePlace } = useStopEditing()
+const { importing, setCover, hidePhoto, restorePhoto, addNewPhotos, saveNotes, saveDayNote } = useTripActions()
 const tripPlaces = useTripPlacesStore()
 const { createPlaceFromStop } = usePlaceNavigation()
 
@@ -169,6 +170,11 @@ async function remove(): Promise<void> {
 				@addNewPhotos="addNewPhotos"
 				@openHidden="showingHidden = true" />
 			<TripFigures :figures="figures" />
+			<MarkdownNote
+				:value="trip.notes"
+				:label="t('tripbook', 'Trip notes')"
+				:addLabel="t('tripbook', 'Add trip notes')"
+				@save="saveNotes" />
 			<TripDayBar
 				v-if="days.length > 1"
 				:days="days"
@@ -192,10 +198,13 @@ async function remove(): Promise<void> {
 				:key="trip.id"
 				:days="shownDays"
 				:firstDate="firstDate"
+				:dayNotes="trip.dayNotes"
 				:places="tripPlaces.places"
 				@open="openPhoto"
 				@missing="previewMissing = true"
 				@renameStop="renameStop"
+				@saveStopNote="saveStopNote"
+				@saveDayNote="saveDayNote"
 				@mergeStops="mergeStops"
 				@decidePlace="decidePlace"
 				@saveAsPlace="createPlaceFromStop" />

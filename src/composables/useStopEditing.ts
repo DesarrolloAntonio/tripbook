@@ -36,6 +36,8 @@ export function useStopEditing() {
 
 	return {
 		renameStop: (stopId: string, name: string | null) => attempt(t('tripbook', 'Could not rename the stop'), () => trips.renameStop(stopId, name)),
+		saveStopNote: (stopId: string, note: string | null) => attempt(t('tripbook', 'Could not save the note'), () => trips.setStopNote(stopId, note)),
+		deleteStop: (stopId: string) => attempt(t('tripbook', 'Could not delete the stop'), () => trips.removeStop(stopId)),
 		mergeStops: (stopId: string, intoId: string) => attempt(t('tripbook', 'Could not merge the stops'), () => trips.mergeStops(stopId, intoId)),
 		splitStop: (stopId: string, fromPhotoId: string) => attempt(t('tripbook', 'Could not start a new stop'), () => trips.splitStop(stopId, fromPhotoId)),
 		decidePlace: (decision: StopPlaceDecision) => attempt(t('tripbook', 'Could not save the place of the stop'), () => decide(decision)),

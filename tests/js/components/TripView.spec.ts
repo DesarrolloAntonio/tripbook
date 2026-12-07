@@ -199,6 +199,22 @@ describe('TripView', () => {
 		wrapper.unmount()
 	})
 
+	it('saves trip notes and day notes', async () => {
+		vi.mocked(getTrip).mockResolvedValue({ ...aTrip({ id: 'trip-1', version: 4 }), stops: [aStop({ id: 's1', name: 'Geysir' })], photos: [aTripPhoto({ id: 'p1', stopId: 's1' })] })
+		vi.mocked(updateTrip).mockImplementation(async (_id, fields) => ({ ...aTrip({ id: 'trip-1', version: 5 }), ...fields }))
+		const { wrapper } = await mountTrip()
+
+		buttonNamed('Add trip notes')!.click()
+		await flushPromises()
+		await wrapper.get('.markdown-note__form textarea').setValue('Great week')
+		await wrapper.get('.markdown-note__form').trigger('submit')
+		await flushPromises()
+
+		expect(updateTrip).toHaveBeenCalledWith('trip-1', { notes: 'Great week' }, 4)
+		expect(wrapper.text()).toContain('Great week')
+		wrapper.unmount()
+	})
+
 	it('tells when a stop could not be merged', async () => {
 		vi.mocked(getTrip).mockResolvedValue({ ...aTrip({ id: 'trip-1' }), stops: [aStop({ id: 's1' })], photos: [aTripPhoto({ id: 'p1', stopId: 's1' })] })
 		vi.mocked(mergeStops).mockRejectedValue(new Error('down'))

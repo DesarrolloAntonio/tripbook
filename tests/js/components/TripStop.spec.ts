@@ -106,12 +106,22 @@ describe('TripStop', () => {
 	it('offers only the merges that there are', async () => {
 		const first = mountStop(before, null, geysir)
 		await openMenu(first)
-		expect(menuEntries()).toEqual(['Save as place', 'Merge with the next stop'])
+		expect(menuEntries()).toEqual(['Add note', 'Save as place', 'Merge with the next stop'])
 		first.unmount()
 
 		const alone = mountStop(geysir)
 		await openMenu(alone)
-		expect(menuEntries()).toEqual(['Save as place'])
+		expect(menuEntries()).toEqual(['Add note', 'Save as place'])
+	})
+
+	it('edits a stop note from its menu', async () => {
+		const wrapper = mountStop(geysir)
+		await chooseInMenu(wrapper, 'Add note')
+		await wrapper.get('textarea').setValue('Hot springs')
+		await wrapper.get('form').trigger('submit')
+
+		expect(wrapper.emitted('saveNote')).toEqual([['Hot springs']])
+		wrapper.unmount()
 	})
 
 	it('can be saved as a place, unless it is at one already', async () => {

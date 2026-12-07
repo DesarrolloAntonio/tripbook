@@ -65,11 +65,29 @@ export function useTripActions() {
 		}
 	}
 
+	async function saveNotes(notes: string | null): Promise<void> {
+		try {
+			await trips.setNotes(notes)
+		} catch (error) {
+			reportError(t('tripbook', 'Could not save the notes'), error)
+		}
+	}
+
+	async function saveDayNote(date: string, note: string | null): Promise<void> {
+		try {
+			await trips.setDayNote(date, note)
+		} catch (error) {
+			reportError(t('tripbook', 'Could not save the notes'), error)
+		}
+	}
+
 	return {
 		importing,
 		setCover,
 		hidePhoto,
 		restorePhoto,
 		addNewPhotos,
+		saveNotes,
+		saveDayNote,
 	}
 }
