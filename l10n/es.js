@@ -343,10 +343,8 @@ OC.L10N.register(
     "Could not rename the trip" : "No se pudo renombrar el viaje",
     "Could not delete the trip" : "No se pudo borrar el viaje",
     "Trip not found" : "Viaje no encontrado",
-    "No photos in this trip" : "No hay fotos en este viaje",
     "Nextcloud could not make a preview of some photos, so those are not shown. The Nextcloud log tells why." : "Nextcloud no ha podido generar la vista previa de algunas fotos, así que no se muestran. El registro de Nextcloud indica el motivo.",
     "This server makes no previews of HEIC photos (the format of iPhones), so those are not shown. An administrator can turn them on by enabling the HEIC preview provider of Nextcloud." : "Este servidor no genera vistas previas de las fotos HEIC (el formato de los iPhone), así que no se muestran. Un administrador puede activarlas habilitando el proveedor de vistas previas HEIC de Nextcloud.",
-    "The album or folder had no images that could be read." : "El álbum o la carpeta no tenía imágenes que se pudieran leer.",
     "A trip takes at most {max} photos: choose a smaller album." : "Un viaje admite como mucho {max} fotos: elige un álbum más pequeño.",
     "None of the photos says where it was taken, so there is no map." : "Ninguna foto indica dónde se hizo, así que no hay mapa.",
     "Other photos" : "Otras fotos",
@@ -406,6 +404,15 @@ OC.L10N.register(
     "Edit note" : "Editar nota",
     "Could not save the notes" : "No se pudieron guardar las notas",
     "Could not save the note" : "No se pudo guardar la nota",
-    "Could not delete the stop" : "No se pudo borrar la parada"
+    "Could not delete the stop" : "No se pudo borrar la parada",
+    "Add stop" : "Añadir parada",
+    "Delete stop" : "Borrar parada",
+    "Without photos (build from places)" : "Sin fotos (crear desde lugares)",
+    "Choose a place (optional)" : "Elige un lugar (opcional)",
+    "Date (optional)" : "Fecha (opcional)",
+    "No stops or photos yet" : "Aún no hay paradas ni fotos",
+    "Add stops from your places to build this trip." : "Añade paradas desde tus lugares para montar este viaje.",
+    "Could not load your places" : "No se pudieron cargar tus lugares",
+    "Could not add the stop" : "No se pudo añadir la parada"
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

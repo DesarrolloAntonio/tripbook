@@ -268,6 +268,7 @@ describe('TripView', () => {
 		vi.mocked(deleteTrip).mockResolvedValue({ id: 'trip-1', version: 3 })
 		const { wrapper, router } = await mountTrip()
 
+		expect(wrapper.text()).toContain('No stops or photos yet')
 		await wrapper.get('h2').trigger('click')
 		await flushPromises()
 

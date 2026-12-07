@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import type { CreateStopFields } from '../api/types.ts'
+
 import { showInfo, showSuccess } from '@nextcloud/dialogs'
 import { ref } from 'vue'
 import { albumFileIds } from '../api/albums.ts'
@@ -14,6 +16,7 @@ import { useTripsStore } from '../stores/trips.ts'
 export function useTripActions() {
 	const trips = useTripsStore()
 	const importing = ref(false)
+	const addingStop = ref(false)
 
 	async function setCover(photoId: string): Promise<void> {
 		try {
@@ -81,13 +84,28 @@ export function useTripActions() {
 		}
 	}
 
+	async function addStop(fields: CreateStopFields): Promise<boolean> {
+		addingStop.value = true
+		try {
+			await trips.addStop(fields)
+			return true
+		} catch (error) {
+			reportError(t('tripbook', 'Could not add the stop'), error)
+			return false
+		} finally {
+			addingStop.value = false
+		}
+	}
+
 	return {
 		importing,
+		addingStop,
 		setCover,
 		hidePhoto,
 		restorePhoto,
 		addNewPhotos,
 		saveNotes,
 		saveDayNote,
+		addStop,
 	}
 }

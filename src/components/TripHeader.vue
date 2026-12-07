@@ -12,6 +12,7 @@ import NcActions from '@nextcloud/vue/components/NcActions'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import HiddenIcon from 'vue-material-design-icons/EyeOffOutline.vue'
 import AddPhotosIcon from 'vue-material-design-icons/ImagePlusOutline.vue'
+import AddStopIcon from 'vue-material-design-icons/MapMarkerPlusOutline.vue'
 import DeleteIcon from 'vue-material-design-icons/TrashCanOutline.vue'
 import InlineEditableText from './InlineEditableText.vue'
 import { tripPhotoPreviewUrl } from '../api/trips.ts'
@@ -30,6 +31,7 @@ const props = defineProps<{
 const emit = defineEmits<{
 	rename: [name: string]
 	delete: []
+	addStop: []
 	addNewPhotos: []
 	openHidden: []
 }>()
@@ -90,6 +92,12 @@ function rename(name: string): void {
 				</p>
 			</div>
 			<NcActions forceMenu :aria-label="t('tripbook', 'Trip actions')">
+				<NcActionButton closeAfterClick @click="emit('addStop')">
+					<template #icon>
+						<AddStopIcon :size="ICON_SIZE" />
+					</template>
+					{{ t('tripbook', 'Add stop') }}
+				</NcActionButton>
 				<NcActionButton
 					v-if="props.trip.source"
 					:disabled="props.importing"

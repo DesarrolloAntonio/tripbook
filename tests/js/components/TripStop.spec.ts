@@ -106,12 +106,20 @@ describe('TripStop', () => {
 	it('offers only the merges that there are', async () => {
 		const first = mountStop(before, null, geysir)
 		await openMenu(first)
-		expect(menuEntries()).toEqual(['Add note', 'Save as place', 'Merge with the next stop'])
+		expect(menuEntries()).toEqual(['Add note', 'Save as place', 'Merge with the next stop', 'Delete stop'])
 		first.unmount()
 
 		const alone = mountStop(geysir)
 		await openMenu(alone)
-		expect(menuEntries()).toEqual(['Add note', 'Save as place'])
+		expect(menuEntries()).toEqual(['Add note', 'Save as place', 'Delete stop'])
+	})
+
+	it('deletes a stop from its menu', async () => {
+		const wrapper = mountStop(geysir)
+		await chooseInMenu(wrapper, 'Delete stop')
+
+		expect(wrapper.emitted('delete')).toEqual([[]])
+		wrapper.unmount()
 	})
 
 	it('edits a stop note from its menu', async () => {

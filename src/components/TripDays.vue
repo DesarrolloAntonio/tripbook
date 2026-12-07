@@ -38,6 +38,7 @@ const emit = defineEmits<{
 	saveStopNote: [stopId: string, note: string | null]
 	saveDayNote: [date: string, note: string | null]
 	mergeStops: [stopId: string, intoId: string]
+	deleteStop: [stopId: string]
 	decidePlace: [decision: StopPlaceDecision]
 	saveAsPlace: [stopId: string]
 }>()
@@ -144,6 +145,7 @@ defineExpose({ revealStop, unfold })
 							@rename="emit('renameStop', stop.stop.id, $event)"
 							@saveNote="emit('saveStopNote', stop.stop.id, $event)"
 							@merge="(stopId, intoId) => emit('mergeStops', stopId, intoId)"
+							@delete="emit('deleteStop', stop.stop.id)"
 							@decidePlace="emit('decidePlace', $event)"
 							@saveAsPlace="emit('saveAsPlace', stop.stop.id)" />
 					</template>

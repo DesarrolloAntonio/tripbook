@@ -15,6 +15,7 @@ import UnlinkIcon from 'vue-material-design-icons/MapMarkerOffOutline.vue'
 import SaveAsPlaceIcon from 'vue-material-design-icons/MapMarkerPlusOutline.vue'
 import SuggestIcon from 'vue-material-design-icons/MapMarkerQuestionOutline.vue'
 import NoteIcon from 'vue-material-design-icons/PencilOutline.vue'
+import DeleteIcon from 'vue-material-design-icons/TrashCanOutline.vue'
 import InlineEditableText from './InlineEditableText.vue'
 import MarkdownNote from './MarkdownNote.vue'
 import StopPlace from './StopPlace.vue'
@@ -46,9 +47,21 @@ const emit = defineEmits<{
 	decidePlace: [decision: StopPlaceDecision]
 	/** The stop becomes a new place of the user. */
 	saveAsPlace: []
+	/** Removes the stop; its photos stay in the trip. */
+	delete: []
 }>()
 
 const noteEditor = ref<InstanceType<typeof MarkdownNote> | null>(null)
+
+const heading = computed(() => {
+	if (props.stop.stop.name !== null) {
+		return props.stop.stop.name
+	}
+	if (props.place?.kind === 'confirmed') {
+		return props.place.place.name
+	}
+	return stopTitle(props.stop)
+})
 
 /** "10:05 AM – 11:30 AM · 12 photos"; without the times when no photo has one, null without photos. */
 const details = computed(() => {
@@ -83,7 +96,7 @@ function rename(text: string): void {
 			<span class="trip-stop__number" aria-hidden="true">{{ props.stop.number }}</span>
 			<div class="trip-stop__text">
 				<InlineEditableText :value="props.stop.stop.name ?? ''" :label="t('tripbook', 'Name of the stop')" @save="rename">
-					<h4>{{ stopTitle(props.stop) }}</h4>
+					<h4>{{ heading }}</h4>
 				</InlineEditableText>
 				<p v-if="details" class="trip-stop__details">
 					{{ details }}
@@ -125,6 +138,12 @@ function rename(text: string): void {
 						<MergeIcon :size="ICON_SIZE" />
 					</template>
 					{{ t('tripbook', 'Merge with the next stop') }}
+				</NcActionButton>
+				<NcActionButton closeAfterClick @click="emit('delete')">
+					<template #icon>
+						<DeleteIcon :size="ICON_SIZE" />
+					</template>
+					{{ t('tripbook', 'Delete stop') }}
 				</NcActionButton>
 			</NcActions>
 		</header>

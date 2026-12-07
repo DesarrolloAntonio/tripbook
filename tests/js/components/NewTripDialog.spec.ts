@@ -144,4 +144,18 @@ describe('NewTripDialog', () => {
 
 		expect(importPhotos).toHaveBeenCalledWith('trip-9', { folderId: 77 })
 	})
+
+	it('creates a trip without photos to build by hand from places', async () => {
+		const { router } = await mountDialog()
+		await typeName('Summer Plan')
+		await chooseRadio('Without photos (build from places)')
+
+		expect(buttonNamed('Create trip').disabled).toBe(false)
+		buttonNamed('Create trip').click()
+		await flushPromises()
+
+		expect(createTrip).toHaveBeenCalledWith({ name: 'Summer Plan' })
+		expect(importPhotos).not.toHaveBeenCalled()
+		await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/trip/trip-9'), { timeout: 10_000 })
+	})
 })
