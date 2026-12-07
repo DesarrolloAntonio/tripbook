@@ -90,9 +90,14 @@ export const useTripsStore = defineStore('trips', () => {
 			}
 			return api.renameStop(stopId, name, latest.version)
 		})
-		if (current.value?.id === renamed.tripId) {
-			current.value = withStops(current.value, [renamed])
-			void nameStops(renamed.tripId)
+		showStop(renamed)
+		void nameStops(renamed.tripId)
+	}
+
+	/** Shows a stop of the open trip as the server has it now. */
+	function showStop(stop: Stop): void {
+		if (current.value?.id === stop.tripId) {
+			current.value = withStops(current.value, [stop])
 		}
 	}
 
@@ -156,5 +161,5 @@ export const useTripsStore = defineStore('trips', () => {
 		}
 	}
 
-	return { items, current, route, load, open, create, rename, remove, renameStop, mergeStops, splitStop, movePhoto }
+	return { items, current, route, load, open, create, rename, remove, renameStop, mergeStops, splitStop, movePhoto, showStop }
 })

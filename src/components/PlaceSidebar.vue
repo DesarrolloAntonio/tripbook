@@ -14,6 +14,7 @@ import PlaceButtons from './PlaceButtons.vue'
 import PlaceDetails from './PlaceDetails.vue'
 import PlaceFacts from './PlaceFacts.vue'
 import PlaceHero from './PlaceHero.vue'
+import PlaceVisits from './PlaceVisits.vue'
 import { usePlaceSidebar } from '../composables/usePlaceSidebar.ts'
 import { t } from '../l10n.ts'
 
@@ -48,6 +49,7 @@ const confirmingDelete = ref(false)
 					:travel="travel"
 					@update:status="save({ status: $event })"
 					@update:rating="save({ rating: $event })" />
+				<PlaceVisits :placeId="place.id" />
 				<PlaceButtons :place="place" />
 			</div>
 		</template>

@@ -15,6 +15,7 @@ use PHPUnit\Framework\TestCase;
 final class StopValidatorTest extends TestCase {
 	private const string TRIP_ID = '01a23c46-e584-73dd-a756-17d9fd8b4787';
 	private const string OTHER_TRIP_ID = '01a23c46-e584-73dd-a756-17d9fd8b4788';
+	private const string PLACE_ID = '019a0000-0000-7000-8000-0000000000aa';
 
 	/**
 	 * @param array<string, mixed> $fields
@@ -35,10 +36,17 @@ final class StopValidatorTest extends TestCase {
 		return $stop;
 	}
 
+	private function linkedStop(): Stop {
+		$stop = $this->stop();
+		$stop->placeId = self::PLACE_ID;
+		$stop->match = 'confirmed';
+		return $stop;
+	}
+
 	public function testANewStopNeedsItsTripAndMayComeWithoutAName(): void {
 		$this->assertSame(['tripId' => 'required'], $this->errors(['name' => 'Geysir']));
 		$this->assertSame(['tripId' => self::TRIP_ID], (new StopValidator())->validate(['tripId' => self::TRIP_ID], null));
-		$this->assertSame(['name' => null], (new StopValidator())->defaults());
+		$this->assertSame(['name' => null, 'placeId' => null, 'match' => null], (new StopValidator())->defaults());
 	}
 
 	public function testTheTripIsAUuidAndNeverChanges(): void {
@@ -55,6 +63,24 @@ final class StopValidatorTest extends TestCase {
 		$this->assertSame(['name' => 'must be null or 1-255 characters'], $this->errors(['name' => '   '], $this->stop()));
 		$this->assertSame(['name' => 'must be null or 1-255 characters'], $this->errors(['name' => str_repeat('a', 256)], $this->stop()));
 		$this->assertSame(['name' => 'must be null or 1-255 characters'], $this->errors(['name' => 7], $this->stop()));
+	}
+
+	public function testThePlaceAndWhatTheUserDecidedAboutItComeTogether(): void {
+		$validator = new StopValidator();
+		$linked = ['placeId' => self::PLACE_ID, 'match' => 'confirmed'];
+
+		$this->assertSame($linked, $validator->validate($linked, $this->stop()));
+		$this->assertSame(['placeId' => self::PLACE_ID, 'match' => 'rejected'], $validator->validate(['placeId' => self::PLACE_ID, 'match' => 'rejected'], $this->stop()));
+		$this->assertSame(['placeId' => null, 'match' => null], $validator->validate(['placeId' => null, 'match' => null], $this->linkedStop()));
+		$both = 'placeId and match must be both set or both null';
+		$this->assertSame(['placeId' => $both, 'match' => $both], $this->errors(['placeId' => self::PLACE_ID], $this->stop()));
+		$this->assertSame(['placeId' => $both, 'match' => $both], $this->errors(['match' => null], $this->linkedStop()));
+		$this->assertSame([], $this->errors(['match' => 'rejected'], $this->linkedStop()));
+	}
+
+	public function testThePlaceIsAUuidAndTheDecisionOneOfTwo(): void {
+		$this->assertSame(['placeId' => 'must be null or a lowercase UUID v7'], $this->errors(['placeId' => 'geysir', 'match' => 'confirmed'], $this->stop()));
+		$this->assertSame(['match' => 'must be null, confirmed or rejected'], $this->errors(['placeId' => self::PLACE_ID, 'match' => 'suggested'], $this->stop()));
 	}
 
 	public function testUnknownFieldsAreRejected(): void {

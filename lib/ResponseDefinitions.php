@@ -160,6 +160,8 @@ namespace OCA\Tripbook;
  *     updatedAt: string,
  *     tripId: string,
  *     name: ?string,
+ *     placeId: ?string,
+ *     match: ?string,
  * }
  *
  * @psalm-type TripbookTrip = TripbookSyncTrip&array{
@@ -176,6 +178,23 @@ namespace OCA\Tripbook;
  * @psalm-type TripbookRouteSegment = array{
  *     kind: string,
  *     coordinates: list<list<float>>,
+ * }
+ *
+ * @psalm-type TripbookPlaceVisit = array{
+ *     tripId: string,
+ *     tripName: string,
+ *     stopId: string,
+ *     date: ?string,
+ * }
+ *
+ * @psalm-type TripbookStopPlace = array{
+ *     stop: TripbookSyncStop,
+ *     place: TripbookSyncPlace,
+ * }
+ *
+ * @psalm-type TripbookTripPlaces = array{
+ *     places: list<TripbookSyncPlace>,
+ *     suggestions: list<array{stopId: string, placeId: string}>,
  * }
  *
  * @psalm-type TripbookTripRoute = array{
@@ -206,6 +225,7 @@ namespace OCA\Tripbook;
  * @psalm-type TripbookSyncSettings = array{
  *     home: ?array{lat: float, lon: float, label: ?string},
  *     photoFolder: string,
+ *     matchRadiusM: int,
  *     version: int,
  * }
  *

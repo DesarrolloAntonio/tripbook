@@ -46,18 +46,32 @@ final class TripPhotos {
 
 	/** @throws NotFound unknown, deleted or other user's photo, file gone, or no preview */
 	public function preview(string $userId, string $photoId, int $width, int $height): ISimpleFile {
-		$photo = $this->photos->findOwned($userId, $photoId);
-		if ($photo === null || $photo->deleted) {
-			throw new NotFound('Trip photo ' . $photoId . ' not found');
-		}
+		$file = $this->file($userId, $photoId);
 		try {
-			$file = $this->rootFolder->getUserFolder($userId)->getFirstNodeById($photo->fileId);
-			if (!$file instanceof File || !$this->preview->isAvailable($file)) {
+			if (!$this->preview->isAvailable($file)) {
 				throw new NotFound('Trip photo ' . $photoId . ' has no file to preview');
 			}
 			return $this->preview->getPreview($file, $width, $height, false, IPreview::MODE_FILL);
 		} catch (NotFoundException|NotPermittedException $e) {
 			throw new NotFound('No preview for trip photo ' . $photoId, 0, $e);
 		}
+	}
+
+	/**
+	 * The file in the user's Files that the photo shows.
+	 *
+	 * @throws NotFound unknown, deleted or other user's photo, or its file is gone
+	 */
+	public function file(string $userId, string $photoId): File {
+		$photo = $this->photos->findOwned($userId, $photoId);
+		if ($photo === null || $photo->deleted) {
+			throw new NotFound('Trip photo ' . $photoId . ' not found');
+		}
+		try {
+			$file = $this->rootFolder->getUserFolder($userId)->getFirstNodeById($photo->fileId);
+		} catch (NotFoundException|NotPermittedException $e) {
+			throw new NotFound('The file of trip photo ' . $photoId . ' cannot be reached', 0, $e);
+		}
+		return $file instanceof File ? $file : throw new NotFound('Trip photo ' . $photoId . ' has no file');
 	}
 }

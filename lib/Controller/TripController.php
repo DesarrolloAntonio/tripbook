@@ -20,6 +20,7 @@ use OCA\Tripbook\Service\StopNames;
 use OCA\Tripbook\Service\StopPositions;
 use OCA\Tripbook\Service\TripDetails;
 use OCA\Tripbook\Service\TripPhotoImporter;
+use OCA\Tripbook\Service\TripPlaces;
 use OCA\Tripbook\Service\TripRoute;
 use OCA\Tripbook\Service\TripStops;
 use OCA\Tripbook\Sync\EntityType;
@@ -48,6 +49,7 @@ use OCP\L10N\IFactory;
  * @psalm-import-type TripbookSyncStop from ResponseDefinitions
  * @psalm-import-type TripbookStopNaming from ResponseDefinitions
  * @psalm-import-type TripbookTripRoute from ResponseDefinitions
+ * @psalm-import-type TripbookTripPlaces from ResponseDefinitions
  * @psalm-import-type TripbookTripImport from ResponseDefinitions
  * @psalm-import-type TripbookDeleted from ResponseDefinitions
  * @psalm-import-type TripbookError from ResponseDefinitions
@@ -69,6 +71,7 @@ final class TripController extends OCSController {
 		private readonly TripStops $tripStops,
 		private readonly StopNames $stopNames,
 		private readonly TripRoute $tripRoute,
+		private readonly TripPlaces $tripPlaces,
 		private readonly IFactory $l10nFactory,
 		private readonly TripPhotoImporter $importer,
 	) {
@@ -305,5 +308,26 @@ final class TripController extends OCSController {
 			return RestEntities::notFound();
 		}
 		return new DataResponse($this->tripRoute->between(StopPositions::of($this->tripPhotoRepository->findLiveByTrip($userId, $id))));
+	}
+
+	/**
+	 * Get the places of a trip
+	 *
+	 * The places of the user that the stops of the trip were at, and a suggestion for each stop
+	 * that the user decided nothing about: the nearest place with coordinates within the
+	 * `matchRadiusM` of the settings. A suggestion is never stored: accept it with
+	 * `POST /stops/{id}/place`, or reject it by updating the stop.
+	 *
+	 * @param string $id Trip id
+	 * @return DataResponse<Http::STATUS_OK, TripbookTripPlaces, array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 *
+	 * 200: `places`: the confirmed and the suggested places, each once; `suggestions`: the suggested place of each stop that has one
+	 * 404: Unknown, deleted or other user's trip
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/trips/{id}/places')]
+	public function places(string $id): DataResponse {
+		$places = $this->tripPlaces->of($this->currentUser->id(), $id);
+		return $places === null ? RestEntities::notFound() : new DataResponse($places);
 	}
 }

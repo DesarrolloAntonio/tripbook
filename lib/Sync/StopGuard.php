@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Sync;
 
+use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Db\SyncEntity;
 use OCA\Tripbook\Db\TripRepository;
 
@@ -17,15 +18,18 @@ final class StopGuard implements MutationGuard {
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		private readonly TripRepository $trips,
+		private readonly PlaceRepository $places,
 	) {
 	}
 
 	#[\Override]
 	public function check(string $userId, string $id, array $fields, ?SyncEntity $current): ?ApplyResult {
-		if ($current !== null) {
-			return null;
-		}
-		$trip = $this->trips->findOwned($userId, (string)($fields['tripId'] ?? ''));
-		return $trip === null || $trip->deleted ? ApplyResult::rejected(ApplyResult::REASON_NOT_FOUND) : null;
+		$known = ($current !== null || $this->isLive($this->trips->findOwned($userId, (string)($fields['tripId'] ?? ''))))
+			&& (($fields['placeId'] ?? null) === null || $this->isLive($this->places->findOwned($userId, (string)$fields['placeId'])));
+		return $known ? null : ApplyResult::rejected(ApplyResult::REASON_NOT_FOUND);
+	}
+
+	private function isLive(?SyncEntity $row): bool {
+		return $row !== null && !$row->deleted;
 	}
 }

@@ -10,10 +10,12 @@ namespace OCA\Tripbook\Controller;
 use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\Db\PlaceFilter;
 use OCA\Tripbook\Db\PlaceRepository;
+use OCA\Tripbook\Exception\NotFound;
 use OCA\Tripbook\ResponseDefinitions;
 use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\PlaceListing;
 use OCA\Tripbook\Service\RestEntities;
+use OCA\Tripbook\Service\StopVisits;
 use OCA\Tripbook\Sync\EntityType;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
@@ -35,6 +37,7 @@ use OCP\IRequest;
  * @psalm-import-type TripbookSyncPlace from ResponseDefinitions
  * @psalm-import-type TripbookPlaceListItem from ResponseDefinitions
  * @psalm-import-type TripbookDeleted from ResponseDefinitions
+ * @psalm-import-type TripbookPlaceVisit from ResponseDefinitions
  * @psalm-import-type TripbookError from ResponseDefinitions
  *
  * @psalm-suppress UnusedClass routed by the framework (#[ApiRoute])
@@ -49,6 +52,7 @@ final class PlaceController extends OCSController {
 		private readonly CurrentUser $currentUser,
 		private readonly PlaceRepository $places,
 		private readonly PlaceListing $listing,
+		private readonly StopVisits $visits,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -165,5 +169,28 @@ final class PlaceController extends OCSController {
 	public function destroy(string $id): DataResponse {
 		/** @var DataResponse<Http::STATUS_OK, TripbookDeleted, array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}> */
 		return $this->rest->delete(EntityType::Place->value, $this->places, $id);
+	}
+
+	/**
+	 * List the visits to a place
+	 *
+	 * The stops of the user's trips that were at the place (`match: "confirmed"`), the latest
+	 * first. `date` is the local date of the first visible photo of the stop, `null` when none
+	 * has a date; those come last.
+	 *
+	 * @param string $id Place id
+	 * @return DataResponse<Http::STATUS_OK, list<TripbookPlaceVisit>, array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 *
+	 * 200: The visits
+	 * 404: Unknown, deleted or other user's place
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/places/{id}/visits')]
+	public function visits(string $id): DataResponse {
+		try {
+			return new DataResponse($this->visits->of($this->currentUser->id(), $id));
+		} catch (NotFound) {
+			return RestEntities::notFound();
+		}
 	}
 }

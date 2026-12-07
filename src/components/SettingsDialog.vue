@@ -20,7 +20,9 @@ import { useUiStore } from '../stores/ui.ts'
 
 const ui = useUiStore()
 const { config } = useSettingsStore()
-const { loading, saving, home, photoFolder, homeChanged, photoFolderChanged, photoFolderMessage, load, chooseHome, pickHome, clearHome, saveHome, savePhotoFolder } = useSettingsForm()
+const form = useSettingsForm()
+const { loading, saving, home, photoFolder, homeChanged, photoFolderChanged, photoFolderMessage, load, chooseHome, pickHome, clearHome, saveHome, savePhotoFolder } = form
+const { matchRadius, matchRadiusChanged, matchRadiusMessage, saveMatchRadius } = form
 
 onMounted(load)
 </script>
@@ -67,6 +69,27 @@ onMounted(load)
 					variant="primary"
 					:disabled="saving || !photoFolderChanged || photoFolderMessage !== null">
 					{{ t('tripbook', 'Save folder') }}
+				</NcButton>
+			</form>
+		</NcAppSettingsSection>
+
+		<NcAppSettingsSection id="trips" :name="t('tripbook', 'Trips')">
+			<NcLoadingIcon v-if="loading" :size="32" />
+			<form v-else class="settings-section" @submit.prevent="saveMatchRadius">
+				<p class="settings-section__hint">
+					{{ t('tripbook', 'A stop of a trip asks whether you were at one of your places when the place is this near.') }}
+				</p>
+				<NcTextField
+					v-model="matchRadius"
+					type="number"
+					:label="t('tripbook', 'Distance in metres')"
+					:error="matchRadiusMessage !== null"
+					:helperText="matchRadiusMessage ?? ''" />
+				<NcButton
+					type="submit"
+					variant="primary"
+					:disabled="saving || !matchRadiusChanged || matchRadiusMessage !== null">
+					{{ t('tripbook', 'Save distance') }}
 				</NcButton>
 			</form>
 		</NcAppSettingsSection>

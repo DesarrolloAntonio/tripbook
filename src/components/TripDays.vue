@@ -4,6 +4,8 @@
 -->
 
 <script setup lang="ts">
+import type { TripPlaces } from '../api/types.ts'
+import type { StopPlaceDecision } from '../models/stopPlaces.ts'
 import type { TripStop as Stop, StopDay } from '../models/tripStops.ts'
 
 import { computed } from 'vue'
@@ -11,10 +13,13 @@ import TripLeg from './TripLeg.vue'
 import TripPhotoGrid from './TripPhotoGrid.vue'
 import TripStop from './TripStop.vue'
 import { t } from '../l10n.ts'
+import { placeOfStop } from '../models/stopPlaces.ts'
 import { dayNumber, formatDay } from '../utils/formatTripDates.ts'
 
 const props = defineProps<{
 	days: StopDay[]
+	/** The places the stops were at or probably were at; null while they are not known. */
+	places: TripPlaces | null
 }>()
 
 const emit = defineEmits<{
@@ -23,6 +28,8 @@ const emit = defineEmits<{
 	missing: []
 	renameStop: [stopId: string, name: string | null]
 	mergeStops: [stopId: string, intoId: string]
+	decidePlace: [decision: StopPlaceDecision]
+	saveAsPlace: [stopId: string]
 }>()
 
 /** Every stop of the trip in the order visited: the neighbours of a stop may be in another day. */
@@ -52,10 +59,13 @@ function heading(day: StopDay): string {
 						:stop="stop"
 						:previous="neighbour(stop, -1)"
 						:next="neighbour(stop, 1)"
+						:place="placeOfStop(stop.stop, props.places)"
 						@open="emit('open', $event)"
 						@missing="emit('missing')"
 						@rename="emit('renameStop', stop.stop.id, $event)"
-						@merge="(stopId, intoId) => emit('mergeStops', stopId, intoId)" />
+						@merge="(stopId, intoId) => emit('mergeStops', stopId, intoId)"
+						@decidePlace="emit('decidePlace', $event)"
+						@saveAsPlace="emit('saveAsPlace', stop.stop.id)" />
 				</template>
 			</div>
 			<div v-if="day.loose.length > 0">

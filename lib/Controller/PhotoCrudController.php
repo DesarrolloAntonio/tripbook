@@ -21,6 +21,7 @@ use OCA\Tripbook\Service\CommonsImporter;
 use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\PhotoService;
 use OCA\Tripbook\Service\RestEntities;
+use OCA\Tripbook\Service\TripPhotoCopier;
 use OCA\Tripbook\Sync\EntityType;
 use OCA\Tripbook\Sync\Serializer;
 use OCP\AppFramework\Http;
@@ -56,6 +57,7 @@ final class PhotoCrudController extends OCSController {
 		private readonly PlaceRepository $places,
 		private readonly CommonsImporter $importer,
 		private readonly PhotoService $photoService,
+		private readonly TripPhotoCopier $copier,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -148,6 +150,42 @@ final class PhotoCrudController extends OCSController {
 			return RestEntities::error(Http::STATUS_REQUEST_ENTITY_TOO_LARGE, ['fullUrl' => 'must be at most ' . PhotoService::MAX_BYTES . ' bytes']);
 		} catch (UpstreamFailed) {
 			return RestEntities::error(Http::STATUS_BAD_GATEWAY, ['fullUrl' => 'could not be downloaded']);
+		} catch (QuotaExceeded|FileLocked $e) {
+			return RestEntities::fileNotWritable($e);
+		}
+		/** @var TripbookSyncPhoto $data Serializer rows have the documented shape */
+		$data = $this->photoService->toArray($photo);
+		return new DataResponse($data, Http::STATUS_CREATED, ['ETag' => '"' . $photo->version . '"']);
+	}
+
+	/**
+	 * Add a photo of a trip to a place
+	 *
+	 * The place gets a copy of the image as its last photo. The file of the trip photo stays
+	 * where it is, unchanged.
+	 *
+	 * @param string $place Place id
+	 * @param string $tripPhotoId The trip photo to copy
+	 * @return DataResponse<Http::STATUS_CREATED, TripbookSyncPhoto, array{ETag: string}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_REQUEST_ENTITY_TOO_LARGE|Http::STATUS_LOCKED|Http::STATUS_INSUFFICIENT_STORAGE, TripbookError, array{}>
+	 *
+	 * 201: Added; the photo with its content, `ETag` is its version
+	 * 400: The file is not a JPEG, PNG, WebP or HEIC image
+	 * 404: Unknown, deleted or other user's place or trip photo, or the file is gone from Files
+	 * 413: The file is larger than 25 MB
+	 * 423: The photo's file is locked; try again later
+	 * 507: The user's storage is full
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/places/{place}/photos/from-trip')]
+	public function fromTrip(string $place, string $tripPhotoId = ''): DataResponse {
+		try {
+			$photo = $this->copier->copy($this->currentUser->id(), $place, $tripPhotoId);
+		} catch (ValidationFailed $e) {
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, $e->errors);
+		} catch (NotFound) {
+			return RestEntities::notFound();
+		} catch (TooLarge) {
+			return RestEntities::error(Http::STATUS_REQUEST_ENTITY_TOO_LARGE, ['tripPhotoId' => 'must be at most ' . PhotoService::MAX_BYTES . ' bytes']);
 		} catch (QuotaExceeded|FileLocked $e) {
 			return RestEntities::fileNotWritable($e);
 		}

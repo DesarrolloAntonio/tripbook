@@ -59,9 +59,10 @@ final class SettingsController extends OCSController {
 	/**
 	 * Change the settings
 	 *
-	 * The body is a JSON object with any of `home` (`{lat, lon, label}` or `null` to clear it)
-	 * and `photoFolder` (a relative folder path in the user's files; existing photos are not
-	 * moved). Settings not sent stay as they are. A request that changes something takes a new
+	 * The body is a JSON object with any of `home` (`{lat, lon, label}` or `null` to clear it),
+	 * `photoFolder` (a relative folder path in the user's files; existing photos are not
+	 * moved) and `matchRadiusM` (50 to 5000: how many metres from a stop of a trip a place may
+	 * be to be suggested as its place). Settings not sent stay as they are. A request that changes something takes a new
 	 * sync version.
 	 *
 	 * @return DataResponse<Http::STATUS_OK, TripbookSyncSettings, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, TripbookError, array{}>

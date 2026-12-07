@@ -133,6 +133,112 @@ final class TripControllerTest extends OcsHttpTestCase {
 		$this->assertSame(404, $this->request('GET', $path, null, [], $this->otherUserId)['status']);
 	}
 
+	/** @return array{string, list<string>} the trip id, and the ids of its stops in the order visited: one at Geysir, one at Gullfoss */
+	private function tripWithTwoStops(): array {
+		$trip = $this->createTrip();
+		TripPhotoRows::insert($this->userId, (string)$trip['id'], 42, '2026-08-12T10:00:00', 64.3104, -20.3024);
+		TripPhotoRows::insert($this->userId, (string)$trip['id'], 43, '2026-08-12T15:00:00', 64.3271, -20.1199);
+		$grouped = $this->request('POST', '/trips/' . $trip['id'] . '/stops/group');
+		$this->assertSame(200, $grouped['status'], json_encode($grouped['data']));
+		/** @var list<array{stopId: string}> $photos */
+		$photos = $grouped['data']['photos'];
+		return [(string)$trip['id'], array_column($photos, 'stopId')];
+	}
+
+	/** @return array<string, mixed> */
+	private function createPlace(string $name, float $latitude, float $longitude): array {
+		$created = $this->request('POST', '/places', ['name' => $name, 'latitude' => $latitude, 'longitude' => $longitude]);
+		$this->assertSame(201, $created['status'], json_encode($created['data']));
+		/** @var array<string, mixed> */
+		return $created['data'];
+	}
+
+	public function testThePlaceNearAStopIsSuggestedForItUntilTheUserDecides(): void {
+		[$tripId, [$geysir, $gullfoss]] = $this->tripWithTwoStops();
+		$near = $this->createPlace('Geysir', 64.3110, -20.3020);
+		$this->createPlace('Reykjavik', 64.1466, -21.9426);
+		$path = '/trips/' . $tripId . '/places';
+
+		$places = $this->request('GET', $path);
+
+		$this->assertSame(200, $places['status'], json_encode($places['data']));
+		$this->assertSame([['stopId' => $geysir, 'placeId' => $near['id']]], $places['data']['suggestions']);
+		$this->assertSame([$near['id']], array_column($places['data']['places'], 'id'));
+		$this->assertSame(404, $this->request('GET', $path, null, [], $this->otherUserId)['status']);
+
+		$stop = $this->request('GET', '/trips/' . $tripId)['data']['stops'][0];
+		$this->request('PUT', '/stops/' . $geysir, ['placeId' => $near['id'], 'match' => 'rejected'], ['If-Match: "' . $stop['version'] . '"']);
+		$this->assertSame(['places' => [], 'suggestions' => []], $this->request('GET', $path)['data']);
+		$this->assertNotSame($geysir, $gullfoss);
+	}
+
+	public function testThePlacesTheStopsWereAtComeWithTheSuggestedOnesEachOnce(): void {
+		[$tripId, [$geysir, $gullfoss]] = $this->tripWithTwoStops();
+		$confirmed = $this->createPlace('Geysir', 64.3110, -20.3020);
+		$suggested = $this->createPlace('Gullfoss', 64.3275, -20.1210);
+		$stops = array_column($this->request('GET', '/trips/' . $tripId)['data']['stops'], 'version', 'id');
+		$linked = $this->request('PUT', '/stops/' . $geysir, ['placeId' => $confirmed['id'], 'match' => 'confirmed'], ['If-Match: "' . $stops[$geysir] . '"']);
+		$this->assertSame(200, $linked['status'], json_encode($linked['data']));
+
+		$places = $this->request('GET', '/trips/' . $tripId . '/places')['data'];
+
+		$this->assertSame([['stopId' => $gullfoss, 'placeId' => $suggested['id']]], $places['suggestions']);
+		$this->assertEqualsCanonicalizing([$confirmed['id'], $suggested['id']], array_column($places['places'], 'id'));
+	}
+
+	public function testThePlaceIsLookedForWithinTheRadiusOfTheSettings(): void {
+		[$tripId] = $this->tripWithTwoStops();
+		// About 430 m north of the first stop.
+		$this->createPlace('Car park', 64.3143, -20.3024);
+		$path = '/trips/' . $tripId . '/places';
+
+		$this->assertSame([], $this->request('GET', $path)['data']['suggestions']);
+		$this->request('PUT', '/settings', ['matchRadiusM' => 500]);
+		$this->assertCount(1, $this->request('GET', $path)['data']['suggestions']);
+	}
+
+	/** @return array{string, int} the id of a trip photo and of the file it shows */
+	private function importedPhoto(): array {
+		$trip = $this->createTrip();
+		$fileId = $this->upload('day1-geotagged.jpg');
+		$imported = $this->request('POST', '/trips/' . $trip['id'] . '/photos', ['fileIds' => [$fileId]]);
+		$this->assertSame(200, $imported['status'], json_encode($imported['data']));
+		return [(string)$this->request('GET', '/trips/' . $trip['id'])['data']['photos'][0]['id'], $fileId];
+	}
+
+	public function testAPhotoOfATripIsCopiedToAPlaceAndItsFileIsLeftAlone(): void {
+		[$tripPhotoId, $fileId] = $this->importedPhoto();
+		$place = $this->createPlace('Old Harbour', 64.15, -21.94);
+		$file = $this->folder()->getFirstNodeById($fileId);
+		$before = [$file?->getPath(), $file?->getMTime(), $file?->getSize()];
+
+		$added = $this->request('POST', '/places/' . $place['id'] . '/photos/from-trip', ['tripPhotoId' => $tripPhotoId]);
+
+		$this->assertSame(201, $added['status'], json_encode($added['data']));
+		$this->assertSame([$place['id'], 0], [$added['data']['placeId'], $added['data']['position']]);
+		$this->assertNotSame($fileId, $added['data']['fileId']);
+		$this->assertNotNull($added['data']['fileId']);
+		$file = $this->folder()->getFirstNodeById($fileId);
+		$this->assertSame($before, [$file?->getPath(), $file?->getMTime(), $file?->getSize()]);
+		$this->assertSame([$added['data']['id']], array_column($this->request('GET', '/places/' . $place['id'] . '/photos')['data'], 'id'));
+	}
+
+	public function testOnlyAnImageTheUserStillHasIsCopiedAndOnlyToTheirOwnPlace(): void {
+		[$tripPhotoId, $fileId] = $this->importedPhoto();
+		$place = $this->createPlace('Old Harbour', 64.15, -21.94);
+		$path = '/places/' . $place['id'] . '/photos/from-trip';
+		$trip = $this->createTrip('Notes');
+		$text = TripPhotoRows::insert($this->userId, (string)$trip['id'], $this->folder()->newFile('notes.txt', 'Ring road')->getId());
+
+		$this->assertSame(400, $this->request('POST', $path, ['tripPhotoId' => $text])['status']);
+		$this->assertSame(404, $this->request('POST', $path, ['tripPhotoId' => Uuid::v7()])['status']);
+		$this->assertSame(404, $this->request('POST', '/places/' . Uuid::v7() . '/photos/from-trip', ['tripPhotoId' => $tripPhotoId])['status']);
+		$this->assertSame(404, $this->request('POST', $path, ['tripPhotoId' => $tripPhotoId], [], $this->otherUserId)['status']);
+		$this->folder()->getFirstNodeById($fileId)?->delete();
+		$this->assertSame(404, $this->request('POST', $path, ['tripPhotoId' => $tripPhotoId])['status']);
+		$this->assertSame([], $this->request('GET', '/places/' . $place['id'] . '/photos')['data']);
+	}
+
 	public function testImportingAFolder(): void {
 		$trip = $this->createTrip();
 		$this->upload('day1-geotagged.jpg');

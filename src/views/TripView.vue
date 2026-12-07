@@ -17,6 +17,7 @@ import TripFigures from '../components/TripFigures.vue'
 import TripHeader from '../components/TripHeader.vue'
 import TripMap from '../components/TripMap.vue'
 import TripPhotoMoves from '../components/TripPhotoMoves.vue'
+import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
 import { useStopEditing } from '../composables/useStopEditing.ts'
 import { useTripStops } from '../composables/useTripStops.ts'
 import { t } from '../l10n.ts'
@@ -25,6 +26,7 @@ import { photoMoves } from '../models/tripStops.ts'
 import { reportError } from '../reportError.ts'
 import { RouteName } from '../routeNames.ts'
 import { useSettingsStore } from '../stores/settings.ts'
+import { useTripPlacesStore } from '../stores/tripPlaces.ts'
 import { useTripsStore } from '../stores/trips.ts'
 import { stopAnchor } from '../utils/stopLabels.ts'
 
@@ -42,7 +44,9 @@ const lightboxPhotoId = ref<string | null>(null)
 
 const trip = computed(() => trips.current?.id === route.params.tripId ? trips.current : null)
 const { stops, days, browsed, route: tripRoute, figures } = useTripStops(trip)
-const { renameStop, mergeStops, splitStop, movePhoto } = useStopEditing()
+const { renameStop, mergeStops, splitStop, movePhoto, decidePlace } = useStopEditing()
+const tripPlaces = useTripPlacesStore()
+const { createPlaceFromStop } = usePlaceNavigation()
 
 /** Position in `browsed` of the photo in the lightbox. */
 const lightboxIndex = computed({
@@ -135,10 +139,13 @@ async function remove(): Promise<void> {
 			</NcNoteCard>
 			<TripDays
 				:days="days"
+				:places="tripPlaces.places"
 				@open="openPhoto"
 				@missing="previewMissing = true"
 				@renameStop="renameStop"
-				@mergeStops="mergeStops" />
+				@mergeStops="mergeStops"
+				@decidePlace="decidePlace"
+				@saveAsPlace="createPlaceFromStop" />
 			<NcEmptyContent
 				v-if="browsed.length === 0"
 				:name="t('tripbook', 'No photos in this trip')"

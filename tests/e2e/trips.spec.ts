@@ -16,6 +16,7 @@ import { NORTHERN_NAME, SOUTHERN_NAME, useStubbedTripServices } from './support/
 const RUN = Date.now()
 const FOLDER = `Trip e2e ${RUN}`
 const TRIP_NAME = `Iceland ${RUN}`
+const STOP_NAME = `Where we landed ${RUN}`
 const FIXTURES = join(import.meta.dirname, '..', 'fixtures', 'trip')
 const PHOTOS = ['day1-geotagged.jpg', 'day2-geotagged.jpg', 'day2-no-position.jpg']
 
@@ -73,6 +74,11 @@ test.beforeAll(async ({ baseURL }) => {
 
 test.afterAll(async () => {
 	await api?.delete(`trips/${tripId}`)
+	const found = await api?.get('places', { params: { search: STOP_NAME } })
+	const places: Array<{ id: string }> = found?.ok() ? (await found.json()).ocs.data : []
+	for (const place of places) {
+		await api?.delete(`places/${place.id}`)
+	}
 	await dav?.delete(encodeURIComponent(FOLDER))
 	await api?.dispose()
 	await dav?.dispose()
@@ -99,9 +105,9 @@ test('a trip from a folder shows its days, its stops, its map and its photos, an
 	await expect.poll(() => horizontalCenters(page.locator('.trip-map-thumbnail'))).toEqual(await horizontalCenters(page.locator('.trip-map-stop')))
 
 	await page.getByRole('button', { name: 'Edit Name of the stop' }).first().click()
-	await page.getByRole('textbox', { name: 'Name of the stop' }).fill('Where we landed')
+	await page.getByRole('textbox', { name: 'Name of the stop' }).fill(STOP_NAME)
 	await page.getByRole('button', { name: 'Save' }).click()
-	await expect(page.locator('.trip-stop h4')).toHaveText(['Where we landed', SOUTHERN_NAME])
+	await expect(page.locator('.trip-stop h4')).toHaveText([STOP_NAME, SOUTHERN_NAME])
 
 	await page.getByRole('button', { name: 'Open photo' }).first().click()
 	const lightbox = page.getByRole('dialog')
@@ -111,6 +117,27 @@ test('a trip from a folder shows its days, its stops, its map and its photos, an
 	await expect(lightbox.getByRole('button', { name: 'Previous photo' })).toBeEnabled()
 	await page.keyboard.press('Escape')
 	await expect(lightbox).toBeHidden()
+
+	await page.getByRole('button', { name: 'Stop actions' }).first().click()
+	await page.getByRole('menuitem', { name: 'Save as place' }).click()
+	const form = page.getByRole('form', { name: 'New place' })
+	await expect(form.getByRole('textbox', { name: 'Name' })).toHaveValue(STOP_NAME)
+	await form.getByRole('button', { name: 'Create', exact: true }).click()
+	await expect(page).toHaveURL(new RegExp(`/trip/${tripId}$`))
+	const stopPlace = page.locator('a.stop-place')
+	await expect(stopPlace).toHaveText(STOP_NAME)
+
+	await stopPlace.click()
+	const sidebar = page.getByRole('complementary')
+	await expect(sidebar.getByRole('heading', { name: STOP_NAME })).toBeVisible()
+	const visit = sidebar.getByRole('link', { name: new RegExp(`Visited on ${TRIP_NAME}`) })
+	await expect(visit).toBeVisible()
+	await sidebar.getByRole('tab', { name: 'Photos' }).click()
+	const photo = sidebar.locator('.photo-tile__image')
+	await expect(photo).toHaveCount(1)
+	await expect.poll(() => photo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
+	await visit.click()
+	await expect(page.getByRole('heading', { level: 2, name: TRIP_NAME })).toBeVisible()
 
 	await page.getByRole('button', { name: 'Delete' }).click()
 	await expect(page.getByText('Your photos stay in Files.')).toBeVisible()

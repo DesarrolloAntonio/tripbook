@@ -11,11 +11,11 @@ import { createCategory, deleteCategory, updateCategory } from '../../../src/api
 import { createCollection, deleteCollection, updateCollection } from '../../../src/api/collections.ts'
 import { geocode } from '../../../src/api/geocode.ts'
 import { createMembership, deleteMembership, listMemberships } from '../../../src/api/memberships.ts'
-import { createPhoto, deletePhoto, importPhoto, listPhotos, updatePhoto } from '../../../src/api/photos.ts'
-import { createPlace, deletePlace, getPlace, listPlaces, updatePlace } from '../../../src/api/places.ts'
+import { addTripPhoto, createPhoto, deletePhoto, importPhoto, listPhotos, updatePhoto } from '../../../src/api/photos.ts'
+import { createPlace, deletePlace, getPlace, listPlaces, listPlaceVisits, updatePlace } from '../../../src/api/places.ts'
 import { updateSettings } from '../../../src/api/settings.ts'
 import { removeTag, renameTag } from '../../../src/api/tags.ts'
-import { mergeStops, movePhoto, renameStop, setPhotoHidden, splitStop, updateTrip } from '../../../src/api/trips.ts'
+import { confirmStopPlace, forgetStopPlace, getTripPlaces, mergeStops, movePhoto, rejectStopPlace, renameStop, setPhotoHidden, splitStop, updateTrip } from '../../../src/api/trips.ts'
 
 vi.mock('@nextcloud/axios', async (importOriginal) => ({
 	...await importOriginal<typeof NextcloudAxios>(),
@@ -64,6 +64,8 @@ describe('the requests of the API modules', () => {
 		['a stop', () => renameStop('s1', 'Summit', 4), 'PUT /stops/s1', { name: 'Summit' }],
 		['a hidden trip photo', () => setPhotoHidden('tp1', true, 4), 'PUT /trip-photos/tp1', { hidden: true }],
 		['a moved trip photo', () => movePhoto('tp1', 's2', 4), 'PUT /trip-photos/tp1', { stopId: 's2' }],
+		['a stop that was not at a place', () => rejectStopPlace('s1', 'p1', 4), 'PUT /stops/s1', { placeId: 'p1', match: 'rejected' }],
+		['a stop nothing is decided about any more', () => forgetStopPlace('s1', 4), 'PUT /stops/s1', { placeId: null, match: null }],
 	])('an edit of %s carries the version it is based on', async (_entity, edit, expectedRequest, body) => {
 		await edit()
 
@@ -79,6 +81,8 @@ describe('the requests of the API modules', () => {
 		['an imported photo', () => importPhoto('p1', { fullUrl: 'https://upload.example/a.jpg', pageUrl: 'https://commons.example/a', author: 'Ana', license: 'CC0' }), 'POST /places/p1/photos/import', { fullUrl: 'https://upload.example/a.jpg', pageUrl: 'https://commons.example/a', author: 'Ana', license: 'CC0' }],
 		['merged stops', () => mergeStops('s1', 's2'), 'POST /stops/s1/merge', { intoId: 's2' }],
 		['a split stop', () => splitStop('s1', 'tp3'), 'POST /stops/s1/split', { fromPhotoId: 'tp3' }],
+		['the place of a stop', () => confirmStopPlace('s1', 'p1'), 'POST /stops/s1/place', { placeId: 'p1' }],
+		['a photo of a trip', () => addTripPhoto('p1', 'tp3'), 'POST /places/p1/photos/from-trip', { tripPhotoId: 'tp3' }],
 		['the settings', () => updateSettings({ photoFolder: 'Trips' }), 'PUT /settings', { photoFolder: 'Trips' }],
 	])('%s is written with its fields as the body', async (_entity, write, expectedRequest, body) => {
 		await write()
@@ -94,6 +98,15 @@ describe('the requests of the API modules', () => {
 		['a photo', () => deletePhoto('f1'), 'DELETE /photos/f1'],
 	])('%s is deleted by its id', async (_entity, remove, expectedRequest) => {
 		await remove()
+
+		expect(sent()).toEqual({ request: expectedRequest })
+	})
+
+	it.each([
+		['the places of a trip', () => getTripPlaces('t1'), 'GET /trips/t1/places'],
+		['the visits to a place', () => listPlaceVisits('p1'), 'GET /places/p1/visits'],
+	])('%s are read by its id', async (_what, read, expectedRequest) => {
+		await read()
 
 		expect(sent()).toEqual({ request: expectedRequest })
 	})

@@ -43,7 +43,7 @@ function provideInitialState(key: string, value: unknown): void {
 }
 
 function settings(overrides: Partial<Settings> = {}): Settings {
-	return { home: null, photoFolder: 'Tripbook', version: 1, ...overrides }
+	return { home: null, photoFolder: 'Tripbook', matchRadiusM: 300, version: 1, ...overrides }
 }
 
 async function openDialog(saved: Settings) {
@@ -147,6 +147,25 @@ describe('SettingsDialog', () => {
 		await flushPromises()
 
 		expect(updateSettings).toHaveBeenCalledWith({ photoFolder: 'Trips/Photos' })
+	})
+
+	it('saves how near a place must be to a stop, once it is a distance the server takes', async () => {
+		vi.mocked(updateSettings).mockResolvedValue(settings({ matchRadiusM: 500, version: 2 }))
+		const wrapper = await openDialog(settings())
+		const field = wrapper.findAllComponents({ name: 'NcTextField' }).find((candidate) => candidate.props('label') === 'Distance in metres') ?? failWith('the distance field')
+		expect(field.props('modelValue')).toBe('300')
+		expect(buttonNamed('Save distance').disabled).toBe(true)
+
+		field.vm.$emit('update:modelValue', '20')
+		await flushPromises()
+		expect(buttonNamed('Save distance').disabled).toBe(true)
+
+		field.vm.$emit('update:modelValue', '500')
+		await flushPromises()
+		buttonNamed('Save distance').click()
+		await flushPromises()
+
+		expect(updateSettings).toHaveBeenCalledWith({ matchRadiusM: 500 })
 	})
 
 	it('shows the version and a donate button that goes to the configured address', async () => {

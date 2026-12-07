@@ -77,7 +77,7 @@ Response:
       "name": "Restaurants", "icon": "silverware-fork-knife", "color": "red"
     }],
     "travel": [{"placeId": "019a7c1e-5b2d-7c3e-9f00-1a2b3c4d5e6f", "durationS": 3600, "distanceM": 90000, "status": "ok", "version": 6}],
-    "settings": {"home": {"lat": 40.25, "lon": -3.75, "label": null}, "photoFolder": "Tripbook", "version": 7}
+    "settings": {"home": {"lat": 40.25, "lon": -3.75, "label": null}, "photoFolder": "Tripbook", "matchRadiusM": 300, "version": 7}
   },
   "deleted": {"places": ["019b0000-0000-7000-8000-000000000003"], "collections": [], "memberships": [], "photos": [], "categories": []}
 }
@@ -358,6 +358,8 @@ as `changes.trips` / `changes.stops` / `changes.tripPhotos` and the same keys of
 |---|---|
 | `tripId` | Required on create: a live trip of the user. Immutable. |
 | `name` | `null` (not named yet, the default) or 1 to 255 characters, trimmed. The server names a stop it made, some time later, by reverse geocoding; it never replaces a name. |
+| `placeId` | `null` (the default) or a live place of the user: the place the stop was at, or the one the user said it was not. Set and cleared together with `match`. |
+| `match` | `null` (nothing decided, the default), `confirmed` (the stop was at `placeId`) or `rejected` (it was not: clients suggest no place for the stop any more). A suggestion is never stored. |
 
 - **Trip photos are created by the server**, with
   [`POST /trips/{id}/photos`](#rest-api); pushing a new `tripPhoto` is
@@ -377,6 +379,7 @@ as `changes.trips` / `changes.stops` / `changes.tripPhotos` and the same keys of
   photos.
 - **Trip version follows its stops** too: every applied stop change stamps its trip.
 - **Deleting a stop** frees its photos (`stopId: null`) with the same version; they stay in the trip.
+- **Deleting a place** clears `placeId` and `match` of the stops linked to it, with the same version.
 - **Deleting a trip** tombstones its stops and its photos with the same version. The files stay in Files.
 
 ## Photos
@@ -480,11 +483,15 @@ are ignored, any other unknown field is a `400`).
 | `POST /places/{place}/photos` | `201` + `ETag` | Like `POST /places`; the place is the one of the URL (a different `placeId` in the body is `400`). `404` for an unknown, deleted or foreign place. The image is uploaded afterwards ([Upload](#upload-put-photosidcontent)). |
 | `PUT /photos/{id}`, `DELETE /photos/{id}` | as places | Same `If-Match` rules; `placeId` is immutable (`400` when a different one is sent). Deleting trashes the image file. |
 | `POST /places/{place}/photos/import` | `201` + `ETag` | See [Commons import](#commons-import-post-placesplacephotosimport). |
+| `POST /places/{place}/photos/from-trip` `{tripPhotoId}` | `201` + `ETag` | The place gets a copy of the image of a trip photo of the user as its last photo; the file of the trip photo is only read. `400` when it is not a JPEG, PNG, WebP or HEIC image, `404` when the place, the trip photo or its file is gone, `413` over 25 MB. |
 | `GET /trips` | `200` list | Live trips, the latest created first. Each item is a trip row plus `photoCount`, `firstTakenAt` and `lastTakenAt` over its visible photos (`0`, `null`, `null` without any). |
 | `GET /trips/{id}` | `200` + `ETag` | The trip row plus `stops` (its live stops, by id) and `photos`: its live photos, hidden ones included, by `takenAt` (undated last), then id. |
 | `POST /trips`, `PUT/DELETE /trips/{id}` | as places | Deleting a trip removes its photos from it; the files stay. |
 | `POST /trips/{id}/photos` | `200` `{added, restored, skipped, trip}` | Body `{fileIds, album?}` (at most 2000 file ids, e.g. the files of a Photos album, with its name) or `{folderId}` (every image under the folder, subfolders included, except folders with a `.nomedia` file; at most 2000). Files the trip has are left alone, hidden ones are shown again (`restored`); files that are not images the user can read are `skipped`. `400` for neither or both, or too many; `404` for an unknown trip or a folder the user does not have. |
 | `POST /trips/{id}/stops/group` | `200` the trip as `GET /trips/{id}` | Puts the photos that have no stop into stops, as an import does; the stops that exist stay. |
+| `GET /trips/{id}/places` | `200` `{places, suggestions}` | `places`: the places the stops of the trip were at (`match: confirmed`) and the suggested ones, each once. `suggestions`: `{stopId, placeId}` for each stop with a position and no `match`: the nearest place with coordinates at most `matchRadiusM` (settings) away. Worked out on every read, never stored. |
+| `POST /stops/{id}/place` `{placeId}` | `200` `{stop, place}` | The stop was at the place: `placeId` and `match: confirmed` on the stop, and `status: visited` on the place if it was not; both or neither. A client that syncs pushes the two changes itself. |
+| `GET /places/{id}/visits` | `200` list of `{tripId, tripName, stopId, date}` | The confirmed stops at the place, the latest first; `date` is the local date of the stop's first visible photo, or `null` (those last). |
 | `POST /trips/{id}/stops/name` | `200` `{stops, next}` | Names the next few unnamed stops of the trip after what is where their photos were taken, in the user's language, and returns the stops that got a name. Body `{after?}`: the `next` of the call before; call again until `next` is `null`. The server names them in the background too, so calling this is optional. `502` when the geocoding service fails; 30 requests per minute. |
 | `GET /trips/{id}/route` | `200` `{distanceM, segments}` | The way from stop to stop in the order they were visited. Each segment is `{kind, coordinates}`: `road` (the road through one or more stops, from the routing service) or `straight` (no road joins the stops, the next one is more than 500 km away, or the routing service did not answer); `coordinates` are `[longitude, latitude]` pairs. `distanceM` adds the roads and the straight legs. No segments with fewer than two located stops. |
 | `PUT/DELETE /stops/{id}` | as places | Only `name` can change. Deleting a stop leaves its photos in the trip, without a stop. |
@@ -522,13 +529,15 @@ version whose sent fields were not touched meanwhile is not a conflict and succe
 ### Settings
 
 `GET /settings` returns `{"home": {"lat", "lon", "label"} | null, "photoFolder": "Tripbook",
-"version": 0}`; `version` is the sync version of the last change (`0` if never changed), and
+"matchRadiusM": 300, "version": 0}`; `version` is the sync version of the last change (`0` if never changed), and
 the same object is sent in pulls. `PUT /settings` changes the keys present (`home`: an
-object or `null` to clear it; `photoFolder`) and leaves the others; `version` in the body is
+object or `null` to clear it; `photoFolder`; `matchRadiusM`) and leaves the others; `version` in the body is
 ignored. Rules: `lat` -90..90, `lon` -180..180 (numbers, rounded to 7 decimals like place
 coordinates), `label` null or at most 255
 characters; `photoFolder` a relative path of at most 255 characters whose `/`-separated
-segments are not empty, `.` or `..` (so no leading or trailing `/`). A change takes a new
+segments are not empty, `.` or `..` (so no leading or trailing `/`); `matchRadiusM` an integer
+from 50 to 5000, the metres within which a place is suggested as the place of a stop (see
+[Trips](#trips)). A change takes a new
 version of the user's clock; a request that changes nothing does not. Changing
 `photoFolder` does not move existing photo files: they stay where they are (photo rows keep
 pointing to them by file id) and only later uploads go to the new folder.

@@ -3,13 +3,17 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import type { StopPlaceLink } from '../../../src/models/stopPlaces.ts'
 import type { TripStop as ShownStop } from '../../../src/models/tripStops.ts'
 
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import TripStop from '../../../src/components/TripStop.vue'
 import { stopsOf } from '../../../src/models/tripStops.ts'
-import { aStop, aTripPhoto } from '../fixtures.ts'
+import { routes } from '../../../src/router.ts'
+import { aPlace, aStop, aTripPhoto } from '../fixtures.ts'
 
 const [before, geysir, after] = stopsOf(
 	[aStop({ id: 'before' }), aStop({ id: 'geysir', name: 'Geysir' }), aStop({ id: 'after' })],
@@ -21,8 +25,13 @@ const [before, geysir, after] = stopsOf(
 	],
 ) as [ShownStop, ShownStop, ShownStop]
 
-function mountStop(stop: ShownStop, previous: ShownStop | null = null, next: ShownStop | null = null) {
-	return mount(TripStop, { props: { stop, previous, next }, attachTo: document.body })
+function mountStop(stop: ShownStop, previous: ShownStop | null = null, next: ShownStop | null = null, place: StopPlaceLink | null = null) {
+	const router = createRouter({ history: createMemoryHistory(), routes })
+	return mount(TripStop, { props: { stop, previous, next, place }, attachTo: document.body, global: { plugins: [router] } })
+}
+
+function withDecision(stop: ShownStop, match: 'confirmed' | 'rejected'): ShownStop {
+	return { ...stop, stop: { ...stop.stop, placeId: 'geysir', match } }
 }
 
 function menuButtons(): HTMLButtonElement[] {
@@ -53,6 +62,7 @@ async function typeName(wrapper: ReturnType<typeof mountStop>, name: string): Pr
 
 describe('TripStop', () => {
 	beforeEach(() => {
+		setActivePinia(createPinia())
 		document.body.replaceChildren(Object.assign(document.createElement('div'), { id: 'content-vue' }))
 	})
 
@@ -96,9 +106,46 @@ describe('TripStop', () => {
 	it('offers only the merges that there are', async () => {
 		const first = mountStop(before, null, geysir)
 		await openMenu(first)
-		expect(menuEntries()).toEqual(['Merge with the next stop'])
+		expect(menuEntries()).toEqual(['Save as place', 'Merge with the next stop'])
 		first.unmount()
 
-		expect(mountStop(geysir).find('button[aria-label="Stop actions"]').exists()).toBe(false)
+		const alone = mountStop(geysir)
+		await openMenu(alone)
+		expect(menuEntries()).toEqual(['Save as place'])
+	})
+
+	it('can be saved as a place, unless it is at one already', async () => {
+		const wrapper = mountStop(geysir)
+		await chooseInMenu(wrapper, 'Save as place')
+		expect(wrapper.emitted('saveAsPlace')).toEqual([[]])
+		wrapper.unmount()
+
+		const confirmed = mountStop(withDecision(geysir, 'confirmed'))
+		await openMenu(confirmed)
+		expect(menuEntries()).not.toContain('Save as place')
+	})
+
+	it('asks about the suggested place and passes on what the user answers', async () => {
+		const wrapper = mountStop(geysir, null, null, { kind: 'suggested', place: aPlace({ id: 'p1', name: 'Geysir' }) })
+		const [yes, no] = wrapper.findAll('.stop-place button')
+
+		await yes!.trigger('click')
+		await no!.trigger('click')
+
+		expect(wrapper.emitted('decidePlace')).toEqual([
+			[{ kind: 'confirm', stop: geysir.stop, placeId: 'p1' }],
+			[{ kind: 'reject', stop: geysir.stop, placeId: 'p1' }],
+		])
+	})
+
+	it.each([
+		['confirmed', 'Unlink from the place'],
+		['rejected', 'Suggest a place again'],
+	] as const)('takes back a %s place from its menu', async (match, entry) => {
+		const decided = withDecision(geysir, match)
+		const wrapper = mountStop(decided)
+		await chooseInMenu(wrapper, entry)
+
+		expect(wrapper.emitted('decidePlace')).toEqual([[{ kind: 'undecide', stop: decided.stop }]])
 	})
 })

@@ -14,9 +14,11 @@ use OCA\Tripbook\Exception\ValidationFailed;
 use OCA\Tripbook\ResponseDefinitions;
 use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\RestEntities;
+use OCA\Tripbook\Service\StopVisits;
 use OCA\Tripbook\Service\TripDetails;
 use OCA\Tripbook\Service\TripStops;
 use OCA\Tripbook\Sync\EntityType;
+use OCA\Tripbook\Sync\Serializer;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -31,6 +33,8 @@ use OCP\IRequest;
  *
  * @psalm-import-type TripbookSyncStop from ResponseDefinitions
  * @psalm-import-type TripbookTripDetails from ResponseDefinitions
+ * @psalm-import-type TripbookStopPlace from ResponseDefinitions
+ * @psalm-import-type TripbookSyncPlace from ResponseDefinitions
  * @psalm-import-type TripbookDeleted from ResponseDefinitions
  * @psalm-import-type TripbookError from ResponseDefinitions
  *
@@ -45,6 +49,7 @@ final class StopController extends OCSController {
 		private readonly StopRepository $stops,
 		private readonly TripStops $tripStops,
 		private readonly TripDetails $details,
+		private readonly StopVisits $visits,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -125,6 +130,34 @@ final class StopController extends OCSController {
 	#[ApiRoute(verb: 'POST', url: '/api/v1/stops/{id}/split')]
 	public function split(string $id, string $fromPhotoId): DataResponse {
 		return $this->changed(fn (string $userId): string => $this->tripStops->split($userId, $id, $fromPhotoId));
+	}
+
+	/**
+	 * Confirm the place of a stop
+	 *
+	 * The stop was at the place: the stop gets `placeId` and `match: "confirmed"`, and the
+	 * place becomes `visited` if it was not. Both happen or neither does.
+	 *
+	 * @param string $id Stop id
+	 * @param string $placeId The place the stop was at
+	 * @return DataResponse<Http::STATUS_OK, TripbookStopPlace, array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 *
+	 * 200: The stop and the place as they are now
+	 * 404: The stop or the place is unknown, deleted or of another user
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/stops/{id}/place')]
+	public function place(string $id, string $placeId): DataResponse {
+		try {
+			$visit = $this->visits->confirm($this->currentUser->id(), $id, $placeId);
+		} catch (NotFound) {
+			return RestEntities::notFound();
+		}
+		/** @var TripbookSyncStop $stop Serializer rows have the documented shape */
+		$stop = Serializer::toArray($visit['stop']);
+		/** @var TripbookSyncPlace $place Serializer rows have the documented shape */
+		$place = Serializer::toArray($visit['place']);
+		return new DataResponse(['stop' => $stop, 'place' => $place]);
 	}
 
 	/**

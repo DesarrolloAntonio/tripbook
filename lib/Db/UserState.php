@@ -17,6 +17,8 @@ use OCP\DB\Schema\ColumnType;
  */
 #[Entity(name: 'tripbook_users')]
 final class UserState {
+	public const int MATCH_RADIUS_DEFAULT = 300;
+
 	#[Id]
 	#[Column(name: 'user_id', type: ColumnType::String, length: 64)]
 	public string $userId;
@@ -48,6 +50,10 @@ final class UserState {
 
 	#[Column(name: 'photo_folder', type: ColumnType::String, length: 255, default: 'Tripbook')]
 	public string $photoFolder = 'Tripbook';
+
+	/** How far from a stop of a trip a place may be to be suggested as the place of the stop, in metres. */
+	#[Column(name: 'match_radius_m', type: ColumnType::Integer, default: self::MATCH_RADIUS_DEFAULT)]
+	public int $matchRadiusM = self::MATCH_RADIUS_DEFAULT;
 
 	#[Column(name: 'settings_version', type: ColumnType::Bigint)]
 	public int $settingsVersion = 0;

@@ -19,10 +19,22 @@ use OCP\DB\Schema\ColumnType;
  */
 #[Entity(name: 'tripbook_stops')]
 final class Stop extends SyncEntity {
+	public const string MATCH_CONFIRMED = 'confirmed';
+	public const string MATCH_REJECTED = 'rejected';
+	public const array MATCHES = [self::MATCH_CONFIRMED, self::MATCH_REJECTED];
+
 	#[Column(name: 'trip_id', type: ColumnType::String, length: 36)]
 	public string $tripId;
 
 	/** Null until the server or the user names it. */
 	#[Column(name: 'name', type: ColumnType::String, length: 255, nullable: true)]
 	public ?string $name = null;
+
+	/** The place of the user that the stop was at, or that the user said it was not: see `match`. */
+	#[Column(name: 'place_id', type: ColumnType::String, length: 36, nullable: true)]
+	public ?string $placeId = null;
+
+	/** What the user decided about `placeId` (self::MATCHES); null, as the place, while nothing is decided. */
+	#[Column(name: 'place_match', type: ColumnType::String, length: 16, nullable: true)]
+	public ?string $match = null;
 }

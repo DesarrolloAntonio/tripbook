@@ -407,7 +407,7 @@ final class PullServiceTest extends TestCase {
 
 		$page = $this->pull->pull($this->userId, $cursor);
 		$this->assertSame([['placeId' => $p, 'durationS' => 3600, 'distanceM' => 90000, 'status' => 'ok', 'version' => $travelVersion]], $page['changes']['travel']);
-		$this->assertSame(['home' => ['lat' => 40.25, 'lon' => -3.75, 'label' => null], 'photoFolder' => 'Tripbook', 'version' => $settingsVersion], $page['changes']['settings']);
+		$this->assertSame(['home' => ['lat' => 40.25, 'lon' => -3.75, 'label' => null], 'photoFolder' => 'Tripbook', 'matchRadiusM' => 300, 'version' => $settingsVersion], $page['changes']['settings']);
 		$this->assertSame($settingsVersion, $page['cursor']);
 
 		// Only the travel change is newer than the travel cursor: settings come again, travel not.
@@ -420,7 +420,7 @@ final class PullServiceTest extends TestCase {
 			$this->setSettings($version, null, null, null);
 		});
 		$page = $this->pull->pull($this->userId, $settingsVersion);
-		$this->assertSame(['home' => null, 'photoFolder' => 'Tripbook', 'version' => $cleared], $page['changes']['settings']);
+		$this->assertSame(['home' => null, 'photoFolder' => 'Tripbook', 'matchRadiusM' => 300, 'version' => $cleared], $page['changes']['settings']);
 	}
 
 	public function testCursorBeforePurgeRequestsReset(): void {

@@ -4,13 +4,18 @@
 -->
 
 <script setup lang="ts">
+import type { StopPlaceDecision, StopPlaceLink } from '../models/stopPlaces.ts'
 import type { TripStop } from '../models/tripStops.ts'
 
 import { computed } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import MergeIcon from 'vue-material-design-icons/CallMerge.vue'
+import UnlinkIcon from 'vue-material-design-icons/MapMarkerOffOutline.vue'
+import SaveAsPlaceIcon from 'vue-material-design-icons/MapMarkerPlusOutline.vue'
+import SuggestIcon from 'vue-material-design-icons/MapMarkerQuestionOutline.vue'
 import InlineEditableText from './InlineEditableText.vue'
+import StopPlace from './StopPlace.vue'
 import TripPhotoGrid from './TripPhotoGrid.vue'
 import { n, t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
@@ -22,6 +27,8 @@ const props = defineProps<{
 	/** The stops visited just before and after; null at the ends of the trip. */
 	previous: TripStop | null
 	next: TripStop | null
+	/** The place it was at, or probably was at; null when there is none to show. */
+	place: StopPlaceLink | null
 }>()
 
 const emit = defineEmits<{
@@ -32,6 +39,9 @@ const emit = defineEmits<{
 	rename: [name: string | null]
 	/** The photos of `stopId` go to `intoId`: the earlier stop of the two stays. */
 	merge: [stopId: string, intoId: string]
+	decidePlace: [decision: StopPlaceDecision]
+	/** The stop becomes a new place of the user. */
+	saveAsPlace: []
 }>()
 
 /** "10:05 AM – 11:30 AM · 12 photos"; without the times when no photo has one. */
@@ -40,6 +50,15 @@ const details = computed(() => {
 	const dated = props.stop.photos.map((photo) => photo.takenAt).filter((takenAt) => takenAt !== null)
 	return dated.length === 0 ? count : `${formatTimeRange(dated.at(0)!, dated.at(-1)!)} · ${count}`
 })
+
+/** A decision can be taken back: the stop is then free for a suggestion again. */
+const decided = computed(() => props.stop.stop.match)
+
+function decide(kind: 'confirm' | 'reject'): void {
+	if (props.place !== null) {
+		emit('decidePlace', { kind, stop: props.stop.stop, placeId: props.place.place.id })
+	}
+}
 
 function rename(text: string): void {
 	const name = text.trim() === '' ? null : text.trim()
@@ -60,8 +79,26 @@ function rename(text: string): void {
 				<p class="trip-stop__details">
 					{{ details }}
 				</p>
+				<StopPlace
+					v-if="props.place"
+					:link="props.place"
+					@confirm="decide('confirm')"
+					@reject="decide('reject')" />
 			</div>
-			<NcActions v-if="props.previous || props.next" forceMenu :aria-label="t('tripbook', 'Stop actions')">
+			<NcActions forceMenu :aria-label="t('tripbook', 'Stop actions')">
+				<NcActionButton v-if="decided !== 'confirmed'" closeAfterClick @click="emit('saveAsPlace')">
+					<template #icon>
+						<SaveAsPlaceIcon :size="ICON_SIZE" />
+					</template>
+					{{ t('tripbook', 'Save as place') }}
+				</NcActionButton>
+				<NcActionButton v-if="decided" closeAfterClick @click="emit('decidePlace', { kind: 'undecide', stop: props.stop.stop })">
+					<template #icon>
+						<UnlinkIcon v-if="decided === 'confirmed'" :size="ICON_SIZE" />
+						<SuggestIcon v-else :size="ICON_SIZE" />
+					</template>
+					{{ decided === 'confirmed' ? t('tripbook', 'Unlink from the place') : t('tripbook', 'Suggest a place again') }}
+				</NcActionButton>
 				<NcActionButton v-if="props.previous" closeAfterClick @click="emit('merge', props.stop.stop.id, props.previous.stop.id)">
 					<template #icon>
 						<MergeIcon :size="ICON_SIZE" />

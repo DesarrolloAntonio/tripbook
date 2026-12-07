@@ -41,7 +41,7 @@ final class EntityWriterStopTest extends TestCase {
 		while ($this->connection->inTransaction()) {
 			$this->connection->rollBack();
 		}
-		foreach (['tripbook_trips', 'tripbook_trip_photos', 'tripbook_stops', 'tripbook_users'] as $table) {
+		foreach (['tripbook_trips', 'tripbook_trip_photos', 'tripbook_stops', 'tripbook_places', 'tripbook_users'] as $table) {
 			$qb = $this->connection->getQueryBuilder();
 			$qb->delete($table)
 				->where($qb->expr()->eq('user_id', $qb->createNamedParameter($this->userId, IQueryBuilder::PARAM_STR)))
@@ -68,6 +68,17 @@ final class EntityWriterStopTest extends TestCase {
 		$id = Uuid::v7();
 		$this->assertSame(ApplyResult::APPLIED, $this->upsert('stop', $id, ['tripId' => $tripId, 'name' => $name])->status);
 		return $id;
+	}
+
+	private function place(): string {
+		$id = Uuid::v7();
+		$this->assertSame(ApplyResult::APPLIED, $this->upsert('place', $id, ['name' => 'Geysir'])->status);
+		return $id;
+	}
+
+	/** @param 'confirmed'|'rejected'|null $match */
+	private function link(string $stopId, ?string $placeId, ?string $match): ApplyResult {
+		return $this->upsert('stop', $stopId, ['placeId' => $placeId, 'match' => $match], $this->stops->findOwned($this->userId, $stopId)?->version);
 	}
 
 	private function moveTo(string $photoId, ?string $stopId): ApplyResult {
@@ -152,5 +163,44 @@ final class EntityWriterStopTest extends TestCase {
 		$this->assertTrue($stop?->deleted);
 		$this->assertSame($deleted->version, $stop?->version);
 		$this->assertFalse($this->stops->findOwned($this->userId, $otherStop)?->deleted);
+	}
+
+	public function testAStopTakesAPlaceOfTheUserAndForgetsIt(): void {
+		$stopId = $this->stop($this->trip());
+		$placeId = $this->place();
+
+		$this->assertSame(ApplyResult::APPLIED, $this->link($stopId, $placeId, 'rejected')->status);
+		$stop = $this->stops->findOwned($this->userId, $stopId);
+		$this->assertSame([$placeId, 'rejected'], [$stop?->placeId, $stop?->match]);
+
+		$this->assertSame(ApplyResult::APPLIED, $this->link($stopId, null, null)->status);
+		$stop = $this->stops->findOwned($this->userId, $stopId);
+		$this->assertSame([null, null], [$stop?->placeId, $stop?->match]);
+	}
+
+	public function testAStopDoesNotTakeAnUnknownOrDeletedPlace(): void {
+		$stopId = $this->stop($this->trip());
+		$deletedPlace = $this->place();
+		$this->delete('place', $deletedPlace);
+
+		foreach ([Uuid::v7(), $deletedPlace] as $placeId) {
+			$result = $this->link($stopId, $placeId, 'confirmed');
+
+			$this->assertSame(ApplyResult::REJECTED, $result->status);
+			$this->assertSame(ApplyResult::REASON_NOT_FOUND, $result->reason);
+		}
+	}
+
+	public function testDeletingAPlaceUnlinksItsStopsAndStampsTheirTripInTheSameVersion(): void {
+		$tripId = $this->trip();
+		$stopId = $this->stop($tripId);
+		$placeId = $this->place();
+		$this->link($stopId, $placeId, 'confirmed');
+
+		$version = $this->delete('place', $placeId)->version;
+
+		$stop = $this->stops->findOwned($this->userId, $stopId);
+		$this->assertSame([null, null, $version], [$stop?->placeId, $stop?->match, $stop?->version]);
+		$this->assertSame($version, $this->trips->findOwned($this->userId, $tripId)?->version);
 	}
 }

@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Sync;
 
+use OCA\Tripbook\Db\Place;
 use OCA\Tripbook\Db\Stop;
 use OCA\Tripbook\Db\StopRepository;
 use OCA\Tripbook\Db\SyncEntity;
@@ -19,7 +20,8 @@ use OCA\Tripbook\Db\TripRepository;
  *
  * - any stop write stamps its trip, so the trip reappears in pull (as it follows its photos);
  * - deleting a stop frees its photos, which stay in the trip;
- * - deleting a trip tombstones its live stops.
+ * - deleting a trip tombstones its live stops;
+ * - deleting a place unlinks the stops that were at it (or were said not to be).
  */
 final class StopCascade implements DeleteCascade, WriteHook {
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
@@ -46,6 +48,17 @@ final class StopCascade implements DeleteCascade, WriteHook {
 			$this->stampTrip($userId, $deleted->tripId, $version);
 		} elseif ($deleted instanceof Trip) {
 			$this->deleteStops($userId, $deleted, $version);
+		} elseif ($deleted instanceof Place) {
+			$this->unlinkStops($userId, $deleted, $version);
+		}
+	}
+
+	private function unlinkStops(string $userId, Place $place, int $version): void {
+		foreach ($this->stops->findLiveByPlace($userId, $place->id) as $stop) {
+			$stop->placeId = $stop->match = null;
+			$this->stamper->stamp($stop, $version, ['placeId', 'match']);
+			$this->stops->update($stop);
+			$this->stampTrip($userId, $stop->tripId, $version);
 		}
 	}
 

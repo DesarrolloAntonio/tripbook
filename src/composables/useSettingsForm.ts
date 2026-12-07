@@ -9,6 +9,7 @@ import type { LatLon } from '../utils/geo.ts'
 import { showSuccess } from '@nextcloud/dialogs'
 import { computed, ref } from 'vue'
 import { t } from '../l10n.ts'
+import { matchRadiusError } from '../models/matchRadius.ts'
 import { photoFolderError } from '../models/photoFolder.ts'
 import { reportError } from '../reportError.ts'
 import { useSettingsStore } from '../stores/settings.ts'
@@ -17,17 +18,21 @@ function sameHome(a: Home | null, b: Home | null): boolean {
 	return a === b || (a !== null && b !== null && a.lat === b.lat && a.lon === b.lon && a.label === b.label)
 }
 
-/** The settings dialog's drafts of the home and the photo folder, and saving each of them. */
+/** The settings dialog's drafts of the home, the photo folder and the match radius, and saving each of them. */
 export function useSettingsForm() {
 	const store = useSettingsStore()
 	const loading = ref(true)
 	const saving = ref(false)
 	const home = ref<Home | null>(null)
 	const photoFolder = ref('')
+	/** As typed: metres. */
+	const matchRadius = ref('')
 
 	const homeChanged = computed(() => !sameHome(home.value, store.settings?.home ?? null))
 	const photoFolderChanged = computed(() => photoFolder.value !== store.settings?.photoFolder)
 	const photoFolderMessage = computed(() => photoFolderError(photoFolder.value))
+	const matchRadiusChanged = computed(() => Number(matchRadius.value) !== store.settings?.matchRadiusM)
+	const matchRadiusMessage = computed(() => matchRadiusError(matchRadius.value))
 
 	/** Loads the saved settings into the drafts. */
 	async function load(): Promise<void> {
@@ -35,6 +40,7 @@ export function useSettingsForm() {
 			await store.load()
 			home.value = store.settings?.home ?? null
 			photoFolder.value = store.settings?.photoFolder ?? ''
+			matchRadius.value = String(store.settings?.matchRadiusM ?? '')
 			loading.value = false
 		} catch (error) {
 			reportError(t('tripbook', 'Could not load the settings'), error)
@@ -73,11 +79,15 @@ export function useSettingsForm() {
 		homeChanged,
 		photoFolderChanged,
 		photoFolderMessage,
+		matchRadius,
+		matchRadiusChanged,
+		matchRadiusMessage,
 		load,
 		chooseHome,
 		pickHome,
 		clearHome,
 		saveHome: () => save({ home: home.value }),
 		savePhotoFolder: () => save({ photoFolder: photoFolder.value }),
+		saveMatchRadius: () => save({ matchRadiusM: Number(matchRadius.value) }),
 	}
 }
