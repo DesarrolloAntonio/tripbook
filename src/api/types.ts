@@ -145,6 +145,11 @@ export interface Stop extends SyncedRow {
 	note: string | null
 	/** Calendar date `YYYY-MM-DD` for a stop without photos; null when photos decide its day. */
 	date: string | null
+	/** Optional coordinates for a stop placed without photos. */
+	latitude: number | null
+	longitude: number | null
+	/** Optional manual order within its day (0, 1, 2…); null to order by photo time. */
+	position: number | null
 }
 
 /** Fields accepted when creating a stop by hand. */
@@ -153,6 +158,19 @@ export interface CreateStopFields {
 	placeId?: string | null
 	date?: string | null
 	note?: string | null
+	latitude?: number | null
+	longitude?: number | null
+	position?: number | null
+}
+
+/** Writable fields when editing a stop via PUT /stops/{id}. */
+export interface UpdateStopFields {
+	name?: string | null
+	date?: string | null
+	note?: string | null
+	latitude?: number | null
+	longitude?: number | null
+	position?: number | null
 }
 
 /** Answer of creating a stop by hand: the new stop, and its place when one was linked. */
@@ -216,9 +234,19 @@ export interface RouteSegment {
 	coordinates: [number, number][]
 }
 
+/** Road distance and driving duration between two consecutive located stops. */
+export interface RouteLeg {
+	fromStopId: string
+	toStopId: string
+	kind: 'road' | 'straight'
+	distanceM: number
+	durationS: number | null
+}
+
 export interface TripRoute {
 	distanceM: number
 	segments: RouteSegment[]
+	legs?: RouteLeg[]
 }
 
 /** The stops that one call named, and where the next call goes on (null when none is left). */
