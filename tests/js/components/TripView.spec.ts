@@ -9,6 +9,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import TripDays from '../../../src/components/TripDays.vue'
+import TripMap from '../../../src/components/TripMap.vue'
 import TripView from '../../../src/views/TripView.vue'
 import { confirmStopPlace, deleteTrip, getTrip, getTripPlaces, getTripRoute, listTrips, mergeStops, movePhoto, nameStops, rejectStopPlace, renameStop, splitStop } from '../../../src/api/trips.ts'
 import { routes } from '../../../src/router.ts'
@@ -60,6 +61,32 @@ describe('TripView', () => {
 		expect(wrapper.get('h4').text()).toBe('Geysir')
 		expect(wrapper.get('.trip-figures').text()).toContain('1 stop')
 		expect(wrapper.findAll('.trip-photo-tile')).toHaveLength(1)
+	})
+
+	it('filters the map and the stops when a day is chosen in the day bar above the map', async () => {
+		const stops = [aStop({ id: 's1', name: 'Geysir' }), aStop({ id: 's2', name: 'Vik' })]
+		const photos = [
+			aTripPhoto({ id: 'p1', stopId: 's1', takenAt: '2026-08-12T10:00:00', latitude: 64.31, longitude: -20.3 }),
+			aTripPhoto({ id: 'p2', stopId: 's2', takenAt: '2026-08-14T15:00:00', latitude: 63.42, longitude: -19.01 }),
+		]
+		vi.mocked(getTrip).mockResolvedValue({ ...aTrip({ id: 'trip-1', name: 'Iceland' }), stops, photos })
+		const { wrapper } = await mountTrip()
+
+		const bar = wrapper.findAll('.trip-day-bar button')
+		expect(bar.map((button) => button.text())).toEqual(['All days', 'Day 1', 'Day 3'])
+
+		await bar[2]!.trigger('click')
+
+		expect(wrapper.findAll('h3').map((heading) => heading.text())).toEqual(['Day 3 · Fri, Aug 14'])
+		expect(wrapper.findAll('h4').map((heading) => heading.text())).toEqual(['Vik'])
+		expect(wrapper.getComponent(TripMap).props('photos')).toEqual([photos[1]])
+		expect(wrapper.getComponent(TripMap).props('stops').map((stop) => stop.stop.id)).toEqual(['s2'])
+		expect(wrapper.getComponent(TripMap).props('focusKey')).toBe('2026-08-14')
+
+		await bar[0]!.trigger('click')
+
+		expect(wrapper.findAll('h3').map((heading) => heading.text())).toEqual(['Day 1 · Wed, Aug 12', 'Day 3 · Fri, Aug 14'])
+		expect(wrapper.getComponent(TripMap).props('photos')).toEqual(photos)
 	})
 
 	it('renames a stop of the trip', async () => {

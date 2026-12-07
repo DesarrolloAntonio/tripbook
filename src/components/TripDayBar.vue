@@ -6,29 +6,43 @@
 <script setup lang="ts">
 import type { StopDay } from '../models/tripStops.ts'
 
+import { computed } from 'vue'
 import { t } from '../l10n.ts'
-import { dayHeading, dayShortLabel } from '../utils/stopLabels.ts'
+import { ALL_DAYS, dayHeading, dayKey, dayShortLabel } from '../utils/stopLabels.ts'
 
 const props = defineProps<{
 	days: readonly StopDay[]
+	/** Selected day key, or `ALL_DAYS` to show the whole trip. */
+	selected: string
 }>()
 
 const emit = defineEmits<{
-	/** Jump to the chosen day (null for undated). */
-	select: [date: string | null]
+	select: [key: string]
 }>()
+
+const firstDate = computed(() => props.days[0]?.date ?? null)
 </script>
 
 <template>
 	<nav class="trip-day-bar" :aria-label="t('tripbook', 'Days of the trip')">
 		<button
-			v-for="day in props.days"
-			:key="day.date ?? 'undated'"
 			type="button"
 			class="trip-day-bar__day"
-			:title="dayHeading(props.days, day)"
-			@click="emit('select', day.date)">
-			{{ dayShortLabel(props.days, day) }}
+			:class="{ 'trip-day-bar__day--active': props.selected === ALL_DAYS }"
+			:aria-pressed="props.selected === ALL_DAYS"
+			@click="emit('select', ALL_DAYS)">
+			{{ t('tripbook', 'All days') }}
+		</button>
+		<button
+			v-for="day in props.days"
+			:key="dayKey(day.date)"
+			type="button"
+			class="trip-day-bar__day"
+			:class="{ 'trip-day-bar__day--active': props.selected === dayKey(day.date) }"
+			:aria-pressed="props.selected === dayKey(day.date)"
+			:title="dayHeading(firstDate, day)"
+			@click="emit('select', dayKey(day.date))">
+			{{ dayShortLabel(firstDate, day) }}
 		</button>
 	</nav>
 </template>
@@ -66,6 +80,17 @@ const emit = defineEmits<{
 		&:focus-visible {
 			outline: 2px solid var(--color-main-text);
 			outline-offset: 2px;
+		}
+
+		&--active {
+			border-color: var(--color-primary-element);
+			background: var(--color-primary-element);
+			color: var(--color-primary-element-text);
+			font-weight: bold;
+
+			&:hover {
+				background: var(--color-primary-element-hover, var(--color-primary-element));
+			}
 		}
 	}
 }

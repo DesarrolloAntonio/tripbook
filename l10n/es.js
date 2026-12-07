@@ -379,6 +379,7 @@ OC.L10N.register(
     "Could not start a new stop" : "No se pudo empezar una parada nueva",
     "Could not move the photo" : "No se pudo mover la foto",
     "Stop {number}" : "Parada {number}",
+    "All days" : "Todos los días",
     "Day {number}" : "Día {number}",
     "Days of the trip" : "Días del viaje",
     "Show all" : "Ver todas",

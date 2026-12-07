@@ -28,6 +28,8 @@ const props = defineProps<{
 	/** The way between the stops. */
 	route: TripRoute
 	styleUrl: string
+	/** Changing this key refits the map to the current photos (e.g. when filtering by day). */
+	focusKey?: string
 }>()
 
 const emit = defineEmits<{
@@ -47,9 +49,15 @@ let map: MapLibreMap | undefined
 let showStops: ((stops: TripStop[]) => void) | undefined
 let destroyed = false
 
-// The container appears once a photo has a position.
+// The container appears once a photo has a position, and goes away on a day with none.
 watch(container, async (element) => {
-	if (element === null || map !== undefined) {
+	if (element === null) {
+		map?.remove()
+		map = undefined
+		showStops = undefined
+		return
+	}
+	if (map !== undefined) {
 		return
 	}
 	try {
@@ -62,6 +70,11 @@ watch(container, async (element) => {
 watch(() => props.photos, () => map?.getSource<GeoJSONSource>(PHOTOS_SOURCE)?.setData(photosToGeoJson(props.photos)))
 watch(() => props.route, () => map?.getSource<GeoJSONSource>(ROUTE_SOURCE)?.setData(routeToGeoJson(props.route)))
 watch(() => props.stops, () => showStops?.(props.stops))
+watch(() => props.focusKey, () => {
+	if (map !== undefined && bounds.value !== null) {
+		map.fitBounds(bounds.value, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM })
+	}
+})
 
 onBeforeUnmount(() => {
 	destroyed = true
@@ -70,7 +83,7 @@ onBeforeUnmount(() => {
 
 async function createMap(element: HTMLElement): Promise<void> {
 	const maplibre = await loadMapLibre()
-	if (destroyed) {
+	if (destroyed || container.value !== element) {
 		return
 	}
 	map = new maplibre.Map({ container: element, style: props.styleUrl })

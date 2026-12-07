@@ -21,27 +21,32 @@ export function stopAnchor(stopId: string): string {
 	return `trip-stop-${stopId}`
 }
 
+export const ALL_DAYS = 'all'
+
+/** Stable key for a day (null for undated). */
+export function dayKey(date: string | null): string {
+	return date ?? 'undated'
+}
+
 /** The id of the element that shows the day in the list, to scroll to it. */
 export function dayAnchor(date: string | null): string {
-	return `trip-day-${date ?? 'undated'}`
+	return `trip-day-${dayKey(date)}`
 }
 
 /** "Day 1 · Wed, Aug 12", or "Undated" when the photos of the day carry no date. */
-export function dayHeading(days: readonly StopDay[], day: StopDay): string {
-	const first = days[0]?.date
-	if (day.date === null || first === null || first === undefined) {
+export function dayHeading(firstDate: string | null, day: StopDay): string {
+	if (day.date === null || firstDate === null) {
 		return t('tripbook', 'Undated')
 	}
-	return t('tripbook', 'Day {number} · {date}', { number: dayNumber(first, day.date), date: formatDay(day.date) })
+	return t('tripbook', 'Day {number} · {date}', { number: dayNumber(firstDate, day.date), date: formatDay(day.date) })
 }
 
-/** "Day 1", or "Undated" for the jump bar. */
-export function dayShortLabel(days: readonly StopDay[], day: StopDay): string {
-	const first = days[0]?.date
-	if (day.date === null || first === null || first === undefined) {
+/** "Day 1", or "Undated" for the day selector. */
+export function dayShortLabel(firstDate: string | null, day: StopDay): string {
+	if (day.date === null || firstDate === null) {
 		return t('tripbook', 'Undated')
 	}
-	return t('tripbook', 'Day {number}', { number: dayNumber(first, day.date) })
+	return t('tripbook', 'Day {number}', { number: dayNumber(firstDate, day.date) })
 }
 
 /** "40 min · 12 km" for the way between two stops; only the parts that are known and worth telling, null when none is. */

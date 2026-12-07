@@ -11,19 +11,20 @@ import type { TripStop as Stop, StopDay } from '../models/tripStops.ts'
 import { computed, nextTick, ref } from 'vue'
 import OpenIcon from 'vue-material-design-icons/ChevronDown.vue'
 import FoldedIcon from 'vue-material-design-icons/ChevronRight.vue'
-import TripDayBar from './TripDayBar.vue'
 import TripLeg from './TripLeg.vue'
 import TripPhotoGrid from './TripPhotoGrid.vue'
 import TripStop from './TripStop.vue'
 import { n, t } from '../l10n.ts'
 import { placeOfStop } from '../models/stopPlaces.ts'
 import { ICON_SIZE } from '../models/ui.ts'
-import { dayAnchor, dayHeading, stopAnchor } from '../utils/stopLabels.ts'
+import { dayAnchor, dayHeading, dayKey, stopAnchor } from '../utils/stopLabels.ts'
 
 const props = defineProps<{
 	days: StopDay[]
 	/** The places the stops were at or probably were at; null while they are not known. */
 	places: TripPlaces | null
+	/** Date of the trip's first day, so filtering to a later day keeps its real day number. */
+	firstDate?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -39,12 +40,9 @@ const emit = defineEmits<{
 /** Keys of days folded by the user; cleared when the component remounts for another trip. */
 const folded = ref<Set<string>>(new Set())
 
-/** Every stop of the trip in the order visited: the neighbours of a stop may be in another day. */
+/** Every stop shown in the order visited: the neighbours of a stop may be in another day. */
 const stops = computed(() => props.days.flatMap((day) => day.stops))
-
-function dayKey(date: string | null): string {
-	return date ?? 'undated'
-}
+const originDate = computed(() => props.firstDate === undefined ? (props.days[0]?.date ?? null) : props.firstDate)
 
 function isFolded(day: StopDay): boolean {
 	return folded.value.has(dayKey(day.date))
@@ -61,8 +59,7 @@ function toggleDay(day: StopDay): void {
 	folded.value = next
 }
 
-function unfold(date: string | null): void {
-	const key = dayKey(date)
+function unfold(key: string): void {
 	if (folded.value.has(key)) {
 		const next = new Set(folded.value)
 		next.delete(key)
@@ -74,17 +71,11 @@ function photoCount(day: StopDay): number {
 	return day.loose.length + day.stops.reduce((total, stop) => total + stop.photos.length, 0)
 }
 
-async function jumpToDay(date: string | null): Promise<void> {
-	unfold(date)
-	await nextTick()
-	document.getElementById(dayAnchor(date))?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-}
-
 /** Unfolds the stop's day if folded and scrolls the stop into view (from the map). */
 async function revealStop(stopId: string): Promise<void> {
 	const owner = props.days.find((day) => day.stops.some((stop) => stop.stop.id === stopId))
 	if (owner !== undefined) {
-		unfold(owner.date)
+		unfold(dayKey(owner.date))
 		await nextTick()
 	}
 	document.getElementById(stopAnchor(stopId))?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -94,12 +85,11 @@ function neighbour(stop: Stop, offset: -1 | 1): Stop | null {
 	return stops.value[stops.value.indexOf(stop) + offset] ?? null
 }
 
-defineExpose({ revealStop })
+defineExpose({ revealStop, unfold })
 </script>
 
 <template>
 	<div class="trip-days">
-		<TripDayBar v-if="props.days.length > 1" :days="props.days" @select="jumpToDay" />
 		<section
 			v-for="day in props.days"
 			:id="dayAnchor(day.date)"
@@ -122,7 +112,7 @@ defineExpose({ revealStop })
 							:size="ICON_SIZE"
 							title=""
 							aria-hidden="true" />
-						{{ dayHeading(props.days, day) }}
+						{{ dayHeading(originDate, day) }}
 					</button>
 				</h3>
 				<span v-if="isFolded(day)" class="trip-days__summary">

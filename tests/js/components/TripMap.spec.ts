@@ -256,5 +256,20 @@ describe('TripMap', () => {
 
 			expect(map.sources.get(ROUTE_SOURCE)).toMatchObject({ features: [{ geometry: { type: 'LineString', coordinates: road.segments[0]!.coordinates }, properties: { kind: 'road' } }] })
 		})
+
+		it('refits the bounds when the focus key changes, and recreates the map after a day without locations', async () => {
+			const { wrapper, map } = await loadedMap()
+			expect(map.fitBounds).toHaveBeenCalledTimes(1)
+
+			await wrapper.setProps({ photos: [photos[0]!], focusKey: '2026-08-12' })
+			expect(map.fitBounds).toHaveBeenCalledTimes(2)
+
+			await wrapper.setProps({ photos: [unlocated], stops: [], focusKey: 'undated' })
+			await flushPromises()
+			expect(wrapper.find('.trip-map__canvas').exists()).toBe(false)
+
+			await wrapper.setProps({ photos: [photos[0]!], focusKey: '2026-08-12' })
+			await vi.waitFor(() => expect(fake.maps).toHaveLength(2))
+		})
 	})
 })

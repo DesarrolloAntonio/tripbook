@@ -97,39 +97,26 @@ describe('TripDays', () => {
 		expect(wrapper.emitted('mergeStops')).toEqual([['s1', 's0']])
 	})
 
-	it('shows the day jump bar only when the trip spans more than one day', () => {
-		const single = mountDays([aStop({ id: 's1' })], [aTripPhoto({ id: 'a', stopId: 's1', takenAt: '2026-08-12T10:00:00' })])
-		expect(single.find('.trip-day-bar').exists()).toBe(false)
-
-		const multi = mountDays([], [
+	it('keeps the real day number when only a later day is shown', () => {
+		const all = daysWithStops([], [
 			aTripPhoto({ id: 'a', takenAt: '2026-08-12T10:00:00' }),
-			aTripPhoto({ id: 'b', takenAt: '2026-08-13T10:00:00' }),
+			aTripPhoto({ id: 'b', takenAt: '2026-08-14T10:00:00' }),
 		])
-		expect(multi.findAll('.trip-day-bar button').map((button) => button.text())).toEqual(['Day 1', 'Day 2'])
+		const wrapper = mount(TripDays, { props: { days: [all[1]!], firstDate: all[0]!.date, places: null } })
+
+		expect(wrapper.get('h3').text()).toBe('Day 3 · Fri, Aug 14')
 	})
 
-	it('folds and unfolds a day from its heading, and unfolds it when picked in the day bar', async () => {
-		const scrollIntoView = vi.fn()
+	it('folds and unfolds a day from its heading, and unfolds it when asked', async () => {
+		const photos = [
+			aTripPhoto({ id: 'a', stopId: 's1', takenAt: '2026-08-12T10:00:00' }),
+			aTripPhoto({ id: 'b', stopId: 's1', takenAt: '2026-08-12T11:00:00' }),
+			aTripPhoto({ id: 'c', takenAt: '2026-08-13T09:00:00' }),
+		]
 		const wrapper = mount(TripDays, {
-			props: {
-				days: daysWithStops(
-					stopsOf([aStop({ id: 's1', name: 'Geysir' })], [
-						aTripPhoto({ id: 'a', stopId: 's1', takenAt: '2026-08-12T10:00:00' }),
-						aTripPhoto({ id: 'b', stopId: 's1', takenAt: '2026-08-12T11:00:00' }),
-						aTripPhoto({ id: 'c', takenAt: '2026-08-13T09:00:00' }),
-					]),
-					[
-						aTripPhoto({ id: 'a', stopId: 's1', takenAt: '2026-08-12T10:00:00' }),
-						aTripPhoto({ id: 'b', stopId: 's1', takenAt: '2026-08-12T11:00:00' }),
-						aTripPhoto({ id: 'c', takenAt: '2026-08-13T09:00:00' }),
-					],
-				),
-				places: null,
-			},
-			attachTo: document.body,
+			props: { days: daysWithStops(stopsOf([aStop({ id: 's1', name: 'Geysir' })], photos), photos), places: null },
 		})
 		const firstDay = wrapper.findAll('.trip-days__day')[0]!
-		firstDay.element.scrollIntoView = scrollIntoView
 
 		const toggle = firstDay.get('.trip-days__toggle')
 		expect(toggle.attributes('aria-expanded')).toBe('true')
@@ -139,12 +126,11 @@ describe('TripDays', () => {
 		expect(firstDay.find('.trip-days__timeline').exists()).toBe(false)
 		expect(firstDay.get('.trip-days__summary').text()).toBe('2 photos')
 
-		await wrapper.findAll('.trip-day-bar button')[0]!.trigger('click')
+		wrapper.vm.unfold('2026-08-12')
+		await wrapper.vm.$nextTick()
 
 		expect(toggle.attributes('aria-expanded')).toBe('true')
 		expect(firstDay.find('.trip-days__timeline').exists()).toBe(true)
-		expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
-		wrapper.unmount()
 	})
 
 	it('unfolds a folded day when asked to reveal one of its stops', async () => {
