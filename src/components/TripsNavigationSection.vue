@@ -7,8 +7,10 @@
 import { onMounted, ref } from 'vue'
 import NcAppNavigationCaption from '@nextcloud/vue/components/NcAppNavigationCaption'
 import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
+import NcCounterBubble from '@nextcloud/vue/components/NcCounterBubble'
 import TripIcon from 'vue-material-design-icons/BagSuitcaseOutline.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
+import AllTripsIcon from 'vue-material-design-icons/ViewGridOutline.vue'
 import NewTripDialog from './NewTripDialog.vue'
 import { t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
@@ -30,6 +32,16 @@ onMounted(async () => {
 
 <template>
 	<NcAppNavigationCaption :name="t('tripbook', 'Trips')" />
+	<NcAppNavigationItem
+		:name="t('tripbook', 'All trips')"
+		:to="{ name: RouteName.Trips }">
+		<template #icon>
+			<AllTripsIcon :size="ICON_SIZE" />
+		</template>
+		<template v-if="trips.items.length > 0" #counter>
+			<NcCounterBubble :count="trips.items.length" />
+		</template>
+	</NcAppNavigationItem>
 	<NcAppNavigationItem
 		v-for="trip in trips.items"
 		:key="trip.id"

@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   day-by-day timeline, notes and photos; hidden photos and locations near your home are never exposed
 - Export any trip (or public shared trip with map enabled) as a GPX 1.1 file with stop waypoints and
   road track segments for OsmAnd, Organic Maps, Garmin and other GPS apps
+- Trips overview gallery (`/trips`, "All trips" in the navigation) with 4:3 cover cards, Planned/Shared
+  badges, stop and photo counts, quick filters (All, Planned, With photos, Shared), and search
 
 ### Fixed
 

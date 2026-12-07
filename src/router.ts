@@ -14,7 +14,8 @@ import { useUiStore } from './stores/ui.ts'
 // Lazy: MapLibre is large and only needed on the map.
 const loadMapView = () => import('./views/MapView.vue')
 
-// Lazy: only needed once a trip is opened.
+// Lazy: only needed once trips or a trip is opened.
+const loadTripsView = () => import('./views/TripsView.vue')
 const loadTripView = () => import('./views/TripView.vue')
 
 // The server renders the same page for each of these paths (PageController).
@@ -34,6 +35,7 @@ export const routes: RouteRecordRaw[] = [
 	{ path: '/collection/:collectionId/place/new', name: RouteName.CollectionNewPlace, component: PlacesView },
 	{ path: '/collection/:collectionId/place/:id/edit', name: RouteName.CollectionEditPlace, component: PlacesView },
 	{ path: '/collection/:collectionId/place/:id', name: RouteName.CollectionPlace, component: PlacesView },
+	{ path: '/trips', name: RouteName.Trips, component: loadTripsView },
 	{ path: '/trip/:tripId', name: RouteName.Trip, component: loadTripView },
 	{ path: '/:unknown(.*)*', redirect: { name: RouteName.Places } },
 ]

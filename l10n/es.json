@@ -458,6 +458,20 @@
     "Shared trip not found" : "No se encontró el viaje compartido",
     "This link may have expired or been revoked by its owner." : "Puede que este enlace haya caducado o haya sido revocado por su propietario.",
     "Shared with Tripbook" : "Compartido con Tripbook",
-    "Export GPX" : "Exportar GPX"
+    "Export GPX" : "Exportar GPX",
+    "All trips" : "Todos los viajes",
+    "All" : "Todos",
+    "With photos" : "Con fotos",
+    "Shared" : "Compartido",
+    "Filter trips" : "Filtrar viajes",
+    "Search trips" : "Buscar viajes",
+    "_%n trip_::_%n trips_" : ["%n viaje","%n viajes","%n viajes"],
+    "No trips yet" : "Aún no hay viajes",
+    "Plan an upcoming trip or create one from an album or a folder of photos" : "Planifica un próximo viaje o crea uno desde un álbum o una carpeta de fotos",
+    "No matching trips" : "No hay viajes que coincidan",
+    "Try another filter or clear your search" : "Prueba con otro filtro o borra la búsqueda",
+    "Reset filters" : "Restablecer filtros",
+    "No dates yet" : "Sin fechas todavía",
+    "No stops yet" : "Sin paradas todavía"
 },"pluralForm" :"nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

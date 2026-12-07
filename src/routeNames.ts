@@ -17,6 +17,7 @@ export const RouteName = {
 	CollectionPlace: 'collection-place',
 	CollectionNewPlace: 'collection-place-new',
 	CollectionEditPlace: 'collection-place-edit',
+	Trips: 'trips',
 	Trip: 'trip',
 } as const
 

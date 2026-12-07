@@ -37,4 +37,17 @@ final class TripShareRepository extends AssignedIdRepository {
 			$this->delete($share);
 		}
 	}
+
+	/**
+	 * Ids of the user's trips that currently have an active public share.
+	 *
+	 * @return array<string, true> keyed by trip id
+	 */
+	public function sharedTripIds(string $userId): array {
+		$ids = [];
+		foreach ($this->findBy(['userId' => $userId]) as $share) {
+			$ids[$share->tripId] = true;
+		}
+		return $ids;
+	}
 }

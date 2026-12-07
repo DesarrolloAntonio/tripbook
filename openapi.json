@@ -1444,7 +1444,10 @@
                         "required": [
                             "photoCount",
                             "firstTakenAt",
-                            "lastTakenAt"
+                            "lastTakenAt",
+                            "firstPhotoId",
+                            "stopCount",
+                            "shared"
                         ],
                         "properties": {
                             "photoCount": {
@@ -1458,6 +1461,17 @@
                             "lastTakenAt": {
                                 "type": "string",
                                 "nullable": true
+                            },
+                            "firstPhotoId": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "stopCount": {
+                                "type": "integer",
+                                "format": "int64"
+                            },
+                            "shared": {
+                                "type": "boolean"
                             }
                         }
                     }
@@ -9034,7 +9048,7 @@
             "get": {
                 "operationId": "trip-index",
                 "summary": "List trips",
-                "description": "Live trips of the user, the latest created first, with how many visible photos each has and when the first and the last were taken.",
+                "description": "Live trips of the user, the latest created first, with summary counts of visible photos, live stops, the first visible photo id, capture date span, and whether a public share exists.",
                 "tags": [
                     "trip"
                 ],

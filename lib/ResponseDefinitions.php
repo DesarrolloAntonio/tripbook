@@ -174,6 +174,9 @@ namespace OCA\Tripbook;
  *     photoCount: int,
  *     firstTakenAt: ?string,
  *     lastTakenAt: ?string,
+ *     firstPhotoId: ?string,
+ *     stopCount: int,
+ *     shared: bool,
  * }
  *
  * @psalm-type TripbookTripDetails = TripbookSyncTrip&array{

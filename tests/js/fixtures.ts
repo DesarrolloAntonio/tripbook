@@ -132,6 +132,9 @@ export function aTripSummary(overrides: Partial<TripSummary> = {}): TripSummary 
 		photoCount: 0,
 		firstTakenAt: null,
 		lastTakenAt: null,
+		firstPhotoId: null,
+		stopCount: 0,
+		shared: false,
 		...overrides,
 	}
 }

@@ -12,6 +12,7 @@ use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Db\StopRepository;
 use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
+use OCA\Tripbook\Db\TripShareRepository;
 use OCA\Tripbook\Exception\NotFound;
 use OCA\Tripbook\Exception\UpstreamFailed;
 use OCA\Tripbook\Exception\ValidationFailed;
@@ -77,6 +78,7 @@ final class TripController extends OCSController {
 		private readonly TripPhotoRepository $tripPhotoRepository,
 		private readonly StopRepository $stops,
 		private readonly PlaceRepository $places,
+		private readonly TripShareRepository $shares,
 		private readonly TripDetails $details,
 		private readonly TripStops $tripStops,
 		private readonly StopVisits $stopVisits,
@@ -92,8 +94,8 @@ final class TripController extends OCSController {
 	/**
 	 * List trips
 	 *
-	 * Live trips of the user, the latest created first, with how many visible photos each has
-	 * and when the first and the last were taken.
+	 * Live trips of the user, the latest created first, with summary counts of visible photos,
+	 * live stops, the first visible photo id, capture date span, and whether a public share exists.
 	 *
 	 * @return DataResponse<Http::STATUS_OK, list<TripbookTrip>, array{}>
 	 *
@@ -104,9 +106,16 @@ final class TripController extends OCSController {
 	public function index(): DataResponse {
 		$userId = $this->currentUser->id();
 		$summaries = $this->tripPhotoRepository->summaries($userId);
+		$stopCounts = $this->stops->countsByTrip($userId);
+		$sharedTrips = $this->shares->sharedTripIds($userId);
 		$rows = [];
 		foreach (array_reverse($this->trips->findAllLive($userId)) as $trip) {
-			$rows[] = [...Serializer::toArray($trip), ...($summaries[$trip->id] ?? ['photoCount' => 0, 'firstTakenAt' => null, 'lastTakenAt' => null])];
+			$rows[] = [
+				...Serializer::toArray($trip),
+				...($summaries[$trip->id] ?? ['photoCount' => 0, 'firstTakenAt' => null, 'lastTakenAt' => null, 'firstPhotoId' => null]),
+				'stopCount' => $stopCounts[$trip->id] ?? 0,
+				'shared' => isset($sharedTrips[$trip->id]),
+			];
 		}
 		/** @var list<TripbookTrip> $rows Serializer rows have the documented shape */
 		return new DataResponse($rows);

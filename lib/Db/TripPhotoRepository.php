@@ -52,32 +52,70 @@ final class TripPhotoRepository extends SyncRepository {
 	}
 
 	/**
-	 * Visible photos of each of the user's trips: how many, and when the first and the last were
-	 * taken. Trips without visible photos are absent.
+	 * Visible photos of each of the user's trips: how many, when the first and the last were
+	 * taken, and the id of the first photo (in taken-at order, undated last). Trips without
+	 * visible photos are absent.
 	 *
-	 * @return array<string, array{photoCount: int, firstTakenAt: ?string, lastTakenAt: ?string}> by trip id
+	 * @return array<string, array{photoCount: int, firstTakenAt: ?string, lastTakenAt: ?string, firstPhotoId: ?string}> by trip id
 	 */
 	public function summaries(string $userId): array {
 		$qb = $this->connection->getQueryBuilder();
-		$qb->select('trip_id')
-			->selectAlias($qb->func()->count('*'), 'photo_count')
-			->selectAlias($qb->func()->min('taken_at'), 'first_taken_at')
-			->selectAlias($qb->func()->max('taken_at'), 'last_taken_at')
+		$qb->select('trip_id', 'id', 'taken_at')
 			->from($this->getTableName())
 			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
 			->andWhere($qb->expr()->eq('deleted', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)))
-			->andWhere($qb->expr()->eq('hidden', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)))
-			->groupBy('trip_id');
+			->andWhere($qb->expr()->eq('hidden', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)));
 		$result = $qb->executeQuery();
-		$summaries = [];
+		/** @var array<string, array{photoCount: int, firstTakenAt: ?string, lastTakenAt: ?string, firstPhotoId: string, firstPhotoTakenAt: ?string}> $acc */
+		$acc = [];
 		while (($row = $result->fetchAssociative()) !== false) {
-			$summaries[(string)$row['trip_id']] = [
-				'photoCount' => (int)$row['photo_count'],
-				'firstTakenAt' => $row['first_taken_at'] === null ? null : (string)$row['first_taken_at'],
-				'lastTakenAt' => $row['last_taken_at'] === null ? null : (string)$row['last_taken_at'],
-			];
+			$tripId = (string)$row['trip_id'];
+			$id = (string)$row['id'];
+			$takenAt = $row['taken_at'] === null ? null : (string)$row['taken_at'];
+			if (!isset($acc[$tripId])) {
+				$acc[$tripId] = [
+					'photoCount' => 1,
+					'firstTakenAt' => $takenAt,
+					'lastTakenAt' => $takenAt,
+					'firstPhotoId' => $id,
+					'firstPhotoTakenAt' => $takenAt,
+				];
+				continue;
+			}
+			$acc[$tripId]['photoCount']++;
+			if ($takenAt !== null) {
+				if ($acc[$tripId]['firstTakenAt'] === null || $takenAt < $acc[$tripId]['firstTakenAt']) {
+					$acc[$tripId]['firstTakenAt'] = $takenAt;
+				}
+				if ($acc[$tripId]['lastTakenAt'] === null || $takenAt > $acc[$tripId]['lastTakenAt']) {
+					$acc[$tripId]['lastTakenAt'] = $takenAt;
+				}
+			}
+			if (self::isEarlier($takenAt, $id, $acc[$tripId]['firstPhotoTakenAt'], $acc[$tripId]['firstPhotoId'])) {
+				$acc[$tripId]['firstPhotoId'] = $id;
+				$acc[$tripId]['firstPhotoTakenAt'] = $takenAt;
+			}
 		}
 		$result->closeCursor();
+		$summaries = [];
+		foreach ($acc as $tripId => $entry) {
+			$summaries[$tripId] = [
+				'photoCount' => $entry['photoCount'],
+				'firstTakenAt' => $entry['firstTakenAt'],
+				'lastTakenAt' => $entry['lastTakenAt'],
+				'firstPhotoId' => $entry['firstPhotoId'],
+			];
+		}
 		return $summaries;
+	}
+
+	private static function isEarlier(?string $takenAt, string $id, ?string $currentTakenAt, string $currentId): bool {
+		if ($takenAt === $currentTakenAt) {
+			return $id < $currentId;
+		}
+		if ($takenAt === null) {
+			return false;
+		}
+		return $currentTakenAt === null || $takenAt < $currentTakenAt;
 	}
 }

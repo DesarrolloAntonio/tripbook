@@ -57,9 +57,12 @@ A place link pasted in Talk or Text shows as a card:
   files from the same source. A stop near one of your places asks whether you were
   there — saying yes links the stop and marks the place visited, and a place lists
   the trips it was visited in — or you can save any stop as a new place with its
-  photo. Share any trip via a revocable public read-only link, choosing which
-  sections to expose (map, figures, days, notes, photos); hidden photos and
-  locations near your home are never shared. The photos stay where they are.
+  photo. Browse all your trips in the Trips overview gallery (`/trips`) with cover
+  cards, filters (Planned, With photos, Shared) and search, export any trip as GPX 1.1
+  for OsmAnd, Organic Maps or Garmin, and share any trip via a revocable public
+  read-only link, choosing which sections to expose (map, figures, days, notes,
+  photos); hidden photos and locations near your home are never shared. The photos stay
+  where they are.
 - **Sync API** for offline-first clients (pull/push with per-field conflict
   detection, idempotent resends, tombstones) and a **REST API** for scripts
   and other clients. Both are OCS endpoints under
