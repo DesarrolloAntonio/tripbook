@@ -1120,7 +1120,9 @@
                     "tripId",
                     "name",
                     "placeId",
-                    "match"
+                    "match",
+                    "note",
+                    "date"
                 ],
                 "properties": {
                     "id": {
@@ -1151,6 +1153,14 @@
                         "nullable": true
                     },
                     "match": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "note": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "date": {
                         "type": "string",
                         "nullable": true
                     }
@@ -1200,6 +1210,7 @@
                     "startDate",
                     "endDate",
                     "notes",
+                    "dayNotes",
                     "coverPhotoId",
                     "source"
                 ],
@@ -1234,6 +1245,13 @@
                     "notes": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "dayNotes": {
+                        "type": "object",
+                        "nullable": true,
+                        "additionalProperties": {
+                            "type": "string"
+                        }
                     },
                     "coverPhotoId": {
                         "type": "string",
@@ -7358,7 +7376,7 @@
             "put": {
                 "operationId": "stop-update",
                 "summary": "Update a stop",
-                "description": "Only `name` can change. `If-Match` is required (the version last read).",
+                "description": "Writable fields: `name`, `placeId`, `match`, `note` and `date`. `If-Match` is required (the version last read).",
                 "tags": [
                     "stop"
                 ],
@@ -11033,7 +11051,7 @@
         },
         {
             "name": "trip",
-            "description": "REST API for trips and for adding photos to them. Same semantics as the places API. Writable fields: name (required on create), startDate, endDate, notes and coverPhotoId, sent as a JSON object body. The photos of a trip are files of the user's Files, added with POST /trips/{id}/photos; see TripPhotoController for changing them."
+            "description": "REST API for trips and for adding photos to them. Same semantics as the places API. Writable fields: name (required on create), startDate, endDate, notes, dayNotes and coverPhotoId, sent as a JSON object body. The photos of a trip are files of the user's Files, added with POST /trips/{id}/photos; see TripPhotoController for changing them."
         },
         {
             "name": "trip_photo",

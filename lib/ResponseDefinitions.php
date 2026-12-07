@@ -133,6 +133,7 @@ namespace OCA\Tripbook;
  *     startDate: ?string,
  *     endDate: ?string,
  *     notes: ?string,
+ *     dayNotes: ?array<string, string>,
  *     coverPhotoId: ?string,
  *     source: ?array{kind: string, ref: string},
  * }
@@ -162,6 +163,8 @@ namespace OCA\Tripbook;
  *     name: ?string,
  *     placeId: ?string,
  *     match: ?string,
+ *     note: ?string,
+ *     date: ?string,
  * }
  *
  * @psalm-type TripbookTrip = TripbookSyncTrip&array{

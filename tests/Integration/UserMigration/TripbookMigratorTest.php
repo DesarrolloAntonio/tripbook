@@ -117,7 +117,7 @@ final class TripbookMigratorTest extends TestCase {
 	/** A trip with three photos in the source's Files (Iceland/): the cover, a hidden one and another. */
 	private function fillTrip(string $uid): void {
 		$this->ids['trip'] = Uuid::v7();
-		$this->write($uid, 'trip', $this->ids['trip'], ['name' => 'Iceland', 'startDate' => '2026-08-12', 'notes' => 'Ring road']);
+		$this->write($uid, 'trip', $this->ids['trip'], ['name' => 'Iceland', 'startDate' => '2026-08-12', 'notes' => 'Ring road', 'dayNotes' => ['2026-08-12' => 'Sunny start']]);
 		$folder = $this->rootFolder->getUserFolder($uid)->newFolder('Iceland');
 		$fileIds = [];
 		foreach (['day1-geotagged.jpg', 'day2-geotagged.jpg', 'day2-no-position.jpg'] as $name) {
@@ -129,7 +129,7 @@ final class TripbookMigratorTest extends TestCase {
 		$this->assertSame('applied', $this->writer->apply($uid, new Mutation('tripPhoto', $hidden->id, Mutation::UPSERT, $hidden->version, ['hidden' => true]))->status);
 		$this->ids['stop'] = (string)$photos[0]->stopId;
 		$stop = Server::get(StopRepository::class)->findOwned($uid, $this->ids['stop']);
-		$this->assertSame('applied', $this->writer->apply($uid, new Mutation('stop', $this->ids['stop'], Mutation::UPSERT, $stop?->version, ['name' => 'Reykjavik', 'placeId' => $this->ids['placeWithCover'], 'match' => 'confirmed']))->status);
+		$this->assertSame('applied', $this->writer->apply($uid, new Mutation('stop', $this->ids['stop'], Mutation::UPSERT, $stop?->version, ['name' => 'Reykjavik', 'placeId' => $this->ids['placeWithCover'], 'match' => 'confirmed', 'note' => 'Harbour walk', 'date' => '2026-08-12']))->status);
 		$trip = Server::get(TripRepository::class)->findOwned($uid, $this->ids['trip']);
 		$this->assertSame('applied', $this->writer->apply($uid, new Mutation('trip', $this->ids['trip'], Mutation::UPSERT, $trip?->version, ['coverPhotoId' => $photos[0]->id]))->status);
 	}

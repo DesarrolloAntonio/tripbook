@@ -343,6 +343,7 @@ as `changes.trips` / `changes.stops` / `changes.tripPhotos` and the same keys of
 | `name` | Required on create; 1 to 255 characters, trimmed. |
 | `startDate`, `endDate` | `null` or a date `YYYY-MM-DD`, default `null`; `endDate` is not before `startDate`. Only what the user set: with `null`, show the dates of the photos. Coupled: a conflict on one is a conflict on both. |
 | `notes` | `null` or a string of at most 100 000 characters (Markdown). |
+| `dayNotes` | `null` or an object mapping `YYYY-MM-DD` dates to Markdown strings (at most 366 entries, blank values dropped). |
 | `coverPhotoId` | `null` or a visible (`hidden: false`) live photo of this trip. Hiding or deleting that photo clears it, with the same version. |
 | `source` | **Server-managed**: `null`, or where the photos came from, set by the first import: `{"kind": "album", "ref": <album name>}` or `{"kind": "folder", "ref": <folder file id as a string>}`. |
 
@@ -360,6 +361,8 @@ as `changes.trips` / `changes.stops` / `changes.tripPhotos` and the same keys of
 | `name` | `null` (not named yet, the default) or 1 to 255 characters, trimmed. The server names a stop it made, some time later, by reverse geocoding; it never replaces a name. |
 | `placeId` | `null` (the default) or a live place of the user: the place the stop was at, or the one the user said it was not. Set and cleared together with `match`. |
 | `match` | `null` (nothing decided, the default), `confirmed` (the stop was at `placeId`) or `rejected` (it was not: clients suggest no place for the stop any more). A suggestion is never stored. |
+| `note` | `null` (the default) or a Markdown string of at most 100 000 characters. |
+| `date` | `null` (the default) or a date `YYYY-MM-DD`, used by stops without photos to sit on a day. |
 
 - **Trip photos are created by the server**, with
   [`POST /trips/{id}/photos`](#rest-api); pushing a new `tripPhoto` is

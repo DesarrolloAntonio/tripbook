@@ -38,7 +38,7 @@ use OCP\L10N\IFactory;
 /**
  * REST API for trips and for adding photos to them. Same semantics as the places API.
  *
- * Writable fields: name (required on create), startDate, endDate, notes and coverPhotoId, sent
+ * Writable fields: name (required on create), startDate, endDate, notes, dayNotes and coverPhotoId, sent
  * as a JSON object body. The photos of a trip are files of the user's Files, added with
  * POST /trips/{id}/photos; see TripPhotoController for changing them.
  *

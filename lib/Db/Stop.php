@@ -37,4 +37,12 @@ final class Stop extends SyncEntity {
 	/** What the user decided about `placeId` (self::MATCHES); null, as the place, while nothing is decided. */
 	#[Column(name: 'place_match', type: ColumnType::String, length: 16, nullable: true)]
 	public ?string $match = null;
+
+	/** Markdown note written by the user for this stop. */
+	#[Column(name: 'note', type: ColumnType::Text, nullable: true)]
+	public ?string $note = null;
+
+	/** Calendar date Y-m-d for a stop built without photos; null when photos decide its day. */
+	#[Column(name: 'stop_date', type: ColumnType::String, length: 10, nullable: true)]
+	public ?string $date = null;
 }
