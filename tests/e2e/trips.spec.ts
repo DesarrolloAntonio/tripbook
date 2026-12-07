@@ -17,6 +17,7 @@ const RUN = Date.now()
 const FOLDER = `Trip e2e ${RUN}`
 const TRIP_NAME = `Iceland ${RUN}`
 const PLANNED_TRIP_NAME = `Alps Plan ${RUN}`
+const SHARED_TRIP_NAME = `Shared Iceland ${RUN}`
 const STOP_NAME = `Where we landed ${RUN}`
 const FIXTURES = join(import.meta.dirname, '..', 'fixtures', 'trip')
 const PHOTOS = ['day1-geotagged.jpg', 'day2-geotagged.jpg', 'day2-no-position.jpg']
@@ -25,6 +26,8 @@ let api: APIRequestContext | undefined
 let dav: APIRequestContext | undefined
 let tripId: string | undefined
 let plannedTripId: string | undefined
+let sharedTripId: string | undefined
+let folderId: number | undefined
 let restoreServices: (() => Promise<void>) | undefined
 
 function client<T>(value: T | undefined): T {
@@ -66,7 +69,8 @@ test.beforeAll(async ({ baseURL }) => {
 		const response = await dav.put(`${folder}/${photo}`, { data: readFileSync(join(FIXTURES, photo)) })
 		expect(response.ok()).toBe(true)
 	}
-	const [folderId] = await fileIds(folder, '0')
+	const [uploadedFolderId] = await fileIds(folder, '0')
+	folderId = uploadedFolderId
 
 	const created = await api.post('trips', { data: { name: TRIP_NAME } })
 	tripId = (await created.json()).ocs.data.id
@@ -78,6 +82,9 @@ test.afterAll(async () => {
 	await api?.delete(`trips/${tripId}`)
 	if (plannedTripId !== undefined) {
 		await api?.delete(`trips/${plannedTripId}`)
+	}
+	if (sharedTripId !== undefined) {
+		await api?.delete(`trips/${sharedTripId}`)
 	}
 	const found = await api?.get('places', { params: { search: STOP_NAME } })
 	const places: Array<{ id: string }> = found?.ok() ? (await found.json()).ocs.data : []
@@ -219,4 +226,56 @@ test('a planned trip scaffolds its days, adds located stops, reorders them and m
 
 	await expect(page.locator('.trip-days__day').nth(0).locator('.trip-stop h4')).toHaveText(['Innsbruck'])
 	await expect(page.locator('.trip-days__day').nth(1).locator('.trip-stop h4')).toHaveText(['Salzburg'])
+})
+
+test('a shared trip opens without login and respects visibility toggles and revocation', async ({ page, browser }) => {
+	const created = await client(api).post('trips', { data: { name: SHARED_TRIP_NAME, notes: 'Public road diary' } })
+	expect(created.status()).toBe(201)
+	sharedTripId = (await created.json()).ocs.data.id
+	await client(api).post(`trips/${sharedTripId}/photos`, { data: { folderId } })
+	const details = (await (await client(api).get(`trips/${sharedTripId}`)).json()).ocs.data
+	const hiddenPhoto = details.photos[2]
+	await client(api).put(`trip-photos/${hiddenPhoto.id}`, {
+		data: { hidden: true },
+		headers: { 'If-Match': `"${hiddenPhoto.version}"` },
+	})
+
+	await stubMapStyle(page)
+	await login(page)
+	await page.goto(`/index.php/apps/tripbook/trip/${sharedTripId}`, { waitUntil: 'domcontentloaded' })
+	await page.getByRole('button', { name: 'Share trip' }).click()
+	const shareDialog = page.getByRole('dialog', { name: 'Share trip' })
+	await shareDialog.getByRole('button', { name: 'Create public link' }).click()
+	const urlInput = shareDialog.getByRole('textbox', { name: 'Public link' })
+	await expect(urlInput).toBeVisible()
+	const sharePath = new URL(await urlInput.inputValue()).pathname
+
+	const anonContext = await browser.newContext()
+	try {
+		const anonPage = await anonContext.newPage()
+		await stubMapStyle(anonPage)
+		await anonPage.goto(sharePath, { waitUntil: 'domcontentloaded' })
+
+		await expect(anonPage.getByRole('heading', { level: 1, name: SHARED_TRIP_NAME })).toBeVisible()
+		await expect(anonPage.getByText('Public road diary')).toBeVisible()
+		await expect(anonPage.getByText('Shared with Tripbook')).toBeVisible()
+		await expect(anonPage.locator('.trip-photo-tile')).toHaveCount(2)
+		const tileImage = anonPage.locator('.trip-photo-tile img').first()
+		await tileImage.scrollIntoViewIfNeeded()
+		await expect.poll(() => tileImage.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+
+		const notesSaved = page.waitForResponse((response) => response.url().endsWith(`/trips/${sharedTripId}/share`) && response.request().method() === 'PUT')
+		await shareDialog.getByText('Show notes').click()
+		expect((await notesSaved).status()).toBe(200)
+		await anonPage.reload({ waitUntil: 'domcontentloaded' })
+		await expect(anonPage.getByRole('heading', { level: 1, name: SHARED_TRIP_NAME })).toBeVisible()
+		await expect(anonPage.getByText('Public road diary')).toBeHidden()
+
+		await shareDialog.getByRole('button', { name: 'Stop sharing' }).click()
+		await expect(shareDialog.getByRole('button', { name: 'Create public link' })).toBeVisible()
+		const revoked = await anonContext.request.get(sharePath)
+		expect(revoked.status()).toBe(404)
+	} finally {
+		await anonContext.close()
+	}
 })

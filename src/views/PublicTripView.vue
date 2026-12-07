@@ -283,10 +283,36 @@ function scrollToStop(stopId: string): void {
 <style scoped lang="scss">
 @use '../styles/timeline.scss';
 
+:global(#body-public #content.app-tripbook) {
+	position: static;
+	display: block;
+	width: 100%;
+	max-width: 1120px;
+	height: auto;
+	min-height: auto;
+	margin: calc(var(--header-height, 50px) + var(--default-grid-baseline) * 4) auto 0;
+	padding: 0 calc(var(--default-grid-baseline) * 4) calc(var(--footer-height, 72px) + var(--default-grid-baseline) * 8);
+	overflow: visible;
+	text-align: start;
+	box-sizing: border-box;
+}
+
+:global(#tripbook-public) {
+	width: 100%;
+}
+
 .public-trip {
-	max-width: 1100px;
-	margin: 0 auto;
-	padding: calc(var(--default-grid-baseline) * 6) calc(var(--default-grid-baseline) * 4) calc(var(--default-grid-baseline) * 12);
+	width: 100%;
+	padding: calc(var(--default-grid-baseline) * 6);
+	border-radius: var(--border-radius-container-large, var(--border-radius-container));
+	background: var(--color-main-background);
+	color: var(--color-main-text);
+	box-shadow: 0 8px 32px var(--color-box-shadow);
+	box-sizing: border-box;
+
+	@media (max-width: 640px) {
+		padding: calc(var(--default-grid-baseline) * 4);
+	}
 
 	&__body {
 		display: flex;

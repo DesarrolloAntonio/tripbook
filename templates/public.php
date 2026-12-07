@@ -12,4 +12,4 @@ Util::addScript(Application::APP_ID, 'tripbook-public');
 Util::addStyle(Application::APP_ID, 'tripbook-public');
 ?>
 
-<div id="content"></div>
+<div id="tripbook-public"></div>

@@ -14,4 +14,4 @@ const state = loadState<PublicTripState>('tripbook', 'publicTrip', { trip: null,
 createApp(PublicTripView, {
 	trip: state.trip,
 	mapStyleUrl: state.mapStyleUrl,
-}).mount('#content')
+}).mount('#tripbook-public')
