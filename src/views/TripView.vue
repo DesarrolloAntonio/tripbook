@@ -294,25 +294,30 @@ async function remove(): Promise<void> {
 				</template>
 			</PhotoLightbox>
 			<HiddenPhotosDialog
+				v-if="showingHidden"
 				v-model:open="showingHidden"
 				:photos="hiddenPhotos"
 				@restore="restorePhoto" />
 			<TripDatesDialog
+				v-if="showEditDates"
 				v-model:open="showEditDates"
 				:startDate="trip.startDate"
 				:endDate="trip.endDate"
 				:saving="savingDates"
 				@save="updateDates" />
 			<ImportPhotosDialog
+				v-if="showImportPhotos"
 				v-model:open="showImportPhotos"
 				:importing="importing"
 				@import="attachPhotos" />
 			<AddStopDialog
+				v-if="showAddStop"
 				v-model:open="showAddStop"
 				:initialDate="addStopDate"
 				:saving="addingStop"
 				@add="createStop" />
 			<EditStopDialog
+				v-if="showEditStop"
 				v-model:open="showEditStop"
 				:stop="editingStop?.stop ?? null"
 				:hasPhotos="(editingStop?.photos.length ?? 0) > 0"
