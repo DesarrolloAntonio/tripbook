@@ -18,6 +18,7 @@ import { reportError } from '../reportError.ts'
 const open = defineModel<boolean>('open', { required: true })
 
 const props = defineProps<{
+	initialDate?: string | null
 	saving?: boolean
 }>()
 
@@ -53,7 +54,7 @@ watch(open, async (isOpen) => {
 	}
 	place.value = null
 	name.value = ''
-	date.value = ''
+	date.value = props.initialDate ?? ''
 	note.value = ''
 	if (places.value.length === 0) {
 		try {

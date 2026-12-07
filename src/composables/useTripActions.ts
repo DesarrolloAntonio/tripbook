@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { CreateStopFields } from '../api/types.ts'
+import type { CreateStopFields, TripPhotoSource } from '../api/types.ts'
 
 import { showInfo, showSuccess } from '@nextcloud/dialogs'
 import { ref } from 'vue'
@@ -17,6 +17,7 @@ export function useTripActions() {
 	const trips = useTripsStore()
 	const importing = ref(false)
 	const addingStop = ref(false)
+	const savingDates = ref(false)
 
 	async function setCover(photoId: string): Promise<void> {
 		try {
@@ -68,6 +69,44 @@ export function useTripActions() {
 		}
 	}
 
+	async function importPhotos(source: TripPhotoSource): Promise<boolean> {
+		if (importing.value) {
+			return false
+		}
+		importing.value = true
+		try {
+			const result = await trips.importIntoCurrent(source)
+			const total = result.added + result.restored
+			if (total > 0) {
+				showSuccess(n('tripbook', 'Added %n photo', 'Added %n photos', total))
+			} else {
+				showInfo(t('tripbook', 'No new photos found'))
+			}
+			if (result.skipped > 0) {
+				showInfo(n('tripbook', '%n file skipped (not an image or not readable)', '%n files skipped (not images or not readable)', result.skipped))
+			}
+			return true
+		} catch (error) {
+			reportError(t('tripbook', 'Could not add photos'), error)
+			return false
+		} finally {
+			importing.value = false
+		}
+	}
+
+	async function saveDates(startDate: string | null, endDate: string | null): Promise<boolean> {
+		savingDates.value = true
+		try {
+			await trips.setDates(startDate, endDate)
+			return true
+		} catch (error) {
+			reportError(t('tripbook', 'Could not save the trip dates'), error)
+			return false
+		} finally {
+			savingDates.value = false
+		}
+	}
+
 	async function saveNotes(notes: string | null): Promise<void> {
 		try {
 			await trips.setNotes(notes)
@@ -100,10 +139,13 @@ export function useTripActions() {
 	return {
 		importing,
 		addingStop,
+		savingDates,
 		setCover,
 		hidePhoto,
 		restorePhoto,
 		addNewPhotos,
+		importPhotos,
+		saveDates,
 		saveNotes,
 		saveDayNote,
 		addStop,

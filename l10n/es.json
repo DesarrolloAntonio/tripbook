@@ -411,6 +411,18 @@
     "No stops or photos yet" : "Aún no hay paradas ni fotos",
     "Add stops from your places to build this trip." : "Añade paradas desde tus lugares para montar este viaje.",
     "Could not load your places" : "No se pudieron cargar tus lugares",
-    "Could not add the stop" : "No se pudo añadir la parada"
+    "Could not add the stop" : "No se pudo añadir la parada",
+    "Could not read the album" : "No se pudo leer el álbum",
+    "Start date (optional)" : "Fecha de inicio (opcional)",
+    "End date (optional)" : "Fecha de fin (opcional)",
+    "End date cannot be before start date." : "La fecha de fin no puede ser anterior a la de inicio.",
+    "Clear dates" : "Quitar fechas",
+    "Trip dates" : "Fechas del viaje",
+    "Start date" : "Fecha de inicio",
+    "End date" : "Fecha de fin",
+    "Edit dates" : "Editar fechas",
+    "Could not add photos" : "No se pudieron añadir las fotos",
+    "Could not save the trip dates" : "No se pudieron guardar las fechas del viaje",
+    "~{duration} drive" : "~{duration} en coche"
 },"pluralForm" :"nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

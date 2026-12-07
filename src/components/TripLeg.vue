@@ -4,6 +4,7 @@
 -->
 
 <script setup lang="ts">
+import type { RouteLeg } from '../api/types.ts'
 import type { TripStop } from '../models/tripStops.ts'
 
 import { computed } from 'vue'
@@ -13,10 +14,11 @@ import { legText } from '../utils/stopLabels.ts'
 const props = defineProps<{
 	from: TripStop
 	to: TripStop
+	routeLeg?: RouteLeg | null
 }>()
 
 /** How long and how far it was between the two stops; null when neither is known. */
-const text = computed(() => legText(legBetween(props.from, props.to)))
+const text = computed(() => legText(legBetween(props.from, props.to, props.routeLeg)))
 </script>
 
 <template>

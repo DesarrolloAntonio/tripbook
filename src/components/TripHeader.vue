@@ -10,6 +10,7 @@ import { computed, ref, watch } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
+import CalendarIcon from 'vue-material-design-icons/CalendarRangeOutline.vue'
 import HiddenIcon from 'vue-material-design-icons/EyeOffOutline.vue'
 import AddPhotosIcon from 'vue-material-design-icons/ImagePlusOutline.vue'
 import AddStopIcon from 'vue-material-design-icons/MapMarkerPlusOutline.vue'
@@ -31,7 +32,9 @@ const props = defineProps<{
 const emit = defineEmits<{
 	rename: [name: string]
 	delete: []
+	editDates: []
 	addStop: []
+	addPhotos: []
 	addNewPhotos: []
 	openHidden: []
 }>()
@@ -98,6 +101,12 @@ function rename(name: string): void {
 					</template>
 					{{ t('tripbook', 'Add stop') }}
 				</NcActionButton>
+				<NcActionButton closeAfterClick @click="emit('editDates')">
+					<template #icon>
+						<CalendarIcon :size="ICON_SIZE" />
+					</template>
+					{{ t('tripbook', 'Edit dates') }}
+				</NcActionButton>
 				<NcActionButton
 					v-if="props.trip.source"
 					:disabled="props.importing"
@@ -107,6 +116,16 @@ function rename(name: string): void {
 						<AddPhotosIcon :size="ICON_SIZE" />
 					</template>
 					{{ t('tripbook', 'Add new photos') }}
+				</NcActionButton>
+				<NcActionButton
+					v-else
+					:disabled="props.importing"
+					closeAfterClick
+					@click="emit('addPhotos')">
+					<template #icon>
+						<AddPhotosIcon :size="ICON_SIZE" />
+					</template>
+					{{ t('tripbook', 'Add photos') }}
 				</NcActionButton>
 				<NcActionButton
 					v-if="hiddenCount > 0"

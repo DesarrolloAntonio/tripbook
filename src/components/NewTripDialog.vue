@@ -38,6 +38,8 @@ const trips = useTripsStore()
 const { photosEnabled } = useSettingsStore().config
 
 const name = ref('')
+const startDate = ref('')
+const endDate = ref('')
 const kind = ref<SourceKind>(photosEnabled ? 'album' : 'folder')
 const albums = ref<Album[]>([])
 const album = ref<Album | null>(null)
@@ -51,6 +53,7 @@ const albumOptions = computed(() => albums.value.map((option) => ({
 })))
 
 const albumTooLarge = computed(() => kind.value === 'album' && (album.value?.count ?? 0) > MAX_IMPORT_FILES)
+const invalidDates = computed(() => startDate.value !== '' && endDate.value !== '' && endDate.value < startDate.value)
 const hasSource = computed(() => {
 	if (kind.value === 'manual') {
 		return true
@@ -64,7 +67,7 @@ const buttons = computed(() => [
 		label: t('tripbook', 'Create trip'),
 		type: 'submit' as const,
 		variant: 'primary' as const,
-		disabled: name.value.trim() === '' || !hasSource.value || creating.value,
+		disabled: name.value.trim() === '' || !hasSource.value || invalidDates.value || creating.value,
 	},
 ])
 
@@ -94,16 +97,31 @@ async function photoSource(): Promise<TripPhotoSource> {
 	return { fileIds: await albumFileIds(album.value!.name), album: album.value!.name }
 }
 
+function plannedDates(): { startDate?: string, endDate?: string } | undefined {
+	const dates: { startDate?: string, endDate?: string } = {}
+	if (startDate.value !== '') {
+		dates.startDate = startDate.value
+	}
+	if (endDate.value !== '') {
+		dates.endDate = endDate.value
+	}
+	return Object.keys(dates).length === 0 ? undefined : dates
+}
+
 async function create(): Promise<void> {
+	if (invalidDates.value) {
+		return
+	}
 	creating.value = true
 	try {
+		const dates = plannedDates()
 		if (kind.value === 'manual') {
-			const id = await trips.createEmpty(name.value.trim())
+			const id = await trips.createEmpty(name.value.trim(), dates)
 			open.value = false
 			await router.push({ name: RouteName.Trip, params: { tripId: id } })
 			return
 		}
-		const created = await trips.create(name.value.trim(), await photoSource())
+		const created = await trips.create(name.value.trim(), await photoSource(), dates)
 		showSuccess(n('tripbook', 'Added %n photo', 'Added %n photos', created.added))
 		if (created.skipped > 0) {
 			showInfo(n('tripbook', '%n file skipped (not an image or not readable)', '%n files skipped (not images or not readable)', created.skipped))
@@ -131,6 +149,19 @@ async function create(): Promise<void> {
 				:label="t('tripbook', 'Name')"
 				:maxlength="MAX_NAME_LENGTH"
 				required />
+			<div class="new-trip__dates">
+				<label class="new-trip__date">
+					<span>{{ t('tripbook', 'Start date (optional)') }}</span>
+					<input v-model="startDate" type="date">
+				</label>
+				<label class="new-trip__date">
+					<span>{{ t('tripbook', 'End date (optional)') }}</span>
+					<input v-model="endDate" type="date" :min="startDate || undefined">
+				</label>
+			</div>
+			<p v-if="invalidDates" class="new-trip__error" role="alert">
+				{{ t('tripbook', 'End date cannot be before start date.') }}
+			</p>
 			<fieldset class="new-trip__source">
 				<legend>{{ t('tripbook', 'Photos') }}</legend>
 				<NcCheckboxRadioSwitch
@@ -185,6 +216,28 @@ async function create(): Promise<void> {
 	flex-direction: column;
 	gap: calc(var(--default-grid-baseline) * 4);
 	padding-bottom: calc(var(--default-grid-baseline) * 2);
+
+	&__dates {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+		gap: calc(var(--default-grid-baseline) * 3);
+	}
+
+	&__date {
+		display: flex;
+		flex-direction: column;
+		gap: var(--default-grid-baseline);
+
+		input {
+			width: 100%;
+			min-height: var(--default-clickable-area);
+			padding: var(--default-grid-baseline) calc(var(--default-grid-baseline) * 2);
+			border: 2px solid var(--color-border-maxcontrast);
+			border-radius: var(--border-radius-element);
+			background: var(--color-main-background);
+			color: var(--color-main-text);
+		}
+	}
 
 	&__source {
 		display: flex;

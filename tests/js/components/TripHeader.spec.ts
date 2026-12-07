@@ -78,4 +78,19 @@ describe('TripHeader', () => {
 		expect(wrapper.emitted('addNewPhotos')).toHaveLength(1)
 		wrapper.unmount()
 	})
+
+	it('offers Edit dates and Add photos when a trip has no photo source yet', async () => {
+		const wrapper = mount(TripHeader, {
+			props: { trip: aTrip({ source: null }), photos: [] },
+			attachTo: '#content-vue',
+		})
+
+		await wrapper.get('button[aria-label="Trip actions"]').trigger('click')
+		await vi.waitFor(() => expect(buttonNamed('Edit dates')).toBeDefined())
+		expect(buttonNamed('Add photos')).toBeDefined()
+		buttonNamed('Edit dates')?.click()
+		await flushPromises()
+		expect(wrapper.emitted('editDates')).toHaveLength(1)
+		wrapper.unmount()
+	})
 })
