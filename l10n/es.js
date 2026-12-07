@@ -482,6 +482,7 @@ OC.L10N.register(
     "Import GPX" : "Importar GPX",
     "_Imported %n stop from GPX_::_Imported %n stops from GPX_" : ["%n parada importada desde GPX","%n paradas importadas desde GPX","%n paradas importadas desde GPX"],
     "This GPX file is too large (maximum 2 MB)." : "Este archivo GPX es demasiado grande (máximo 2 MB).",
-    "Could not import the GPX file" : "No se pudo importar el archivo GPX"
+    "Could not import the GPX file" : "No se pudo importar el archivo GPX",
+    "Tripbook trips" : "Viajes de Tripbook"
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and GPS coordinates from Files for existing trips without touching stops, notes or place links
 - Import GPX 1.0/1.1 files (`Import GPX` in trip actions or empty trip state) to create ordered
   stops from `<wpt>` waypoints or `<rtept>` route points
+- Find trips directly from Nextcloud's unified search by trip name, notes or stop name
 
 ### Fixed
 
