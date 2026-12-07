@@ -156,12 +156,13 @@ $space: calc(var(--default-grid-baseline) * 2);
 	&__placeholder {
 		display: grid;
 		place-items: center;
+		padding-bottom: calc(var(--default-grid-baseline) * 6);
 		background: linear-gradient(135deg, var(--color-background-dark), var(--color-background-hover));
 		color: var(--color-text-maxcontrast);
 
 		&--planned {
 			background: linear-gradient(135deg, var(--color-primary-element-light), var(--color-background-dark));
-			color: var(--color-primary-element-text-dark);
+			color: var(--color-primary-element);
 		}
 	}
 
@@ -177,10 +178,13 @@ $space: calc(var(--default-grid-baseline) * 2);
 
 	&__name {
 		margin: 0;
+		color: inherit; // Nextcloud colours headings; this one sits on the gradient.
 		font-size: cover.$title-size-card;
+		font-weight: bold;
 		line-height: 1.25;
 		display: -webkit-box;
 		-webkit-line-clamp: 2;
+		line-clamp: 2;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
 	}

@@ -205,9 +205,13 @@ function resetFilters(): void {
 
 		&--active {
 			border-color: var(--color-primary-element);
-			background-color: var(--color-primary-element-light);
-			color: var(--color-primary-element-text-dark);
+			background-color: var(--color-primary-element);
+			color: var(--color-primary-element-text);
 			font-weight: 600;
+
+			&:hover {
+				background-color: var(--color-primary-element-hover);
+			}
 		}
 	}
 
