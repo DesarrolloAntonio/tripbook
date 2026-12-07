@@ -195,6 +195,11 @@ namespace OCA\Tripbook;
  *     place: TripbookSyncPlace,
  * }
  *
+ * @psalm-type TripbookCreatedStop = array{
+ *     stop: TripbookSyncStop,
+ *     place: ?TripbookSyncPlace,
+ * }
+ *
  * @psalm-type TripbookTripPlaces = array{
  *     places: list<TripbookSyncPlace>,
  *     suggestions: list<array{stopId: string, placeId: string}>,

@@ -148,6 +148,40 @@ final class TripControllerTest extends OcsHttpTestCase {
 		$this->assertSame(400, $bad['status']);
 	}
 
+	public function testStopsCanBeCreatedByHandFromPlacesAndJoinedIntoARoute(): void {
+		$trip = $this->createTrip();
+		$first = $this->createPlace('Hallstatt', 47.5622, 13.6493);
+		$second = $this->createPlace('Salzburg', 47.7995, 13.0434);
+		$path = '/trips/' . $trip['id'] . '/stops';
+
+		$created1 = $this->request('POST', $path, ['placeId' => $first['id'], 'date' => '2026-07-13', 'note' => 'Morning by the lake']);
+		$this->assertSame(201, $created1['status'], json_encode($created1['data']));
+		$this->assertSame('confirmed', $created1['data']['stop']['match']);
+		$this->assertSame('2026-07-13', $created1['data']['stop']['date']);
+		$this->assertSame('Morning by the lake', $created1['data']['stop']['note']);
+		$this->assertSame('visited', $created1['data']['place']['status']);
+
+		$created2 = $this->request('POST', $path, ['placeId' => $second['id'], 'date' => '2026-07-13']);
+		$this->assertSame(201, $created2['status'], json_encode($created2['data']));
+
+		$unlinked = $this->request('POST', $path, ['name' => 'Coffee break']);
+		$this->assertSame(201, $unlinked['status'], json_encode($unlinked['data']));
+		$this->assertSame('Coffee break', $unlinked['data']['stop']['name']);
+		$this->assertNull($unlinked['data']['place']);
+
+		$visits = $this->request('GET', '/places/' . $first['id'] . '/visits');
+		$this->assertSame(200, $visits['status']);
+		$this->assertSame('2026-07-13', $visits['data'][0]['date']);
+
+		$route = $this->request('GET', '/trips/' . $trip['id'] . '/route?day=2026-07-13');
+		$this->assertSame(200, $route['status'], json_encode($route['data']));
+		$this->assertGreaterThan(0, $route['data']['distanceM']);
+		$this->assertNotEmpty($route['data']['segments']);
+
+		$this->assertSame(400, $this->request('POST', $path, ['name' => 'Bad', 'date' => '2026-02-30'])['status']);
+		$this->assertSame(404, $this->request('POST', $path, ['name' => 'Foreign'], [], $this->otherUserId)['status']);
+	}
+
 	/** @return array{string, list<string>} the trip id, and the ids of its stops in the order visited: one at Geysir, one at Gullfoss */
 	private function tripWithTwoStops(): array {
 		$trip = $this->createTrip();

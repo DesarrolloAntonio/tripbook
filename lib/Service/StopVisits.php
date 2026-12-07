@@ -11,15 +11,18 @@ use OCA\Tripbook\Db\Place;
 use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Db\Stop;
 use OCA\Tripbook\Db\StopRepository;
+use OCA\Tripbook\Db\Trip;
 use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Exception\NotFound;
+use OCA\Tripbook\Exception\ValidationFailed;
 use OCA\Tripbook\ResponseDefinitions;
 use OCA\Tripbook\Sync\AfterCommit;
 use OCA\Tripbook\Sync\ApplyResult;
 use OCA\Tripbook\Sync\EntityType;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\Mutation;
+use OCA\Tripbook\Sync\Uuid;
 use OCA\Tripbook\Sync\Validator\PlaceValidator;
 use OCP\IDBConnection;
 
@@ -42,6 +45,51 @@ final class StopVisits {
 		private readonly TripRepository $trips,
 		private readonly TripPhotoRepository $photos,
 	) {
+	}
+
+	/**
+	 * Creates a stop of a trip by hand; when a place is given, links them as confirmed and marks
+	 * the place as visited in the same transaction.
+	 *
+	 * @return array{stop: Stop, place: ?Place}
+	 * @throws NotFound the trip or the place is not a live row of the user
+	 * @throws ValidationFailed invalid stop fields
+	 */
+	public function create(string $userId, string $tripId, ?string $name, ?string $placeId, ?string $date, ?string $note): array {
+		$stopId = Uuid::v7();
+		$fields = ['tripId' => $tripId, 'name' => $name, 'date' => $date, 'note' => $note];
+		if ($placeId !== null) {
+			$fields['placeId'] = $placeId;
+			$fields['match'] = Stop::MATCH_CONFIRMED;
+		}
+		$mark = $this->afterCommit->mark();
+		$this->connection->beginTransaction();
+		try {
+			$this->live($this->trips->findOwned($userId, $tripId));
+			$place = $placeId === null ? null : $this->live($this->places->findOwned($userId, $placeId));
+			$result = $this->writer->apply($userId, new Mutation(EntityType::Stop->value, $stopId, Mutation::UPSERT, null, $fields));
+			if ($result->status !== ApplyResult::APPLIED) {
+				if ($result->reason === ApplyResult::REASON_VALIDATION) {
+					/** @var array<string, string> $errors */
+					$errors = $result->server !== null && is_array($result->server['errors'] ?? null) ? $result->server['errors'] : [];
+					throw new ValidationFailed($errors);
+				}
+				throw new NotFound('Stop could not be created');
+			}
+			if ($place !== null) {
+				$this->write($userId, EntityType::Place, $place, ['status' => PlaceValidator::STATUS_VISITED]);
+			}
+			$this->connection->commit();
+		} catch (\Throwable $e) {
+			$this->connection->rollBack();
+			$this->afterCommit->discardSince($mark);
+			throw $e;
+		}
+		$this->afterCommit->run();
+		return [
+			'stop' => $this->live($this->stops->findOwned($userId, $stopId)),
+			'place' => $placeId === null ? null : $this->live($this->places->findOwned($userId, $placeId)),
+		];
 	}
 
 	/**
@@ -83,7 +131,7 @@ final class StopVisits {
 		return $visits;
 	}
 
-	/** The local date of the first visible photo of the stop that has one. */
+	/** The local date of the first visible photo of the stop that has one, else the stop's own date. */
 	private function dateOf(string $userId, Stop $stop): ?string {
 		$taken = [];
 		foreach ($this->photos->findLiveByStop($userId, $stop->id) as $photo) {
@@ -91,7 +139,7 @@ final class StopVisits {
 				$taken[] = $photo->takenAt;
 			}
 		}
-		return $taken === [] ? null : substr(min($taken), 0, self::DATE_LENGTH);
+		return $taken === [] ? $stop->date : substr(min($taken), 0, self::DATE_LENGTH);
 	}
 
 	/**
@@ -106,12 +154,12 @@ final class StopVisits {
 	}
 
 	/**
-	 * @template T of Stop|Place
+	 * @template T of Stop|Place|Trip
 	 * @param T|null $row
 	 * @return T
 	 * @throws NotFound
 	 */
-	private function live(Stop|Place|null $row): Stop|Place {
+	private function live(Stop|Place|Trip|null $row): Stop|Place|Trip {
 		if ($row === null || $row->deleted) {
 			throw new NotFound('Not a live row of the user');
 		}

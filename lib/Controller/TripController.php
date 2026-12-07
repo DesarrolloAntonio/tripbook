@@ -8,6 +8,8 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Controller;
 
 use OCA\Tripbook\AppInfo\Application;
+use OCA\Tripbook\Db\PlaceRepository;
+use OCA\Tripbook\Db\StopRepository;
 use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Exception\NotFound;
@@ -18,6 +20,7 @@ use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\RestEntities;
 use OCA\Tripbook\Service\StopNames;
 use OCA\Tripbook\Service\StopPositions;
+use OCA\Tripbook\Service\StopVisits;
 use OCA\Tripbook\Service\TripDetails;
 use OCA\Tripbook\Service\TripPhotoImporter;
 use OCA\Tripbook\Service\TripPlaces;
@@ -47,6 +50,8 @@ use OCP\L10N\IFactory;
  * @psalm-import-type TripbookTrip from ResponseDefinitions
  * @psalm-import-type TripbookTripDetails from ResponseDefinitions
  * @psalm-import-type TripbookSyncStop from ResponseDefinitions
+ * @psalm-import-type TripbookSyncPlace from ResponseDefinitions
+ * @psalm-import-type TripbookCreatedStop from ResponseDefinitions
  * @psalm-import-type TripbookStopNaming from ResponseDefinitions
  * @psalm-import-type TripbookTripRoute from ResponseDefinitions
  * @psalm-import-type TripbookTripPlaces from ResponseDefinitions
@@ -67,8 +72,11 @@ final class TripController extends OCSController {
 		private readonly CurrentUser $currentUser,
 		private readonly TripRepository $trips,
 		private readonly TripPhotoRepository $tripPhotoRepository,
+		private readonly StopRepository $stops,
+		private readonly PlaceRepository $places,
 		private readonly TripDetails $details,
 		private readonly TripStops $tripStops,
+		private readonly StopVisits $stopVisits,
 		private readonly StopNames $stopNames,
 		private readonly TripRoute $tripRoute,
 		private readonly TripPlaces $tripPlaces,
@@ -226,6 +234,40 @@ final class TripController extends OCSController {
 	}
 
 	/**
+	 * Create a stop of a trip by hand
+	 *
+	 * Adds a stop without photos to the trip; when `placeId` is given, links it as confirmed and
+	 * marks the place visited in the same transaction.
+	 *
+	 * @param string $id Trip id
+	 * @param ?string $name Optional stop name (1-255 characters)
+	 * @param ?string $placeId Optional live place of the user
+	 * @param ?string $date Optional calendar date YYYY-MM-DD
+	 * @param ?string $note Optional Markdown note
+	 * @return DataResponse<Http::STATUS_CREATED, TripbookCreatedStop, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 *
+	 * 201: Created; the stop and (when `placeId` was given) the place
+	 * 400: Invalid fields
+	 * 404: Unknown, deleted or other user's trip or place
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/trips/{id}/stops')]
+	public function createStop(string $id, ?string $name = null, ?string $placeId = null, ?string $date = null, ?string $note = null): DataResponse {
+		try {
+			$created = $this->stopVisits->create($this->currentUser->id(), $id, $name, $placeId, $date, $note);
+		} catch (ValidationFailed $e) {
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, $e->errors);
+		} catch (NotFound) {
+			return RestEntities::notFound();
+		}
+		/** @var TripbookSyncStop $stop Serializer rows have the documented shape */
+		$stop = Serializer::toArray($created['stop']);
+		/** @var ?TripbookSyncPlace $place Serializer rows have the documented shape */
+		$place = $created['place'] === null ? null : Serializer::toArray($created['place']);
+		return new DataResponse(['stop' => $stop, 'place' => $place], Http::STATUS_CREATED);
+	}
+
+	/**
 	 * Group the photos of a trip into stops
 	 *
 	 * Photos that belong to no stop are put into stops by when and where they were taken; the
@@ -313,7 +355,10 @@ final class TripController extends OCSController {
 		if ($trip === null || $trip->deleted) {
 			return RestEntities::notFound();
 		}
-		return new DataResponse($this->tripRoute->between(StopPositions::of($this->tripPhotoRepository->findLiveByTrip($userId, $id), $day)));
+		$photos = $this->tripPhotoRepository->findLiveByTrip($userId, $id);
+		$stops = $this->stops->findLiveByTrip($userId, $id);
+		$places = $stops === [] ? [] : $this->places->findAllLive($userId);
+		return new DataResponse($this->tripRoute->between(StopPositions::of($photos, $day, $stops, $places)));
 	}
 
 	/**

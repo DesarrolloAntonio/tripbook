@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Tests\Unit\Service;
 
+use OCA\Tripbook\Db\Place;
+use OCA\Tripbook\Db\Stop;
 use OCA\Tripbook\Db\TripPhoto;
 use OCA\Tripbook\Service\StopPosition;
 use OCA\Tripbook\Service\StopPositions;
@@ -65,5 +67,30 @@ final class StopPositionsTest extends TestCase {
 		$this->assertSame(['day1'], $ids(StopPositions::of($photos, '2026-08-12')));
 		$this->assertSame(['day2'], $ids(StopPositions::of($photos, '2026-08-13')));
 		$this->assertSame(['undated'], $ids(StopPositions::of($photos, StopPositions::UNDATED)));
+	}
+
+	public function testPhotoLessConfirmedStopsTakeTheirPlacesCoordinatesAndDate(): void {
+		$stop = new Stop();
+		$stop->id = 'manual';
+		$stop->placeId = 'p1';
+		$stop->match = Stop::MATCH_CONFIRMED;
+		$stop->date = '2026-08-13';
+		$place = new Place();
+		$place->id = 'p1';
+		$place->latitude = 47.5622;
+		$place->longitude = 13.6493;
+
+		$positions = StopPositions::of(
+			[$this->photo('photo-stop', '2026-08-12T10:00:00', 64.0, -20.0)],
+			null,
+			[$stop],
+			[$place],
+		);
+
+		$this->assertEquals([
+			new StopPosition('photo-stop', 64.0, -20.0),
+			new StopPosition('manual', 47.5622, 13.6493),
+		], $positions);
+		$this->assertEquals([new StopPosition('manual', 47.5622, 13.6493)], StopPositions::of([], '2026-08-13', [$stop], [$place]));
 	}
 }
