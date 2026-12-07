@@ -7,7 +7,7 @@ import type { Stop, TripPhoto } from '../../../src/api/types.ts'
 
 import { mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import TripDays from '../../../src/components/TripDays.vue'
 import TripStop from '../../../src/components/TripStop.vue'
@@ -95,5 +95,74 @@ describe('TripDays', () => {
 		expect(wrapper.emitted('open')).toEqual([['a']])
 		expect(wrapper.emitted('renameStop')).toEqual([['s1', 'Geysir']])
 		expect(wrapper.emitted('mergeStops')).toEqual([['s1', 's0']])
+	})
+
+	it('shows the day jump bar only when the trip spans more than one day', () => {
+		const single = mountDays([aStop({ id: 's1' })], [aTripPhoto({ id: 'a', stopId: 's1', takenAt: '2026-08-12T10:00:00' })])
+		expect(single.find('.trip-day-bar').exists()).toBe(false)
+
+		const multi = mountDays([], [
+			aTripPhoto({ id: 'a', takenAt: '2026-08-12T10:00:00' }),
+			aTripPhoto({ id: 'b', takenAt: '2026-08-13T10:00:00' }),
+		])
+		expect(multi.findAll('.trip-day-bar button').map((button) => button.text())).toEqual(['Day 1', 'Day 2'])
+	})
+
+	it('folds and unfolds a day from its heading, and unfolds it when picked in the day bar', async () => {
+		const scrollIntoView = vi.fn()
+		const wrapper = mount(TripDays, {
+			props: {
+				days: daysWithStops(
+					stopsOf([aStop({ id: 's1', name: 'Geysir' })], [
+						aTripPhoto({ id: 'a', stopId: 's1', takenAt: '2026-08-12T10:00:00' }),
+						aTripPhoto({ id: 'b', stopId: 's1', takenAt: '2026-08-12T11:00:00' }),
+						aTripPhoto({ id: 'c', takenAt: '2026-08-13T09:00:00' }),
+					]),
+					[
+						aTripPhoto({ id: 'a', stopId: 's1', takenAt: '2026-08-12T10:00:00' }),
+						aTripPhoto({ id: 'b', stopId: 's1', takenAt: '2026-08-12T11:00:00' }),
+						aTripPhoto({ id: 'c', takenAt: '2026-08-13T09:00:00' }),
+					],
+				),
+				places: null,
+			},
+			attachTo: document.body,
+		})
+		const firstDay = wrapper.findAll('.trip-days__day')[0]!
+		firstDay.element.scrollIntoView = scrollIntoView
+
+		const toggle = firstDay.get('.trip-days__toggle')
+		expect(toggle.attributes('aria-expanded')).toBe('true')
+		await toggle.trigger('click')
+
+		expect(toggle.attributes('aria-expanded')).toBe('false')
+		expect(firstDay.find('.trip-days__timeline').exists()).toBe(false)
+		expect(firstDay.get('.trip-days__summary').text()).toBe('2 photos')
+
+		await wrapper.findAll('.trip-day-bar button')[0]!.trigger('click')
+
+		expect(toggle.attributes('aria-expanded')).toBe('true')
+		expect(firstDay.find('.trip-days__timeline').exists()).toBe(true)
+		expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
+		wrapper.unmount()
+	})
+
+	it('unfolds a folded day when asked to reveal one of its stops', async () => {
+		const scrollIntoView = vi.fn()
+		const photos = [aTripPhoto({ id: 'a', stopId: 's1', takenAt: '2026-08-12T10:00:00' })]
+		const wrapper = mount(TripDays, {
+			props: { days: daysWithStops(stopsOf([aStop({ id: 's1', name: 'Geysir' })], photos), photos), places: null },
+			attachTo: document.body,
+		})
+
+		await wrapper.get('.trip-days__toggle').trigger('click')
+		expect(wrapper.find('.trip-stop').exists()).toBe(false)
+
+		Element.prototype.scrollIntoView = scrollIntoView
+		await wrapper.vm.revealStop('s1')
+
+		expect(wrapper.find('.trip-stop').exists()).toBe(true)
+		expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
+		wrapper.unmount()
 	})
 })

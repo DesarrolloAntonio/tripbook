@@ -28,7 +28,6 @@ import { RouteName } from '../routeNames.ts'
 import { useSettingsStore } from '../stores/settings.ts'
 import { useTripPlacesStore } from '../stores/tripPlaces.ts'
 import { useTripsStore } from '../stores/trips.ts'
-import { stopAnchor } from '../utils/stopLabels.ts'
 
 const route = useRoute()
 const router = useRouter()
@@ -41,6 +40,7 @@ const notFound = ref(false)
 const previewMissing = ref(false)
 /** The photo in the lightbox; null when closed. Kept by id, as moving a photo to another stop changes the order. */
 const lightboxPhotoId = ref<string | null>(null)
+const tripDays = ref<InstanceType<typeof TripDays> | null>(null)
 
 const trip = computed(() => trips.current?.id === route.params.tripId ? trips.current : null)
 const { stops, days, browsed, route: tripRoute, figures } = useTripStops(trip)
@@ -83,7 +83,7 @@ function openPhoto(photoId: string): void {
 }
 
 function scrollToStop(stopId: string): void {
-	document.getElementById(stopAnchor(stopId))?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+	void tripDays.value?.revealStop(stopId)
 }
 
 async function rename(name: string): Promise<void> {
@@ -138,6 +138,8 @@ async function remove(): Promise<void> {
 					: t('tripbook', 'This server makes no previews of HEIC photos (the format of iPhones), so those are not shown. An administrator can turn them on by enabling the HEIC preview provider of Nextcloud.') }}
 			</NcNoteCard>
 			<TripDays
+				ref="tripDays"
+				:key="trip.id"
 				:days="days"
 				:places="tripPlaces.places"
 				@open="openPhoto"

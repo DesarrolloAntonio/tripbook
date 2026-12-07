@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The trip in figures under its name: days, distance, stops and photos
 - The days of a trip read as a timeline: the stops hang from a line down the day, and between two
   stops it tells how long and how far the way was
+- Long trips stay easy to browse: grids with more than eight photos fold to one row with a "+N" tile
+  to show the rest, days fold and unfold from their heading, and a sticky day bar jumps to any day
 - Stops meet your places: a stop near one of your places asks whether you were there. Say yes and
   the stop links to the place, which becomes visited; say no and it does not ask again
 - Save a stop as a place: the place form opens with the name and the position of the stop, and the

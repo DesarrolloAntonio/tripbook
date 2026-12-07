@@ -376,6 +376,11 @@
     "Could not add the photo of the stop to the place" : "No se pudo añadir la foto de la parada al lugar",
     "Could not start a new stop" : "No se pudo empezar una parada nueva",
     "Could not move the photo" : "No se pudo mover la foto",
-    "Stop {number}" : "Parada {number}"
+    "Stop {number}" : "Parada {number}",
+    "Day {number}" : "Día {number}",
+    "Days of the trip" : "Días del viaje",
+    "Show all" : "Ver todas",
+    "Show fewer" : "Ver menos",
+    "_Show %n more photo_::_Show %n more photos_" : ["Mostrar %n foto más","Mostrar %n fotos más","Mostrar %n fotos más"]
 },"pluralForm" :"nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }
