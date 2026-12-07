@@ -483,6 +483,12 @@ OC.L10N.register(
     "_Imported %n stop from GPX_::_Imported %n stops from GPX_" : ["%n parada importada desde GPX","%n paradas importadas desde GPX","%n paradas importadas desde GPX"],
     "This GPX file is too large (maximum 2 MB)." : "Este archivo GPX es demasiado grande (máximo 2 MB).",
     "Could not import the GPX file" : "No se pudo importar el archivo GPX",
-    "Tripbook trips" : "Viajes de Tripbook"
+    "Tripbook trips" : "Viajes de Tripbook",
+    "View mode" : "Modo de vista",
+    "Grid" : "Cuadrícula",
+    "No mapped stops yet" : "Aún no hay paradas en el mapa",
+    "Add locations to your stops or import geotagged photos to see your trips on the map" : "Añade ubicaciones a tus paradas o importa fotos geolocalizadas para ver tus viajes en el mapa",
+    "Map of your trips" : "Mapa de tus viajes",
+    "_%n trip on map_::_%n trips on map_" : ["%n viaje en el mapa","%n viajes en el mapa","%n viajes en el mapa"]
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

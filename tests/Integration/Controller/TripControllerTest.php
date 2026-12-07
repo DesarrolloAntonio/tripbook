@@ -421,4 +421,31 @@ XML;
 		$this->assertSame(400, $this->request('POST', '/trips/' . $trip['id'] . '/gpx', ['xml' => '<not-gpx/>'])['status']);
 		$this->assertSame(404, $this->request('POST', '/trips/' . $trip['id'] . '/gpx', ['xml' => $xml], [], $this->otherUserId)['status']);
 	}
+
+	public function testOverviewMapReturnsLocatedStopsPerTrip(): void {
+		$planned = $this->createTrip('Alps Overview');
+		$this->request('POST', '/trips/' . $planned['id'] . '/stops', [
+			'name' => 'Salzburg',
+			'date' => '2026-09-01',
+			'latitude' => 47.8095,
+			'longitude' => 13.055,
+			'position' => 0,
+		]);
+		$this->request('POST', '/trips/' . $planned['id'] . '/stops', [
+			'name' => 'Innsbruck',
+			'date' => '2026-09-02',
+			'latitude' => 47.2692,
+			'longitude' => 11.4041,
+			'position' => 0,
+		]);
+		// Empty trip without located stops should be omitted.
+		$this->createTrip('Undated Draft');
+
+		$response = $this->request('GET', '/trips/map');
+		$this->assertSame(200, $response['status'], json_encode($response['data']));
+		$this->assertCount(1, $response['data']);
+		$this->assertSame($planned['id'], $response['data'][0]['tripId']);
+		$this->assertSame(['Salzburg', 'Innsbruck'], array_column($response['data'][0]['points'], 'name'));
+		$this->assertSame([], $this->request('GET', '/trips/map', null, [], $this->otherUserId)['data']);
+	}
 }

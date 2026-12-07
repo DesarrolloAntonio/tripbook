@@ -244,6 +244,18 @@ export interface TripGpxImport {
 	trip: TripDetails
 }
 
+export interface TripsMapPoint {
+	lat: number
+	lon: number
+	name: string | null
+}
+
+/** Ordered located stop coordinates of a trip for the all-trips map overview. */
+export interface TripsMapEntry {
+	tripId: string
+	points: TripsMapPoint[]
+}
+
 /** A stretch of the way between stops: along the road, or straight where no road is known. */
 export interface RouteSegment {
 	kind: 'road' | 'straight'

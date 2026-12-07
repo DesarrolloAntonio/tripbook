@@ -298,6 +298,12 @@ test('a shared trip opens without login and respects visibility toggles and revo
 		await expect(sharedCard).toBeVisible()
 		await expect(page.locator('article.trip-card', { hasText: PLANNED_TRIP_NAME })).toHaveCount(0)
 
+		const modeGroup = page.getByRole('group', { name: 'View mode' })
+		await modeGroup.getByRole('button', { name: 'Map' }).click()
+		await expect(page.locator('.trips-overview-map canvas.maplibregl-canvas')).toBeVisible()
+		await expect(page.getByText('1 trip on map')).toBeVisible()
+		await modeGroup.getByRole('button', { name: 'Grid' }).click()
+
 		await sharedCard.getByRole('link', { name: SHARED_TRIP_NAME }).click()
 		await expect(page).toHaveURL(new RegExp(`/trip/${sharedTripId}$`))
 		await page.getByRole('button', { name: 'Share trip' }).click()
