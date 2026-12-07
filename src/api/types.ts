@@ -249,6 +249,72 @@ export interface TripRoute {
 	legs?: RouteLeg[]
 }
 
+export interface TripShareOptions {
+	showMap?: boolean
+	showFigures?: boolean
+	showDays?: boolean
+	showNotes?: boolean
+	showPhotos?: boolean
+}
+
+export interface TripShare extends Required<TripShareOptions> {
+	tripId: string
+	token: string
+	url: string
+	createdAt: string
+	updatedAt: string
+}
+
+export interface PublicTripStop {
+	id: string
+	name: string | null
+	placeName: string | null
+	note: string | null
+	date: string | null
+	latitude: number | null
+	longitude: number | null
+	position: number | null
+}
+
+export interface PublicTripPhoto {
+	id: string
+	takenAt: string | null
+	latitude: number | null
+	longitude: number | null
+	stopId: string | null
+}
+
+export interface PublicTripFigures {
+	days: number
+	stops: number
+	photos: number
+	distanceM: number | null
+}
+
+export interface PublicTrip {
+	token: string
+	name: string
+	startDate: string | null
+	endDate: string | null
+	notes: string | null
+	dayNotes: Record<string, string> | null
+	coverPhotoId: string | null
+	showMap: boolean
+	showFigures: boolean
+	showDays: boolean
+	showNotes: boolean
+	showPhotos: boolean
+	figures: PublicTripFigures | null
+	stops: PublicTripStop[]
+	photos: PublicTripPhoto[]
+	route: TripRoute | null
+}
+
+export interface PublicTripState {
+	trip: PublicTrip | null
+	mapStyleUrl: string
+}
+
 /** The stops that one call named, and where the next call goes on (null when none is left). */
 export interface StopNaming {
 	stops: Stop[]

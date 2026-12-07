@@ -28,6 +28,7 @@ import TripFigures from '../components/TripFigures.vue'
 import TripHeader from '../components/TripHeader.vue'
 import TripMap from '../components/TripMap.vue'
 import TripPhotoMoves from '../components/TripPhotoMoves.vue'
+import TripShareDialog from '../components/TripShareDialog.vue'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
 import { useStopEditing } from '../composables/useStopEditing.ts'
 import { useTripActions } from '../composables/useTripActions.ts'
@@ -59,6 +60,7 @@ const showAddStop = ref(false)
 const addStopDate = ref<string | null>(null)
 const showEditDates = ref(false)
 const showImportPhotos = ref(false)
+const showShare = ref(false)
 const editingStop = ref<TripStop | null>(null)
 const showEditStop = ref(false)
 const savingStop = ref(false)
@@ -220,6 +222,7 @@ async function remove(): Promise<void> {
 				:importing="importing"
 				@rename="rename"
 				@delete="remove"
+				@share="showShare = true"
 				@editDates="showEditDates = true"
 				@addStop="openAddStop(null)"
 				@addPhotos="showImportPhotos = true"
@@ -323,6 +326,10 @@ async function remove(): Promise<void> {
 				:hasPhotos="(editingStop?.photos.length ?? 0) > 0"
 				:saving="savingStop"
 				@save="saveStopDetails" />
+			<TripShareDialog
+				v-if="showShare"
+				v-model:open="showShare"
+				:tripId="trip.id" />
 		</div>
 	</NcAppContent>
 </template>
