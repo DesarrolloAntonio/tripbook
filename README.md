@@ -24,8 +24,8 @@ A place link pasted in Talk or Text shows as a card:
   status, rating, tag, collection, maximum drive time) and sorting; a map of the
   places with clusters; a sidebar with the details and photos of a place; a form
   to create and edit places, with a search for the location and a map to pick it
-  on; collections and categories in the navigation; and a settings dialog for the home point
-  and the photo folder. It is available in English and Spanish.
+  on; collections and categories in the navigation; and a settings dialog for the home point,
+  the photo folder, tags and stop matching. It is available in English and Spanish.
 
 - **Places and collections**: places with name, Markdown description,
   coordinates, category, status, rating, links and tags, grouped in collections.
@@ -47,7 +47,10 @@ A place link pasted in Talk or Text shows as a card:
   the page of the trip: the photos day by day, grouped into the stops where
   they were taken (named after what is there, and yours to rename, merge and
   split), a map with the photos and the route between the stops, and the trip
-  in figures (days, distance, stops, photos). The photos stay where they are.
+  in figures (days, distance, stops, photos). A stop near one of your places
+  asks whether you were there — saying yes links the stop and marks the place
+  visited, and a place lists the trips it was visited in — or you can save any
+  stop as a new place with its photo. The photos stay where they are.
 - **Sync API** for offline-first clients (pull/push with per-field conflict
   detection, idempotent resends, tombstones) and a **REST API** for scripts
   and other clients. Both are OCS endpoints under
