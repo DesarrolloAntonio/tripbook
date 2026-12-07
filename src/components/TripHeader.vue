@@ -8,17 +8,19 @@ import type { Stop, Trip, TripPhoto } from '../api/types.ts'
 
 import { computed, ref, watch } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
+import NcActionLink from '@nextcloud/vue/components/NcActionLink'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import CalendarIcon from 'vue-material-design-icons/CalendarRangeOutline.vue'
+import ExportIcon from 'vue-material-design-icons/DownloadOutline.vue'
 import HiddenIcon from 'vue-material-design-icons/EyeOffOutline.vue'
 import AddPhotosIcon from 'vue-material-design-icons/ImagePlusOutline.vue'
 import AddStopIcon from 'vue-material-design-icons/MapMarkerPlusOutline.vue'
 import ShareIcon from 'vue-material-design-icons/ShareVariantOutline.vue'
 import DeleteIcon from 'vue-material-design-icons/TrashCanOutline.vue'
 import InlineEditableText from './InlineEditableText.vue'
-import { tripPhotoPreviewUrl } from '../api/trips.ts'
+import { tripGpxUrl, tripPhotoPreviewUrl } from '../api/trips.ts'
 import { t } from '../l10n.ts'
 import { groupByDay, tripRange } from '../models/trip.ts'
 import { ICON_SIZE } from '../models/ui.ts'
@@ -146,6 +148,15 @@ function rename(name: string): void {
 						</template>
 						{{ t('tripbook', 'Hidden photos ({count})', { count: hiddenCount }) }}
 					</NcActionButton>
+					<NcActionLink
+						:href="tripGpxUrl(props.trip.id)"
+						download
+						closeAfterClick>
+						<template #icon>
+							<ExportIcon :size="ICON_SIZE" />
+						</template>
+						{{ t('tripbook', 'Export GPX') }}
+					</NcActionLink>
 					<NcActionButton closeAfterClick @click="confirmingDelete = true">
 						<template #icon>
 							<DeleteIcon :size="ICON_SIZE" />

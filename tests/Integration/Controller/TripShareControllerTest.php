@@ -72,6 +72,18 @@ final class TripShareControllerTest extends OcsHttpTestCase {
 		$this->assertSame(200, $route['status']);
 		$this->assertSame(['distanceM' => 0, 'segments' => [], 'legs' => []], json_decode($route['body'], true));
 
+		// Public GPX works while map is enabled and omits stripped home coordinates.
+		$gpx = $this->anonymous('/apps/tripbook/s/' . $token . '/gpx');
+		$this->assertSame(200, $gpx['status']);
+		$this->assertStringContainsString('<gpx', $gpx['body']);
+		$this->assertStringNotContainsString('<wpt', $gpx['body']);
+
+		// Owner GPX download works and returns valid XML.
+		$ownerGpx = $this->binary('/trips/' . $trip['id'] . '/gpx');
+		$this->assertSame(200, $ownerGpx['status']);
+		$this->assertStringContainsString('<wpt', $ownerGpx['body']);
+		$this->assertSame(404, $this->binary('/trips/' . $trip['id'] . '/gpx', $this->otherUserId)['status']);
+
 		// Public photo preview works for visible photo, returns 404 for hidden photo.
 		$okPreview = $this->anonymous('/apps/tripbook/s/' . $token . '/photos/' . $visiblePhoto['id'] . '/preview?x=64&y=64');
 		$this->assertSame(200, $okPreview['status']);
@@ -84,6 +96,7 @@ final class TripShareControllerTest extends OcsHttpTestCase {
 		$this->assertSame(200, $updated['status']);
 		$this->assertSame(404, $this->anonymous('/apps/tripbook/s/' . $token . '/photos/' . $visiblePhoto['id'] . '/preview?x=64&y=64')['status']);
 		$this->assertSame(404, $this->anonymous('/apps/tripbook/s/' . $token . '/route', ['Accept: application/json'])['status']);
+		$this->assertSame(404, $this->anonymous('/apps/tripbook/s/' . $token . '/gpx')['status']);
 
 		// Regenerate token invalidates the old URL.
 		$regen = $this->request('PUT', '/trips/' . $trip['id'] . '/share', ['regenerate' => true]);

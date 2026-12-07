@@ -10,6 +10,7 @@ namespace OCA\Tripbook\Controller;
 use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\ConfigLexicon;
 use OCA\Tripbook\Exception\NotFound;
+use OCA\Tripbook\Service\GpxExporter;
 use OCA\Tripbook\Service\MapCsp;
 use OCA\Tripbook\Service\PublicTripReader;
 use OCA\Tripbook\Service\ServiceUrl;
@@ -20,6 +21,7 @@ use OCP\AppFramework\Http\Attribute\FrontpageRoute;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\Attribute\OpenAPI;
 use OCP\AppFramework\Http\Attribute\PublicPage;
+use OCP\AppFramework\Http\DataDownloadResponse;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\Http\FileDisplayResponse;
 use OCP\AppFramework\Http\TemplateResponse;
@@ -95,5 +97,15 @@ final class PublicTripController extends Controller {
 		return $route === null
 			? new DataResponse(['error' => 'Not found'], Http::STATUS_NOT_FOUND)
 			: new DataResponse($route);
+	}
+
+	#[PublicPage]
+	#[NoCSRFRequired]
+	#[FrontpageRoute(verb: 'GET', url: '/s/{token}/gpx')]
+	public function gpx(string $token): DataDownloadResponse|DataResponse {
+		$exported = $this->reader->gpx($token);
+		return $exported === null
+			? new DataResponse(['error' => 'Not found'], Http::STATUS_NOT_FOUND)
+			: new DataDownloadResponse($exported['xml'], $exported['filename'], GpxExporter::CONTENT_TYPE);
 	}
 }

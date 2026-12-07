@@ -457,6 +457,7 @@
     "Create public link" : "Crear enlace público",
     "Shared trip not found" : "No se encontró el viaje compartido",
     "This link may have expired or been revoked by its owner." : "Puede que este enlace haya caducado o haya sido revocado por su propietario.",
-    "Shared with Tripbook" : "Compartido con Tripbook"
+    "Shared with Tripbook" : "Compartido con Tripbook",
+    "Export GPX" : "Exportar GPX"
 },"pluralForm" :"nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

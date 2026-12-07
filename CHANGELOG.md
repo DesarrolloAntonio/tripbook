@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   driving time and distance between planned stops, and add photos later from an album or folder
 - Share any trip with a revocable public read-only link, choosing whether to show the map, figures,
   day-by-day timeline, notes and photos; hidden photos and locations near your home are never exposed
+- Export any trip (or public shared trip with map enabled) as a GPX 1.1 file with stop waypoints and
+  road track segments for OsmAnd, Organic Maps, Garmin and other GPS apps
 
 ### Fixed
 
