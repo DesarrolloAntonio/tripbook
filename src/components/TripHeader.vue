@@ -17,6 +17,7 @@ import ExportIcon from 'vue-material-design-icons/DownloadOutline.vue'
 import HiddenIcon from 'vue-material-design-icons/EyeOffOutline.vue'
 import AddPhotosIcon from 'vue-material-design-icons/ImagePlusOutline.vue'
 import AddStopIcon from 'vue-material-design-icons/MapMarkerPlusOutline.vue'
+import RefreshIcon from 'vue-material-design-icons/Refresh.vue'
 import ShareIcon from 'vue-material-design-icons/ShareVariantOutline.vue'
 import DeleteIcon from 'vue-material-design-icons/TrashCanOutline.vue'
 import InlineEditableText from './InlineEditableText.vue'
@@ -31,6 +32,7 @@ const props = defineProps<{
 	photos: TripPhoto[]
 	stops?: Stop[]
 	importing?: boolean
+	refreshing?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -41,6 +43,7 @@ const emit = defineEmits<{
 	addStop: []
 	addPhotos: []
 	addNewPhotos: []
+	refreshMetadata: []
 	openHidden: []
 }>()
 
@@ -138,6 +141,16 @@ function rename(name: string): void {
 							<AddPhotosIcon :size="ICON_SIZE" />
 						</template>
 						{{ t('tripbook', 'Add photos') }}
+					</NcActionButton>
+					<NcActionButton
+						v-if="props.photos.length > 0"
+						:disabled="props.refreshing"
+						closeAfterClick
+						@click="emit('refreshMetadata')">
+						<template #icon>
+							<RefreshIcon :size="ICON_SIZE" />
+						</template>
+						{{ t('tripbook', 'Refresh photo metadata') }}
 					</NcActionButton>
 					<NcActionButton
 						v-if="hiddenCount > 0"

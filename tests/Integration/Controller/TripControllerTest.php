@@ -368,4 +368,27 @@ final class TripControllerTest extends OcsHttpTestCase {
 		$this->assertSame(404, $this->binary('/trip-photos/' . $photo['id'] . '/preview')['status']);
 		$this->assertSame(200, $this->request('GET', '/trips/' . $trip['id'])['status'], 'the trip still opens');
 	}
+
+	public function testRefreshingPhotoMetadataUpdatesChangedFacts(): void {
+		$trip = $this->createTrip();
+		$fileId = $this->upload('day1-geotagged.jpg');
+		// Simulate an older import row whose timestamp/location differed from the file's real EXIF.
+		$photoId = TripPhotoRows::insert($this->userId, $trip['id'], $fileId, '2020-01-01T00:00:00', null, null);
+
+		$refreshed = $this->request('POST', '/trips/' . $trip['id'] . '/photos/refresh');
+		$this->assertSame(200, $refreshed['status'], json_encode($refreshed['data']));
+		$this->assertSame(1, $refreshed['data']['updated']);
+		$this->assertSame(0, $refreshed['data']['unchanged']);
+		$this->assertSame(0, $refreshed['data']['missing']);
+		$this->assertSame($photoId, $refreshed['data']['trip']['photos'][0]['id']);
+		$this->assertSame('2026-08-12T23:59:00', $refreshed['data']['trip']['photos'][0]['takenAt']);
+		$this->assertNotNull($refreshed['data']['trip']['photos'][0]['latitude']);
+
+		$again = $this->request('POST', '/trips/' . $trip['id'] . '/photos/refresh');
+		$this->assertSame(200, $again['status']);
+		$this->assertSame(0, $again['data']['updated']);
+		$this->assertSame(1, $again['data']['unchanged']);
+
+		$this->assertSame(404, $this->request('POST', '/trips/' . $trip['id'] . '/photos/refresh', null, [], $this->otherUserId)['status']);
+	}
 }

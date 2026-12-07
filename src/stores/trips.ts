@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { CreatedStop, CreateStopFields, Stop, TripDetails, TripFields, TripPhotoImport, TripPhotoSource, TripRoute, TripSummary, UpdateStopFields } from '../api/types.ts'
+import type { CreatedStop, CreateStopFields, Stop, TripDetails, TripFields, TripPhotoImport, TripPhotoRefresh, TripPhotoSource, TripRoute, TripSummary, UpdateStopFields } from '../api/types.ts'
 
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
@@ -331,6 +331,20 @@ export const useTripsStore = defineStore('trips', () => {
 		}
 	}
 
+	/** Re-reads EXIF dates and coordinates from Files for the open trip's photos. */
+	async function refreshPhotos(): Promise<TripPhotoRefresh | null> {
+		const tripId = current.value?.id
+		if (tripId === undefined) {
+			return null
+		}
+		const result = await api.refreshTripPhotos(tripId)
+		if (result.updated > 0 && current.value?.id === tripId) {
+			show(result.trip)
+			await load()
+		}
+		return result
+	}
+
 	async function remove(id: string): Promise<void> {
 		await api.deleteTrip(id)
 		items.value = items.value.filter((trip) => trip.id !== id)
@@ -363,6 +377,7 @@ export const useTripsStore = defineStore('trips', () => {
 		movePhoto,
 		setPhotoHidden,
 		importIntoCurrent,
+		refreshPhotos,
 		setCover,
 		setNotes,
 		setDayNote,

@@ -474,6 +474,10 @@ OC.L10N.register(
     "Try another filter or clear your search" : "Prueba con otro filtro o borra la búsqueda",
     "Reset filters" : "Restablecer filtros",
     "No dates yet" : "Sin fechas todavía",
-    "No stops yet" : "Sin paradas todavía"
+    "No stops yet" : "Sin paradas todavía",
+    "Refresh photo metadata" : "Volver a leer metadatos de fotos",
+    "_Updated %n photo_::_Updated %n photos_" : ["%n foto actualizada","%n fotos actualizadas","%n fotos actualizadas"],
+    "All photo dates and locations are up to date" : "Todas las fechas y ubicaciones de las fotos están al día",
+    "Could not refresh photo metadata" : "No se pudieron volver a leer los metadatos de las fotos"
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

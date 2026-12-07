@@ -149,6 +149,97 @@ final class TripPhotoImporter {
 	}
 
 	/**
+	 * Re-reads EXIF capture dates and coordinates from Files for every live photo of the trip,
+	 * updating only photos whose metadata actually changed (e.g. stripping fake upload dates or
+	 * picking up newly edited EXIF tags). Stops, notes, cover photo and place links are preserved.
+	 *
+	 * @return array{updated: int, unchanged: int, missing: int}
+	 * @throws NotFound the trip is not a live trip of the user
+	 */
+	public function refresh(string $userId, string $tripId): array {
+		$this->liveTrip($userId, $tripId);
+		$existing = $this->photos->findLiveByTrip($userId, $tripId);
+		if ($existing === []) {
+			return ['updated' => 0, 'unchanged' => 0, 'missing' => 0];
+		}
+		$userFolder = $this->rootFolder->getUserFolder($userId);
+		/** @var array<string, array{takenAt: ?string, latitude: ?float, longitude: ?float}> $factsByPhoto */
+		$factsByPhoto = [];
+		$missing = 0;
+		foreach ($existing as $photo) {
+			$node = self::nodeById($userFolder, $photo->fileId);
+			if ($node instanceof File && PhotoFiles::isImage($node)) {
+				$factsByPhoto[$photo->id] = $this->facts->of($node);
+			} else {
+				$missing++;
+			}
+		}
+		if ($factsByPhoto === []) {
+			return ['updated' => 0, 'unchanged' => 0, 'missing' => $missing];
+		}
+
+		$this->connection->beginTransaction();
+		try {
+			$version = $this->clock->next($userId);
+			$trip = $this->liveTrip($userId, $tripId);
+			$updated = 0;
+			$unchanged = 0;
+			foreach ($this->photos->findLiveByTrip($userId, $tripId) as $photo) {
+				if (!isset($factsByPhoto[$photo->id])) {
+					continue;
+				}
+				$fresh = $factsByPhoto[$photo->id];
+				$changedFields = self::changedFactFields($photo, $fresh);
+				if ($changedFields === []) {
+					$unchanged++;
+					continue;
+				}
+				$photo->takenAt = $fresh['takenAt'];
+				$photo->latitude = $fresh['latitude'];
+				$photo->longitude = $fresh['longitude'];
+				$this->stamper->stamp($photo, $version, $changedFields);
+				$this->photos->update($photo);
+				$updated++;
+			}
+			if ($updated === 0) {
+				$this->connection->rollBack();
+				return ['updated' => 0, 'unchanged' => $unchanged, 'missing' => $missing];
+			}
+			$this->tripFollowsPhotos->stamp($trip, $version);
+		} catch (\Throwable $e) {
+			$this->connection->rollBack();
+			throw $e;
+		}
+		$this->connection->commit();
+		return ['updated' => $updated, 'unchanged' => $unchanged, 'missing' => $missing];
+	}
+
+	/**
+	 * @param array{takenAt: ?string, latitude: ?float, longitude: ?float} $fresh
+	 * @return list<string>
+	 */
+	private static function changedFactFields(TripPhoto $photo, array $fresh): array {
+		$changed = [];
+		if ($photo->takenAt !== $fresh['takenAt']) {
+			$changed[] = 'takenAt';
+		}
+		if (!self::sameCoord($photo->latitude, $fresh['latitude'])) {
+			$changed[] = 'latitude';
+		}
+		if (!self::sameCoord($photo->longitude, $fresh['longitude'])) {
+			$changed[] = 'longitude';
+		}
+		return $changed;
+	}
+
+	private static function sameCoord(?float $a, ?float $b): bool {
+		if ($a === null || $b === null) {
+			return $a === $b;
+		}
+		return abs($a - $b) < 1e-7;
+	}
+
+	/**
 	 * Recreates trip photos of a user export with their ids and what was read when they were
 	 * first imported, once their files are in this server's Files. Photos of trips that are not
 	 * live trips of the user, and ids that already exist, are left out; a stop that is not a

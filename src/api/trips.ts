@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { CreatedStop, CreateStopFields, Deleted, Stop, StopNaming, StopPlace, Trip, TripDetails, TripFields, TripPhoto, TripPhotoImport, TripPhotoSource, TripPlaces, TripRoute, TripShare, TripShareOptions, TripSummary, UpdateStopFields } from './types.ts'
+import type { CreatedStop, CreateStopFields, Deleted, Stop, StopNaming, StopPlace, Trip, TripDetails, TripFields, TripPhoto, TripPhotoImport, TripPhotoRefresh, TripPhotoSource, TripPlaces, TripRoute, TripShare, TripShareOptions, TripSummary, UpdateStopFields } from './types.ts'
 
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
@@ -38,6 +38,11 @@ export function deleteTrip(id: string): Promise<Deleted> {
 /** Has the server add the images of `source` to the trip, reading their date and position. */
 export function importPhotos(id: string, source: TripPhotoSource): Promise<TripPhotoImport> {
 	return ocsData('POST', path`/trips/${id}/photos`, { body: source })
+}
+
+/** Re-reads EXIF capture dates and coordinates from Files for the trip's photos. */
+export function refreshTripPhotos(id: string): Promise<TripPhotoRefresh> {
+	return ocsData('POST', path`/trips/${id}/photos/refresh`)
 }
 
 /** Hides a photo from the trip, or shows it again; the file is not touched. */

@@ -16,6 +16,7 @@ import { useTripsStore } from '../stores/trips.ts'
 export function useTripActions() {
 	const trips = useTripsStore()
 	const importing = ref(false)
+	const refreshing = ref(false)
 	const addingStop = ref(false)
 	const savingDates = ref(false)
 
@@ -94,6 +95,28 @@ export function useTripActions() {
 		}
 	}
 
+	async function refreshPhotoMetadata(): Promise<void> {
+		if (refreshing.value) {
+			return
+		}
+		refreshing.value = true
+		try {
+			const result = await trips.refreshPhotos()
+			if (result === null) {
+				return
+			}
+			if (result.updated > 0) {
+				showSuccess(n('tripbook', 'Updated %n photo', 'Updated %n photos', result.updated))
+			} else {
+				showInfo(t('tripbook', 'All photo dates and locations are up to date'))
+			}
+		} catch (error) {
+			reportError(t('tripbook', 'Could not refresh photo metadata'), error)
+		} finally {
+			refreshing.value = false
+		}
+	}
+
 	async function saveDates(startDate: string | null, endDate: string | null): Promise<boolean> {
 		savingDates.value = true
 		try {
@@ -138,6 +161,7 @@ export function useTripActions() {
 
 	return {
 		importing,
+		refreshing,
 		addingStop,
 		savingDates,
 		setCover,
@@ -145,6 +169,7 @@ export function useTripActions() {
 		restorePhoto,
 		addNewPhotos,
 		importPhotos,
+		refreshPhotoMetadata,
 		saveDates,
 		saveNotes,
 		saveDayNote,

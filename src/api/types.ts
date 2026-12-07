@@ -230,6 +230,14 @@ export interface TripDetails extends Trip {
 	photos: TripPhoto[]
 }
 
+/** Result of re-reading EXIF capture dates and coordinates for a trip's photos. */
+export interface TripPhotoRefresh {
+	updated: number
+	unchanged: number
+	missing: number
+	trip: TripDetails
+}
+
 /** A stretch of the way between stops: along the road, or straight where no road is known. */
 export interface RouteSegment {
 	kind: 'road' | 'straight'

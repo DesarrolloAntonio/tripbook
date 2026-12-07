@@ -69,7 +69,7 @@ const tripDays = ref<InstanceType<typeof TripDays> | null>(null)
 const trip = computed(() => trips.current?.id === route.params.tripId ? trips.current : null)
 const { stops, days, browsed, route: tripRoute, figures } = useTripStops(trip)
 const { renameStop, saveStopNote, updateStop, reorderStops, deleteStop, mergeStops, splitStop, movePhoto, decidePlace } = useStopEditing()
-const { importing, addingStop, savingDates, setCover, hidePhoto, restorePhoto, addNewPhotos, importPhotos, saveDates, saveNotes, saveDayNote, addStop } = useTripActions()
+const { importing, refreshing, addingStop, savingDates, setCover, hidePhoto, restorePhoto, addNewPhotos, importPhotos, refreshPhotoMetadata, saveDates, saveNotes, saveDayNote, addStop } = useTripActions()
 const tripPlaces = useTripPlacesStore()
 const { createPlaceFromStop } = usePlaceNavigation()
 
@@ -220,6 +220,7 @@ async function remove(): Promise<void> {
 				:photos="trip.photos"
 				:stops="trip.stops"
 				:importing="importing"
+				:refreshing="refreshing"
 				@rename="rename"
 				@delete="remove"
 				@share="showShare = true"
@@ -227,6 +228,7 @@ async function remove(): Promise<void> {
 				@addStop="openAddStop(null)"
 				@addPhotos="showImportPhotos = true"
 				@addNewPhotos="addNewPhotos"
+				@refreshMetadata="refreshPhotoMetadata"
 				@openHidden="showingHidden = true" />
 			<TripFigures :figures="figures" />
 			<MarkdownNote

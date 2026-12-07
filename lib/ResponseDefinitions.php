@@ -250,6 +250,13 @@ namespace OCA\Tripbook;
  *     trip: TripbookSyncTrip,
  * }
  *
+ * @psalm-type TripbookTripPhotoRefresh = array{
+ *     updated: int,
+ *     unchanged: int,
+ *     missing: int,
+ *     trip: TripbookTripDetails,
+ * }
+ *
  * @psalm-type TripbookSyncTravel = array{
  *     placeId: string,
  *     durationS: ?int,

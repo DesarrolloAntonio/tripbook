@@ -1531,6 +1531,32 @@
                     }
                 }
             },
+            "TripPhotoRefresh": {
+                "type": "object",
+                "required": [
+                    "updated",
+                    "unchanged",
+                    "missing",
+                    "trip"
+                ],
+                "properties": {
+                    "updated": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "unchanged": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "missing": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "trip": {
+                        "$ref": "#/components/schemas/TripDetails"
+                    }
+                }
+            },
             "TripPlaces": {
                 "type": "object",
                 "required": [
@@ -9971,6 +9997,135 @@
                     },
                     "404": {
                         "description": "Unknown, deleted or other user's trip, or a folder the user does not have",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Error"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/tripbook/api/v1/trips/{id}/photos/refresh": {
+            "post": {
+                "operationId": "trip-refresh-photos",
+                "summary": "Refresh capture dates and coordinates of a trip's photos from Files",
+                "description": "Re-reads EXIF capture dates and GPS coordinates from each photo's file without changing stops, notes, cover photo or hidden state.",
+                "tags": [
+                    "trip"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Trip id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Counts of updated, unchanged and missing photos, and the refreshed trip",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/TripPhotoRefresh"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown, deleted or other user's trip",
                         "content": {
                             "application/json": {
                                 "schema": {

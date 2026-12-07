@@ -60,6 +60,7 @@ use OCP\L10N\IFactory;
  * @psalm-import-type TripbookTripRoute from ResponseDefinitions
  * @psalm-import-type TripbookTripPlaces from ResponseDefinitions
  * @psalm-import-type TripbookTripImport from ResponseDefinitions
+ * @psalm-import-type TripbookTripPhotoRefresh from ResponseDefinitions
  * @psalm-import-type TripbookDeleted from ResponseDefinitions
  * @psalm-import-type TripbookError from ResponseDefinitions
  *
@@ -243,6 +244,33 @@ final class TripController extends OCSController {
 		/** @var TripbookSyncTrip $row Serializer rows have the documented shape */
 		$row = Serializer::toArray($trip);
 		return new DataResponse(['added' => $result->added, 'restored' => $result->restored, 'skipped' => $result->skipped, 'trip' => $row]);
+	}
+
+	/**
+	 * Refresh capture dates and coordinates of a trip's photos from Files
+	 *
+	 * Re-reads EXIF capture dates and GPS coordinates from each photo's file without changing
+	 * stops, notes, cover photo or hidden state.
+	 *
+	 * @param string $id Trip id
+	 * @return DataResponse<Http::STATUS_OK, TripbookTripPhotoRefresh, array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 *
+	 * 200: Counts of updated, unchanged and missing photos, and the refreshed trip
+	 * 404: Unknown, deleted or other user's trip
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/trips/{id}/photos/refresh')]
+	public function refreshPhotos(string $id): DataResponse {
+		$userId = $this->currentUser->id();
+		try {
+			$result = $this->importer->refresh($userId, $id);
+		} catch (NotFound) {
+			return RestEntities::notFound();
+		}
+		$details = $this->details->of($userId, $id);
+		return $details === null
+			? RestEntities::notFound()
+			: new DataResponse([...$result, 'trip' => $details]);
 	}
 
 	/**
