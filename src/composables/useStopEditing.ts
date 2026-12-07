@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import type { UpdateStopFields } from '../api/types.ts'
 import type { StopPlaceDecision } from '../models/stopPlaces.ts'
 
 import { t } from '../l10n.ts'
@@ -37,6 +38,8 @@ export function useStopEditing() {
 	return {
 		renameStop: (stopId: string, name: string | null) => attempt(t('tripbook', 'Could not rename the stop'), () => trips.renameStop(stopId, name)),
 		saveStopNote: (stopId: string, note: string | null) => attempt(t('tripbook', 'Could not save the note'), () => trips.setStopNote(stopId, note)),
+		updateStop: (stopId: string, fields: UpdateStopFields) => attempt(t('tripbook', 'Could not update the stop'), () => trips.updateStop(stopId, fields)),
+		reorderStops: (stopIds: string[]) => attempt(t('tripbook', 'Could not reorder the stops'), () => trips.reorderStops(stopIds)),
 		deleteStop: (stopId: string) => attempt(t('tripbook', 'Could not delete the stop'), () => trips.removeStop(stopId)),
 		mergeStops: (stopId: string, intoId: string) => attempt(t('tripbook', 'Could not merge the stops'), () => trips.mergeStops(stopId, intoId)),
 		splitStop: (stopId: string, fromPhotoId: string) => attempt(t('tripbook', 'Could not start a new stop'), () => trips.splitStop(stopId, fromPhotoId)),

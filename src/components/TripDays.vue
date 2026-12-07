@@ -40,6 +40,8 @@ const emit = defineEmits<{
 	/** A photo has no preview. */
 	missing: []
 	addStop: [date: string | null]
+	editStop: [stop: Stop]
+	reorderDay: [stopIds: string[]]
 	renameStop: [stopId: string, name: string | null]
 	saveStopNote: [stopId: string, note: string | null]
 	saveDayNote: [date: string, note: string | null]
@@ -105,6 +107,16 @@ function neighbour(stop: Stop, offset: -1 | 1): Stop | null {
 	return stops.value[stops.value.indexOf(stop) + offset] ?? null
 }
 
+function moveStopInDay(day: StopDay, index: number, offset: -1 | 1): void {
+	const target = index + offset
+	if (target < 0 || target >= day.stops.length) {
+		return
+	}
+	const ids = day.stops.map((item) => item.stop.id)
+	;[ids[index], ids[target]] = [ids[target]!, ids[index]!]
+	emit('reorderDay', ids)
+}
+
 defineExpose({ revealStop, unfold })
 </script>
 
@@ -168,8 +180,13 @@ defineExpose({ revealStop, unfold })
 							:previous="neighbour(stop, -1)"
 							:next="neighbour(stop, 1)"
 							:place="placeOfStop(stop.stop, props.places)"
+							:canMoveUp="index > 0"
+							:canMoveDown="index < day.stops.length - 1"
 							@open="emit('open', $event)"
 							@missing="emit('missing')"
+							@editDetails="emit('editStop', stop)"
+							@moveUp="moveStopInDay(day, index, -1)"
+							@moveDown="moveStopInDay(day, index, 1)"
 							@rename="emit('renameStop', stop.stop.id, $event)"
 							@saveNote="emit('saveStopNote', stop.stop.id, $event)"
 							@merge="(stopId, intoId) => emit('mergeStops', stopId, intoId)"

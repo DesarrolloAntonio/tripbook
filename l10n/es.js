@@ -425,6 +425,10 @@ OC.L10N.register(
     "Edit dates" : "Editar fechas",
     "Could not add photos" : "No se pudieron añadir las fotos",
     "Could not save the trip dates" : "No se pudieron guardar las fechas del viaje",
-    "~{duration} drive" : "~{duration} en coche"
+    "~{duration} drive" : "~{duration} en coche",
+    "Edit stop" : "Editar parada",
+    "Edit date and location" : "Editar fecha y ubicación",
+    "Could not update the stop" : "No se pudo actualizar la parada",
+    "Could not reorder the stops" : "No se pudieron reordenar las paradas"
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

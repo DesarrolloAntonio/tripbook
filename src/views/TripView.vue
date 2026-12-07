@@ -4,7 +4,8 @@
 -->
 
 <script setup lang="ts">
-import type { CreateStopFields, TripPhotoSource } from '../api/types.ts'
+import type { CreateStopFields, TripPhotoSource, UpdateStopFields } from '../api/types.ts'
+import type { TripStop } from '../models/tripStops.ts'
 
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -15,6 +16,7 @@ import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import TripIcon from 'vue-material-design-icons/BagSuitcaseOutline.vue'
 import AddStopDialog from '../components/AddStopDialog.vue'
+import EditStopDialog from '../components/EditStopDialog.vue'
 import HiddenPhotosDialog from '../components/HiddenPhotosDialog.vue'
 import ImportPhotosDialog from '../components/ImportPhotosDialog.vue'
 import MarkdownNote from '../components/MarkdownNote.vue'
@@ -57,11 +59,14 @@ const showAddStop = ref(false)
 const addStopDate = ref<string | null>(null)
 const showEditDates = ref(false)
 const showImportPhotos = ref(false)
+const editingStop = ref<TripStop | null>(null)
+const showEditStop = ref(false)
+const savingStop = ref(false)
 const tripDays = ref<InstanceType<typeof TripDays> | null>(null)
 
 const trip = computed(() => trips.current?.id === route.params.tripId ? trips.current : null)
 const { stops, days, browsed, route: tripRoute, figures } = useTripStops(trip)
-const { renameStop, saveStopNote, deleteStop, mergeStops, splitStop, movePhoto, decidePlace } = useStopEditing()
+const { renameStop, saveStopNote, updateStop, reorderStops, deleteStop, mergeStops, splitStop, movePhoto, decidePlace } = useStopEditing()
 const { importing, addingStop, savingDates, setCover, hidePhoto, restorePhoto, addNewPhotos, importPhotos, saveDates, saveNotes, saveDayNote, addStop } = useTripActions()
 const tripPlaces = useTripPlacesStore()
 const { createPlaceFromStop } = usePlaceNavigation()
@@ -145,6 +150,21 @@ function openAddStop(date: string | null = null): void {
 async function createStop(fields: CreateStopFields): Promise<void> {
 	if (await addStop(fields)) {
 		showAddStop.value = false
+	}
+}
+
+function openEditStop(stop: TripStop): void {
+	editingStop.value = stop
+	showEditStop.value = true
+}
+
+async function saveStopDetails(stopId: string, fields: UpdateStopFields): Promise<void> {
+	savingStop.value = true
+	try {
+		await updateStop(stopId, fields)
+		showEditStop.value = false
+	} finally {
+		savingStop.value = false
 	}
 }
 
@@ -240,6 +260,8 @@ async function remove(): Promise<void> {
 				@open="openPhoto"
 				@missing="previewMissing = true"
 				@addStop="openAddStop"
+				@editStop="openEditStop"
+				@reorderDay="reorderStops"
 				@renameStop="renameStop"
 				@saveStopNote="saveStopNote"
 				@saveDayNote="saveDayNote"
@@ -290,6 +312,12 @@ async function remove(): Promise<void> {
 				:initialDate="addStopDate"
 				:saving="addingStop"
 				@add="createStop" />
+			<EditStopDialog
+				v-model:open="showEditStop"
+				:stop="editingStop?.stop ?? null"
+				:hasPhotos="(editingStop?.photos.length ?? 0) > 0"
+				:saving="savingStop"
+				@save="saveStopDetails" />
 		</div>
 	</NcAppContent>
 </template>
