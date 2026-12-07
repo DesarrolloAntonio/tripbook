@@ -11,6 +11,7 @@ use OCA\Tripbook\Db\AutofillRequest;
 use OCA\Tripbook\Db\AutofillRequestRepository;
 use OCA\Tripbook\Listener\UserDeletedListener;
 use OCA\Tripbook\Service\SettingsService;
+use OCA\Tripbook\Service\TripShares;
 use OCA\Tripbook\Sync\PushService;
 use OCA\Tripbook\Sync\Uuid;
 use OCA\Tripbook\Tests\Integration\TripPhotoRows;
@@ -68,6 +69,7 @@ final class UserDeletedListenerTest extends TestCase {
 		]);
 		$this->assertSame(array_fill(0, 7, 'applied'), array_column($response['results'], 'status'));
 		TripPhotoRows::insert($userId, $trip);
+		Server::get(TripShares::class)->create($userId, $trip);
 		Server::get(SettingsService::class)->update($userId, ['photoFolder' => 'Trips']);
 		$autofill = new AutofillRequest();
 		$autofill->id = Uuid::v7();
