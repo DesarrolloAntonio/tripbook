@@ -127,7 +127,7 @@ function selectDay(key: string): void {
 async function hideShownPhoto(photoId: string): Promise<void> {
 	const index = shownBrowsed.value.findIndex((photo) => photo.id === photoId)
 	const nextId = shownBrowsed.value[index + 1]?.id ?? shownBrowsed.value[index - 1]?.id ?? null
-	if (await hidePhoto(photoId)) {
+	if (await hidePhoto(photoId) && lightboxPhotoId.value === photoId) {
 		lightboxPhotoId.value = nextId
 	}
 }
