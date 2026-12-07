@@ -165,6 +165,9 @@ namespace OCA\Tripbook;
  *     match: ?string,
  *     note: ?string,
  *     date: ?string,
+ *     latitude: ?float,
+ *     longitude: ?float,
+ *     position: ?int,
  * }
  *
  * @psalm-type TripbookTrip = TripbookSyncTrip&array{
@@ -181,6 +184,14 @@ namespace OCA\Tripbook;
  * @psalm-type TripbookRouteSegment = array{
  *     kind: string,
  *     coordinates: list<list<float>>,
+ * }
+ *
+ * @psalm-type TripbookRouteLeg = array{
+ *     fromStopId: string,
+ *     toStopId: string,
+ *     kind: string,
+ *     distanceM: int,
+ *     durationS: ?int,
  * }
  *
  * @psalm-type TripbookPlaceVisit = array{
@@ -208,6 +219,7 @@ namespace OCA\Tripbook;
  * @psalm-type TripbookTripRoute = array{
  *     distanceM: int,
  *     segments: list<TripbookRouteSegment>,
+ *     legs: list<TripbookRouteLeg>,
  * }
  *
  * @psalm-type TripbookStopNaming = array{

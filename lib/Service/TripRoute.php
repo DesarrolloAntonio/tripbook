@@ -19,6 +19,7 @@ use OCP\ICacheFactory;
  *
  * @psalm-import-type TripbookTripRoute from ResponseDefinitions
  * @psalm-import-type TripbookRouteSegment from ResponseDefinitions
+ * @psalm-import-type TripbookRouteLeg from ResponseDefinitions
  */
 final class TripRoute {
 	/** Stops farther apart than this, in a straight line, were not driven between. */
@@ -30,6 +31,7 @@ final class TripRoute {
 	private const int TTL_SECONDS = 30 * 24 * 3600;
 	/** Decimals of a degree that tell two stops apart: about a metre. */
 	private const int POSITION_DECIMALS = 5;
+	private const string CACHE_VERSION = 'v2:';
 
 	private readonly ICache $cache;
 
@@ -46,16 +48,31 @@ final class TripRoute {
 	 * @return TripbookTripRoute
 	 */
 	public function between(array $stops): array {
-		$points = self::points($stops);
-		$key = hash('sha256', json_encode($points, JSON_THROW_ON_ERROR));
+		$deduped = self::deduplicate($stops);
+		$points = $deduped['points'];
+		$cached = $this->routeForPoints($points);
+		return [
+			'distanceM' => $cached['distanceM'],
+			'segments' => $cached['segments'],
+			'legs' => self::attachStopIds($stops, $deduped['pointIndices'], $cached['legs']),
+		];
+	}
+
+	/**
+	 * @param list<array{float, float}> $points
+	 * @return array{distanceM: int, segments: list<TripbookRouteSegment>, legs: list<array{kind: string, distanceM: int, durationS: ?int}>}
+	 */
+	private function routeForPoints(array $points): array {
+		$key = hash('sha256', self::CACHE_VERSION . json_encode($points, JSON_THROW_ON_ERROR));
 		/** @var mixed $cached */
 		$cached = $this->cache->get($key);
-		/** @var TripbookTripRoute|null $route */
+		/** @var array{distanceM: int, segments: list<TripbookRouteSegment>, legs: list<array{kind: string, distanceM: int, durationS: ?int}>}|null $route */
 		$route = is_string($cached) ? json_decode($cached, true) : null;
 		if (is_array($route)) {
 			return $route;
 		}
 		$segments = [];
+		$legs = [];
 		$distance = 0;
 		$complete = true;
 		foreach (self::runs($points) as [$kind, $run]) {
@@ -69,8 +86,9 @@ final class TripRoute {
 			}
 			$segments[] = $road === null ? self::straight($run) : ['kind' => self::ROAD, 'coordinates' => $road['coordinates']];
 			$distance += $road === null ? self::length($run) : $road['distanceM'];
+			$legs = [...$legs, ...self::legsOfRun($run, $road)];
 		}
-		$route = ['distanceM' => $distance, 'segments' => $segments];
+		$route = ['distanceM' => $distance, 'segments' => $segments, 'legs' => $legs];
 		if ($complete) {
 			$this->cache->set($key, json_encode($route, JSON_THROW_ON_ERROR), self::TTL_SECONDS);
 		}
@@ -79,17 +97,70 @@ final class TripRoute {
 
 	/**
 	 * @param list<StopPosition> $stops
-	 * @return list<array{float, float}> latitude and longitude of each stop, one for stops on the same spot in a row
+	 * @return array{points: list<array{float, float}>, pointIndices: list<int>}
 	 */
-	private static function points(array $stops): array {
+	private static function deduplicate(array $stops): array {
 		$points = [];
+		$pointIndices = [];
 		foreach ($stops as $stop) {
 			$point = [round($stop->latitude, self::POSITION_DECIMALS), round($stop->longitude, self::POSITION_DECIMALS)];
 			if ($points === [] || $points[count($points) - 1] !== $point) {
 				$points[] = $point;
 			}
+			$pointIndices[] = count($points) - 1;
 		}
-		return $points;
+		return ['points' => $points, 'pointIndices' => $pointIndices];
+	}
+
+	/**
+	 * @param list<StopPosition> $stops
+	 * @param list<int> $pointIndices index into `$points` for each stop
+	 * @param list<array{kind: string, distanceM: int, durationS: ?int}> $pointLegs one per consecutive pair of `$points`
+	 * @return list<TripbookRouteLeg>
+	 */
+	private static function attachStopIds(array $stops, array $pointIndices, array $pointLegs): array {
+		$legs = [];
+		for ($i = 1; $i < count($stops); $i++) {
+			$from = $stops[$i - 1];
+			$to = $stops[$i];
+			$fromPoint = $pointIndices[$i - 1];
+			$toPoint = $pointIndices[$i];
+			if ($fromPoint === $toPoint) {
+				$legs[] = ['fromStopId' => $from->stopId, 'toStopId' => $to->stopId, 'kind' => self::ROAD, 'distanceM' => 0, 'durationS' => 0];
+				continue;
+			}
+			$leg = $pointLegs[$fromPoint] ?? null;
+			if ($leg !== null) {
+				$legs[] = ['fromStopId' => $from->stopId, 'toStopId' => $to->stopId, ...$leg];
+			}
+		}
+		return $legs;
+	}
+
+	/**
+	 * @param list<array{float, float}> $run
+	 * @param array{distanceM: int, coordinates: list<array{float, float}>, legs?: list<array{distanceM: int, durationS: int}>}|null $road
+	 * @return list<array{kind: string, distanceM: int, durationS: ?int}>
+	 */
+	private static function legsOfRun(array $run, ?array $road): array {
+		$expected = count($run) - 1;
+		$roadLegs = $road['legs'] ?? [];
+		if ($road !== null && count($roadLegs) === $expected) {
+			return array_map(
+				static fn (array $leg): array => ['kind' => self::ROAD, 'distanceM' => $leg['distanceM'], 'durationS' => $leg['durationS']],
+				$roadLegs,
+			);
+		}
+		$kind = $road === null ? self::STRAIGHT : self::ROAD;
+		$legs = [];
+		for ($i = 1; $i < count($run); $i++) {
+			$legs[] = [
+				'kind' => $kind,
+				'distanceM' => (int)round(Distance::metres($run[$i - 1][0], $run[$i - 1][1], $run[$i][0], $run[$i][1])),
+				'durationS' => null,
+			];
+		}
+		return $legs;
 	}
 
 	/**

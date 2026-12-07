@@ -49,10 +49,13 @@ export function dayShortLabel(firstDate: string | null, day: StopDay): string {
 	return t('tripbook', 'Day {number}', { number: dayNumber(firstDate, day.date) })
 }
 
-/** "40 min · 12 km" for the way between two stops; only the parts that are known and worth telling, null when none is. */
+/** "40 min · 12 km" (or "~40 min drive · 12 km" for planned stops); null when neither is known. */
 export function legText(leg: StopLeg): string | null {
+	const duration = leg.seconds !== null && leg.seconds >= SHORTEST_TOLD.seconds
+		? (leg.estimated ? t('tripbook', '~{duration} drive', { duration: formatDuration(leg.seconds) }) : formatDuration(leg.seconds))
+		: null
 	const parts = [
-		leg.seconds !== null && leg.seconds >= SHORTEST_TOLD.seconds ? formatDuration(leg.seconds) : null,
+		duration,
 		leg.distanceM !== null && leg.distanceM >= SHORTEST_TOLD.meters ? formatDistance(leg.distanceM) : null,
 	].filter((part) => part !== null)
 	return parts.length === 0 ? null : parts.join(' · ')

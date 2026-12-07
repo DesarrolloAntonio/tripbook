@@ -43,17 +43,20 @@ A place link pasted in Talk or Text shows as a card:
   summary, category, website, freely licensed photos from Wikimedia Commons),
   optionally written up by the instance's AI through Nextcloud's text
   generation. Suggested photos are imported by the server with their credit.
-- **Trips from your photos (or built by hand)**: pick a Photos album, a folder
-  of Files, or start empty from your places to get the page of the trip: the
-  photos day by day with a day filter above the map, grouped into the stops
-  where they were taken (named after what is there, and yours to rename, merge,
-  split, add and delete), a map with the photos and the road route between the
-  stops, and the trip in figures (days, distance, stops, photos). Write
-  Markdown notes for the trip, each day and each stop, choose the cover photo,
-  hide unwanted photos without touching Files, and pull newly added files from
-  the same source. A stop near one of your places asks whether you were there —
-  saying yes links the stop and marks the place visited, and a place lists the
-  trips it was visited in — or you can save any stop as a new place with its
+- **Trips from your photos (or planned day by day)**: pick a Photos album, a folder
+  of Files, or start an itinerary with optional start and end dates to get the page
+  of the trip: planned days appear ready for stops and notes, and you can add stops
+  from your saved places, by searching a location or by picking a point on the map,
+  reorder stops within a day, edit dates and locations, and see the road route with
+  estimated driving time and distance between stops. When your trip has photos (or
+  when you add photos later from an album or folder), they appear day by day with a
+  day filter above the map, grouped into stops (named after what is there, and yours
+  to rename, merge, split, add and delete), with figures (days, distance, stops,
+  photos). Write Markdown notes for the trip, each day and each stop, choose the
+  cover photo, hide unwanted photos without touching Files, and pull newly added
+  files from the same source. A stop near one of your places asks whether you were
+  there — saying yes links the stop and marks the place visited, and a place lists
+  the trips it was visited in — or you can save any stop as a new place with its
   photo. The photos stay where they are.
 - **Sync API** for offline-first clients (pull/push with per-field conflict
   detection, idempotent resends, tombstones) and a **REST API** for scripts

@@ -18,12 +18,12 @@ export function useTripStops(trip: Ref<TripDetails | null>) {
 
 	const photos = computed(() => trip.value?.photos ?? [])
 	const stops = computed(() => stopsOf(trip.value?.stops ?? [], photos.value, tripPlaces.places?.places ?? []))
-	const days = computed(() => daysWithStops(stops.value, photos.value))
+	const days = computed(() => daysWithStops(stops.value, photos.value, trip.value))
 	/** The visible photos in the order the days show them: the lightbox browses them like that. */
 	const browsed = computed(() => photosAsShown(days.value))
 	/** By road once the server has answered; straight from stop to stop until then. */
 	const route = computed(() => trips.route ?? straightRoute(stops.value))
-	const figures = computed(() => tripFigures(stops.value, photos.value, trips.route))
+	const figures = computed(() => tripFigures(stops.value, photos.value, trips.route, trip.value))
 
 	return { stops, days, browsed, route, figures }
 }

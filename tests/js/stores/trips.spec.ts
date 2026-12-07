@@ -9,7 +9,7 @@ import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../../src/api/http.ts'
-import { createStop, createTrip, deleteStop, deleteTrip, getTrip, getTripRoute, groupStops, importPhotos, listTrips, mergeStops, movePhoto, nameStops, renameStop, setPhotoHidden, splitStop, updateStopNote, updateTrip } from '../../../src/api/trips.ts'
+import { createStop, createTrip, deleteStop, deleteTrip, getTrip, getTripRoute, groupStops, importPhotos, listTrips, mergeStops, movePhoto, nameStops, renameStop, setPhotoHidden, splitStop, updateStop, updateTrip } from '../../../src/api/trips.ts'
 import { useTripsStore } from '../../../src/stores/trips.ts'
 import { aStop, aTrip, aTripPhoto, aTripSummary } from '../fixtures.ts'
 
@@ -158,7 +158,7 @@ describe('trips store', () => {
 		const trip = details({ version: 4, coverPhotoId: 'p1' })
 		vi.mocked(getTrip).mockResolvedValue(trip)
 		vi.mocked(updateTrip).mockImplementation(async (_id, fields) => ({ ...aTrip({ id: 't1', version: 5 }), ...fields }))
-		vi.mocked(updateStopNote).mockResolvedValue(aStop({ id: 's1', tripId: 't1', note: 'Great view', version: 6 }))
+		vi.mocked(updateStop).mockResolvedValue(aStop({ id: 's1', tripId: 't1', note: 'Great view', version: 6 }))
 		vi.mocked(setPhotoHidden).mockResolvedValue(aTripPhoto({ id: 'p1', tripId: 't1', hidden: true, version: 7 }))
 		vi.mocked(createStop).mockResolvedValue({ stop: aStop({ id: 's2', tripId: 't1', name: 'Salzburg', version: 8 }), place: null })
 		vi.mocked(deleteStop).mockResolvedValue({ id: 's2', version: 9 })
@@ -299,5 +299,42 @@ describe('trips store', () => {
 		answer.resolve(ROUTE)
 		await flushPromises()
 		expect(trips.route).toEqual(ROUTE)
+	})
+
+	it('updates a stop date/location and reorders stops, reloading the route', async () => {
+		const s1 = aStop({ id: 's1', tripId: 't1', name: 'First', date: '2026-08-12', position: 0, version: 1 })
+		const s2 = aStop({ id: 's2', tripId: 't1', name: 'Second', date: '2026-08-12', position: 1, version: 2 })
+		vi.mocked(getTrip).mockResolvedValue(details({ stops: [s1, s2], photos: [] }))
+		vi.mocked(updateStop)
+			.mockResolvedValueOnce({ ...s2, position: 0, version: 3 })
+			.mockResolvedValueOnce({ ...s1, position: 1, version: 4 })
+			.mockResolvedValueOnce({ ...s1, date: '2026-08-13', latitude: 47.5, longitude: 13.6, version: 5 })
+		const trips = useTripsStore()
+		await trips.open('t1')
+
+		await trips.reorderStops(['s2', 's1'])
+		expect(updateStop).toHaveBeenNthCalledWith(1, 's2', { position: 0 }, 2)
+		expect(updateStop).toHaveBeenNthCalledWith(2, 's1', { position: 1 }, 1)
+
+		await trips.updateStop('s1', { date: '2026-08-13', latitude: 47.5, longitude: 13.6 })
+		expect(updateStop).toHaveBeenNthCalledWith(3, 's1', { date: '2026-08-13', latitude: 47.5, longitude: 13.6 }, 4)
+		expect(getTripRoute).toHaveBeenCalledTimes(3)
+	})
+
+	it('creates a planned empty trip with dates and updates dates later', async () => {
+		vi.mocked(createTrip).mockResolvedValue(aTrip({ id: 'planned', name: 'Alps', startDate: '2026-09-01', endDate: '2026-09-04' }))
+		vi.mocked(listTrips).mockResolvedValue([aTripSummary({ id: 'planned', name: 'Alps' })])
+		vi.mocked(getTrip).mockResolvedValue(details({ id: 'planned', name: 'Alps', stops: [], photos: [] }))
+		vi.mocked(updateTrip).mockResolvedValue(aTrip({ id: 'planned', name: 'Alps', startDate: '2026-09-02', endDate: '2026-09-05', version: 5 }))
+		const trips = useTripsStore()
+
+		const id = await trips.createEmpty('Alps', { startDate: '2026-09-01', endDate: '2026-09-04' })
+		expect(id).toBe('planned')
+		expect(createTrip).toHaveBeenCalledWith({ name: 'Alps', startDate: '2026-09-01', endDate: '2026-09-04' })
+
+		await trips.open('planned')
+		await trips.setDates('2026-09-02', '2026-09-05')
+		expect(updateTrip).toHaveBeenCalledWith('planned', { startDate: '2026-09-02', endDate: '2026-09-05' }, 4)
+		expect(trips.current).toMatchObject({ startDate: '2026-09-02', endDate: '2026-09-05' })
 	})
 })

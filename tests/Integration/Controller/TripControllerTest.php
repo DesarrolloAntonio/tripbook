@@ -129,7 +129,7 @@ final class TripControllerTest extends OcsHttpTestCase {
 		$route = $this->request('GET', $path);
 
 		$this->assertSame(200, $route['status'], json_encode($route['data']));
-		$this->assertSame(['distanceM' => 0, 'segments' => []], $route['data']);
+		$this->assertSame(['distanceM' => 0, 'segments' => [], 'legs' => []], $route['data']);
 		$this->assertSame(404, $this->request('GET', $path, null, [], $this->otherUserId)['status']);
 	}
 
@@ -142,7 +142,7 @@ final class TripControllerTest extends OcsHttpTestCase {
 
 		$day = $this->request('GET', $path . '?day=2026-08-12');
 		$this->assertSame(200, $day['status'], json_encode($day['data']));
-		$this->assertSame(['distanceM' => 0, 'segments' => []], $day['data']);
+		$this->assertSame(['distanceM' => 0, 'segments' => [], 'legs' => []], $day['data']);
 
 		$bad = $this->request('GET', $path . '?day=yesterday');
 		$this->assertSame(400, $bad['status']);
@@ -179,7 +179,13 @@ final class TripControllerTest extends OcsHttpTestCase {
 		$this->assertNotEmpty($route['data']['segments']);
 
 		$this->assertSame(400, $this->request('POST', $path, ['name' => 'Bad', 'date' => '2026-02-30'])['status']);
+		$this->assertSame(400, $this->request('POST', $path, ['name' => 'Half', 'latitude' => 47.5])['status']);
 		$this->assertSame(404, $this->request('POST', $path, ['name' => 'Foreign'], [], $this->otherUserId)['status']);
+
+		$pinned = $this->request('POST', $path, ['name' => 'Innsbruck', 'date' => '2026-07-14', 'latitude' => 47.2692, 'longitude' => 11.4041, 'position' => 0]);
+		$this->assertSame(201, $pinned['status'], json_encode($pinned['data']));
+		$this->assertSame([47.2692, 11.4041, 0], [$pinned['data']['stop']['latitude'], $pinned['data']['stop']['longitude'], $pinned['data']['stop']['position']]);
+		$this->assertNull($pinned['data']['place']);
 	}
 
 	/** @return array{string, list<string>} the trip id, and the ids of its stops in the order visited: one at Geysir, one at Gullfoss */

@@ -4,19 +4,22 @@
 -->
 
 <script setup lang="ts">
-import type { TripPlaces } from '../api/types.ts'
+import type { TripPlaces, TripRoute } from '../api/types.ts'
 import type { StopPlaceDecision } from '../models/stopPlaces.ts'
 import type { TripStop as Stop, StopDay } from '../models/tripStops.ts'
 
 import { computed, nextTick, ref } from 'vue'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import OpenIcon from 'vue-material-design-icons/ChevronDown.vue'
 import FoldedIcon from 'vue-material-design-icons/ChevronRight.vue'
+import AddStopIcon from 'vue-material-design-icons/MapMarkerPlusOutline.vue'
 import MarkdownNote from './MarkdownNote.vue'
 import TripLeg from './TripLeg.vue'
 import TripPhotoGrid from './TripPhotoGrid.vue'
 import TripStop from './TripStop.vue'
 import { n, t } from '../l10n.ts'
 import { placeOfStop } from '../models/stopPlaces.ts'
+import { routeLegBetween } from '../models/tripStops.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { dayAnchor, dayHeading, dayKey, stopAnchor } from '../utils/stopLabels.ts'
 
@@ -24,6 +27,8 @@ const props = defineProps<{
 	days: StopDay[]
 	/** The places the stops were at or probably were at; null while they are not known. */
 	places: TripPlaces | null
+	/** Road route of the shown trip/day, used to show driving time and distance between planned stops. */
+	route?: TripRoute | null
 	/** Date of the trip's first day, so filtering to a later day keeps its real day number. */
 	firstDate?: string | null
 	/** Markdown notes per day, keyed by YYYY-MM-DD. */
@@ -34,6 +39,9 @@ const emit = defineEmits<{
 	open: [photoId: string]
 	/** A photo has no preview. */
 	missing: []
+	addStop: [date: string | null]
+	editStop: [stop: Stop]
+	reorderDay: [stopIds: string[]]
 	renameStop: [stopId: string, name: string | null]
 	saveStopNote: [stopId: string, note: string | null]
 	saveDayNote: [date: string, note: string | null]
@@ -77,6 +85,14 @@ function photoCount(day: StopDay): number {
 	return day.loose.length + day.stops.reduce((total, stop) => total + stop.photos.length, 0)
 }
 
+function foldedSummary(day: StopDay): string {
+	const photos = photoCount(day)
+	if (photos > 0) {
+		return n('tripbook', '%n photo', '%n photos', photos)
+	}
+	return n('tripbook', '%n stop', '%n stops', day.stops.length)
+}
+
 /** Unfolds the stop's day if folded and scrolls the stop into view (from the map). */
 async function revealStop(stopId: string): Promise<void> {
 	const owner = props.days.find((day) => day.stops.some((stop) => stop.stop.id === stopId))
@@ -89,6 +105,16 @@ async function revealStop(stopId: string): Promise<void> {
 
 function neighbour(stop: Stop, offset: -1 | 1): Stop | null {
 	return stops.value[stops.value.indexOf(stop) + offset] ?? null
+}
+
+function moveStopInDay(day: StopDay, index: number, offset: -1 | 1): void {
+	const target = index + offset
+	if (target < 0 || target >= day.stops.length) {
+		return
+	}
+	const ids = day.stops.map((item) => item.stop.id)
+	;[ids[index], ids[target]] = [ids[target]!, ids[index]!]
+	emit('reorderDay', ids)
 }
 
 defineExpose({ revealStop, unfold })
@@ -122,8 +148,18 @@ defineExpose({ revealStop, unfold })
 					</button>
 				</h3>
 				<span v-if="isFolded(day)" class="trip-days__summary">
-					{{ n('tripbook', '%n photo', '%n photos', photoCount(day)) }}
+					{{ foldedSummary(day) }}
 				</span>
+				<NcButton
+					v-if="!isFolded(day)"
+					class="trip-days__add-stop"
+					variant="tertiary"
+					@click="emit('addStop', day.date)">
+					<template #icon>
+						<AddStopIcon :size="ICON_SIZE" />
+					</template>
+					{{ t('tripbook', 'Add stop') }}
+				</NcButton>
 			</header>
 			<template v-if="!isFolded(day)">
 				<MarkdownNote
@@ -134,14 +170,23 @@ defineExpose({ revealStop, unfold })
 					@save="emit('saveDayNote', day.date, $event)" />
 				<div v-if="day.stops.length > 0" class="trip-days__timeline">
 					<template v-for="(stop, index) in day.stops" :key="stop.stop.id">
-						<TripLeg v-if="index > 0" :from="day.stops[index - 1]!" :to="stop" />
+						<TripLeg
+							v-if="index > 0"
+							:from="day.stops[index - 1]!"
+							:to="stop"
+							:routeLeg="routeLegBetween(props.route, day.stops[index - 1]!.stop.id, stop.stop.id)" />
 						<TripStop
 							:stop="stop"
 							:previous="neighbour(stop, -1)"
 							:next="neighbour(stop, 1)"
 							:place="placeOfStop(stop.stop, props.places)"
+							:canMoveUp="index > 0"
+							:canMoveDown="index < day.stops.length - 1"
 							@open="emit('open', $event)"
 							@missing="emit('missing')"
+							@editDetails="emit('editStop', stop)"
+							@moveUp="moveStopInDay(day, index, -1)"
+							@moveDown="moveStopInDay(day, index, 1)"
 							@rename="emit('renameStop', stop.stop.id, $event)"
 							@saveNote="emit('saveStopNote', stop.stop.id, $event)"
 							@merge="(stopId, intoId) => emit('mergeStops', stopId, intoId)"
@@ -212,6 +257,10 @@ defineExpose({ revealStop, unfold })
 
 	&__summary {
 		color: var(--color-text-maxcontrast);
+	}
+
+	&__add-stop {
+		margin-inline-start: auto;
 	}
 
 	&__loose {

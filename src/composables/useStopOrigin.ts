@@ -51,7 +51,9 @@ export function useStopOrigin(): StopOrigin | null {
 		draft: draftOfStop(stop),
 		leave,
 		async placeSaved(placeId) {
-			await addPhoto(placeId)
+			if (stop.photos.length > 0) {
+				await addPhoto(placeId)
+			}
 			await tripPlaces.confirm(stop.stop.id, placeId)
 			await leave()
 		},

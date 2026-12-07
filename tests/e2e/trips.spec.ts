@@ -16,6 +16,7 @@ import { NORTHERN_NAME, SOUTHERN_NAME, useStubbedTripServices } from './support/
 const RUN = Date.now()
 const FOLDER = `Trip e2e ${RUN}`
 const TRIP_NAME = `Iceland ${RUN}`
+const PLANNED_TRIP_NAME = `Alps Plan ${RUN}`
 const STOP_NAME = `Where we landed ${RUN}`
 const FIXTURES = join(import.meta.dirname, '..', 'fixtures', 'trip')
 const PHOTOS = ['day1-geotagged.jpg', 'day2-geotagged.jpg', 'day2-no-position.jpg']
@@ -23,6 +24,7 @@ const PHOTOS = ['day1-geotagged.jpg', 'day2-geotagged.jpg', 'day2-no-position.jp
 let api: APIRequestContext | undefined
 let dav: APIRequestContext | undefined
 let tripId: string | undefined
+let plannedTripId: string | undefined
 let restoreServices: (() => Promise<void>) | undefined
 
 function client<T>(value: T | undefined): T {
@@ -74,6 +76,9 @@ test.beforeAll(async ({ baseURL }) => {
 
 test.afterAll(async () => {
 	await api?.delete(`trips/${tripId}`)
+	if (plannedTripId !== undefined) {
+		await api?.delete(`trips/${plannedTripId}`)
+	}
 	const found = await api?.get('places', { params: { search: STOP_NAME } })
 	const places: Array<{ id: string }> = found?.ok() ? (await found.json()).ocs.data : []
 	for (const place of places) {
@@ -166,4 +171,52 @@ test('a trip from a folder shows its days, its stops, its map and its photos, an
 	await page.getByRole('button', { name: 'Delete trip' }).click()
 	await expect(page).toHaveURL(/\/apps\/tripbook\/$/)
 	expect(await fileIds(encodeURIComponent(FOLDER), '1')).toHaveLength(PHOTOS.length + 1)
+})
+
+test('a planned trip scaffolds its days, adds located stops, reorders them and moves a stop across days', async ({ page }) => {
+	const created = await client(api).post('trips', { data: { name: PLANNED_TRIP_NAME, startDate: '2026-09-01', endDate: '2026-09-02' } })
+	expect(created.status()).toBe(201)
+	plannedTripId = (await created.json()).ocs.data.id
+
+	await stubMapStyle(page)
+	await login(page)
+	await page.goto(`/index.php/apps/tripbook/trip/${plannedTripId}`, { waitUntil: 'domcontentloaded' })
+
+	await expect(page.getByRole('heading', { level: 2, name: PLANNED_TRIP_NAME })).toBeVisible()
+	await expect(page.getByRole('heading', { level: 3 })).toHaveText(['Day 1 · Tue, Sep 1', 'Day 2 · Wed, Sep 2'])
+
+	const addStopToDay1 = async (name: string, coords: string) => {
+		await page.locator('.trip-days__day').first().getByRole('button', { name: 'Add stop' }).click()
+		const dialog = page.getByRole('dialog', { name: 'Add stop' })
+		await expect(dialog.locator('input[type="date"]')).toHaveValue('2026-09-01')
+		await dialog.getByRole('textbox', { name: 'Name of the stop' }).fill(name)
+		const coordInput = dialog.getByRole('textbox', { name: 'Coordinates (latitude, longitude)' })
+		await coordInput.fill(coords)
+		await coordInput.press('Enter')
+		await dialog.getByRole('button', { name: 'Add stop' }).click()
+		await expect(dialog).toBeHidden()
+	}
+
+	await addStopToDay1('Salzburg', '47.8095, 13.0550')
+	await addStopToDay1('Innsbruck', '47.2692, 11.4041')
+
+	await expect(page.locator('.trip-stop h4')).toHaveText(['Salzburg', 'Innsbruck'])
+	await expect(page.locator('.trip-map-stop')).toHaveText(['1', '2'])
+
+	await page.getByRole('button', { name: 'Stop actions' }).nth(1).click()
+	await page.getByRole('menuitem', { name: 'Move earlier' }).click()
+	await expect(page.locator('.trip-stop h4')).toHaveText(['Innsbruck', 'Salzburg'])
+
+	await page.reload({ waitUntil: 'domcontentloaded' })
+	await expect(page.locator('.trip-stop h4')).toHaveText(['Innsbruck', 'Salzburg'])
+
+	await page.getByRole('button', { name: 'Stop actions' }).nth(1).click()
+	await page.getByRole('menuitem', { name: 'Edit date and location' }).click()
+	const editDialog = page.getByRole('dialog', { name: 'Edit stop' })
+	await editDialog.locator('input[type="date"]').fill('2026-09-02')
+	await editDialog.getByRole('button', { name: 'Save' }).click()
+	await expect(editDialog).toBeHidden()
+
+	await expect(page.locator('.trip-days__day').nth(0).locator('.trip-stop h4')).toHaveText(['Innsbruck'])
+	await expect(page.locator('.trip-days__day').nth(1).locator('.trip-stop h4')).toHaveText(['Salzburg'])
 })

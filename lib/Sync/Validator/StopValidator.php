@@ -18,6 +18,7 @@ use OCA\Tripbook\Sync\Uuid;
  */
 final class StopValidator implements EntityValidator {
 	public const int MAX_NAME_LENGTH = 255;
+	public const int MAX_POSITION = 100_000;
 
 	#[\Override]
 	public function validate(array $fields, ?SyncEntity $current): array {
@@ -36,6 +37,9 @@ final class StopValidator implements EntityValidator {
 					'match' => $this->match($value),
 					'note' => TripFields::markdownText($value),
 					'date' => TripFields::calendarDate($value),
+					'latitude' => CoordinateField::latitude($value),
+					'longitude' => CoordinateField::longitude($value),
+					'position' => $this->position($value),
 					default => throw new \DomainException('unknown field'),
 				};
 			} catch (\DomainException $e) {
@@ -46,6 +50,7 @@ final class StopValidator implements EntityValidator {
 			$errors['tripId'] = 'required';
 		}
 		$errors += $this->halfLinked($normalized, $errors, $current);
+		$errors += CoordinateField::pairErrors($normalized, $errors, $current?->latitude, $current?->longitude);
 		if ($errors !== []) {
 			throw new ValidationFailed($errors);
 		}
@@ -54,12 +59,12 @@ final class StopValidator implements EntityValidator {
 
 	#[\Override]
 	public function defaults(): array {
-		return ['name' => null, 'placeId' => null, 'match' => null, 'note' => null, 'date' => null];
+		return ['name' => null, 'placeId' => null, 'match' => null, 'note' => null, 'date' => null, 'latitude' => null, 'longitude' => null, 'position' => null];
 	}
 
 	#[\Override]
 	public function coupledFields(): array {
-		return [['placeId', 'match']];
+		return [['placeId', 'match'], ['latitude', 'longitude']];
 	}
 
 	/**
@@ -114,5 +119,15 @@ final class StopValidator implements EntityValidator {
 		}
 		return NameField::trimmed($value, self::MAX_NAME_LENGTH)
 			?? throw new \DomainException('must be null or 1-' . self::MAX_NAME_LENGTH . ' characters');
+	}
+
+	private function position(mixed $value): ?int {
+		if ($value === null) {
+			return null;
+		}
+		if (!is_int($value) || $value < 0 || $value > self::MAX_POSITION) {
+			throw new \DomainException('must be null or an integer 0-' . self::MAX_POSITION);
+		}
+		return $value;
 	}
 }

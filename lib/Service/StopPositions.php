@@ -12,8 +12,8 @@ use OCA\Tripbook\Db\Stop;
 use OCA\Tripbook\Db\TripPhoto;
 
 /**
- * Reads where and when the stops of a trip were from its photos, falling back to a confirmed
- * place's coordinates and the stop's own date for stops without located photos.
+ * Reads where and when the stops of a trip were from its photos, falling back to the stop's own
+ * coordinates or a confirmed place's coordinates and the stop's own date for stops without located photos.
  */
 final class StopPositions {
 	public const string UNDATED = 'undated';
@@ -21,31 +21,47 @@ final class StopPositions {
 	/**
 	 * @param list<TripPhoto> $photos the live photos of one trip
 	 * @param ?string $day optional YYYY-MM-DD date (or `undated`) to keep only stops starting on that day
-	 * @param list<Stop> $stops optional live stops of the trip, to include photo-less confirmed stops
-	 * @param list<Place> $places optional live places of the user, to locate photo-less stops
-	 * @return list<StopPosition> the stops with a position, in the order they were
-	 *                            first photographed or dated (undated ones last), then by id
+	 * @param list<Stop> $stops optional live stops of the trip, to include planned stops and manual ordering
+	 * @param list<Place> $places optional live places of the user, to locate photo-less stops linked to a place
+	 * @return list<StopPosition> the stops with a position, in their visit/planned order (undated ones last)
 	 */
 	public static function of(array $photos, ?string $day = null, array $stops = [], array $places = []): array {
-		/** @var array<string, array{latitudes: list<float>, longitudes: list<float>, first: ?string}> $byStop */
+		/** @var array<string, array{latitudes: list<float>, longitudes: list<float>, first: ?string, day: ?string, position: ?int}> $byStop */
 		$byStop = [];
 		foreach ($photos as $photo) {
 			if ($photo->stopId === null || $photo->hidden) {
 				continue;
 			}
-			$stop = $byStop[$photo->stopId] ?? ['latitudes' => [], 'longitudes' => [], 'first' => null];
+			$stop = $byStop[$photo->stopId] ?? ['latitudes' => [], 'longitudes' => [], 'first' => null, 'day' => null, 'position' => null];
 			if ($photo->latitude !== null && $photo->longitude !== null) {
 				$stop['latitudes'][] = $photo->latitude;
 				$stop['longitudes'][] = $photo->longitude;
 			}
 			if ($photo->takenAt !== null && ($stop['first'] === null || $photo->takenAt < $stop['first'])) {
 				$stop['first'] = $photo->takenAt;
+				$stop['day'] = substr($photo->takenAt, 0, 10);
 			}
 			$byStop[$photo->stopId] = $stop;
 		}
-		self::addManualStops($byStop, $stops, $places);
-		$located = array_filter($byStop, static fn (array $stop): bool => $stop['latitudes'] !== [] && self::matchesDay($stop['first'], $day));
-		uksort($located, static fn (string $a, string $b): int => [$located[$a]['first'] === null, $located[$a]['first'], $a] <=> [$located[$b]['first'] === null, $located[$b]['first'], $b]);
+		self::applyStopFields($byStop, $stops, $places);
+		$located = array_filter($byStop, static fn (array $stop): bool => $stop['latitudes'] !== [] && self::matchesDay($stop['day'], $day));
+		uksort($located, static fn (string $a, string $b): int => [
+			$located[$a]['day'] === null,
+			$located[$a]['day'],
+			$located[$a]['position'] === null,
+			$located[$a]['position'],
+			$located[$a]['first'] === null,
+			$located[$a]['first'],
+			$a,
+		] <=> [
+			$located[$b]['day'] === null,
+			$located[$b]['day'],
+			$located[$b]['position'] === null,
+			$located[$b]['position'],
+			$located[$b]['first'] === null,
+			$located[$b]['first'],
+			$b,
+		]);
 		$positions = [];
 		foreach ($located as $stopId => $stop) {
 			$positions[] = new StopPosition($stopId, array_sum($stop['latitudes']) / count($stop['latitudes']), array_sum($stop['longitudes']) / count($stop['longitudes']));
@@ -54,12 +70,12 @@ final class StopPositions {
 	}
 
 	/**
-	 * @param array<string, array{latitudes: list<float>, longitudes: list<float>, first: ?string}> $byStop
+	 * @param array<string, array{latitudes: list<float>, longitudes: list<float>, first: ?string, day: ?string, position: ?int}> $byStop
 	 * @param list<Stop> $stops
 	 * @param list<Place> $places
 	 */
-	private static function addManualStops(array &$byStop, array $stops, array $places): void {
-		if ($stops === [] || $places === []) {
+	private static function applyStopFields(array &$byStop, array $stops, array $places): void {
+		if ($stops === []) {
 			return;
 		}
 		$placesById = [];
@@ -69,25 +85,50 @@ final class StopPositions {
 			}
 		}
 		foreach ($stops as $stop) {
-			if (($byStop[$stop->id]['latitudes'] ?? []) !== [] || $stop->match !== Stop::MATCH_CONFIRMED || $stop->placeId === null) {
+			if (isset($byStop[$stop->id])) {
+				$byStop[$stop->id]['position'] = $stop->position;
+				if ($byStop[$stop->id]['day'] === null && $stop->date !== null) {
+					$byStop[$stop->id]['day'] = $stop->date;
+				}
+			}
+			if (($byStop[$stop->id]['latitudes'] ?? []) !== []) {
 				continue;
 			}
-			$place = $placesById[$stop->placeId] ?? null;
-			if ($place === null || $place->latitude === null || $place->longitude === null) {
+			$coords = self::fallbackCoordinates($stop, $placesById);
+			if ($coords === null) {
 				continue;
 			}
-			$first = $byStop[$stop->id]['first'] ?? ($stop->date === null ? null : $stop->date . 'T00:00:00');
-			$byStop[$stop->id] = ['latitudes' => [$place->latitude], 'longitudes' => [$place->longitude], 'first' => $first];
+			$entry = $byStop[$stop->id] ?? ['latitudes' => [], 'longitudes' => [], 'first' => null, 'day' => $stop->date, 'position' => $stop->position];
+			$entry['latitudes'] = [$coords[0]];
+			$entry['longitudes'] = [$coords[1]];
+			$byStop[$stop->id] = $entry;
 		}
 	}
 
-	private static function matchesDay(?string $first, ?string $day): bool {
+	/**
+	 * @param array<string, Place> $placesById
+	 * @return array{float, float}|null
+	 */
+	private static function fallbackCoordinates(Stop $stop, array $placesById): ?array {
+		if ($stop->latitude !== null && $stop->longitude !== null) {
+			return [$stop->latitude, $stop->longitude];
+		}
+		if ($stop->match === Stop::MATCH_CONFIRMED && $stop->placeId !== null) {
+			$place = $placesById[$stop->placeId] ?? null;
+			if ($place !== null && $place->latitude !== null && $place->longitude !== null) {
+				return [$place->latitude, $place->longitude];
+			}
+		}
+		return null;
+	}
+
+	private static function matchesDay(?string $stopDay, ?string $day): bool {
 		if ($day === null) {
 			return true;
 		}
 		if ($day === self::UNDATED) {
-			return $first === null;
+			return $stopDay === null;
 		}
-		return $first !== null && substr($first, 0, 10) === $day;
+		return $stopDay === $day;
 	}
 }

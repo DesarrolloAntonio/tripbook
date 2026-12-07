@@ -129,7 +129,7 @@ final class TripbookMigratorTest extends TestCase {
 		$this->assertSame('applied', $this->writer->apply($uid, new Mutation('tripPhoto', $hidden->id, Mutation::UPSERT, $hidden->version, ['hidden' => true]))->status);
 		$this->ids['stop'] = (string)$photos[0]->stopId;
 		$stop = Server::get(StopRepository::class)->findOwned($uid, $this->ids['stop']);
-		$this->assertSame('applied', $this->writer->apply($uid, new Mutation('stop', $this->ids['stop'], Mutation::UPSERT, $stop?->version, ['name' => 'Reykjavik', 'placeId' => $this->ids['placeWithCover'], 'match' => 'confirmed', 'note' => 'Harbour walk', 'date' => '2026-08-12']))->status);
+		$this->assertSame('applied', $this->writer->apply($uid, new Mutation('stop', $this->ids['stop'], Mutation::UPSERT, $stop?->version, ['name' => 'Reykjavik', 'placeId' => $this->ids['placeWithCover'], 'match' => 'confirmed', 'note' => 'Harbour walk', 'date' => '2026-08-12', 'latitude' => 64.1466, 'longitude' => -21.9426, 'position' => 0]))->status);
 		$trip = Server::get(TripRepository::class)->findOwned($uid, $this->ids['trip']);
 		$this->assertSame('applied', $this->writer->apply($uid, new Mutation('trip', $this->ids['trip'], Mutation::UPSERT, $trip?->version, ['coverPhotoId' => $photos[0]->id]))->status);
 	}

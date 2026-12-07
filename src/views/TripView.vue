@@ -4,7 +4,8 @@
 -->
 
 <script setup lang="ts">
-import type { CreateStopFields } from '../api/types.ts'
+import type { CreateStopFields, TripPhotoSource, UpdateStopFields } from '../api/types.ts'
+import type { TripStop } from '../models/tripStops.ts'
 
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -15,9 +16,12 @@ import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import TripIcon from 'vue-material-design-icons/BagSuitcaseOutline.vue'
 import AddStopDialog from '../components/AddStopDialog.vue'
+import EditStopDialog from '../components/EditStopDialog.vue'
 import HiddenPhotosDialog from '../components/HiddenPhotosDialog.vue'
+import ImportPhotosDialog from '../components/ImportPhotosDialog.vue'
 import MarkdownNote from '../components/MarkdownNote.vue'
 import PhotoLightbox from '../components/PhotoLightbox.vue'
+import TripDatesDialog from '../components/TripDatesDialog.vue'
 import TripDayBar from '../components/TripDayBar.vue'
 import TripDays from '../components/TripDays.vue'
 import TripFigures from '../components/TripFigures.vue'
@@ -52,12 +56,18 @@ const lightboxPhotoId = ref<string | null>(null)
 const selectedDay = ref(ALL_DAYS)
 const showingHidden = ref(false)
 const showAddStop = ref(false)
+const addStopDate = ref<string | null>(null)
+const showEditDates = ref(false)
+const showImportPhotos = ref(false)
+const editingStop = ref<TripStop | null>(null)
+const showEditStop = ref(false)
+const savingStop = ref(false)
 const tripDays = ref<InstanceType<typeof TripDays> | null>(null)
 
 const trip = computed(() => trips.current?.id === route.params.tripId ? trips.current : null)
 const { stops, days, browsed, route: tripRoute, figures } = useTripStops(trip)
-const { renameStop, saveStopNote, deleteStop, mergeStops, splitStop, movePhoto, decidePlace } = useStopEditing()
-const { importing, addingStop, setCover, hidePhoto, restorePhoto, addNewPhotos, saveNotes, saveDayNote, addStop } = useTripActions()
+const { renameStop, saveStopNote, updateStop, reorderStops, deleteStop, mergeStops, splitStop, movePhoto, decidePlace } = useStopEditing()
+const { importing, addingStop, savingDates, setCover, hidePhoto, restorePhoto, addNewPhotos, importPhotos, saveDates, saveNotes, saveDayNote, addStop } = useTripActions()
 const tripPlaces = useTripPlacesStore()
 const { createPlaceFromStop } = usePlaceNavigation()
 
@@ -132,9 +142,41 @@ async function hideShownPhoto(photoId: string): Promise<void> {
 	}
 }
 
+function openAddStop(date: string | null = null): void {
+	addStopDate.value = date
+	showAddStop.value = true
+}
+
 async function createStop(fields: CreateStopFields): Promise<void> {
 	if (await addStop(fields)) {
 		showAddStop.value = false
+	}
+}
+
+function openEditStop(stop: TripStop): void {
+	editingStop.value = stop
+	showEditStop.value = true
+}
+
+async function saveStopDetails(stopId: string, fields: UpdateStopFields): Promise<void> {
+	savingStop.value = true
+	try {
+		await updateStop(stopId, fields)
+		showEditStop.value = false
+	} finally {
+		savingStop.value = false
+	}
+}
+
+async function updateDates(startDate: string | null, endDate: string | null): Promise<void> {
+	if (await saveDates(startDate, endDate)) {
+		showEditDates.value = false
+	}
+}
+
+async function attachPhotos(source: TripPhotoSource): Promise<void> {
+	if (await importPhotos(source)) {
+		showImportPhotos.value = false
 	}
 }
 
@@ -178,7 +220,9 @@ async function remove(): Promise<void> {
 				:importing="importing"
 				@rename="rename"
 				@delete="remove"
-				@addStop="showAddStop = true"
+				@editDates="showEditDates = true"
+				@addStop="openAddStop(null)"
+				@addPhotos="showImportPhotos = true"
 				@addNewPhotos="addNewPhotos"
 				@openHidden="showingHidden = true" />
 			<TripFigures :figures="figures" />
@@ -209,11 +253,15 @@ async function remove(): Promise<void> {
 				ref="tripDays"
 				:key="trip.id"
 				:days="shownDays"
+				:route="shownRoute"
 				:firstDate="firstDate"
 				:dayNotes="trip.dayNotes"
 				:places="tripPlaces.places"
 				@open="openPhoto"
 				@missing="previewMissing = true"
+				@addStop="openAddStop"
+				@editStop="openEditStop"
+				@reorderDay="reorderStops"
 				@renameStop="renameStop"
 				@saveStopNote="saveStopNote"
 				@saveDayNote="saveDayNote"
@@ -222,14 +270,14 @@ async function remove(): Promise<void> {
 				@decidePlace="decidePlace"
 				@saveAsPlace="createPlaceFromStop" />
 			<NcEmptyContent
-				v-if="stops.length === 0 && browsed.length === 0"
+				v-if="days.length === 0 && stops.length === 0 && browsed.length === 0"
 				:name="t('tripbook', 'No stops or photos yet')"
 				:description="t('tripbook', 'Add stops from your places to build this trip.')">
 				<template #icon>
 					<TripIcon />
 				</template>
 				<template #action>
-					<NcButton variant="primary" @click="showAddStop = true">
+					<NcButton variant="primary" @click="openAddStop(null)">
 						{{ t('tripbook', 'Add stop') }}
 					</NcButton>
 				</template>
@@ -246,13 +294,35 @@ async function remove(): Promise<void> {
 				</template>
 			</PhotoLightbox>
 			<HiddenPhotosDialog
+				v-if="showingHidden"
 				v-model:open="showingHidden"
 				:photos="hiddenPhotos"
 				@restore="restorePhoto" />
+			<TripDatesDialog
+				v-if="showEditDates"
+				v-model:open="showEditDates"
+				:startDate="trip.startDate"
+				:endDate="trip.endDate"
+				:saving="savingDates"
+				@save="updateDates" />
+			<ImportPhotosDialog
+				v-if="showImportPhotos"
+				v-model:open="showImportPhotos"
+				:importing="importing"
+				@import="attachPhotos" />
 			<AddStopDialog
+				v-if="showAddStop"
 				v-model:open="showAddStop"
+				:initialDate="addStopDate"
 				:saving="addingStop"
 				@add="createStop" />
+			<EditStopDialog
+				v-if="showEditStop"
+				v-model:open="showEditStop"
+				:stop="editingStop?.stop ?? null"
+				:hasPhotos="(editingStop?.photos.length ?? 0) > 0"
+				:saving="savingStop"
+				@save="saveStopDetails" />
 		</div>
 	</NcAppContent>
 </template>

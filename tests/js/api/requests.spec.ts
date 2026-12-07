@@ -15,7 +15,7 @@ import { addTripPhoto, createPhoto, deletePhoto, importPhoto, listPhotos, update
 import { createPlace, deletePlace, getPlace, listPlaces, listPlaceVisits, updatePlace } from '../../../src/api/places.ts'
 import { updateSettings } from '../../../src/api/settings.ts'
 import { removeTag, renameTag } from '../../../src/api/tags.ts'
-import { confirmStopPlace, createStop, deleteStop, forgetStopPlace, getTripPlaces, getTripRoute, mergeStops, movePhoto, rejectStopPlace, renameStop, setPhotoHidden, splitStop, updateStopNote, updateTrip } from '../../../src/api/trips.ts'
+import { confirmStopPlace, createStop, deleteStop, forgetStopPlace, getTripPlaces, getTripRoute, mergeStops, movePhoto, rejectStopPlace, renameStop, setPhotoHidden, splitStop, updateStop, updateStopNote, updateTrip } from '../../../src/api/trips.ts'
 
 vi.mock('@nextcloud/axios', async (importOriginal) => ({
 	...await importOriginal<typeof NextcloudAxios>(),
@@ -163,6 +163,9 @@ describe('the requests of the API modules', () => {
 
 		await updateStopNote('s1', 'Updated', 3)
 		expect(sent()).toEqual({ request: 'PUT /stops/s1', ifMatch: '"3"', body: { note: 'Updated' } })
+
+		await updateStop('s1', { date: '2026-07-14', latitude: 47.5, longitude: 13.6, position: 1 }, 4)
+		expect(sent()).toEqual({ request: 'PUT /stops/s1', ifMatch: '"4"', body: { date: '2026-07-14', latitude: 47.5, longitude: 13.6, position: 1 } })
 
 		await deleteStop('s1')
 		expect(sent()).toEqual({ request: 'DELETE /stops/s1' })

@@ -10,8 +10,11 @@ import type { TripStop } from '../models/tripStops.ts'
 import { computed, ref } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
+import MoveDownIcon from 'vue-material-design-icons/ArrowDown.vue'
+import MoveUpIcon from 'vue-material-design-icons/ArrowUp.vue'
 import MergeIcon from 'vue-material-design-icons/CallMerge.vue'
 import UnlinkIcon from 'vue-material-design-icons/MapMarkerOffOutline.vue'
+import LocationIcon from 'vue-material-design-icons/MapMarkerOutline.vue'
 import SaveAsPlaceIcon from 'vue-material-design-icons/MapMarkerPlusOutline.vue'
 import SuggestIcon from 'vue-material-design-icons/MapMarkerQuestionOutline.vue'
 import NoteIcon from 'vue-material-design-icons/PencilOutline.vue'
@@ -32,6 +35,9 @@ const props = defineProps<{
 	next: TripStop | null
 	/** The place it was at, or probably was at; null when there is none to show. */
 	place: StopPlaceLink | null
+	/** Whether the stop can move earlier or later within its day. */
+	canMoveUp?: boolean
+	canMoveDown?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -42,6 +48,10 @@ const emit = defineEmits<{
 	rename: [name: string | null]
 	/** Saves the Markdown note of the stop; null clears it. */
 	saveNote: [note: string | null]
+	/** Opens the editor for the stop's date and location. */
+	editDetails: []
+	moveUp: []
+	moveDown: []
 	/** The photos of `stopId` go to `intoId`: the earlier stop of the two stays. */
 	merge: [stopId: string, intoId: string]
 	decidePlace: [decision: StopPlaceDecision]
@@ -113,6 +123,24 @@ function rename(text: string): void {
 						<NoteIcon :size="ICON_SIZE" />
 					</template>
 					{{ props.stop.stop.note ? t('tripbook', 'Edit note') : t('tripbook', 'Add note') }}
+				</NcActionButton>
+				<NcActionButton closeAfterClick @click="emit('editDetails')">
+					<template #icon>
+						<LocationIcon :size="ICON_SIZE" />
+					</template>
+					{{ t('tripbook', 'Edit date and location') }}
+				</NcActionButton>
+				<NcActionButton v-if="props.canMoveUp" closeAfterClick @click="emit('moveUp')">
+					<template #icon>
+						<MoveUpIcon :size="ICON_SIZE" />
+					</template>
+					{{ t('tripbook', 'Move earlier') }}
+				</NcActionButton>
+				<NcActionButton v-if="props.canMoveDown" closeAfterClick @click="emit('moveDown')">
+					<template #icon>
+						<MoveDownIcon :size="ICON_SIZE" />
+					</template>
+					{{ t('tripbook', 'Move later') }}
 				</NcActionButton>
 				<NcActionButton v-if="decided !== 'confirmed'" closeAfterClick @click="emit('saveAsPlace')">
 					<template #icon>

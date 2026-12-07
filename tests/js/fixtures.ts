@@ -167,6 +167,9 @@ export function aStop(overrides: Partial<Stop> = {}): Stop {
 		match: null,
 		note: null,
 		date: null,
+		latitude: null,
+		longitude: null,
+		position: null,
 		...overrides,
 	}
 }

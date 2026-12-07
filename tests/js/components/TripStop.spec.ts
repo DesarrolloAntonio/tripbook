@@ -106,12 +106,30 @@ describe('TripStop', () => {
 	it('offers only the merges that there are', async () => {
 		const first = mountStop(before, null, geysir)
 		await openMenu(first)
-		expect(menuEntries()).toEqual(['Add note', 'Save as place', 'Merge with the next stop', 'Delete stop'])
+		expect(menuEntries()).toEqual(['Add note', 'Edit date and location', 'Save as place', 'Merge with the next stop', 'Delete stop'])
 		first.unmount()
 
 		const alone = mountStop(geysir)
 		await openMenu(alone)
-		expect(menuEntries()).toEqual(['Add note', 'Save as place', 'Delete stop'])
+		expect(menuEntries()).toEqual(['Add note', 'Edit date and location', 'Save as place', 'Delete stop'])
+	})
+
+	it('emits reorder and edit actions from the menu', async () => {
+		const router = createRouter({ history: createMemoryHistory(), routes })
+		const wrapper = mount(TripStop, {
+			props: { stop: geysir, previous: before, next: after, place: null, canMoveUp: true, canMoveDown: true },
+			attachTo: document.body,
+			global: { plugins: [router] },
+		})
+
+		await chooseInMenu(wrapper, 'Move earlier')
+		await chooseInMenu(wrapper, 'Move later')
+		await chooseInMenu(wrapper, 'Edit date and location')
+
+		expect(wrapper.emitted('moveUp')).toHaveLength(1)
+		expect(wrapper.emitted('moveDown')).toHaveLength(1)
+		expect(wrapper.emitted('editDetails')).toHaveLength(1)
+		wrapper.unmount()
 	})
 
 	it('deletes a stop from its menu', async () => {

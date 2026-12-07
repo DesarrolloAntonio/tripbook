@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { CreatedStop, CreateStopFields, Stop, TripDetails, TripFields, TripPhotoImport, TripPhotoSource, TripRoute, TripSummary } from '../api/types.ts'
+import type { CreatedStop, CreateStopFields, Stop, TripDetails, TripFields, TripPhotoImport, TripPhotoSource, TripRoute, TripSummary, UpdateStopFields } from '../api/types.ts'
 
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
@@ -112,19 +112,54 @@ export const useTripsStore = defineStore('trips', () => {
 
 	/** Saves the Markdown note of a stop of the open trip; null clears it. */
 	async function setStopNote(stopId: string, note: string | null): Promise<void> {
+		const trimmed = note !== null && note.trim() === '' ? null : note
+		await updateStop(stopId, { note: trimmed })
+	}
+
+	/** Updates fields of a stop (date, coordinates, order, name, note) and refreshes the route when routing inputs changed. */
+	async function updateStop(stopId: string, fields: UpdateStopFields): Promise<void> {
 		const stop = current.value?.stops.find((candidate) => candidate.id === stopId)
 		if (stop === undefined) {
 			return
 		}
-		const trimmed = note !== null && note.trim() === '' ? null : note
-		const updated = await api.updateStopNote(stopId, trimmed, stop.version).catch((error: unknown) => {
+		const updated = await api.updateStop(stopId, fields, stop.version).catch((error: unknown) => {
 			const latest = conflictingEntity<Stop>(error, stopId)
 			if (latest === undefined) {
 				throw error
 			}
-			return api.updateStopNote(stopId, trimmed, latest.version)
+			return api.updateStop(stopId, fields, latest.version)
 		})
 		showStop(updated)
+		if ('date' in fields || 'latitude' in fields || 'longitude' in fields || 'position' in fields) {
+			void loadRoute(updated.tripId)
+		}
+	}
+
+	/** Persists the order of a day's stops (`position: 0, 1, 2…`) and refreshes the route once. */
+	async function reorderStops(stopIds: string[]): Promise<void> {
+		const tripId = current.value?.id
+		if (tripId === undefined) {
+			return
+		}
+		let changed = false
+		for (const [index, stopId] of stopIds.entries()) {
+			const stop = current.value?.stops.find((candidate) => candidate.id === stopId)
+			if (stop === undefined || stop.position === index) {
+				continue
+			}
+			const updated = await api.updateStop(stopId, { position: index }, stop.version).catch((error: unknown) => {
+				const latest = conflictingEntity<Stop>(error, stopId)
+				if (latest === undefined) {
+					throw error
+				}
+				return api.updateStop(stopId, { position: index }, latest.version)
+			})
+			showStop(updated)
+			changed = true
+		}
+		if (changed) {
+			void loadRoute(tripId)
+		}
 	}
 
 	/** Creates a stop by hand in the open trip and refreshes its route. */
@@ -210,9 +245,20 @@ export const useTripsStore = defineStore('trips', () => {
 		await updateCurrent({ dayNotes: Object.keys(next).length === 0 ? null : next })
 	}
 
-	/** Creates an empty trip to build by hand from places. */
-	async function createEmpty(name: string): Promise<string> {
-		const trip = await api.createTrip({ name })
+	async function setDates(startDate: string | null, endDate: string | null): Promise<void> {
+		await updateCurrent({ startDate, endDate })
+	}
+
+	/** Creates an empty trip to build by hand from places, optionally with planned dates. */
+	async function createEmpty(name: string, dates?: { startDate?: string | null, endDate?: string | null }): Promise<string> {
+		const fields: Partial<TripFields> & Pick<TripFields, 'name'> = { name }
+		if (dates?.startDate !== undefined) {
+			fields.startDate = dates.startDate
+		}
+		if (dates?.endDate !== undefined) {
+			fields.endDate = dates.endDate
+		}
+		const trip = await api.createTrip(fields)
 		await load()
 		return trip.id
 	}
@@ -251,8 +297,15 @@ export const useTripsStore = defineStore('trips', () => {
 	 * Creates the trip and has the server add the photos of `source`; the list is reloaded for its
 	 * figures. When the photos cannot be added, the trip is deleted again rather than left empty.
 	 */
-	async function create(name: string, source: TripPhotoSource): Promise<CreatedTrip> {
-		const trip = await api.createTrip({ name })
+	async function create(name: string, source: TripPhotoSource, dates?: { startDate?: string | null, endDate?: string | null }): Promise<CreatedTrip> {
+		const fields: Partial<TripFields> & Pick<TripFields, 'name'> = { name }
+		if (dates?.startDate !== undefined) {
+			fields.startDate = dates.startDate
+		}
+		if (dates?.endDate !== undefined) {
+			fields.endDate = dates.endDate
+		}
+		const trip = await api.createTrip(fields)
 		let result: TripPhotoImport
 		try {
 			result = await api.importPhotos(trip.id, source)
@@ -298,6 +351,8 @@ export const useTripsStore = defineStore('trips', () => {
 		remove,
 		renameStop,
 		setStopNote,
+		updateStop,
+		reorderStops,
 		addStop,
 		removeStop,
 		mergeStops,
@@ -308,6 +363,7 @@ export const useTripsStore = defineStore('trips', () => {
 		setCover,
 		setNotes,
 		setDayNote,
+		setDates,
 		showStop,
 	}
 })

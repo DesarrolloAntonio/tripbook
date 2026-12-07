@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   back from "Hidden photos"), and pull newly added files from the same album or folder with "Add new photos"
 - Markdown notes on trips, days and stops to write the story of the trip
 - Build a trip by hand from your places without needing photos, and add or delete stops on any trip
+- Plan trips with start and end dates: planned days appear ready for stops and notes, search or pick a
+  location on the map when adding or editing stops, reorder stops within a day, see estimated road
+  driving time and distance between planned stops, and add photos later from an album or folder
 - Stops meet your places: a stop near one of your places asks whether you were there. Say yes and
   the stop links to the place, which becomes visited; say no and it does not ask again
 - Save a stop as a place: the place form opens with the name and the position of the stop, and the

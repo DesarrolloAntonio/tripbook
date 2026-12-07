@@ -363,6 +363,8 @@ as `changes.trips` / `changes.stops` / `changes.tripPhotos` and the same keys of
 | `match` | `null` (nothing decided, the default), `confirmed` (the stop was at `placeId`) or `rejected` (it was not: clients suggest no place for the stop any more). A suggestion is never stored. |
 | `note` | `null` (the default) or a Markdown string of at most 100 000 characters. |
 | `date` | `null` (the default) or a date `YYYY-MM-DD`, used by stops without photos to sit on a day. |
+| `latitude`, `longitude` | `null` (the default) or decimal degrees (rounded to 7 decimals) for a stop placed without photos. Coupled: both set or both `null`. |
+| `position` | `null` (the default) or an integer `0` to `100000`, manual order among stops of the same day. |
 
 - **Trip photos are created by the server**, with
   [`POST /trips/{id}/photos`](#rest-api); pushing a new `tripPhoto` is

@@ -57,7 +57,7 @@ final class StopController extends OCSController {
 	/**
 	 * Update a stop
 	 *
-	 * Writable fields: `name`, `placeId`, `match`, `note` and `date`. `If-Match` is required (the version last read).
+	 * Writable fields: `name`, `placeId`, `match`, `note`, `date`, `latitude`, `longitude` and `position`. `If-Match` is required (the version last read).
 	 *
 	 * @param string $id Stop id
 	 * @return DataResponse<Http::STATUS_OK, TripbookSyncStop, array{ETag: string}>|DataResponse<Http::STATUS_PRECONDITION_FAILED, TripbookSyncStop, array{ETag: string}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_PRECONDITION_REQUIRED, TripbookError, array{}>

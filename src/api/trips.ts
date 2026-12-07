@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { CreatedStop, CreateStopFields, Deleted, Stop, StopNaming, StopPlace, Trip, TripDetails, TripFields, TripPhoto, TripPhotoImport, TripPhotoSource, TripPlaces, TripRoute, TripSummary } from './types.ts'
+import type { CreatedStop, CreateStopFields, Deleted, Stop, StopNaming, StopPlace, Trip, TripDetails, TripFields, TripPhoto, TripPhotoImport, TripPhotoSource, TripPlaces, TripRoute, TripSummary, UpdateStopFields } from './types.ts'
 
 import { apiUrl, ocsData, path } from './http.ts'
 
@@ -56,6 +56,11 @@ export function renameStop(id: string, name: string | null, version: number): Pr
 /** Saves the Markdown note of a stop; null clears it. */
 export function updateStopNote(id: string, note: string | null, version: number): Promise<Stop> {
 	return ocsData('PUT', path`/stops/${id}`, { body: { note }, ifMatch: version })
+}
+
+/** Updates one or more writable fields of a stop (date, coordinates, order, name, note). */
+export function updateStop(id: string, fields: UpdateStopFields, version: number): Promise<Stop> {
+	return ocsData('PUT', path`/stops/${id}`, { body: fields, ifMatch: version })
 }
 
 /** Creates a stop of the trip by hand; linking a place marks it visited in the same transaction. */

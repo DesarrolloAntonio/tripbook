@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { daysWithStops, legBetween, photoMoves, photosAsShown, stopsOf, straightRoute, tripFigures } from '../../../src/models/tripStops.ts'
+import { calendarDatesIn, daysWithStops, legBetween, photoMoves, photosAsShown, stopsOf, straightRoute, tripFigures } from '../../../src/models/tripStops.ts'
 import { aPlace, aStop, aTripPhoto } from '../fixtures.ts'
 
 const geysir = aStop({ id: 'geysir', name: 'Geysir' })
@@ -64,6 +64,17 @@ describe('stopsOf', () => {
 		expect(daysWithStops(stops, [])).toEqual([{ date: '2026-08-14', stops, loose: [] }])
 		expect(tripFigures(stops, [], null)).toEqual({ days: 1, stops: 1, photos: 0, distanceM: null })
 	})
+
+	it('uses a stop own coordinates and sorts stops on the same day by manual position', () => {
+		const second = aStop({ id: 'a-second', name: 'Innsbruck', date: '2026-08-14', latitude: 47.2692, longitude: 11.4041, position: 1 })
+		const first = aStop({ id: 'z-first', name: 'Salzburg', date: '2026-08-14', latitude: 47.8095, longitude: 13.055, position: 0 })
+
+		const stops = stopsOf([second, first], [])
+		expect(stops.map((stop) => [stop.number, stop.stop.id, stop.position])).toEqual([
+			[1, 'z-first', { lat: 47.8095, lon: 13.055 }],
+			[2, 'a-second', { lat: 47.2692, lon: 11.4041 }],
+		])
+	})
 })
 
 describe('daysWithStops', () => {
@@ -91,6 +102,20 @@ describe('daysWithStops', () => {
 		const orphan = photoAt('orphan', 'gone', '2026-08-12T10:00:00')
 
 		expect(daysWithStops([], [orphan])).toEqual([{ date: '2026-08-12', stops: [], loose: [orphan] }])
+	})
+
+	it('scaffolds empty planned days from startDate through endDate', () => {
+		const stop = aStop({ id: 's1', name: 'Day 2 stop', date: '2026-08-13' })
+		const stops = stopsOf([stop], [])
+		const days = daysWithStops(stops, [], { startDate: '2026-08-12', endDate: '2026-08-14' })
+
+		expect(calendarDatesIn({ startDate: '2026-08-12', endDate: '2026-08-14' })).toEqual(['2026-08-12', '2026-08-13', '2026-08-14'])
+		expect(days.map((day) => [day.date, day.stops.length])).toEqual([
+			['2026-08-12', 0],
+			['2026-08-13', 1],
+			['2026-08-14', 0],
+		])
+		expect(tripFigures(stops, [], null, { startDate: '2026-08-12', endDate: '2026-08-14' }).days).toBe(3)
 	})
 })
 
@@ -167,6 +192,14 @@ describe('legBetween', () => {
 		])
 
 		expect(legBetween(from!, to!).seconds).toBe(0)
+	})
+	it('uses OSRM road distance and estimated driving time for planned stops without photo timestamps', () => {
+		const a = aStop({ id: 's1', name: 'Salzburg', date: '2026-08-12', latitude: 47.8095, longitude: 13.055, position: 0 })
+		const b = aStop({ id: 's2', name: 'Innsbruck', date: '2026-08-12', latitude: 47.2692, longitude: 11.4041, position: 1 })
+		const [from, to] = stopsOf([a, b], [])
+
+		const leg = legBetween(from!, to!, { fromStopId: 's1', toStopId: 's2', kind: 'road', distanceM: 187_000, durationS: 7_200 })
+		expect(leg).toEqual({ distanceM: 187_000, seconds: 7_200, estimated: true })
 	})
 })
 
