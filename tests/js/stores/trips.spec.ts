@@ -134,6 +134,26 @@ describe('trips store', () => {
 		expect(trips.route).toBeNull()
 	})
 
+	it('loads and caches a day route, and clears it when stops change', async () => {
+		const dayRoute: TripRoute = { distanceM: 5000, segments: [{ kind: 'road', coordinates: [[10, 47], [11, 47.2]] }] }
+		vi.mocked(getTrip).mockResolvedValue(details())
+		vi.mocked(getTripRoute).mockImplementation(async (_id, day) => day === '2026-08-12' ? dayRoute : ROUTE)
+		vi.mocked(mergeStops).mockResolvedValue(details({ version: 5 }))
+		const trips = useTripsStore()
+
+		await trips.open('t1')
+		await flushPromises()
+
+		await trips.loadDayRoute('2026-08-12')
+		await trips.loadDayRoute('2026-08-12')
+		expect(getTripRoute).toHaveBeenCalledWith('t1', '2026-08-12')
+		expect(vi.mocked(getTripRoute).mock.calls.filter((call) => call[1] === '2026-08-12')).toHaveLength(1)
+		expect(trips.dayRoutes['2026-08-12']).toEqual(dayRoute)
+
+		await trips.mergeStops('s1', 's0')
+		expect(trips.dayRoutes).toEqual({})
+	})
+
 	it('has the photos of a trip made before stops existed put into stops', async () => {
 		const ungrouped = details({ stops: [] })
 		vi.mocked(getTrip).mockResolvedValue(ungrouped)

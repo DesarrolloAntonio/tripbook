@@ -294,20 +294,25 @@ final class TripController extends OCSController {
 	 * Coordinates are longitude and latitude, as in GeoJSON.
 	 *
 	 * @param string $id Trip id
-	 * @return DataResponse<Http::STATUS_OK, TripbookTripRoute, array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 * @param ?string $day Optional YYYY-MM-DD date (or `undated`) to limit the route to that day's stops
+	 * @return DataResponse<Http::STATUS_OK, TripbookTripRoute, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, TripbookError, array{}>
 	 *
 	 * 200: The route and its length in metres; no segments with fewer than two located stops
+	 * 400: Invalid `day` parameter
 	 * 404: Unknown, deleted or other user's trip
 	 */
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/trips/{id}/route')]
-	public function route(string $id): DataResponse {
+	public function route(string $id, ?string $day = null): DataResponse {
+		if ($day !== null && $day !== StopPositions::UNDATED && preg_match('/^\d{4}-\d{2}-\d{2}\z/', $day) !== 1) {
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, ['day' => 'must be YYYY-MM-DD or undated']);
+		}
 		$userId = $this->currentUser->id();
 		$trip = $this->trips->findOwned($userId, $id);
 		if ($trip === null || $trip->deleted) {
 			return RestEntities::notFound();
 		}
-		return new DataResponse($this->tripRoute->between(StopPositions::of($this->tripPhotoRepository->findLiveByTrip($userId, $id))));
+		return new DataResponse($this->tripRoute->between(StopPositions::of($this->tripPhotoRepository->findLiveByTrip($userId, $id), $day)));
 	}
 
 	/**

@@ -12,6 +12,7 @@ import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import TripIcon from 'vue-material-design-icons/BagSuitcaseOutline.vue'
 import PhotoLightbox from '../components/PhotoLightbox.vue'
+import TripDayBar from '../components/TripDayBar.vue'
 import TripDays from '../components/TripDays.vue'
 import TripFigures from '../components/TripFigures.vue'
 import TripHeader from '../components/TripHeader.vue'
@@ -22,13 +23,13 @@ import { useStopEditing } from '../composables/useStopEditing.ts'
 import { useTripStops } from '../composables/useTripStops.ts'
 import { t } from '../l10n.ts'
 import { logger } from '../logger.ts'
-import { photoMoves } from '../models/tripStops.ts'
+import { photoMoves, photosAsShown, straightRoute } from '../models/tripStops.ts'
 import { reportError } from '../reportError.ts'
 import { RouteName } from '../routeNames.ts'
 import { useSettingsStore } from '../stores/settings.ts'
 import { useTripPlacesStore } from '../stores/tripPlaces.ts'
 import { useTripsStore } from '../stores/trips.ts'
-import { stopAnchor } from '../utils/stopLabels.ts'
+import { ALL_DAYS, dayKey } from '../utils/stopLabels.ts'
 
 const route = useRoute()
 const router = useRouter()
@@ -41,6 +42,8 @@ const notFound = ref(false)
 const previewMissing = ref(false)
 /** The photo in the lightbox; null when closed. Kept by id, as moving a photo to another stop changes the order. */
 const lightboxPhotoId = ref<string | null>(null)
+const selectedDay = ref(ALL_DAYS)
+const tripDays = ref<InstanceType<typeof TripDays> | null>(null)
 
 const trip = computed(() => trips.current?.id === route.params.tripId ? trips.current : null)
 const { stops, days, browsed, route: tripRoute, figures } = useTripStops(trip)
@@ -48,14 +51,29 @@ const { renameStop, mergeStops, splitStop, movePhoto, decidePlace } = useStopEdi
 const tripPlaces = useTripPlacesStore()
 const { createPlaceFromStop } = usePlaceNavigation()
 
-/** Position in `browsed` of the photo in the lightbox. */
+/** Falls back to all days if the chosen day disappeared after an edit. */
+const activeDay = computed(() => days.value.some((day) => dayKey(day.date) === selectedDay.value) ? selectedDay.value : ALL_DAYS)
+const firstDate = computed(() => days.value[0]?.date ?? null)
+const shownDays = computed(() => activeDay.value === ALL_DAYS ? days.value : days.value.filter((day) => dayKey(day.date) === activeDay.value))
+const shownStops = computed(() => shownDays.value.flatMap((day) => day.stops))
+const shownBrowsed = computed(() => activeDay.value === ALL_DAYS ? browsed.value : photosAsShown(shownDays.value))
+const shownMapPhotos = computed(() => activeDay.value === ALL_DAYS ? (trip.value?.photos ?? []) : shownBrowsed.value)
+const shownRoute = computed(() => activeDay.value === ALL_DAYS ? tripRoute.value : (trips.dayRoutes[activeDay.value] ?? straightRoute(shownStops.value)))
+
+watch([activeDay, shownStops], ([day, dayStops]) => {
+	if (day !== ALL_DAYS && dayStops.filter((stop) => stop.position !== null).length >= 2) {
+		void trips.loadDayRoute(day)
+	}
+})
+
+/** Position in `shownBrowsed` of the photo in the lightbox. */
 const lightboxIndex = computed({
 	get: () => {
-		const index = browsed.value.findIndex((photo) => photo.id === lightboxPhotoId.value)
+		const index = shownBrowsed.value.findIndex((photo) => photo.id === lightboxPhotoId.value)
 		return index === -1 ? null : index
 	},
 	set: (index) => {
-		lightboxPhotoId.value = index === null ? null : browsed.value[index]?.id ?? null
+		lightboxPhotoId.value = index === null ? null : shownBrowsed.value[index]?.id ?? null
 	},
 })
 
@@ -67,6 +85,7 @@ watch(() => route.params.tripId, async (tripId) => {
 	notFound.value = false
 	previewMissing.value = false
 	lightboxPhotoId.value = null
+	selectedDay.value = ALL_DAYS
 	try {
 		await trips.open(tripId)
 	} catch (error) {
@@ -83,7 +102,14 @@ function openPhoto(photoId: string): void {
 }
 
 function scrollToStop(stopId: string): void {
-	document.getElementById(stopAnchor(stopId))?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+	void tripDays.value?.revealStop(stopId)
+}
+
+function selectDay(key: string): void {
+	selectedDay.value = key
+	if (key !== ALL_DAYS) {
+		tripDays.value?.unfold(key)
+	}
 }
 
 async function rename(name: string): Promise<void> {
@@ -125,10 +151,16 @@ async function remove(): Promise<void> {
 				@rename="rename"
 				@delete="remove" />
 			<TripFigures :figures="figures" />
+			<TripDayBar
+				v-if="days.length > 1"
+				:days="days"
+				:selected="activeDay"
+				@select="selectDay" />
 			<TripMap
-				:photos="trip.photos"
-				:stops="stops"
-				:route="tripRoute"
+				:photos="shownMapPhotos"
+				:stops="shownStops"
+				:route="shownRoute"
+				:focusKey="activeDay"
 				:styleUrl="mapStyleUrl"
 				@open="openPhoto"
 				@openStop="scrollToStop" />
@@ -138,7 +170,10 @@ async function remove(): Promise<void> {
 					: t('tripbook', 'This server makes no previews of HEIC photos (the format of iPhones), so those are not shown. An administrator can turn them on by enabling the HEIC preview provider of Nextcloud.') }}
 			</NcNoteCard>
 			<TripDays
-				:days="days"
+				ref="tripDays"
+				:key="trip.id"
+				:days="shownDays"
+				:firstDate="firstDate"
 				:places="tripPlaces.places"
 				@open="openPhoto"
 				@missing="previewMissing = true"
@@ -154,7 +189,7 @@ async function remove(): Promise<void> {
 					<TripIcon />
 				</template>
 			</NcEmptyContent>
-			<PhotoLightbox v-model:index="lightboxIndex" :photos="browsed">
+			<PhotoLightbox v-model:index="lightboxIndex" :photos="shownBrowsed">
 				<template #actions="{ photo }">
 					<TripPhotoMoves
 						:moves="photoMoves(stops, photo)"

@@ -104,6 +104,13 @@ test('a trip from a folder shows its days, its stops, its map and its photos, an
 	// Each number is over the thumbnail of the photo taken there.
 	await expect.poll(() => horizontalCenters(page.locator('.trip-map-thumbnail'))).toEqual(await horizontalCenters(page.locator('.trip-map-stop')))
 
+	const dayBar = page.getByRole('navigation', { name: 'Days of the trip' })
+	await dayBar.getByRole('button', { name: 'Day 2' }).click()
+	await expect(page.getByRole('heading', { level: 3 })).toHaveText(['Day 2 · Thu, Aug 13'])
+	await expect(page.locator('.trip-map-stop')).toHaveText(['2'])
+	await dayBar.getByRole('button', { name: 'All days' }).click()
+	await expect(page.locator('.trip-map-stop')).toHaveText(['1', '2'])
+
 	await page.getByRole('button', { name: 'Edit Name of the stop' }).first().click()
 	await page.getByRole('textbox', { name: 'Name of the stop' }).fill(STOP_NAME)
 	await page.getByRole('button', { name: 'Save' }).click()

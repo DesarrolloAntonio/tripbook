@@ -3,10 +3,11 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { StopLeg, TripStop } from '../models/tripStops.ts'
+import type { StopDay, StopLeg, TripStop } from '../models/tripStops.ts'
 
 import { t } from '../l10n.ts'
 import { formatDistance, formatDuration } from './formatTravel.ts'
+import { dayNumber, formatDay } from './formatTripDates.ts'
 
 const SHORTEST_TOLD = { seconds: 60, meters: 500 }
 
@@ -18,6 +19,34 @@ export function stopTitle(stop: TripStop): string {
 /** The id of the element that shows the stop in the list, to scroll to it. */
 export function stopAnchor(stopId: string): string {
 	return `trip-stop-${stopId}`
+}
+
+export const ALL_DAYS = 'all'
+
+/** Stable key for a day (null for undated). */
+export function dayKey(date: string | null): string {
+	return date ?? 'undated'
+}
+
+/** The id of the element that shows the day in the list, to scroll to it. */
+export function dayAnchor(date: string | null): string {
+	return `trip-day-${dayKey(date)}`
+}
+
+/** "Day 1 · Wed, Aug 12", or "Undated" when the photos of the day carry no date. */
+export function dayHeading(firstDate: string | null, day: StopDay): string {
+	if (day.date === null || firstDate === null) {
+		return t('tripbook', 'Undated')
+	}
+	return t('tripbook', 'Day {number} · {date}', { number: dayNumber(firstDate, day.date), date: formatDay(day.date) })
+}
+
+/** "Day 1", or "Undated" for the day selector. */
+export function dayShortLabel(firstDate: string | null, day: StopDay): string {
+	if (day.date === null || firstDate === null) {
+		return t('tripbook', 'Undated')
+	}
+	return t('tripbook', 'Day {number}', { number: dayNumber(firstDate, day.date) })
 }
 
 /** "40 min · 12 km" for the way between two stops; only the parts that are known and worth telling, null when none is. */

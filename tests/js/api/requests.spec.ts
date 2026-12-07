@@ -15,7 +15,7 @@ import { addTripPhoto, createPhoto, deletePhoto, importPhoto, listPhotos, update
 import { createPlace, deletePlace, getPlace, listPlaces, listPlaceVisits, updatePlace } from '../../../src/api/places.ts'
 import { updateSettings } from '../../../src/api/settings.ts'
 import { removeTag, renameTag } from '../../../src/api/tags.ts'
-import { confirmStopPlace, forgetStopPlace, getTripPlaces, mergeStops, movePhoto, rejectStopPlace, renameStop, setPhotoHidden, splitStop, updateTrip } from '../../../src/api/trips.ts'
+import { confirmStopPlace, forgetStopPlace, getTripPlaces, getTripRoute, mergeStops, movePhoto, rejectStopPlace, renameStop, setPhotoHidden, splitStop, updateTrip } from '../../../src/api/trips.ts'
 
 vi.mock('@nextcloud/axios', async (importOriginal) => ({
 	...await importOriginal<typeof NextcloudAxios>(),
@@ -147,5 +147,13 @@ describe('the requests of the API modules', () => {
 		await geocode('Ávila & more')
 
 		expect(sent()).toEqual({ request: 'GET /geocode', params: { q: 'Ávila & more' } })
+	})
+
+	it('a trip route asks for the whole trip or for a single day', async () => {
+		await getTripRoute('t1')
+		expect(sent()).toEqual({ request: 'GET /trips/t1/route' })
+
+		await getTripRoute('t1', '2026-08-12')
+		expect(sent()).toEqual({ request: 'GET /trips/t1/route', params: { day: '2026-08-12' } })
 	})
 })

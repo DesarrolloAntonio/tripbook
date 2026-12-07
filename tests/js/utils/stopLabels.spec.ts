@@ -4,7 +4,27 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { legText } from '../../../src/utils/stopLabels.ts'
+import { dayAnchor, dayHeading, dayKey, dayShortLabel, legText } from '../../../src/utils/stopLabels.ts'
+
+describe('day labels', () => {
+	const days = [
+		{ date: '2026-08-12', stops: [], loose: [] },
+		{ date: '2026-08-14', stops: [], loose: [] },
+		{ date: null, stops: [], loose: [] },
+	]
+
+	it('builds stable keys and anchors for dated and undated days', () => {
+		expect(dayKey('2026-08-12')).toBe('2026-08-12')
+		expect(dayKey(null)).toBe('undated')
+		expect(dayAnchor('2026-08-12')).toBe('trip-day-2026-08-12')
+		expect(dayAnchor(null)).toBe('trip-day-undated')
+	})
+
+	it('formats the full heading and the short label from the first dated day', () => {
+		expect(days.map((day) => dayHeading('2026-08-12', day))).toEqual(['Day 1 · Wed, Aug 12', 'Day 3 · Fri, Aug 14', 'Undated'])
+		expect(days.map((day) => dayShortLabel('2026-08-12', day))).toEqual(['Day 1', 'Day 3', 'Undated'])
+	})
+})
 
 describe('legText', () => {
 	it('tells how long and how far the way was', () => {

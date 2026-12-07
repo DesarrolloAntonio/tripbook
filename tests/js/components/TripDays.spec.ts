@@ -7,7 +7,7 @@ import type { Stop, TripPhoto } from '../../../src/api/types.ts'
 
 import { mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import TripDays from '../../../src/components/TripDays.vue'
 import TripStop from '../../../src/components/TripStop.vue'
@@ -95,5 +95,60 @@ describe('TripDays', () => {
 		expect(wrapper.emitted('open')).toEqual([['a']])
 		expect(wrapper.emitted('renameStop')).toEqual([['s1', 'Geysir']])
 		expect(wrapper.emitted('mergeStops')).toEqual([['s1', 's0']])
+	})
+
+	it('keeps the real day number when only a later day is shown', () => {
+		const all = daysWithStops([], [
+			aTripPhoto({ id: 'a', takenAt: '2026-08-12T10:00:00' }),
+			aTripPhoto({ id: 'b', takenAt: '2026-08-14T10:00:00' }),
+		])
+		const wrapper = mount(TripDays, { props: { days: [all[1]!], firstDate: all[0]!.date, places: null } })
+
+		expect(wrapper.get('h3').text()).toBe('Day 3 · Fri, Aug 14')
+	})
+
+	it('folds and unfolds a day from its heading, and unfolds it when asked', async () => {
+		const photos = [
+			aTripPhoto({ id: 'a', stopId: 's1', takenAt: '2026-08-12T10:00:00' }),
+			aTripPhoto({ id: 'b', stopId: 's1', takenAt: '2026-08-12T11:00:00' }),
+			aTripPhoto({ id: 'c', takenAt: '2026-08-13T09:00:00' }),
+		]
+		const wrapper = mount(TripDays, {
+			props: { days: daysWithStops(stopsOf([aStop({ id: 's1', name: 'Geysir' })], photos), photos), places: null },
+		})
+		const firstDay = wrapper.findAll('.trip-days__day')[0]!
+
+		const toggle = firstDay.get('.trip-days__toggle')
+		expect(toggle.attributes('aria-expanded')).toBe('true')
+		await toggle.trigger('click')
+
+		expect(toggle.attributes('aria-expanded')).toBe('false')
+		expect(firstDay.find('.trip-days__timeline').exists()).toBe(false)
+		expect(firstDay.get('.trip-days__summary').text()).toBe('2 photos')
+
+		wrapper.vm.unfold('2026-08-12')
+		await wrapper.vm.$nextTick()
+
+		expect(toggle.attributes('aria-expanded')).toBe('true')
+		expect(firstDay.find('.trip-days__timeline').exists()).toBe(true)
+	})
+
+	it('unfolds a folded day when asked to reveal one of its stops', async () => {
+		const scrollIntoView = vi.fn()
+		const photos = [aTripPhoto({ id: 'a', stopId: 's1', takenAt: '2026-08-12T10:00:00' })]
+		const wrapper = mount(TripDays, {
+			props: { days: daysWithStops(stopsOf([aStop({ id: 's1', name: 'Geysir' })], photos), photos), places: null },
+			attachTo: document.body,
+		})
+
+		await wrapper.get('.trip-days__toggle').trigger('click')
+		expect(wrapper.find('.trip-stop').exists()).toBe(false)
+
+		Element.prototype.scrollIntoView = scrollIntoView
+		await wrapper.vm.revealStop('s1')
+
+		expect(wrapper.find('.trip-stop').exists()).toBe(true)
+		expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
+		wrapper.unmount()
 	})
 })
