@@ -20,6 +20,7 @@ import AddStopIcon from 'vue-material-design-icons/MapMarkerPlusOutline.vue'
 import RefreshIcon from 'vue-material-design-icons/Refresh.vue'
 import ShareIcon from 'vue-material-design-icons/ShareVariantOutline.vue'
 import DeleteIcon from 'vue-material-design-icons/TrashCanOutline.vue'
+import ImportGpxIcon from 'vue-material-design-icons/UploadOutline.vue'
 import InlineEditableText from './InlineEditableText.vue'
 import { tripGpxUrl, tripPhotoPreviewUrl } from '../api/trips.ts'
 import { t } from '../l10n.ts'
@@ -32,6 +33,7 @@ const props = defineProps<{
 	photos: TripPhoto[]
 	stops?: Stop[]
 	importing?: boolean
+	importingGpx?: boolean
 	refreshing?: boolean
 }>()
 
@@ -43,6 +45,7 @@ const emit = defineEmits<{
 	addStop: []
 	addPhotos: []
 	addNewPhotos: []
+	importGpx: []
 	refreshMetadata: []
 	openHidden: []
 }>()
@@ -160,6 +163,15 @@ function rename(name: string): void {
 							<HiddenIcon :size="ICON_SIZE" />
 						</template>
 						{{ t('tripbook', 'Hidden photos ({count})', { count: hiddenCount }) }}
+					</NcActionButton>
+					<NcActionButton
+						:disabled="props.importingGpx"
+						closeAfterClick
+						@click="emit('importGpx')">
+						<template #icon>
+							<ImportGpxIcon :size="ICON_SIZE" />
+						</template>
+						{{ t('tripbook', 'Import GPX') }}
 					</NcActionButton>
 					<NcActionLink
 						:href="tripGpxUrl(props.trip.id)"

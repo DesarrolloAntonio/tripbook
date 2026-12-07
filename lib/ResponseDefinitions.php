@@ -257,6 +257,11 @@ namespace OCA\Tripbook;
  *     trip: TripbookTripDetails,
  * }
  *
+ * @psalm-type TripbookTripGpxImport = array{
+ *     added: int,
+ *     trip: TripbookTripDetails,
+ * }
+ *
  * @psalm-type TripbookSyncTravel = array{
  *     placeId: string,
  *     durationS: ?int,

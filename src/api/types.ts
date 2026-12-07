@@ -238,6 +238,12 @@ export interface TripPhotoRefresh {
 	trip: TripDetails
 }
 
+/** Result of importing waypoints from a GPX file into a trip. */
+export interface TripGpxImport {
+	added: number
+	trip: TripDetails
+}
+
 /** A stretch of the way between stops: along the road, or straight where no road is known. */
 export interface RouteSegment {
 	kind: 'road' | 'straight'

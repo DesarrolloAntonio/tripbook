@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { CreatedStop, CreateStopFields, Stop, TripDetails, TripFields, TripPhotoImport, TripPhotoRefresh, TripPhotoSource, TripRoute, TripSummary, UpdateStopFields } from '../api/types.ts'
+import type { CreatedStop, CreateStopFields, Stop, TripDetails, TripFields, TripGpxImport, TripPhotoImport, TripPhotoRefresh, TripPhotoSource, TripRoute, TripSummary, UpdateStopFields } from '../api/types.ts'
 
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
@@ -345,6 +345,20 @@ export const useTripsStore = defineStore('trips', () => {
 		return result
 	}
 
+	/** Imports waypoints from a GPX file into the open trip. */
+	async function importGpx(xml: string): Promise<TripGpxImport | null> {
+		const tripId = current.value?.id
+		if (tripId === undefined) {
+			return null
+		}
+		const result = await api.importTripGpx(tripId, xml)
+		if (current.value?.id === tripId) {
+			show(result.trip)
+			await load()
+		}
+		return result
+	}
+
 	async function remove(id: string): Promise<void> {
 		await api.deleteTrip(id)
 		items.value = items.value.filter((trip) => trip.id !== id)
@@ -378,6 +392,7 @@ export const useTripsStore = defineStore('trips', () => {
 		setPhotoHidden,
 		importIntoCurrent,
 		refreshPhotos,
+		importGpx,
 		setCover,
 		setNotes,
 		setDayNote,

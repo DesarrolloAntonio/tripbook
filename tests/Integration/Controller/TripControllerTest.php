@@ -391,4 +391,34 @@ final class TripControllerTest extends OcsHttpTestCase {
 
 		$this->assertSame(404, $this->request('POST', '/trips/' . $trip['id'] . '/photos/refresh', null, [], $this->otherUserId)['status']);
 	}
+
+	public function testImportingGpxWaypointsCreatesOrderedStops(): void {
+		$trip = $this->createTrip('Alps GPX');
+		$xml = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+  <wpt lat="47.8095" lon="13.0550">
+    <name>Salzburg</name>
+    <desc>Historic centre</desc>
+    <time>2026-09-01T08:00:00Z</time>
+  </wpt>
+  <wpt lat="47.2692" lon="11.4041">
+    <name>Innsbruck</name>
+    <time>2026-09-01T14:00:00Z</time>
+  </wpt>
+</gpx>
+XML;
+
+		$imported = $this->request('POST', '/trips/' . $trip['id'] . '/gpx', ['xml' => $xml]);
+		$this->assertSame(200, $imported['status'], json_encode($imported['data']));
+		$this->assertSame(2, $imported['data']['added']);
+		$stops = $imported['data']['trip']['stops'];
+		$this->assertCount(2, $stops);
+		$this->assertSame(['Salzburg', 'Innsbruck'], array_column($stops, 'name'));
+		$this->assertSame([0, 1], array_column($stops, 'position'));
+		$this->assertSame('Historic centre', $stops[0]['note']);
+
+		$this->assertSame(400, $this->request('POST', '/trips/' . $trip['id'] . '/gpx', ['xml' => '<not-gpx/>'])['status']);
+		$this->assertSame(404, $this->request('POST', '/trips/' . $trip['id'] . '/gpx', ['xml' => $xml], [], $this->otherUserId)['status']);
+	}
 }

@@ -65,11 +65,12 @@ const editingStop = ref<TripStop | null>(null)
 const showEditStop = ref(false)
 const savingStop = ref(false)
 const tripDays = ref<InstanceType<typeof TripDays> | null>(null)
+const gpxInput = ref<HTMLInputElement | null>(null)
 
 const trip = computed(() => trips.current?.id === route.params.tripId ? trips.current : null)
 const { stops, days, browsed, route: tripRoute, figures } = useTripStops(trip)
 const { renameStop, saveStopNote, updateStop, reorderStops, deleteStop, mergeStops, splitStop, movePhoto, decidePlace } = useStopEditing()
-const { importing, refreshing, addingStop, savingDates, setCover, hidePhoto, restorePhoto, addNewPhotos, importPhotos, refreshPhotoMetadata, saveDates, saveNotes, saveDayNote, addStop } = useTripActions()
+const { importing, importingGpx, refreshing, addingStop, savingDates, setCover, hidePhoto, restorePhoto, addNewPhotos, importPhotos, refreshPhotoMetadata, importGpxFile, saveDates, saveNotes, saveDayNote, addStop } = useTripActions()
 const tripPlaces = useTripPlacesStore()
 const { createPlaceFromStop } = usePlaceNavigation()
 
@@ -182,6 +183,19 @@ async function attachPhotos(source: TripPhotoSource): Promise<void> {
 	}
 }
 
+function chooseGpxFile(): void {
+	gpxInput.value?.click()
+}
+
+async function onGpxSelected(event: Event): Promise<void> {
+	const input = event.target as HTMLInputElement
+	const file = input.files?.[0]
+	input.value = ''
+	if (file !== undefined) {
+		await importGpxFile(file)
+	}
+}
+
 async function rename(name: string): Promise<void> {
 	if (trip.value === null) {
 		return
@@ -220,6 +234,7 @@ async function remove(): Promise<void> {
 				:photos="trip.photos"
 				:stops="trip.stops"
 				:importing="importing"
+				:importingGpx="importingGpx"
 				:refreshing="refreshing"
 				@rename="rename"
 				@delete="remove"
@@ -228,8 +243,17 @@ async function remove(): Promise<void> {
 				@addStop="openAddStop(null)"
 				@addPhotos="showImportPhotos = true"
 				@addNewPhotos="addNewPhotos"
+				@importGpx="chooseGpxFile"
 				@refreshMetadata="refreshPhotoMetadata"
 				@openHidden="showingHidden = true" />
+			<input
+				ref="gpxInput"
+				type="file"
+				accept=".gpx,application/gpx+xml,application/xml,text/xml"
+				class="trip-view__file-input"
+				tabindex="-1"
+				aria-hidden="true"
+				@change="onGpxSelected">
 			<TripFigures :figures="figures" />
 			<MarkdownNote
 				:value="trip.notes"
@@ -282,9 +306,14 @@ async function remove(): Promise<void> {
 					<TripIcon />
 				</template>
 				<template #action>
-					<NcButton variant="primary" @click="openAddStop(null)">
-						{{ t('tripbook', 'Add stop') }}
-					</NcButton>
+					<div class="trip-view__empty-actions">
+						<NcButton variant="primary" @click="openAddStop(null)">
+							{{ t('tripbook', 'Add stop') }}
+						</NcButton>
+						<NcButton :disabled="importingGpx" @click="chooseGpxFile">
+							{{ t('tripbook', 'Import GPX') }}
+						</NcButton>
+					</div>
 				</template>
 			</NcEmptyContent>
 			<PhotoLightbox v-model:index="lightboxIndex" :photos="shownBrowsed">
@@ -347,6 +376,17 @@ async function remove(): Promise<void> {
 
 	&__loading {
 		margin-top: calc(var(--default-grid-baseline) * 10);
+	}
+
+	&__file-input {
+		display: none;
+	}
+
+	&__empty-actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: calc(var(--default-grid-baseline) * 2);
 	}
 }
 </style>
