@@ -193,6 +193,7 @@ final class TripController extends OCSController {
 	 * @param ?list<int> $fileIds Files to add, at most 2000
 	 * @param ?string $album Name of the Photos album the files come from
 	 * @param ?int $folderId Folder whose images (subfolders included) to add
+	 * @param bool $onlyNew When true, hidden photos already in the trip stay hidden
 	 * @return DataResponse<Http::STATUS_OK, TripbookTripImport, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, TripbookError, array{}>
 	 *
 	 * 200: Imported; the counts and the trip after the import
@@ -201,15 +202,15 @@ final class TripController extends OCSController {
 	 */
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/trips/{id}/photos')]
-	public function importPhotos(string $id, ?array $fileIds = null, ?string $album = null, ?int $folderId = null): DataResponse {
+	public function importPhotos(string $id, ?array $fileIds = null, ?string $album = null, ?int $folderId = null, bool $onlyNew = false): DataResponse {
 		if (($fileIds === null) === ($folderId === null)) {
 			return RestEntities::error(Http::STATUS_BAD_REQUEST, ['fileIds' => 'send either fileIds or folderId']);
 		}
 		$userId = $this->currentUser->id();
 		try {
 			$result = $fileIds !== null
-				? $this->importer->importFiles($userId, $id, array_map(intval(...), $fileIds), $album)
-				: $this->importer->importFolder($userId, $id, (int)$folderId);
+				? $this->importer->importFiles($userId, $id, array_map(intval(...), $fileIds), $album, $onlyNew)
+				: $this->importer->importFolder($userId, $id, (int)$folderId, $onlyNew);
 		} catch (ValidationFailed $e) {
 			return RestEntities::error(Http::STATUS_BAD_REQUEST, $e->errors);
 		} catch (NotFound) {

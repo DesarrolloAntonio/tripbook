@@ -9740,6 +9740,11 @@
                                         "nullable": true,
                                         "default": null,
                                         "description": "Folder whose images (subfolders included) to add"
+                                    },
+                                    "onlyNew": {
+                                        "type": "boolean",
+                                        "default": false,
+                                        "description": "When true, hidden photos already in the trip stay hidden"
                                     }
                                 }
                             }

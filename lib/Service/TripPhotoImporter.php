@@ -61,10 +61,11 @@ final class TripPhotoImporter {
 	/**
 	 * @param list<int> $fileIds
 	 * @param ?string $album the Photos album the files come from, remembered as the trip's source
+	 * @param bool $onlyNew when true, hidden photos already in the trip stay hidden instead of being restored
 	 * @throws NotFound the trip is not a live trip of the user
 	 * @throws ValidationFailed more than MAX_FILES files
 	 */
-	public function importFiles(string $userId, string $tripId, array $fileIds, ?string $album = null): ImportResult {
+	public function importFiles(string $userId, string $tripId, array $fileIds, ?string $album = null, bool $onlyNew = false): ImportResult {
 		if (count($fileIds) > self::MAX_FILES) {
 			throw new ValidationFailed(['fileIds' => 'at most ' . self::MAX_FILES . ' files per import']);
 		}
@@ -79,14 +80,15 @@ final class TripPhotoImporter {
 		}
 		$skipped = count(array_unique($fileIds)) - count($images);
 		$source = $album === null ? null : ['kind' => self::SOURCE_ALBUM, 'ref' => $album];
-		return $this->store($userId, $tripId, $images, $skipped, $source);
+		return $this->store($userId, $tripId, $images, $skipped, $source, $onlyNew);
 	}
 
 	/**
+	 * @param bool $onlyNew when true, hidden photos already in the trip stay hidden instead of being restored
 	 * @throws NotFound the trip is not a live trip of the user, or the folder is not one of theirs
 	 * @throws ValidationFailed the folder holds more than MAX_FILES images
 	 */
-	public function importFolder(string $userId, string $tripId, int $folderId): ImportResult {
+	public function importFolder(string $userId, string $tripId, int $folderId, bool $onlyNew = false): ImportResult {
 		$this->liveTrip($userId, $tripId);
 		$folder = self::nodeById($this->rootFolder->getUserFolder($userId), $folderId);
 		if (!$folder instanceof Folder) {
@@ -94,14 +96,14 @@ final class TripPhotoImporter {
 		}
 		$images = [];
 		self::collectImages($folder, $images);
-		return $this->store($userId, $tripId, $images, 0, ['kind' => self::SOURCE_FOLDER, 'ref' => (string)$folderId]);
+		return $this->store($userId, $tripId, $images, 0, ['kind' => self::SOURCE_FOLDER, 'ref' => (string)$folderId], $onlyNew);
 	}
 
 	/**
 	 * @param array<int, File> $images file id => file
 	 * @param array{kind: string, ref: string}|null $source
 	 */
-	private function store(string $userId, string $tripId, array $images, int $skipped, ?array $source): ImportResult {
+	private function store(string $userId, string $tripId, array $images, int $skipped, ?array $source, bool $onlyNew): ImportResult {
 		$known = $this->photos->findLiveByTripAndFiles($userId, $tripId, array_keys($images));
 		$facts = [];
 		foreach (array_diff_key($images, $known) as $fileId => $file) {
@@ -121,7 +123,7 @@ final class TripPhotoImporter {
 				if ($photo === null && isset($facts[$fileId])) {
 					$this->insert(self::row(Uuid::v7(), $userId, $tripId, $fileId, $facts[$fileId], false), $version);
 					$added++;
-				} elseif ($photo !== null && $photo->hidden) {
+				} elseif (!$onlyNew && $photo !== null && $photo->hidden) {
 					$photo->hidden = false;
 					$this->stamper->stamp($photo, $version, ['hidden']);
 					$this->photos->update($photo);
