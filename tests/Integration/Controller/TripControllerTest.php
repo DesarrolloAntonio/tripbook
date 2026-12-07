@@ -133,6 +133,21 @@ final class TripControllerTest extends OcsHttpTestCase {
 		$this->assertSame(404, $this->request('GET', $path, null, [], $this->otherUserId)['status']);
 	}
 
+	public function testARouteCanBeScopedToOneDayAndRefusesAnInvalidDay(): void {
+		$trip = $this->createTrip();
+		TripPhotoRows::insert($this->userId, (string)$trip['id'], 42, '2026-08-12T10:00:00', 64.3104, -20.3024);
+		TripPhotoRows::insert($this->userId, (string)$trip['id'], 43, '2026-08-13T10:00:00', 64.3271, -20.1199);
+		$this->request('POST', '/trips/' . $trip['id'] . '/stops/group');
+		$path = '/trips/' . $trip['id'] . '/route';
+
+		$day = $this->request('GET', $path . '?day=2026-08-12');
+		$this->assertSame(200, $day['status'], json_encode($day['data']));
+		$this->assertSame(['distanceM' => 0, 'segments' => []], $day['data']);
+
+		$bad = $this->request('GET', $path . '?day=yesterday');
+		$this->assertSame(400, $bad['status']);
+	}
+
 	/** @return array{string, list<string>} the trip id, and the ids of its stops in the order visited: one at Geysir, one at Gullfoss */
 	private function tripWithTwoStops(): array {
 		$trip = $this->createTrip();

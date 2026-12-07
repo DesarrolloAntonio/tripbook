@@ -89,6 +89,31 @@ describe('TripView', () => {
 		expect(wrapper.getComponent(TripMap).props('photos')).toEqual(photos)
 	})
 
+	it('loads the road route for a chosen day when that day has at least two located stops', async () => {
+		const dayRoad = { distanceM: 9000, segments: [{ kind: 'road' as const, coordinates: [[-20.3, 64.31], [-20.1, 64.35]] as [number, number][] }] }
+		const stops = [aStop({ id: 's1', name: 'Geysir' }), aStop({ id: 's2', name: 'Gullfoss' }), aStop({ id: 's3', name: 'Vik' })]
+		const photos = [
+			aTripPhoto({ id: 'p1', stopId: 's1', takenAt: '2026-08-12T10:00:00', latitude: 64.31, longitude: -20.3 }),
+			aTripPhoto({ id: 'p2', stopId: 's2', takenAt: '2026-08-12T13:00:00', latitude: 64.35, longitude: -20.1 }),
+			aTripPhoto({ id: 'p3', stopId: 's3', takenAt: '2026-08-14T15:00:00', latitude: 63.42, longitude: -19.01 }),
+		]
+		vi.mocked(getTrip).mockResolvedValue({ ...aTrip({ id: 'trip-1', name: 'Iceland' }), stops, photos })
+		vi.mocked(getTripRoute).mockImplementation(async (_id, day) => day === '2026-08-12' ? dayRoad : { distanceM: 0, segments: [] })
+		const { wrapper } = await mountTrip()
+
+		const bar = wrapper.findAll('.trip-day-bar button')
+		await bar[1]!.trigger('click')
+		await flushPromises()
+
+		expect(getTripRoute).toHaveBeenCalledWith('trip-1', '2026-08-12')
+		expect(wrapper.getComponent(TripMap).props('route')).toEqual(dayRoad)
+
+		// Day 3 has only one stop: no route request needed.
+		await bar[2]!.trigger('click')
+		await flushPromises()
+		expect(getTripRoute).not.toHaveBeenCalledWith('trip-1', '2026-08-14')
+	})
+
 	it('renames a stop of the trip', async () => {
 		vi.mocked(getTrip).mockResolvedValue({ ...aTrip({ id: 'trip-1' }), stops: [aStop({ id: 's1', name: 'Geysir' })], photos: [aTripPhoto({ id: 'p1', stopId: 's1' })] })
 		vi.mocked(renameStop).mockResolvedValue(aStop({ id: 's1', name: 'Strokkur', version: 2 }))

@@ -23,6 +23,8 @@ export const useTripsStore = defineStore('trips', () => {
 	const current = ref<TripDetails | null>(null)
 	/** The way between the stops of `current`; null until the server has answered. */
 	const route = ref<TripRoute | null>(null)
+	/** Routes of individual days of `current`, keyed by day key; cleared whenever its stops change. */
+	const dayRoutes = ref<Record<string, TripRoute>>({})
 	let routeRequests = 0
 	const tripsBeingNamed = new Set<string>()
 
@@ -46,9 +48,23 @@ export const useTripsStore = defineStore('trips', () => {
 	async function loadRoute(tripId: string): Promise<void> {
 		const request = ++routeRequests
 		route.value = null
+		dayRoutes.value = {}
 		const loaded = await api.getTripRoute(tripId).catch(() => null)
 		if (request === routeRequests && current.value?.id === tripId) {
 			route.value = loaded
+		}
+	}
+
+	/** Loads and caches the road route of a single day of the open trip. */
+	async function loadDayRoute(day: string): Promise<void> {
+		const tripId = current.value?.id
+		if (tripId === undefined || dayRoutes.value[day] !== undefined) {
+			return
+		}
+		const request = routeRequests
+		const loaded = await api.getTripRoute(tripId, day).catch(() => null)
+		if (loaded !== null && request === routeRequests && current.value?.id === tripId) {
+			dayRoutes.value = { ...dayRoutes.value, [day]: loaded }
 		}
 	}
 
@@ -161,5 +177,5 @@ export const useTripsStore = defineStore('trips', () => {
 		}
 	}
 
-	return { items, current, route, load, open, create, rename, remove, renameStop, mergeStops, splitStop, movePhoto, showStop }
+	return { items, current, route, dayRoutes, load, open, loadDayRoute, create, rename, remove, renameStop, mergeStops, splitStop, movePhoto, showStop }
 })

@@ -52,4 +52,18 @@ final class StopPositionsTest extends TestCase {
 			$this->photo('hidden', '2026-08-12T10:00:00', 64.0, -20.0, hidden: true),
 		]));
 	}
+
+	public function testCanBeFilteredToOneDayOrUndatedStops(): void {
+		$photos = [
+			$this->photo('day1', '2026-08-12T23:50:00', 64.0, -20.0),
+			$this->photo('day1', '2026-08-13T00:10:00', 64.0, -20.0),
+			$this->photo('day2', '2026-08-13T10:00:00', 64.5, -20.5),
+			$this->photo('undated', null, 65.0, -21.0),
+		];
+
+		$ids = static fn (array $positions): array => array_map(static fn (StopPosition $position): string => $position->stopId, $positions);
+		$this->assertSame(['day1'], $ids(StopPositions::of($photos, '2026-08-12')));
+		$this->assertSame(['day2'], $ids(StopPositions::of($photos, '2026-08-13')));
+		$this->assertSame(['undated'], $ids(StopPositions::of($photos, StopPositions::UNDATED)));
+	}
 }

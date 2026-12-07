@@ -58,7 +58,13 @@ const shownDays = computed(() => activeDay.value === ALL_DAYS ? days.value : day
 const shownStops = computed(() => shownDays.value.flatMap((day) => day.stops))
 const shownBrowsed = computed(() => activeDay.value === ALL_DAYS ? browsed.value : photosAsShown(shownDays.value))
 const shownMapPhotos = computed(() => activeDay.value === ALL_DAYS ? (trip.value?.photos ?? []) : shownBrowsed.value)
-const shownRoute = computed(() => activeDay.value === ALL_DAYS ? tripRoute.value : straightRoute(shownStops.value))
+const shownRoute = computed(() => activeDay.value === ALL_DAYS ? tripRoute.value : (trips.dayRoutes[activeDay.value] ?? straightRoute(shownStops.value)))
+
+watch([activeDay, shownStops], ([day, dayStops]) => {
+	if (day !== ALL_DAYS && dayStops.filter((stop) => stop.position !== null).length >= 2) {
+		void trips.loadDayRoute(day)
+	}
+})
 
 /** Position in `shownBrowsed` of the photo in the lightbox. */
 const lightboxIndex = computed({

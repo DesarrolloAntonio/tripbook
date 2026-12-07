@@ -73,9 +73,9 @@ export function nameStops(tripId: string, after?: string): Promise<StopNaming> {
 	return ocsData('POST', path`/trips/${tripId}/stops/name`, { body: { after } })
 }
 
-/** The way from stop to stop, by road where the routing service knows one. */
-export function getTripRoute(tripId: string): Promise<TripRoute> {
-	return ocsData('GET', path`/trips/${tripId}/route`)
+/** The way from stop to stop, by road where the routing service knows one; optional `day` limits it to one day. */
+export function getTripRoute(tripId: string, day?: string): Promise<TripRoute> {
+	return ocsData('GET', path`/trips/${tripId}/route`, day === undefined ? {} : { params: { day } })
 }
 
 /** The places the stops of the trip were at, and the ones suggested for the stops nothing was decided about. */
