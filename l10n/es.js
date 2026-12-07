@@ -456,6 +456,9 @@ OC.L10N.register(
     "What visitors can see" : "Qué pueden ver los visitantes",
     "New link" : "Nuevo enlace",
     "Stop sharing" : "Dejar de compartir",
-    "Create public link" : "Crear enlace público"
+    "Create public link" : "Crear enlace público",
+    "Shared trip not found" : "No se encontró el viaje compartido",
+    "This link may have expired or been revoked by its owner." : "Puede que este enlace haya caducado o haya sido revocado por su propietario.",
+    "Shared with Tripbook" : "Compartido con Tripbook"
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

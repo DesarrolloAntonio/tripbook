@@ -11,6 +11,7 @@ import { join, resolve } from 'node:path'
 export default createAppConfig(
 	{
 		main: resolve(join('src', 'main.ts')),
+		public: resolve(join('src', 'public.ts')),
 		reference: resolve(join('src', 'reference.ts')),
 	},
 	{

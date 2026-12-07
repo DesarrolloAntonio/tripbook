@@ -13,6 +13,7 @@ import { n, t } from '../l10n.ts'
 
 const props = defineProps<{
 	photos: TripPhoto[]
+	previewUrl?: (id: string, width: number, height: number) => string
 }>()
 
 const emit = defineEmits<{
@@ -34,7 +35,11 @@ const remaining = computed(() => props.photos.length - visible.value.length)
 	<div class="trip-photo-grid-wrap">
 		<ul class="trip-photo-grid">
 			<li v-for="photo in visible" :key="photo.id">
-				<TripPhotoTile :photo="photo" @open="emit('open', $event)" @missing="emit('missing')" />
+				<TripPhotoTile
+					:photo="photo"
+					:previewUrl="props.previewUrl"
+					@open="emit('open', $event)"
+					@missing="emit('missing')" />
 			</li>
 			<li v-if="remaining > 0">
 				<button

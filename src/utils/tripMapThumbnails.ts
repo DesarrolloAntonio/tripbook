@@ -21,6 +21,7 @@ export interface ThumbnailActions {
 	openCluster: (clusterId: number, center: LonLat) => void
 	/** A photo of the cluster, to stand for it. */
 	photoOfCluster: (clusterId: number) => Promise<string | undefined>
+	previewUrl?: (id: string, width: number, height: number) => string
 }
 
 /**
@@ -31,6 +32,8 @@ export interface ThumbnailActions {
 export function createThumbnails(maplibre: typeof MapLibre, map: MapLibre.Map, actions: ThumbnailActions): () => void {
 	const markers = new Map<string, MapLibre.Marker>()
 
+	const makeUrl = actions.previewUrl ?? tripPhotoPreviewUrl
+
 	function show(feature: MapLibre.GeoJSONFeature, center: LonLat): MapLibre.Marker {
 		const element = document.createElement('button')
 		element.type = 'button'
@@ -39,10 +42,10 @@ export function createThumbnails(maplibre: typeof MapLibre, map: MapLibre.Map, a
 		if (typeof clusterId === 'number') {
 			element.append(countBadge(String(feature.properties.point_count_abbreviated)))
 			element.addEventListener('click', () => actions.openCluster(clusterId, center))
-			void actions.photoOfCluster(clusterId).then((photoId) => photoId === undefined ? undefined : element.prepend(preview(photoId, element)))
+			void actions.photoOfCluster(clusterId).then((photoId) => photoId === undefined ? undefined : element.prepend(preview(photoId, element, makeUrl)))
 		} else {
 			const photoId = String(feature.properties.id)
-			element.append(preview(photoId, element))
+			element.append(preview(photoId, element, makeUrl))
 			element.addEventListener('click', () => actions.openPhoto(photoId))
 		}
 		return new maplibre.Marker({ element }).setLngLat(center).addTo(map)
@@ -84,10 +87,10 @@ function centerOf(feature: MapLibre.GeoJSONFeature): LonLat | undefined {
 }
 
 /** The preview of a photo; without one (file gone, format without previews) the thumbnail gives way to the dot under it. */
-function preview(photoId: string, thumbnail: HTMLElement): HTMLImageElement {
+function preview(photoId: string, thumbnail: HTMLElement, makeUrl: (id: string, width: number, height: number) => string): HTMLImageElement {
 	const image = document.createElement('img')
 	image.alt = ''
-	image.src = tripPhotoPreviewUrl(photoId, PREVIEW_SIZE, PREVIEW_SIZE)
+	image.src = makeUrl(photoId, PREVIEW_SIZE, PREVIEW_SIZE)
 	image.addEventListener('error', () => {
 		thumbnail.hidden = true
 	})
