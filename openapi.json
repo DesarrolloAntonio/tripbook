@@ -459,6 +459,36 @@
                     }
                 }
             },
+            "RouteLeg": {
+                "type": "object",
+                "required": [
+                    "fromStopId",
+                    "toStopId",
+                    "kind",
+                    "distanceM",
+                    "durationS"
+                ],
+                "properties": {
+                    "fromStopId": {
+                        "type": "string"
+                    },
+                    "toStopId": {
+                        "type": "string"
+                    },
+                    "kind": {
+                        "type": "string"
+                    },
+                    "distanceM": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "durationS": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    }
+                }
+            },
             "RouteSegment": {
                 "type": "object",
                 "required": [
@@ -1524,7 +1554,8 @@
                 "type": "object",
                 "required": [
                     "distanceM",
-                    "segments"
+                    "segments",
+                    "legs"
                 ],
                 "properties": {
                     "distanceM": {
@@ -1535,6 +1566,12 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/RouteSegment"
+                        }
+                    },
+                    "legs": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RouteLeg"
                         }
                     }
                 }

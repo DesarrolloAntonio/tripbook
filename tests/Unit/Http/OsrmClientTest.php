@@ -98,10 +98,17 @@ final class OsrmClientTest extends TestCase {
 		$http = $this->createMock(IClient::class);
 		$http->expects($this->once())->method('get')
 			->with('https://osrm.example.org/route/v1/driving/-21.9,64.1;-19,63.4;-15.2,64.3?overview=full&geometries=geojson', $this->anything())
-			->willReturn($this->response(200, '{"code":"Ok","routes":[{"distance":442000.4,"duration":1,"geometry":{"type":"LineString","coordinates":[[-21.9,64.1],[-20,63.8],[-15.2,64.3]]}}]}'));
+			->willReturn($this->response(200, '{"code":"Ok","routes":[{"distance":442000.4,"duration":18000,"legs":[{"distance":187100.2,"duration":7800.6},{"distance":254900.2,"duration":10199.4}],"geometry":{"type":"LineString","coordinates":[[-21.9,64.1],[-20,63.8],[-15.2,64.3]]}}]}'));
 
 		$this->assertSame(
-			['distanceM' => 442000, 'coordinates' => [[-21.9, 64.1], [-20.0, 63.8], [-15.2, 64.3]]],
+			[
+				'distanceM' => 442000,
+				'coordinates' => [[-21.9, 64.1], [-20.0, 63.8], [-15.2, 64.3]],
+				'legs' => [
+					['distanceM' => 187100, 'durationS' => 7801],
+					['distanceM' => 254900, 'durationS' => 10199],
+				],
+			],
 			$this->client($http)->line([[64.1, -21.9], [63.4, -19.0], [64.3, -15.2]]),
 		);
 	}

@@ -46,8 +46,9 @@ class OsrmClient {
 	 * The road through the points, in their order.
 	 *
 	 * @param list<array{float, float}> $points latitude and longitude of each, at least two
-	 * @return array{distanceM: int, coordinates: list<array{float, float}>}|null the length and the line
-	 *                                                                            (longitude first, as GeoJSON); null when the service is unreachable or its answer unusable
+	 * @return array{distanceM: int, coordinates: list<array{float, float}>, legs: list<array{distanceM: int, durationS: int}>}|null
+	 *                                                                                                                               the length, the line (longitude first, as GeoJSON) and one leg per consecutive pair
+	 *                                                                                                                               when OSRM returns them; null when the service is unreachable or its answer unusable
 	 * @throws NoRoute when the service answers that no road joins the points
 	 */
 	public function line(array $points): ?array {
@@ -55,7 +56,14 @@ class OsrmClient {
 		/** @var mixed $geometry */
 		$geometry = $route['geometry'] ?? null;
 		$coordinates = is_array($geometry) ? self::coordinates($geometry['coordinates'] ?? null) : null;
-		return $route === null || $coordinates === null ? null : ['distanceM' => self::metres($route), 'coordinates' => $coordinates];
+		if ($route === null || $coordinates === null) {
+			return null;
+		}
+		return [
+			'distanceM' => self::metres($route),
+			'coordinates' => $coordinates,
+			'legs' => self::legs($route['legs'] ?? null, count($points) - 1),
+		];
 	}
 
 	/**
@@ -99,6 +107,27 @@ class OsrmClient {
 			$coordinates[] = [(float)$point[0], (float)$point[1]];
 		}
 		return $coordinates;
+	}
+
+	/**
+	 * @return list<array{distanceM: int, durationS: int}> empty unless OSRM returned one usable leg per consecutive pair
+	 */
+	private static function legs(mixed $value, int $expected): array {
+		if (!is_array($value) || count($value) !== $expected) {
+			return [];
+		}
+		$legs = [];
+		/** @var mixed $leg */
+		foreach ($value as $leg) {
+			if (!is_array($leg) || !is_numeric($leg['distance'] ?? null) || !is_numeric($leg['duration'] ?? null)) {
+				return [];
+			}
+			$legs[] = [
+				'distanceM' => (int)round((float)$leg['distance']),
+				'durationS' => (int)round((float)$leg['duration']),
+			];
+		}
+		return $legs;
 	}
 
 	/**
