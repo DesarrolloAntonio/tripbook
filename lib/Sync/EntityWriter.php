@@ -94,6 +94,7 @@ final class EntityWriter {
 		StopValidator $stopValidator,
 		StopGuard $stopGuard,
 		StopCascade $stopCascade,
+		TripShareCascade $tripShareCascade,
 	) {
 		$this->bindings = [
 			EntityType::Place->value => new EntityBinding($places, $placeValidator, static fn (): Place => new Place(), [$membershipCascade, $photoCascade, $stopCascade, $travelHook, $referenceCacheHook], $placeGuard, [$travelHook, $referenceCacheHook]),
@@ -101,7 +102,7 @@ final class EntityWriter {
 			EntityType::Membership->value => new EntityBinding($memberships, $membershipValidator, static fn (): Membership => new Membership(), [], $membershipGuard),
 			EntityType::Photo->value => new EntityBinding($photos, $photoValidator, static fn (): Photo => new Photo(), [$photoCascade, $referenceCacheHook], $photoGuard, [$photoCascade, $referenceCacheHook]),
 			EntityType::Category->value => new EntityBinding($categories, $categoryValidator, static fn (): Category => new Category(), [$categoryCascade], null, [$referenceCacheHook]),
-			EntityType::Trip->value => new EntityBinding($trips, $tripValidator, static fn (): Trip => new Trip(), [$tripPhotoCascade, $stopCascade], $tripGuard),
+			EntityType::Trip->value => new EntityBinding($trips, $tripValidator, static fn (): Trip => new Trip(), [$tripPhotoCascade, $stopCascade, $tripShareCascade], $tripGuard),
 			EntityType::TripPhoto->value => new EntityBinding($tripPhotos, $tripPhotoValidator, static fn (): TripPhoto => new TripPhoto(), [$tripPhotoCascade], $tripPhotoGuard, [$tripPhotoCascade]),
 			EntityType::Stop->value => new EntityBinding($stops, $stopValidator, static fn (): Stop => new Stop(), [$stopCascade], $stopGuard, [$stopCascade]),
 		];

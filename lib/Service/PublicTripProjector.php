@@ -1,0 +1,287 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Tripbook\Service;
+
+use OCA\Tripbook\Db\Place;
+use OCA\Tripbook\Db\Stop;
+use OCA\Tripbook\Db\Trip;
+use OCA\Tripbook\Db\TripPhoto;
+use OCA\Tripbook\Db\TripShare;
+use OCA\Tripbook\ResponseDefinitions;
+
+/**
+ * Pure projection of a trip for a public share: enforces visibility toggles, excludes hidden
+ * photos, omits internal identifiers, and strips coordinates within 1 km of the owner's home.
+ *
+ * @psalm-import-type TripbookPublicTrip from ResponseDefinitions
+ * @psalm-import-type TripbookPublicStop from ResponseDefinitions
+ * @psalm-import-type TripbookPublicPhoto from ResponseDefinitions
+ * @psalm-import-type TripbookPublicFigures from ResponseDefinitions
+ * @psalm-import-type TripbookTripRoute from ResponseDefinitions
+ */
+final class PublicTripProjector {
+	/** Coordinates within this radius of the owner's home are never published. */
+	public const float HOME_PRIVACY_RADIUS_M = 1000.0;
+	private const int MAX_PLANNED_DAYS = 366;
+
+	/**
+	 * Strips coordinates near the owner's home from visible photos, stops and places so that
+	 * neither the public payload nor its route reveals where the owner lives.
+	 *
+	 * @param list<TripPhoto> $rawPhotos
+	 * @param list<Stop> $rawStops
+	 * @param list<Place> $rawPlaces
+	 * @param array{float, float}|null $home
+	 * @return array{photos: list<TripPhoto>, stops: list<Stop>, places: list<Place>}
+	 */
+	public static function sanitize(array $rawPhotos, array $rawStops, array $rawPlaces, ?array $home): array {
+		$photos = [];
+		foreach ($rawPhotos as $photo) {
+			if ($photo->hidden) {
+				continue;
+			}
+			$copy = clone $photo;
+			if (self::isNearHome($copy->latitude, $copy->longitude, $home)) {
+				$copy->latitude = null;
+				$copy->longitude = null;
+			}
+			$photos[] = $copy;
+		}
+		$stops = [];
+		foreach ($rawStops as $stop) {
+			$copy = clone $stop;
+			if (self::isNearHome($copy->latitude, $copy->longitude, $home)) {
+				$copy->latitude = null;
+				$copy->longitude = null;
+			}
+			$stops[] = $copy;
+		}
+		$places = [];
+		foreach ($rawPlaces as $place) {
+			$copy = clone $place;
+			if (self::isNearHome($copy->latitude, $copy->longitude, $home)) {
+				$copy->latitude = null;
+				$copy->longitude = null;
+			}
+			$places[] = $copy;
+		}
+		return ['photos' => $photos, 'stops' => $stops, 'places' => $places];
+	}
+
+	/**
+	 * @param list<TripPhoto> $visiblePhotos already sanitized (visible only, home stripped)
+	 * @param list<TripPhoto> $allPhotos all live photos (hidden included) to distinguish manual vs emptied stops
+	 * @param list<Stop> $stops already sanitized (home stripped)
+	 * @param list<Place> $places already sanitized (home stripped)
+	 * @param list<StopPosition> $positions located stop positions of the sanitized trip
+	 * @param ?TripbookTripRoute $fullRoute computed over `$positions`, or null when neither map nor figures are shown
+	 * @return TripbookPublicTrip
+	 */
+	public static function project(
+		TripShare $share,
+		Trip $trip,
+		array $visiblePhotos,
+		array $allPhotos,
+		array $stops,
+		array $places,
+		array $positions,
+		?array $fullRoute,
+	): array {
+		$figures = $share->showFigures
+			? self::figuresOf($trip, $stops, $visiblePhotos, $allPhotos, $positions, $fullRoute)
+			: null;
+
+		$coverPhotoId = $share->showPhotos ? self::coverPhotoId($trip, $visiblePhotos) : null;
+		$includeContent = $share->showDays || $share->showMap;
+		$publicPhotos = ($share->showPhotos && $includeContent)
+			? self::serializePhotos($visiblePhotos, $share->showMap)
+			: [];
+		$publicStops = $includeContent
+			? self::serializeStops($stops, $allPhotos, $places, $share->showMap, $share->showNotes)
+			: [];
+
+		return [
+			'token' => $share->token,
+			'name' => $trip->name,
+			'startDate' => $trip->startDate,
+			'endDate' => $trip->endDate,
+			'notes' => $share->showNotes ? $trip->notes : null,
+			'dayNotes' => ($share->showNotes && $share->showDays) ? $trip->dayNotes : null,
+			'coverPhotoId' => $coverPhotoId,
+			'showMap' => $share->showMap,
+			'showFigures' => $share->showFigures,
+			'showDays' => $share->showDays,
+			'showNotes' => $share->showNotes,
+			'showPhotos' => $share->showPhotos,
+			'figures' => $figures,
+			'stops' => $publicStops,
+			'photos' => $publicPhotos,
+			'route' => $share->showMap ? $fullRoute : null,
+		];
+	}
+
+	/** @param array{float, float}|null $home */
+	private static function isNearHome(?float $lat, ?float $lon, ?array $home): bool {
+		if ($home === null || $lat === null || $lon === null) {
+			return false;
+		}
+		return Distance::metres($lat, $lon, $home[0], $home[1]) <= self::HOME_PRIVACY_RADIUS_M;
+	}
+
+	/** @param list<TripPhoto> $visiblePhotos */
+	private static function coverPhotoId(Trip $trip, array $visiblePhotos): ?string {
+		if ($trip->coverPhotoId !== null) {
+			foreach ($visiblePhotos as $photo) {
+				if ($photo->id === $trip->coverPhotoId) {
+					return $photo->id;
+				}
+			}
+		}
+		$ordered = TripPhotos::inTheOrderTaken($visiblePhotos);
+		return $ordered[0]->id ?? null;
+	}
+
+	/**
+	 * @param list<TripPhoto> $photos
+	 * @return list<TripbookPublicPhoto>
+	 */
+	private static function serializePhotos(array $photos, bool $includeCoords): array {
+		return array_map(static fn (TripPhoto $photo): array => [
+			'id' => $photo->id,
+			'takenAt' => $photo->takenAt,
+			'latitude' => $includeCoords ? $photo->latitude : null,
+			'longitude' => $includeCoords ? $photo->longitude : null,
+			'stopId' => $photo->stopId,
+		], TripPhotos::inTheOrderTaken($photos));
+	}
+
+	/**
+	 * @param list<Stop> $stops
+	 * @param list<TripPhoto> $allPhotos
+	 * @param list<Place> $places
+	 * @return list<TripbookPublicStop>
+	 */
+	private static function serializeStops(array $stops, array $allPhotos, array $places, bool $includeCoords, bool $includeNotes): array {
+		$placesById = [];
+		foreach ($places as $place) {
+			$placesById[$place->id] = $place;
+		}
+		[$visibleStopIds, $anyPhotoStopIds] = self::stopPhotoSets($allPhotos);
+
+		$result = [];
+		foreach ($stops as $stop) {
+			if (!self::isShownStop($stop, $visibleStopIds, $anyPhotoStopIds)) {
+				continue;
+			}
+			$confirmedPlace = ($stop->match === Stop::MATCH_CONFIRMED && $stop->placeId !== null) ? ($placesById[$stop->placeId] ?? null) : null;
+			$lat = $stop->latitude ?? $confirmedPlace?->latitude;
+			$lon = $stop->longitude ?? $confirmedPlace?->longitude;
+			$result[] = [
+				'id' => $stop->id,
+				'name' => $stop->name,
+				'placeName' => $confirmedPlace?->name,
+				'note' => $includeNotes ? $stop->note : null,
+				'date' => $stop->date,
+				'latitude' => $includeCoords ? $lat : null,
+				'longitude' => $includeCoords ? $lon : null,
+				'position' => $stop->position,
+			];
+		}
+		return $result;
+	}
+
+	/**
+	 * @param list<Stop> $stops
+	 * @param list<TripPhoto> $visiblePhotos
+	 * @param list<TripPhoto> $allPhotos
+	 * @param list<StopPosition> $positions
+	 * @param ?TripbookTripRoute $route
+	 * @return TripbookPublicFigures
+	 */
+	private static function figuresOf(Trip $trip, array $stops, array $visiblePhotos, array $allPhotos, array $positions, ?array $route): array {
+		$dates = self::plannedDates($trip->startDate, $trip->endDate);
+		[$visibleStopIds, $anyPhotoStopIds] = self::stopPhotoSets($allPhotos);
+		foreach ($visiblePhotos as $photo) {
+			if ($photo->takenAt !== null) {
+				$dates[substr($photo->takenAt, 0, 10)] = true;
+			}
+		}
+		$shownStops = 0;
+		foreach ($stops as $stop) {
+			if (self::isShownStop($stop, $visibleStopIds, $anyPhotoStopIds)) {
+				$shownStops++;
+				if (!isset($visibleStopIds[$stop->id]) && $stop->date !== null) {
+					$dates[$stop->date] = true;
+				}
+			}
+		}
+
+		return [
+			'days' => count($dates),
+			'stops' => $shownStops,
+			'photos' => count($visiblePhotos),
+			'distanceM' => count($positions) >= 2 && $route !== null ? $route['distanceM'] : null,
+		];
+	}
+
+	/**
+	 * @param list<TripPhoto> $allPhotos
+	 * @return array{array<string, true>, array<string, true>}
+	 */
+	private static function stopPhotoSets(array $allPhotos): array {
+		$visibleStopIds = [];
+		$anyPhotoStopIds = [];
+		foreach ($allPhotos as $photo) {
+			if ($photo->stopId !== null) {
+				$anyPhotoStopIds[$photo->stopId] = true;
+				if (!$photo->hidden) {
+					$visibleStopIds[$photo->stopId] = true;
+				}
+			}
+		}
+		return [$visibleStopIds, $anyPhotoStopIds];
+	}
+
+	/**
+	 * @param array<string, true> $visibleStopIds
+	 * @param array<string, true> $anyPhotoStopIds
+	 */
+	private static function isShownStop(Stop $stop, array $visibleStopIds, array $anyPhotoStopIds): bool {
+		if (isset($visibleStopIds[$stop->id])) {
+			return true;
+		}
+		return !isset($anyPhotoStopIds[$stop->id]) && (
+			$stop->match === Stop::MATCH_CONFIRMED
+			|| $stop->name !== null
+			|| $stop->date !== null
+			|| $stop->note !== null
+			|| $stop->latitude !== null
+		);
+	}
+
+	/** @return array<string, true> */
+	private static function plannedDates(?string $startDate, ?string $endDate): array {
+		if ($startDate === null && $endDate === null) {
+			return [];
+		}
+		if ($startDate === null) {
+			return [$endDate => true];
+		}
+		if ($endDate === null || $endDate < $startDate) {
+			return [$startDate => true];
+		}
+		$dates = [];
+		$cursor = new \DateTimeImmutable($startDate . 'T00:00:00Z');
+		$end = new \DateTimeImmutable($endDate . 'T00:00:00Z');
+		for ($i = 0; $i < self::MAX_PLANNED_DAYS && $cursor <= $end; $i++) {
+			$dates[$cursor->format('Y-m-d')] = true;
+			$cursor = $cursor->modify('+1 day');
+		}
+		return $dates;
+	}
+}
