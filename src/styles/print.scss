@@ -1,0 +1,145 @@
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// Clean print / Save-as-PDF layout shared by the private trip view and public shared trip page.
+@media print {
+	@page {
+		margin: 14mm;
+	}
+
+	// Reset Nextcloud's full-viewport scroll containers so multi-page trips print all pages.
+	html,
+	body,
+	#content,
+	#content-vue,
+	#body-public #content.app-tripbook,
+	.app-content,
+	.app-content-wrapper {
+		position: static !important;
+		display: block !important;
+		width: 100% !important;
+		max-width: none !important;
+		height: auto !important;
+		min-height: 0 !important;
+		max-height: none !important;
+		margin: 0 !important;
+		padding: 0 !important;
+		overflow: visible !important;
+		background: #fff !important;
+		color: #111 !important;
+		box-shadow: none !important;
+	}
+
+	// Hide Nextcloud shell chrome and non-printable interactive controls.
+	#header,
+	#app-navigation,
+	#app-navigation-vue,
+	.app-navigation,
+	.app-navigation-toggle,
+	.app-sidebar,
+	#body-public > footer,
+	.trip-header__actions,
+	.public-trip__actions,
+	.trip-day-bar,
+	.trip-days__add-stop,
+	.trip-days__toggle .material-design-icon,
+	.public-trip__day-toggle .material-design-icon,
+	.trip-stop .action-item,
+	.inline-editable-text .button-vue,
+	.markdown-note__edit,
+	.markdown-note__add,
+	.markdown-note__form,
+	.stop-place--suggested,
+	.trip-photo-grid__fewer,
+	.trip-photo-grid__more-label,
+	.trip-map__unlocated,
+	.maplibregl-ctrl-top-right,
+	.maplibregl-ctrl-attrib {
+		display: none !important;
+	}
+
+	.trip-view,
+	.public-trip {
+		max-width: none !important;
+		padding: 0 !important;
+		border-radius: 0 !important;
+		background: #fff !important;
+		color: #111 !important;
+		box-shadow: none !important;
+		gap: 16px !important;
+	}
+
+	.public-trip__body {
+		gap: 16px !important;
+	}
+
+	.trip-header,
+	.public-trip__header,
+	.trip-figures,
+	.trip-map,
+	.trip-stop,
+	.public-trip__stop,
+	.trip-leg {
+		break-inside: avoid;
+	}
+
+	.trip-days__header,
+	.public-trip__day-header {
+		break-after: avoid;
+		border-bottom: 1px solid #d4d4d4;
+		padding-bottom: 4px;
+	}
+
+	.trip-header__cover,
+	.public-trip__cover {
+		height: 180px !important;
+		max-height: 180px !important;
+	}
+
+	.trip-map__canvas {
+		height: 260px !important;
+		border: 1px solid #d4d4d4;
+	}
+
+	.trip-stop__number,
+	.public-trip__stop-number,
+	.trip-map-stop {
+		-webkit-print-color-adjust: exact;
+		print-color-adjust: exact;
+	}
+
+	.trip-days,
+	.public-trip__days {
+		gap: 20px !important;
+	}
+
+	.trip-days__day,
+	.public-trip__day {
+		gap: 12px !important;
+	}
+
+	.trip-photo-grid {
+		grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+		gap: 6px !important;
+	}
+
+	.trip-photo-grid__more {
+		border-style: solid !important;
+		background: #f5f5f5 !important;
+		color: #444 !important;
+	}
+
+	.trip-header__range,
+	.public-trip__range,
+	.trip-stop__details,
+	.public-trip__stop-details,
+	.trip-leg,
+	.public-trip__footer {
+		color: #555 !important;
+	}
+
+	a {
+		color: inherit !important;
+		text-decoration: none !important;
+	}
+}

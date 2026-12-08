@@ -1,0 +1,54 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Tripbook contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import { mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent } from 'vue'
+import { usePrintMode } from '../../../src/composables/usePrintMode.ts'
+
+const Harness = defineComponent({
+	setup() {
+		return usePrintMode()
+	},
+	template: '<div :data-printing="String(printing)" />',
+})
+
+describe('usePrintMode', () => {
+	afterEach(() => {
+		vi.restoreAllMocks()
+	})
+
+	it('tracks browser beforeprint and afterprint events and cleans up on unmount', async () => {
+		const wrapper = mount(Harness)
+		expect(wrapper.attributes('data-printing')).toBe('false')
+
+		window.dispatchEvent(new Event('beforeprint'))
+		await wrapper.vm.$nextTick()
+		expect(wrapper.attributes('data-printing')).toBe('true')
+
+		window.dispatchEvent(new Event('afterprint'))
+		await wrapper.vm.$nextTick()
+		expect(wrapper.attributes('data-printing')).toBe('false')
+
+		wrapper.unmount()
+		window.dispatchEvent(new Event('beforeprint'))
+		expect(wrapper.vm.printing).toBe(false)
+	})
+
+	it('sets printing true while window.print runs and restores it afterwards', async () => {
+		const wrapper = mount(Harness)
+		let duringPrint: string | undefined
+		const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {
+			duringPrint = wrapper.attributes('data-printing')
+		})
+
+		await wrapper.vm.printTrip()
+
+		expect(printSpy).toHaveBeenCalledTimes(1)
+		expect(duringPrint).toBe('true')
+		expect(wrapper.attributes('data-printing')).toBe('false')
+		wrapper.unmount()
+	})
+})

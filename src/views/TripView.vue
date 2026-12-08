@@ -30,6 +30,7 @@ import TripMap from '../components/TripMap.vue'
 import TripPhotoMoves from '../components/TripPhotoMoves.vue'
 import TripShareDialog from '../components/TripShareDialog.vue'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
+import { usePrintMode } from '../composables/usePrintMode.ts'
 import { useStopEditing } from '../composables/useStopEditing.ts'
 import { useTripActions } from '../composables/useTripActions.ts'
 import { useTripStops } from '../composables/useTripStops.ts'
@@ -73,6 +74,7 @@ const { renameStop, saveStopNote, updateStop, reorderStops, deleteStop, mergeSto
 const { importing, importingGpx, refreshing, addingStop, savingDates, setCover, hidePhoto, restorePhoto, addNewPhotos, importPhotos, refreshPhotoMetadata, importGpxFile, saveDates, saveNotes, saveDayNote, addStop } = useTripActions()
 const tripPlaces = useTripPlacesStore()
 const { createPlaceFromStop } = usePlaceNavigation()
+const { printing, printTrip } = usePrintMode()
 
 const hiddenPhotos = computed(() => trip.value?.photos.filter((photo) => photo.hidden) ?? [])
 
@@ -245,7 +247,8 @@ async function remove(): Promise<void> {
 				@addNewPhotos="addNewPhotos"
 				@importGpx="chooseGpxFile"
 				@refreshMetadata="refreshPhotoMetadata"
-				@openHidden="showingHidden = true" />
+				@openHidden="showingHidden = true"
+				@print="printTrip" />
 			<input
 				ref="gpxInput"
 				type="file"
@@ -286,6 +289,7 @@ async function remove(): Promise<void> {
 				:firstDate="firstDate"
 				:dayNotes="trip.dayNotes"
 				:places="tripPlaces.places"
+				:printAll="printing"
 				@open="openPhoto"
 				@missing="previewMissing = true"
 				@addStop="openAddStop"

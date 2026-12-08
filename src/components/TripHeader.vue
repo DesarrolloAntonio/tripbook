@@ -17,6 +17,7 @@ import ExportIcon from 'vue-material-design-icons/DownloadOutline.vue'
 import HiddenIcon from 'vue-material-design-icons/EyeOffOutline.vue'
 import AddPhotosIcon from 'vue-material-design-icons/ImagePlusOutline.vue'
 import AddStopIcon from 'vue-material-design-icons/MapMarkerPlusOutline.vue'
+import PrintIcon from 'vue-material-design-icons/PrinterOutline.vue'
 import RefreshIcon from 'vue-material-design-icons/Refresh.vue'
 import ShareIcon from 'vue-material-design-icons/ShareVariantOutline.vue'
 import DeleteIcon from 'vue-material-design-icons/TrashCanOutline.vue'
@@ -48,6 +49,7 @@ const emit = defineEmits<{
 	importGpx: []
 	refreshMetadata: []
 	openHidden: []
+	print: []
 }>()
 
 /** Wide enough for the banner on a large screen. */
@@ -182,6 +184,12 @@ function rename(name: string): void {
 						</template>
 						{{ t('tripbook', 'Export GPX') }}
 					</NcActionLink>
+					<NcActionButton closeAfterClick @click="emit('print')">
+						<template #icon>
+							<PrintIcon :size="ICON_SIZE" />
+						</template>
+						{{ t('tripbook', 'Print') }}
+					</NcActionButton>
 					<NcActionButton closeAfterClick @click="confirmingDelete = true">
 						<template #icon>
 							<DeleteIcon :size="ICON_SIZE" />

@@ -9,6 +9,8 @@ import { loadState } from '@nextcloud/initial-state'
 import { createApp } from 'vue'
 import PublicTripView from './views/PublicTripView.vue'
 
+import './styles/print.scss'
+
 const state = loadState<PublicTripState>('tripbook', 'publicTrip', { trip: null, mapStyleUrl: '' })
 
 createApp(PublicTripView, {

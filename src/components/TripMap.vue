@@ -87,7 +87,12 @@ async function createMap(element: HTMLElement): Promise<void> {
 	if (destroyed || container.value !== element) {
 		return
 	}
-	map = new maplibre.Map({ container: element, style: props.styleUrl })
+	// Keep the WebGL drawing buffer so printing / Save as PDF renders the map instead of a blank box.
+	map = new maplibre.Map({
+		container: element,
+		style: props.styleUrl,
+		canvasContextAttributes: { preserveDrawingBuffer: true },
+	})
 	map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'top-right')
 	map.on('load', () => addTrip(maplibre))
 	map.on('error', ({ error }) => logger.error('Map error', { error }))

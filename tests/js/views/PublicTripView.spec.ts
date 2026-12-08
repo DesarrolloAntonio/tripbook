@@ -68,4 +68,30 @@ describe('PublicTripView', () => {
 		expect(restricted.find('.public-trip__days').exists()).toBe(false)
 		expect(restricted.text()).not.toContain('Mountain adventure')
 	})
+
+	it('unfolds collapsed days while printing when Print is clicked', async () => {
+		const wrapper = mount(PublicTripView, {
+			props: { trip: aPublicTrip(), mapStyleUrl: '' },
+			global: { stubs: { TripMap: true } },
+		})
+		await flushPromises()
+
+		await wrapper.get('.public-trip__day-toggle').trigger('click')
+		expect(wrapper.find('.public-trip__stop').exists()).toBe(false)
+
+		let stopVisibleDuringPrint = false
+		const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {
+			stopVisibleDuringPrint = wrapper.find('.public-trip__stop').exists()
+		})
+
+		const printButton = wrapper.findAll('button').find((button) => button.text().includes('Print'))
+		expect(printButton).toBeDefined()
+		await printButton!.trigger('click')
+		await flushPromises()
+
+		expect(printSpy).toHaveBeenCalledTimes(1)
+		expect(stopVisibleDuringPrint).toBe(true)
+		expect(wrapper.find('.public-trip__stop').exists()).toBe(false)
+		printSpy.mockRestore()
+	})
 })

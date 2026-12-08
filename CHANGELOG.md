@@ -56,6 +56,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A place tells the trips it was visited in, each a link to its trip
 - Trips dashboard widget ("Trips") showing upcoming and ongoing trips soonest first, followed by
   recent trips, with covers, date ranges, stop/photo counts and direct links
+- Printable / Save-as-PDF itinerary view (`Print` action on trips and public shared trip pages)
+  with dedicated print layout, automatic unfolding of collapsed days and preserved map rendering
 
 ### Fixed
 

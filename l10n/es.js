@@ -489,6 +489,7 @@ OC.L10N.register(
     "No mapped stops yet" : "Aún no hay paradas en el mapa",
     "Add locations to your stops or import geotagged photos to see your trips on the map" : "Añade ubicaciones a tus paradas o importa fotos geolocalizadas para ver tus viajes en el mapa",
     "Map of your trips" : "Mapa de tus viajes",
-    "_%n trip on map_::_%n trips on map_" : ["%n viaje en el mapa","%n viajes en el mapa","%n viajes en el mapa"]
+    "_%n trip on map_::_%n trips on map_" : ["%n viaje en el mapa","%n viajes en el mapa","%n viajes en el mapa"],
+    "Print" : "Imprimir"
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");
