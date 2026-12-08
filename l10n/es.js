@@ -447,7 +447,6 @@ OC.L10N.register(
     "Public link revoked" : "Enlace público revocado",
     "Could not revoke the public link" : "No se pudo revocar el enlace público",
     "Link copied" : "Enlace copiado",
-    "Could not copy the link" : "No se pudo copiar el enlace",
     "Anyone with the link can view a read-only copy of this trip. Hidden photos and locations near your home are never shared." : "Cualquiera con el enlace podrá ver una copia de solo lectura de este viaje. Las fotos ocultas y las ubicaciones cerca de tu casa nunca se comparten.",
     "Public link" : "Enlace público",
     "Copy link" : "Copiar enlace",
