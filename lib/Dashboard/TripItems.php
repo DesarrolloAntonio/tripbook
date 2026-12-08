@@ -84,13 +84,13 @@ final class TripItems {
 			$stopCount = count($entry['stops']);
 			$photoCount = count($visiblePhotos);
 			$coverId = TripSummary::coverPhotoId($trip, $visiblePhotos);
-			$dateRange = TripSummary::dateRange($trip, $visiblePhotos, $entry['stops']);
+			$dateRange = $this->summary->dateRange($trip, $visiblePhotos, $entry['stops']);
 
 			$items[] = new WidgetItem(
 				$trip->name,
 				$this->summary->line($dateRange, $stopCount, $photoCount, $photoCount === 0),
 				$this->links->trip($trip->id),
-				$coverId !== null ? $this->links->tripPhotoPreview($coverId) : $icon,
+				$coverId !== null ? $this->links->tripPhotoPreview($coverId, crop: true) : $icon,
 				$trip->id,
 			);
 		}

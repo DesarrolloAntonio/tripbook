@@ -11,6 +11,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import ShowIcon from 'vue-material-design-icons/EyeOutline.vue'
 import { tripPhotoPreviewUrl } from '../api/trips.ts'
+import { useEscapeToClose } from '../composables/useEscapeToClose.ts'
 import { t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 
@@ -23,6 +24,8 @@ const props = defineProps<{
 const emit = defineEmits<{
 	restore: [photoId: string]
 }>()
+
+useEscapeToClose(open)
 
 const PREVIEW_SIZE = 256
 

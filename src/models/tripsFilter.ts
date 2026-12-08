@@ -68,3 +68,39 @@ export function filterTrips(trips: readonly TripSummary[], filter: TripFilter, s
 		return haystack.includes(query)
 	})
 }
+
+/**
+ * Orders trips the same way as the Trips dashboard widget: upcoming/ongoing soonest first,
+ * followed by recent past trips (most recent end/start first) and undated trips (most recently updated first).
+ */
+export function sortTripsForDisplay(trips: readonly TripSummary[], today = new Date().toISOString().slice(0, 10)): TripSummary[] {
+	const bucket = (trip: TripSummary): number => {
+		const { start, end } = tripSummaryRange(trip)
+		const anchorEnd = end ?? start
+		if (anchorEnd === null) {
+			return 2
+		}
+		return anchorEnd >= today ? 0 : 1
+	}
+	return [...trips].sort((a, b) => {
+		const bucketA = bucket(a)
+		const bucketB = bucket(b)
+		if (bucketA !== bucketB) {
+			return bucketA - bucketB
+		}
+		const rangeA = tripSummaryRange(a)
+		const rangeB = tripSummaryRange(b)
+		if (bucketA === 0) {
+			const dateCmp = (rangeA.start ?? rangeA.end ?? '').localeCompare(rangeB.start ?? rangeB.end ?? '')
+			if (dateCmp !== 0) {
+				return dateCmp
+			}
+		} else if (bucketA === 1) {
+			const dateCmp = (rangeB.end ?? rangeB.start ?? '').localeCompare(rangeA.end ?? rangeA.start ?? '')
+			if (dateCmp !== 0) {
+				return dateCmp
+			}
+		}
+		return b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id)
+	})
+}

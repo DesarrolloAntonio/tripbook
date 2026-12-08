@@ -66,7 +66,7 @@ const remaining = computed(() => props.photos.length - visible.value.length)
 <style scoped lang="scss">
 .trip-photo-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
 	gap: calc(var(--default-grid-baseline) * 2);
 
 	&__more {

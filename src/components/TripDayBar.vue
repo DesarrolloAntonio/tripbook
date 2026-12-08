@@ -88,8 +88,12 @@ const firstDate = computed(() => props.days[0]?.date ?? null)
 			color: var(--color-primary-element-text);
 			font-weight: bold;
 
-			&:hover {
+			&:hover,
+			&:focus,
+			&:focus-visible {
+				border-color: var(--color-primary-element-hover, var(--color-primary-element));
 				background: var(--color-primary-element-hover, var(--color-primary-element));
+				color: var(--color-primary-element-text);
 			}
 		}
 	}

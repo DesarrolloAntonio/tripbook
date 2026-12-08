@@ -374,6 +374,8 @@ test('a shared trip opens without login and respects visibility toggles and revo
 		await expect(anonPage.getByText('Public road diary')).toBeHidden()
 
 		await shareDialog.getByRole('button', { name: 'Stop sharing' }).click()
+		await expect(shareDialog.getByText('Revoke this public link?')).toBeVisible()
+		await shareDialog.getByRole('button', { name: 'Stop sharing' }).click()
 		await expect(shareDialog.getByRole('button', { name: 'Create public link' })).toBeVisible()
 		const revoked = await anonContext.request.get(sharePath)
 		expect(revoked.status()).toBe(404)

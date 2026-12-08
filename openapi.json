@@ -11859,6 +11859,18 @@
                         }
                     },
                     {
+                        "name": "crop",
+                        "in": "query",
+                        "description": "Crop to fill x by y (1) instead of keeping aspect ratio (0)",
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64",
+                            "default": 0,
+                            "minimum": 0,
+                            "maximum": 1
+                        }
+                    },
+                    {
                         "name": "OCS-APIRequest",
                         "in": "header",
                         "description": "Required to be true for the API request to pass",

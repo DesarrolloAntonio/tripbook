@@ -256,23 +256,30 @@ final class PublicTripProjector {
 		}
 
 		// Sort in canonical visit order so hidden photos never scramble days or stop numbering.
-		usort($shown, static fn (array $a, array $b): int => [
-			$a['date'] === null,
-			$a['date'],
-			$a['stop']->position === null,
-			$a['stop']->position,
-			$a['firstTaken'] === null,
-			$a['firstTaken'],
-			$a['stop']->id,
-		] <=> [
-			$b['date'] === null,
-			$b['date'],
-			$b['stop']->position === null,
-			$b['stop']->position,
-			$b['firstTaken'] === null,
-			$b['firstTaken'],
-			$b['stop']->id,
-		]);
+		usort(
+			$shown,
+			/**
+			 * @param array{stop: Stop, place: ?Place, date: ?string, firstTaken: ?string, lat: ?float, lon: ?float} $a
+			 * @param array{stop: Stop, place: ?Place, date: ?string, firstTaken: ?string, lat: ?float, lon: ?float} $b
+			 */
+			static fn (array $a, array $b): int => [
+				$a['date'] === null,
+				$a['date'],
+				$a['stop']->position === null,
+				$a['stop']->position,
+				$a['firstTaken'] === null,
+				$a['firstTaken'],
+				$a['stop']->id,
+			] <=> [
+				$b['date'] === null,
+				$b['date'],
+				$b['stop']->position === null,
+				$b['stop']->position,
+				$b['firstTaken'] === null,
+				$b['firstTaken'],
+				$b['stop']->id,
+			],
+		);
 
 		/** @var array<string, int> $dayOrder */
 		$dayOrder = [];

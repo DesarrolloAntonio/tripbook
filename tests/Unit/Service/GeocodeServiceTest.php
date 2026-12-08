@@ -23,7 +23,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
 final class GeocodeServiceTest extends TestCase {
-	private const string BODY = '[{"lat":"40.4168","lon":"-3.7038","display_name":"Madrid, Spain","other":1},{"lat":"x","lon":"1","display_name":"bad"}]';
+	private const string BODY = '[{"lat":"40.4168","lon":"-3.7038","display_name":"Madrid, Spain","other":1},{"lat":"40.4170","lon":"-3.7040","display_name":"Madrid,  Spain"},{"lat":"x","lon":"1","display_name":"bad"}]';
 
 	/** @var array<string, mixed> */
 	private array $stored = [];

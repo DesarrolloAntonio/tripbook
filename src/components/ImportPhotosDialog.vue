@@ -16,6 +16,7 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import FolderIcon from 'vue-material-design-icons/FolderOutline.vue'
 import { albumFileIds, listAlbums } from '../api/albums.ts'
 import { MAX_IMPORT_FILES } from '../api/trips.ts'
+import { useEscapeToClose } from '../composables/useEscapeToClose.ts'
 import { n, t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { reportError } from '../reportError.ts'
@@ -31,6 +32,8 @@ const props = defineProps<{
 const emit = defineEmits<{
 	import: [source: TripPhotoSource]
 }>()
+
+useEscapeToClose(open)
 
 const { photosEnabled } = useSettingsStore().config
 

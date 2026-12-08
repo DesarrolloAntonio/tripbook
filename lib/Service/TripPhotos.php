@@ -45,13 +45,13 @@ final class TripPhotos {
 	}
 
 	/** @throws NotFound unknown, deleted or other user's photo, file gone, or no preview */
-	public function preview(string $userId, string $photoId, int $width, int $height): ISimpleFile {
+	public function preview(string $userId, string $photoId, int $width, int $height, bool $crop = false): ISimpleFile {
 		$file = $this->file($userId, $photoId);
 		try {
 			if (!$this->preview->isAvailable($file)) {
 				throw new NotFound('Trip photo ' . $photoId . ' has no file to preview');
 			}
-			return $this->preview->getPreview($file, $width, $height, false, IPreview::MODE_FILL);
+			return $this->preview->getPreview($file, $width, $height, $crop, $crop ? IPreview::MODE_COVER : IPreview::MODE_FILL);
 		} catch (NotFoundException|NotPermittedException $e) {
 			throw new NotFound('No preview for trip photo ' . $photoId, 0, $e);
 		}

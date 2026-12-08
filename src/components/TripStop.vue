@@ -10,6 +10,7 @@ import type { TripStop } from '../models/tripStops.ts'
 import { computed, ref } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
+import NcDialog from '@nextcloud/vue/components/NcDialog'
 import MoveDownIcon from 'vue-material-design-icons/ArrowDown.vue'
 import MoveUpIcon from 'vue-material-design-icons/ArrowUp.vue'
 import MergeIcon from 'vue-material-design-icons/CallMerge.vue'
@@ -62,6 +63,12 @@ const emit = defineEmits<{
 }>()
 
 const noteEditor = ref<InstanceType<typeof MarkdownNote> | null>(null)
+const confirmingDelete = ref(false)
+
+const deleteButtons = computed(() => [
+	{ label: t('tripbook', 'Cancel') },
+	{ label: t('tripbook', 'Delete stop'), variant: 'error' as const, callback: () => emit('delete') },
+])
 
 const heading = computed(() => {
 	if (props.stop.stop.name !== null) {
@@ -167,7 +174,7 @@ function rename(text: string): void {
 					</template>
 					{{ t('tripbook', 'Merge with the next stop') }}
 				</NcActionButton>
-				<NcActionButton closeAfterClick @click="emit('delete')">
+				<NcActionButton closeAfterClick @click="confirmingDelete = true">
 					<template #icon>
 						<DeleteIcon :size="ICON_SIZE" />
 					</template>
@@ -188,6 +195,11 @@ function rename(text: string): void {
 				:label="t('tripbook', 'Stop note')"
 				@save="emit('saveNote', $event)" />
 		</div>
+		<NcDialog
+			v-model:open="confirmingDelete"
+			:name="t('tripbook', 'Delete this stop?')"
+			:message="t('tripbook', 'Your photos stay in the trip.')"
+			:buttons="deleteButtons" />
 	</section>
 </template>
 

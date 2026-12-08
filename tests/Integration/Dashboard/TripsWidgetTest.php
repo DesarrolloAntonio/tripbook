@@ -138,9 +138,10 @@ final class TripsWidgetTest extends TestCase {
 			$byTitle[$item->getTitle()] = $item;
 		}
 
-		$this->assertSame('2026-04-01 – 2026-04-05 · 1 stop · 1 photo', $byTitle['Kyoto']->getSubtitle());
+		$this->assertSame('Apr 1 – Apr 5, 2026 · 1 stop · 1 photo', $byTitle['Kyoto']->getSubtitle());
 		$this->assertStringEndsWith('/apps/tripbook/trip/' . $documented, $byTitle['Kyoto']->getLink());
 		$this->assertStringContainsString('/trip-photos/' . $photoId . '/preview', $byTitle['Kyoto']->getIconUrl());
+		$this->assertStringContainsString('crop=1', $byTitle['Kyoto']->getIconUrl());
 
 		$this->assertSame('Planned', $byTitle['Summer ideas']->getSubtitle());
 		$this->assertStringEndsWith('/apps/tripbook/trip/' . $bare, $byTitle['Summer ideas']->getLink());

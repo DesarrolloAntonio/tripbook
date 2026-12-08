@@ -14,6 +14,7 @@ use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Service\PlaceLinks;
 use OCA\Tripbook\Service\SearchText;
+use OCA\Tripbook\Service\TripSummary;
 use OCP\IL10N;
 use OCP\IUser;
 use OCP\Search\IProvider;
@@ -36,6 +37,7 @@ final class TripSearchProvider implements IProvider {
 		private readonly StopRepository $stops,
 		private readonly TripPhotoRepository $photos,
 		private readonly PlaceLinks $links,
+		private readonly TripSummary $summary,
 	) {
 	}
 
@@ -126,7 +128,7 @@ final class TripSearchProvider implements IProvider {
 		foreach ($trips as $trip) {
 			$summary = $summaries[$trip->id] ?? ['photoCount' => 0, 'firstTakenAt' => null, 'lastTakenAt' => null, 'firstPhotoId' => null];
 			$coverId = $trip->coverPhotoId ?? $summary['firstPhotoId'];
-			$thumbnail = $coverId !== null ? $this->links->tripPhotoPreview($coverId) : '';
+			$thumbnail = $coverId !== null ? $this->links->tripPhotoPreview($coverId, crop: true) : '';
 			$entries[] = new SearchResultEntry(
 				$thumbnail,
 				$trip->name,
@@ -140,24 +142,9 @@ final class TripSearchProvider implements IProvider {
 
 	/** @param array{photoCount: int, firstTakenAt: ?string, lastTakenAt: ?string, firstPhotoId: ?string} $summary */
 	private function subline(Trip $trip, array $summary, int $stopCount): string {
-		$parts = [];
 		$start = $trip->startDate ?? ($summary['firstTakenAt'] !== null ? substr($summary['firstTakenAt'], 0, 10) : null);
 		$end = $trip->endDate ?? ($summary['lastTakenAt'] !== null ? substr($summary['lastTakenAt'], 0, 10) : null);
-		if ($start !== null && $end !== null) {
-			$parts[] = $start === $end ? $start : ($start . ' – ' . $end);
-		} elseif ($start !== null) {
-			$parts[] = $start;
-		} elseif ($end !== null) {
-			$parts[] = $end;
-		}
-		if ($stopCount > 0) {
-			$parts[] = $this->l10n->n('%n stop', '%n stops', $stopCount);
-		}
-		if ($summary['photoCount'] > 0) {
-			$parts[] = $this->l10n->n('%n photo', '%n photos', $summary['photoCount']);
-		} elseif ($parts === []) {
-			$parts[] = $this->l10n->t('Planned');
-		}
-		return implode(' · ', $parts);
+		$dateRange = $this->summary->formatDateRange($start, $end);
+		return $this->summary->line($dateRange, $stopCount, $summary['photoCount'], $summary['photoCount'] === 0);
 	}
 }

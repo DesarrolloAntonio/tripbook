@@ -38,7 +38,7 @@ const PIN_VIEW_ZOOM = 12
 
 const settings = useSettingsStore()
 const search = useGeocodeSearch(settings.config.searchAsYouType)
-const { results, searching } = search
+const { results, searching, hasSearched } = search
 const mapRequested = ref(false)
 
 const pin = computed<LatLon | null>(() => props.latitude !== null && props.longitude !== null
@@ -78,7 +78,16 @@ function clear(): void {
 			:placeholder="searchPlaceholder"
 			@search="search.type"
 			@keydown.enter="search.submit"
-			@update:modelValue="onChoose" />
+			@update:modelValue="onChoose">
+			<template #no-options>
+				<span v-if="!settings.config.searchAsYouType && !hasSearched">
+					{{ t('tripbook', 'Press Enter to search') }}
+				</span>
+				<span v-else>
+					{{ t('tripbook', 'No results') }}
+				</span>
+			</template>
+		</NcSelect>
 		<div class="location-picker__row">
 			<CoordinatesField
 				class="location-picker__coordinates"

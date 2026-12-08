@@ -490,6 +490,14 @@ OC.L10N.register(
     "Add locations to your stops or import geotagged photos to see your trips on the map" : "Añade ubicaciones a tus paradas o importa fotos geolocalizadas para ver tus viajes en el mapa",
     "Map of your trips" : "Mapa de tus viajes",
     "_%n trip on map_::_%n trips on map_" : ["%n viaje en el mapa","%n viajes en el mapa","%n viajes en el mapa"],
-    "Print" : "Imprimir"
+    "Print" : "Imprimir",
+    "Currently automatic from photos: {range}. Leave blank to keep automatic dates." : "Actualmente automáticas según las fotos: {range}. Déjalo vacío para mantener las fechas automáticas.",
+    "Delete this stop?" : "¿Borrar esta parada?",
+    "Your photos stay in the trip." : "Tus fotos siguen en el viaje.",
+    "Revoke this public link? Anyone using it will lose access." : "¿Revocar este enlace público? Quien lo tenga dejará de poder acceder.",
+    "Press Enter to search" : "Pulsa Intro para buscar",
+    "No results" : "Sin resultados",
+    "{shown} of {total} trips" : "{shown} de {total} viajes",
+    "Try another filter" : "Prueba con otro filtro"
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

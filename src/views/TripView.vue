@@ -36,6 +36,7 @@ import { useTripActions } from '../composables/useTripActions.ts'
 import { useTripStops } from '../composables/useTripStops.ts'
 import { t } from '../l10n.ts'
 import { logger } from '../logger.ts'
+import { tripRange } from '../models/trip.ts'
 import { photoMoves, photosAsShown, straightRoute } from '../models/tripStops.ts'
 import { reportError } from '../reportError.ts'
 import { RouteName } from '../routeNames.ts'
@@ -344,6 +345,7 @@ async function remove(): Promise<void> {
 				v-model:open="showEditDates"
 				:startDate="trip.startDate"
 				:endDate="trip.endDate"
+				:inferredRange="tripRange(trip, trip.photos, trip.stops)"
 				:saving="savingDates"
 				@save="updateDates" />
 			<ImportPhotosDialog

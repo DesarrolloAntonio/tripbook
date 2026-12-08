@@ -4,15 +4,21 @@
 -->
 
 <script setup lang="ts">
+import type { TripRange } from '../models/trip.ts'
+
 import { computed, ref, watch } from 'vue'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
+import { useEscapeToClose } from '../composables/useEscapeToClose.ts'
 import { t } from '../l10n.ts'
+import { formatTripRange } from '../utils/formatTripDates.ts'
 
 const open = defineModel<boolean>('open', { required: true })
 
 const props = defineProps<{
 	startDate: string | null
 	endDate: string | null
+	/** Dates inferred automatically from photos/stops when no explicit dates are set. */
+	inferredRange?: TripRange | null
 	saving?: boolean
 }>()
 
@@ -20,10 +26,18 @@ const emit = defineEmits<{
 	save: [startDate: string | null, endDate: string | null]
 }>()
 
+useEscapeToClose(open)
+
 const start = ref('')
 const end = ref('')
 
 const invalidRange = computed(() => start.value !== '' && end.value !== '' && end.value < start.value)
+const automaticLabel = computed(() => {
+	if (props.startDate !== null || props.endDate !== null || props.inferredRange === null || props.inferredRange === undefined) {
+		return null
+	}
+	return formatTripRange(props.inferredRange)
+})
 
 const buttons = computed(() => {
 	const clear = props.startDate !== null || props.endDate !== null
@@ -69,6 +83,9 @@ function submit(): void {
 		:buttons="buttons"
 		@submit="submit">
 		<div class="trip-dates">
+			<p v-if="automaticLabel" class="trip-dates__hint">
+				{{ t('tripbook', 'Currently automatic from photos: {range}. Leave blank to keep automatic dates.', { range: automaticLabel }) }}
+			</p>
 			<div class="trip-dates__row">
 				<label class="trip-dates__field">
 					<span>{{ t('tripbook', 'Start date') }}</span>
@@ -113,6 +130,11 @@ function submit(): void {
 			background: var(--color-main-background);
 			color: var(--color-main-text);
 		}
+	}
+
+	&__hint {
+		margin: 0;
+		color: var(--color-text-maxcontrast);
 	}
 
 	&__error {

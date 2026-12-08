@@ -15,8 +15,9 @@ use OCP\IL10N;
 use PHPUnit\Framework\TestCase;
 
 final class TripSummaryTest extends TestCase {
-	private function summary(): TripSummary {
+	private function summary(string $lang = 'en'): TripSummary {
 		$l10n = $this->createStub(IL10N::class);
+		$l10n->method('getLanguageCode')->willReturn($lang);
 		$l10n->method('t')->willReturnCallback(static fn (string $text): string => $text);
 		$l10n->method('n')->willReturnCallback(static fn (string $one, string $many, int $count): string => str_replace('%n', (string)$count, $count === 1 ? $one : $many));
 		return new TripSummary($l10n);
@@ -57,19 +58,25 @@ final class TripSummaryTest extends TestCase {
 	}
 
 	public function testDateRangeCombinesTripDatesPhotoDatesAndStopDates(): void {
+		$summary = $this->summary('en');
+
 		$this->assertSame(
-			'2026-08-12 – 2026-08-15',
-			TripSummary::dateRange($this->trip(), [$this->photo('p1', '2026-08-12T09:00:00')], [$this->stop('2026-08-15')]),
+			'Aug 12 – Aug 15, 2026',
+			$summary->dateRange($this->trip(), [$this->photo('p1', '2026-08-12T09:00:00')], [$this->stop('2026-08-15')]),
 		);
 		$this->assertSame(
-			'2026-09-01',
-			TripSummary::dateRange($this->trip('2026-09-01', '2026-09-01'), []),
+			'Sep 1, 2026',
+			$summary->dateRange($this->trip('2026-09-01', '2026-09-01'), []),
 		);
 		$this->assertSame(
-			'2026-09-01 – 2026-09-04',
-			TripSummary::dateRange($this->trip('2026-09-01', null), [], [$this->stop('2026-09-04')]),
+			'Sep 1 – Sep 4, 2026',
+			$summary->dateRange($this->trip('2026-09-01', null), [], [$this->stop('2026-09-04')]),
 		);
-		$this->assertNull(TripSummary::dateRange($this->trip(), [], [$this->stop(null)]));
+		$this->assertSame(
+			'Dec 29, 2026 – Jan 3, 2027',
+			$summary->dateRange($this->trip('2026-12-29', '2027-01-03'), []),
+		);
+		$this->assertNull($summary->dateRange($this->trip(), [], [$this->stop(null)]));
 	}
 
 	public function testLineFormatsCountsAndPlannedFallback(): void {

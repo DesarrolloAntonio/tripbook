@@ -88,7 +88,7 @@ final class TripReferenceProviderTest extends TestCase {
 		$this->assertSame('Iceland Ring Road', $resolved->getTitle());
 		$this->assertSame(TripReferences::RICH_OBJECT_TYPE, $resolved->getRichObjectType());
 		$rich = $resolved->getRichObject();
-		$this->assertSame('2026-08-12 – 2026-08-19', $rich['dateRange']);
+		$this->assertSame('Aug 12 – Aug 19, 2026', $rich['dateRange']);
 		$this->assertSame(1, $rich['stopCount']);
 		$this->assertSame(1, $rich['photoCount']);
 		$this->assertFalse($rich['planned']);

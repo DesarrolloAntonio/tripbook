@@ -62,8 +62,12 @@ final class PlaceLinks {
 		return $this->urls->linkToRouteAbsolute(self::TRIP_ROUTE, ['tripId' => $tripId]);
 	}
 
-	public function tripPhotoPreview(string $photoId, int $size = 256): string {
-		return $this->urls->linkToRouteAbsolute(self::TRIP_PHOTO_PREVIEW_ROUTE, ['id' => $photoId, 'x' => $size, 'y' => $size]);
+	public function tripPhotoPreview(string $photoId, int $size = 256, bool $crop = false): string {
+		$params = ['id' => $photoId, 'x' => $size, 'y' => $size];
+		if ($crop) {
+			$params['crop'] = 1;
+		}
+		return $this->urls->linkToRouteAbsolute(self::TRIP_PHOTO_PREVIEW_ROUTE, $params);
 	}
 
 	public function newPlace(): string {

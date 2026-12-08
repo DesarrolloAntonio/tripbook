@@ -14,6 +14,7 @@ import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import LocationPicker from './LocationPicker.vue'
 import { listPlaces } from '../api/places.ts'
+import { useEscapeToClose } from '../composables/useEscapeToClose.ts'
 import { t } from '../l10n.ts'
 import { reportError } from '../reportError.ts'
 
@@ -27,6 +28,8 @@ const props = defineProps<{
 const emit = defineEmits<{
 	add: [fields: CreateStopFields]
 }>()
+
+useEscapeToClose(open)
 
 const MAX_NAME_LENGTH = 255
 const PLACE_LIMIT = 200

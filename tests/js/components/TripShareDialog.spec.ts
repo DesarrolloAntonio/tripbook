@@ -64,6 +64,11 @@ describe('TripShareDialog', () => {
 
 		buttonNamed('Stop sharing')?.click()
 		await flushPromises()
+		expect(deleteTripShare).not.toHaveBeenCalled()
+		expect(document.body.textContent).toContain('Revoke this public link?')
+
+		buttonNamed('Stop sharing')?.click()
+		await flushPromises()
 		expect(deleteTripShare).toHaveBeenCalledWith('t1')
 		expect(buttonNamed('Create public link')).toBeDefined()
 		wrapper.unmount()

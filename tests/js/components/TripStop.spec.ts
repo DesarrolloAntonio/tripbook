@@ -132,9 +132,16 @@ describe('TripStop', () => {
 		wrapper.unmount()
 	})
 
-	it('deletes a stop from its menu', async () => {
+	it('asks before deleting a stop from its menu', async () => {
 		const wrapper = mountStop(geysir)
 		await chooseInMenu(wrapper, 'Delete stop')
+		await flushPromises()
+
+		expect(document.body.textContent).toContain('Your photos stay in the trip.')
+		expect(wrapper.emitted('delete')).toBeUndefined()
+		const confirm = [...document.querySelectorAll('.modal-wrapper button')].find((button) => button.textContent?.trim() === 'Delete stop')
+		confirm?.click()
+		await flushPromises()
 
 		expect(wrapper.emitted('delete')).toEqual([[]])
 		wrapper.unmount()

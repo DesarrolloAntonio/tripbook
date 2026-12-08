@@ -4,7 +4,7 @@
 -->
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcRichText from '@nextcloud/vue/components/NcRichText'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
@@ -28,12 +28,17 @@ const emit = defineEmits<{
 
 const editing = ref(false)
 const draft = ref('')
+const form = ref<HTMLFormElement | null>(null)
 
 const hasText = computed(() => props.value !== null && props.value.trim() !== '')
 
-function edit(): void {
+async function edit(): Promise<void> {
 	draft.value = props.value ?? ''
 	editing.value = true
+	await nextTick()
+	const textarea = form.value?.querySelector<HTMLTextAreaElement>('textarea')
+	textarea?.scrollIntoView?.({ block: 'nearest' })
+	textarea?.focus()
 }
 
 function cancel(): void {
@@ -52,7 +57,12 @@ defineExpose({ edit })
 </script>
 
 <template>
-	<form v-if="editing" class="markdown-note__form" @submit.prevent="submit">
+	<form
+		v-if="editing"
+		ref="form"
+		class="markdown-note__form"
+		@submit.prevent="submit"
+		@keydown.esc="cancel">
 		<NcTextArea
 			v-model="draft"
 			:label="props.label"

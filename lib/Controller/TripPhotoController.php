@@ -98,6 +98,7 @@ final class TripPhotoController extends OCSController {
 	 * @param string $id Trip photo id
 	 * @param int<1, 2048> $x Maximum width
 	 * @param int<1, 2048> $y Maximum height
+	 * @param int<0, 1> $crop Crop to fill x by y (1) instead of keeping aspect ratio (0)
 	 * @return FileDisplayResponse<Http::STATUS_OK, array{Content-Type: string}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
 	 *
 	 * 200: The preview image
@@ -106,11 +107,11 @@ final class TripPhotoController extends OCSController {
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/trip-photos/{id}/preview')]
-	public function preview(string $id, int $x = 512, int $y = 512): FileDisplayResponse|DataResponse {
+	public function preview(string $id, int $x = 512, int $y = 512, int $crop = 0): FileDisplayResponse|DataResponse {
 		// NoCSRFRequired: the web UI shows the preview in an <img>, which cannot send the
 		// OCS-APIRequest header; this is a read-only GET of the user's own photo.
 		try {
-			$preview = $this->tripPhotos->preview($this->currentUser->id(), $id, $x, $y);
+			$preview = $this->tripPhotos->preview($this->currentUser->id(), $id, $x, $y, $crop === 1);
 		} catch (NotFound) {
 			return RestEntities::notFound();
 		}

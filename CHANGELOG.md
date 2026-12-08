@@ -63,6 +63,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Photos without an EXIF capture date (such as messaging-app or downloaded images) now stay undated
   instead of inheriting their file upload modification time as a fake capture timestamp
+- Public shared trips now preserve stop dates, visit order and map/GPX coordinates even when "Show photos"
+  is disabled, keep the shared footer in document flow, expose page title and Open Graph metadata, and
+  scroll cleanly on long trips
+- Printing trips now hides open action menus and resizes/refits the map to paper dimensions before printing
+- Overview map hover cards in `/trips` now load their styles reliably, embedded trip maps use cooperative
+  scroll gestures with generous marker padding and accessible labels, dashboard thumbnails crop to squares,
+  and external trip summaries format localized human-readable dates
 - Setting: how near a place must be to a stop to be suggested for it (300 m unless changed)
 - Trips read the date and the position of HEIC and AVIF photos too, which PHP's exif extension cannot open
 - API: `/trips`, `/stops` and `/trip-photos`, and the `trip`, `stop` and `tripPhoto` types in sync; capability `trips`

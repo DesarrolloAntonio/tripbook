@@ -8,7 +8,7 @@ import type { TripsMapEntry } from '../api/types.ts'
 import type { TripFilter } from '../models/tripsFilter.ts'
 
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
@@ -22,13 +22,14 @@ import TripCard from '../components/TripCard.vue'
 import TripsOverviewMap from '../components/TripsOverviewMap.vue'
 import { getTripsMap } from '../api/trips.ts'
 import { n, t } from '../l10n.ts'
-import { countByTripFilter, filterTrips } from '../models/tripsFilter.ts'
+import { countByTripFilter, filterTrips, sortTripsForDisplay } from '../models/tripsFilter.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { reportError } from '../reportError.ts'
 import { RouteName } from '../routeNames.ts'
 import { useSettingsStore } from '../stores/settings.ts'
 import { useTripsStore } from '../stores/trips.ts'
 
+const route = useRoute()
 const router = useRouter()
 const trips = useTripsStore()
 const { mapStyleUrl } = useSettingsStore().config
@@ -36,14 +37,22 @@ const { mapStyleUrl } = useSettingsStore().config
 const activeFilter = ref<TripFilter>('all')
 const search = ref('')
 const creating = ref(false)
-const viewMode = ref<'grid' | 'map'>('grid')
+const viewMode = ref<'grid' | 'map'>(route.query.view === 'map' ? 'map' : 'grid')
 const mapEntries = ref<TripsMapEntry[]>([])
 const mapLoaded = ref(false)
 const loadingMap = ref(false)
 
-const counts = computed(() => countByTripFilter(trips.items))
-const visibleTrips = computed(() => filterTrips(trips.items, activeFilter.value, search.value))
+const orderedTrips = computed(() => sortTripsForDisplay(trips.items))
+const counts = computed(() => countByTripFilter(orderedTrips.value))
+const visibleTrips = computed(() => filterTrips(orderedTrips.value, activeFilter.value, search.value))
 const isFiltered = computed(() => activeFilter.value !== 'all' || search.value.trim() !== '')
+const showSearch = computed(() => trips.items.length > 3 || search.value !== '')
+const subtitle = computed(() => {
+	if (!isFiltered.value) {
+		return n('tripbook', '%n trip', '%n trips', trips.items.length)
+	}
+	return t('tripbook', '{shown} of {total} trips', { shown: visibleTrips.value.length, total: trips.items.length })
+})
 
 const filterPills = computed<Array<{ id: TripFilter, label: string, count: number }>>(() => [
 	{ id: 'all', label: t('tripbook', 'All'), count: counts.value.all },
@@ -55,6 +64,9 @@ const filterPills = computed<Array<{ id: TripFilter, label: string, count: numbe
 onMounted(async () => {
 	try {
 		await trips.load()
+		if (viewMode.value === 'map') {
+			await loadOverviewMap()
+		}
 	} catch (error) {
 		reportError(t('tripbook', 'Could not load the trips'), error)
 	}
@@ -65,9 +77,8 @@ function resetFilters(): void {
 	search.value = ''
 }
 
-async function setViewMode(mode: 'grid' | 'map'): Promise<void> {
-	viewMode.value = mode
-	if (mode !== 'map' || mapLoaded.value || loadingMap.value) {
+async function loadOverviewMap(): Promise<void> {
+	if (mapLoaded.value || loadingMap.value) {
 		return
 	}
 	loadingMap.value = true
@@ -78,6 +89,20 @@ async function setViewMode(mode: 'grid' | 'map'): Promise<void> {
 		reportError(t('tripbook', 'Could not load the map'), error)
 	} finally {
 		loadingMap.value = false
+	}
+}
+
+async function setViewMode(mode: 'grid' | 'map'): Promise<void> {
+	viewMode.value = mode
+	const nextQuery = { ...route.query }
+	if (mode === 'map') {
+		nextQuery.view = 'map'
+	} else {
+		delete nextQuery.view
+	}
+	void router.replace({ query: nextQuery })
+	if (mode === 'map') {
+		await loadOverviewMap()
 	}
 }
 
@@ -93,7 +118,7 @@ function openTrip(tripId: string): void {
 				<div class="trips-view__title">
 					<h2>{{ t('tripbook', 'Trips') }}</h2>
 					<p v-if="trips.items.length > 0" class="trips-view__subtitle">
-						{{ n('tripbook', '%n trip', '%n trips', trips.items.length) }}
+						{{ subtitle }}
 					</p>
 				</div>
 				<div class="trips-view__header-actions">
@@ -146,7 +171,7 @@ function openTrip(tripId: string): void {
 				</div>
 
 				<NcTextField
-					v-if="trips.items.length > 3 || search !== ''"
+					v-if="showSearch"
 					class="trips-view__search"
 					:modelValue="search"
 					:label="t('tripbook', 'Search trips')"
@@ -177,7 +202,7 @@ function openTrip(tripId: string): void {
 			<NcEmptyContent
 				v-else-if="trips.loaded && visibleTrips.length === 0 && isFiltered"
 				:name="t('tripbook', 'No matching trips')"
-				:description="t('tripbook', 'Try another filter or clear your search')">
+				:description="showSearch ? t('tripbook', 'Try another filter or clear your search') : t('tripbook', 'Try another filter')">
 				<template #icon>
 					<TripIcon :size="48" />
 				</template>

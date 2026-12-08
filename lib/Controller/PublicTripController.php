@@ -74,12 +74,11 @@ final class PublicTripController extends Controller {
 			'mapStyleUrl' => $mapStyleUrl,
 		]);
 
-		$response = new PublicTemplateResponse(Application::APP_ID, 'public', []);
-		if ($trip === null) {
-			$response->setStatus(Http::STATUS_NOT_FOUND);
-		} else {
+		$status = $trip === null ? Http::STATUS_NOT_FOUND : Http::STATUS_OK;
+		$params = $trip === null ? [] : ['pageTitle' => $trip['name']];
+		$response = new PublicTemplateResponse(Application::APP_ID, 'public', $params, $status);
+		if ($trip !== null) {
 			$response->setHeaderTitle($trip['name']);
-			$response->setParams(['pageTitle' => $trip['name']]);
 			$this->addOpenGraphHeaders($trip);
 		}
 		$response->setContentSecurityPolicy($this->mapCsp->build());
