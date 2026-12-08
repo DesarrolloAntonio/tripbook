@@ -9,7 +9,7 @@ import type { GeoJSONSource, MapLayerMouseEvent, Map as MapLibreMap } from 'mapl
 import type { TripPhoto, TripRoute } from '../api/types.ts'
 import type { TripStop } from '../models/tripStops.ts'
 
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { n, t } from '../l10n.ts'
 import { logger } from '../logger.ts'
 import { photosWithoutPosition } from '../models/trip.ts'
@@ -77,8 +77,20 @@ watch(() => props.focusKey, () => {
 	}
 })
 
+function refitForPrint(): void {
+	if (map !== undefined && bounds.value !== null) {
+		map.resize()
+		map.fitBounds(bounds.value, { padding: { top: 64, right: 48, bottom: 40, left: 48 }, maxZoom: FIT_MAX_ZOOM, animate: false })
+	}
+}
+
+onMounted(() => {
+	window.addEventListener('beforeprint', refitForPrint)
+})
+
 onBeforeUnmount(() => {
 	destroyed = true
+	window.removeEventListener('beforeprint', refitForPrint)
 	map?.remove()
 })
 

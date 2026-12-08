@@ -310,6 +310,15 @@ function scrollToStop(stopId: string): void {
 <style scoped lang="scss">
 @use '../styles/timeline.scss';
 
+// Nextcloud fixes `body` to the viewport height; let the public trip page scroll naturally.
+:global(body#body-public:has(#tripbook-public)) {
+	position: static;
+	height: auto;
+	min-height: 100%;
+	overflow-y: auto;
+	background-attachment: fixed;
+}
+
 :global(#body-public #content.app-tripbook) {
 	position: static;
 	display: block;
