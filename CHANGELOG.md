@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-08
+
 ### Added
 
 - Trips from your photos: pick a Photos album or a folder and Tripbook builds the trip page,
@@ -19,8 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Stops: the photos of a trip are grouped into the stops where they were taken, each named after
   what is there (a sight, else the town). Rename a stop, merge it with the one before or after,
   start a new stop at a photo or move a photo to the neighbouring stop from the photo viewer
-- The map of a trip draws the route between its stops, along the roads where there are any, and
-  numbers the stops; clicking a number goes to the stop
+- The map of a trip draws the route between its stops, along the roads where there are any,
+  numbers the stops (clicking a number goes to the stop), and shows photo thumbnails on each spot
+  with the number of photos taken around it
 - The trip in figures under its name: days, distance, stops and photos
 - The days of a trip read as a timeline: the stops hang from a line down the day, and between two
   stops it tells how long and how far the way was
@@ -48,9 +51,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Rich link preview cards and Smart Picker entries for trip links pasted in Nextcloud Talk, Text, Notes and Deck
 - All-trips overview map (`Map` view toggle in `/trips`) showing every trip's stops and routes together
   with solid lines for documented trips, dashed lines for planned trips, hover previews and click-to-open navigation
-
 - Stops meet your places: a stop near one of your places asks whether you were there. Say yes and
-  the stop links to the place, which becomes visited; say no and it does not ask again
+  the stop links to the place, which becomes visited; say no and it does not ask again; configurable
+  matching distance setting (300 m by default)
 - Save a stop as a place: the place form opens with the name and the position of the stop, and the
   new place gets the first photo of the stop
 - A place tells the trips it was visited in, each a link to its trip
@@ -58,26 +61,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   recent trips, with covers, date ranges, stop/photo counts and direct links
 - Printable / Save-as-PDF itinerary view (`Print` action on trips and public shared trip pages)
   with dedicated print layout, automatic unfolding of collapsed days and preserved map rendering
-
-### Fixed
-
-- Photos without an EXIF capture date (such as messaging-app or downloaded images) now stay undated
-  instead of inheriting their file upload modification time as a fake capture timestamp
-- Public shared trips now preserve stop dates, visit order and map/GPX coordinates even when "Show photos"
-  is disabled, keep the shared footer in document flow, expose page title and Open Graph metadata, and
-  scroll cleanly on long trips
-- Printing trips now hides open action menus and resizes/refits the map to paper dimensions before printing
-- Overview map hover cards in `/trips` now load their styles reliably, embedded trip maps use cooperative
-  scroll gestures with generous marker padding and accessible labels, dashboard thumbnails crop to squares,
-  and external trip summaries format localized human-readable dates
-- App icons (`img/app.svg` and `img/app-dark.svg`) now start with an XML declaration and explicit dimensions
-  so Nextcloud Theming recognises them as SVGs and renders the Tripbook browser tab favicon
-- Setting: how near a place must be to a stop to be suggested for it (300 m unless changed)
-- Trips read the date and the position of HEIC and AVIF photos too, which PHP's exif extension cannot open
+- Trips read the date and the position of HEIC and AVIF photos too, which PHP's exif extension cannot open,
+  and the trip page explains when the server has no HEIC preview provider enabled
 - API: `/trips`, `/stops` and `/trip-photos`, and the `trip`, `stop` and `tripPhoto` types in sync; capability `trips`
 - Export and import of a user's data include their trips and the stops of those
-- The page of a trip tells when photos have no preview: that the server makes none of HEIC photos and how an administrator turns them on (README), or to look at the log when it should make them
-- The map of a trip shows the photos themselves: a thumbnail on each spot, with the number of photos taken around it
 
 ### Changed
 
@@ -88,6 +75,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   repository), as their usage policies ask
 
 ### Fixed
+
+- Photos without an EXIF capture date (such as messaging-app or downloaded images) now stay undated
+  instead of inheriting their file upload modification time as a fake capture timestamp
+- Public shared trips now preserve stop dates, visit order and map/GPX coordinates even when "Show photos"
+  is disabled, keep the shared footer in document flow, expose page title and Open Graph metadata, and
+  scroll cleanly on long trips
+- Copying a public trip link now works over plain HTTP by selecting the dialog's visible URL field,
+  and prompts with the platform keyboard shortcut (`⌘C` / `Ctrl+C`) if the browser refuses programmatic copy
+- Printing trips (via the Print button or browser print shortcut) now hides open action menus and
+  resizes/refits the map cleanly to paper dimensions without disturbing MapLibre classes
+- Overview map hover cards in `/trips` now load their styles reliably, embedded trip maps use cooperative
+  scroll gestures with generous marker padding and accessible labels, dashboard thumbnails crop to squares,
+  location search deduplicates cached and fresh results, and external trip summaries format localized human-readable dates
+- App icons (`img/app.svg` and `img/app-dark.svg`) now start with an XML declaration and explicit dimensions
+  so Nextcloud Theming recognises them as SVGs and renders the Tripbook browser tab favicon
 
 - Places that no road leads to from home (overseas, say) no longer stop the calculation of the
   other drive times, are no longer retried every day and no longer get the drive time to the
