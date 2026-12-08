@@ -9,7 +9,7 @@ import type { GeoJSONSource, MapLayerMouseEvent, Map as MapLibreMap } from 'mapl
 import type { TripPhoto, TripRoute } from '../api/types.ts'
 import type { TripStop } from '../models/tripStops.ts'
 
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { n, t } from '../l10n.ts'
 import { logger } from '../logger.ts'
 import { photosWithoutPosition } from '../models/trip.ts'
@@ -33,6 +33,8 @@ const props = defineProps<{
 	previewUrl?: (id: string, width: number, height: number) => string
 	/** Hides the owner-oriented "N photos without location" notice (e.g. on public shared trips). */
 	hideUnlocatedNotice?: boolean
+	/** Temporarily sizes the canvas to paper width before window.print(). */
+	printing?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -40,7 +42,8 @@ const emit = defineEmits<{
 	openStop: [stopId: string]
 }>()
 
-const FIT_PADDING = 40
+const FIT_PADDING = { top: 72, right: 56, bottom: 44, left: 56 }
+const PRINT_RENDER_TIMEOUT_MS = 250
 
 /** Photos taken in one spot would otherwise be fitted at the highest zoom. */
 const FIT_MAX_ZOOM = 14
@@ -79,12 +82,41 @@ watch(() => props.focusKey, () => {
 	}
 })
 
+watch(() => props.printing, async (isPrinting, wasPrinting) => {
+	if (wasPrinting && !isPrinting && map !== undefined && bounds.value !== null) {
+		await nextTick()
+		map.resize()
+		map.fitBounds(bounds.value, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, animate: false })
+	}
+})
+
 function refitForPrint(): void {
 	if (map !== undefined && bounds.value !== null) {
 		map.resize()
-		map.fitBounds(bounds.value, { padding: { top: 64, right: 48, bottom: 40, left: 48 }, maxZoom: FIT_MAX_ZOOM, animate: false })
+		map.fitBounds(bounds.value, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, animate: false })
 	}
 }
+
+/** Resizes and refits the map at print dimensions, waiting briefly for one rendered frame. */
+async function prepareForPrint(): Promise<void> {
+	if (map === undefined || bounds.value === null) {
+		return
+	}
+	await nextTick()
+	const currentMap = map
+	const rendered = new Promise<void>((resolve) => {
+		const timer = window.setTimeout(resolve, PRINT_RENDER_TIMEOUT_MS)
+		currentMap.once('render', () => {
+			window.clearTimeout(timer)
+			resolve()
+		})
+	})
+	currentMap.resize()
+	currentMap.fitBounds(bounds.value, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, animate: false })
+	await rendered
+}
+
+defineExpose({ prepareForPrint })
 
 onMounted(() => {
 	window.addEventListener('beforeprint', refitForPrint)
@@ -199,7 +231,11 @@ function setCursor(cursor: string): void {
 
 <template>
 	<div class="trip-map">
-		<div v-if="bounds" ref="container" class="trip-map__canvas" />
+		<div
+			v-if="bounds"
+			ref="container"
+			class="trip-map__canvas"
+			:class="{ 'trip-map__canvas--printing': props.printing }" />
 		<p v-if="!props.hideUnlocatedNotice && !bounds && unlocatedCount > 0" class="trip-map__unlocated">
 			{{ t('tripbook', 'None of the photos says where it was taken, so there is no map.') }}
 		</p>
@@ -215,6 +251,12 @@ function setCursor(cursor: string): void {
 		height: clamp(240px, 45vh, 480px);
 		border-radius: var(--border-radius-container);
 		overflow: hidden;
+
+		&--printing {
+			width: 680px;
+			max-width: 100%;
+			height: 320px;
+		}
 	}
 
 	// Created by MapLibre markers, outside the template. MapLibre positions them (absolute):

@@ -7,9 +7,9 @@ import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 
 /**
  * Tracks whether the page is being printed (via our Print button or the browser's Ctrl+P),
- * so collapsible sections like folded days can temporarily expand before the print snapshot.
+ * so collapsible sections expand and the map resizes to print dimensions before window.print().
  */
-export function usePrintMode() {
+export function usePrintMode(beforePrint?: () => Promise<void> | void) {
 	const printing = ref(false)
 
 	function onBeforePrint(): void {
@@ -34,6 +34,7 @@ export function usePrintMode() {
 		printing.value = true
 		await nextTick()
 		try {
+			await beforePrint?.()
 			window.print()
 		} finally {
 			printing.value = false

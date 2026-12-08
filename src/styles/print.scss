@@ -38,6 +38,7 @@
 	.app-navigation-toggle,
 	.app-sidebar,
 	#body-public > footer,
+	.v-popper__popper,
 	.trip-header__actions,
 	.public-trip__actions,
 	.trip-day-bar,
@@ -97,6 +98,8 @@
 	}
 
 	.trip-map__canvas {
+		width: 680px !important;
+		max-width: 100% !important;
 		height: 320px !important;
 		border: 1px solid #d4d4d4;
 	}

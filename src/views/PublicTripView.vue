@@ -45,7 +45,8 @@ const folded = ref<Set<string>>(new Set())
 const lightboxPhotoId = ref<string | null>(null)
 const coverMissing = ref(false)
 const dayRoutes = ref<Record<string, TripRoute>>({})
-const { printing, printTrip } = usePrintMode()
+const tripMap = ref<InstanceType<typeof TripMap> | null>(null)
+const { printing, printTrip } = usePrintMode(() => tripMap.value?.prepareForPrint?.())
 
 const adapted = computed(() => props.trip === null ? null : adaptPublicTrip(props.trip))
 const stops = computed(() => adapted.value === null ? [] : stopsOf(adapted.value.stops, adapted.value.photos))
@@ -214,12 +215,14 @@ function scrollToStop(stopId: string): void {
 
 			<TripMap
 				v-if="props.trip.showMap"
+				ref="tripMap"
 				:photos="props.trip.showPhotos ? shownMapPhotos : []"
 				:stops="shownStops"
 				:route="shownRoute"
 				:focusKey="activeDay"
 				:styleUrl="props.mapStyleUrl"
 				:previewUrl="previewUrl"
+				:printing="printing"
 				hideUnlocatedNotice
 				@open="openPhoto"
 				@openStop="scrollToStop" />

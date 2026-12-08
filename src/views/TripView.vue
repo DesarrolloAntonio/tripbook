@@ -66,6 +66,7 @@ const editingStop = ref<TripStop | null>(null)
 const showEditStop = ref(false)
 const savingStop = ref(false)
 const tripDays = ref<InstanceType<typeof TripDays> | null>(null)
+const tripMap = ref<InstanceType<typeof TripMap> | null>(null)
 const gpxInput = ref<HTMLInputElement | null>(null)
 
 const trip = computed(() => trips.current?.id === route.params.tripId ? trips.current : null)
@@ -74,7 +75,7 @@ const { renameStop, saveStopNote, updateStop, reorderStops, deleteStop, mergeSto
 const { importing, importingGpx, refreshing, addingStop, savingDates, setCover, hidePhoto, restorePhoto, addNewPhotos, importPhotos, refreshPhotoMetadata, importGpxFile, saveDates, saveNotes, saveDayNote, addStop } = useTripActions()
 const tripPlaces = useTripPlacesStore()
 const { createPlaceFromStop } = usePlaceNavigation()
-const { printing, printTrip } = usePrintMode()
+const { printing, printTrip } = usePrintMode(() => tripMap.value?.prepareForPrint?.())
 
 const hiddenPhotos = computed(() => trip.value?.photos.filter((photo) => photo.hidden) ?? [])
 
@@ -269,11 +270,13 @@ async function remove(): Promise<void> {
 				:selected="activeDay"
 				@select="selectDay" />
 			<TripMap
+				ref="tripMap"
 				:photos="shownMapPhotos"
 				:stops="shownStops"
 				:route="shownRoute"
 				:focusKey="activeDay"
 				:styleUrl="mapStyleUrl"
+				:printing="printing"
 				@open="openPhoto"
 				@openStop="scrollToStop" />
 			<NcNoteCard v-if="previewMissing" type="info">
