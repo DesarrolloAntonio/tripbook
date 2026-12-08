@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { APIRequestContext, Locator } from '@playwright/test'
+import type { APIRequestContext, Locator, Page } from '@playwright/test'
 
 import { expect, request, test } from '@playwright/test'
 import { Buffer } from 'node:buffer'
@@ -55,6 +55,22 @@ function horizontalCenters(elements: Locator): Promise<number[]> {
 		.map((element) => element.getBoundingClientRect())
 		.map((box) => Math.round(box.x + box.width / 2))
 		.sort((a, b) => a - b))
+}
+
+/** Stubs window.print() and records how many times it ran and how many stops were visible during it. */
+async function installPrintSpy(page: Page, stopSelector: string): Promise<void> {
+	await page.evaluate((selector) => {
+		const host = window as unknown as { __tripbookPrint?: { calls: number, stops: number } }
+		host.__tripbookPrint = { calls: 0, stops: 0 }
+		window.print = () => {
+			host.__tripbookPrint!.calls += 1
+			host.__tripbookPrint!.stops = document.querySelectorAll(selector).length
+		}
+	}, stopSelector)
+}
+
+function readPrintSpy(page: Page): Promise<{ calls: number, stops: number }> {
+	return page.evaluate(() => (window as unknown as { __tripbookPrint: { calls: number, stops: number } }).__tripbookPrint)
 }
 
 test.beforeAll(async ({ baseURL }) => {
@@ -281,6 +297,29 @@ test('a shared trip opens without login and respects visibility toggles and revo
 		expect(publicGpx.status()).toBe(200)
 		expect(await publicGpx.text()).toContain('<wpt')
 
+		// Public Print unfolds collapsed days while printing and hides action buttons under print media.
+		await anonPage.locator('.public-trip__day-toggle').first().click()
+		await expect(anonPage.locator('.public-trip__day').first().locator('.public-trip__stop')).toHaveCount(0)
+		await installPrintSpy(anonPage, '.public-trip__stop')
+		await anonPage.getByRole('button', { name: 'Print', exact: true }).click()
+		const publicPrintState = await readPrintSpy(anonPage)
+		expect(publicPrintState.calls).toBe(1)
+		expect(publicPrintState.stops).toBeGreaterThan(0)
+		await anonPage.locator('.public-trip__day-toggle').first().click()
+
+		await anonPage.emulateMedia({ media: 'print' })
+		await expect(anonPage.locator('.public-trip__actions')).toBeHidden()
+		await expect(anonPage.getByRole('heading', { level: 1, name: SHARED_TRIP_NAME })).toBeVisible()
+		await anonPage.emulateMedia({ media: 'screen' })
+
+		// Trips dashboard widget lists the user's trips via Nextcloud's Dashboard v2 API.
+		const dashboardResponse = await page.request.get('/ocs/v2.php/apps/dashboard/api/v2/widget-items?widgets[]=tripbook_trips', {
+			headers: { 'OCS-APIRequest': 'true', Accept: 'application/json' },
+		})
+		expect(dashboardResponse.status()).toBe(200)
+		const dashboardItems: Array<{ title: string, link: string, subtitle: string }> = (await dashboardResponse.json()).ocs.data.tripbook_trips.items
+		expect(dashboardItems.some((item) => item.title === SHARED_TRIP_NAME && item.link.endsWith(`/trip/${sharedTripId}`))).toBe(true)
+
 		// Owner GPX download works and the Trips overview gallery shows cover cards and filters.
 		const ownerGpx = await page.request.get(`/ocs/v2.php/apps/tripbook/api/v1/trips/${sharedTripId}/gpx`)
 		expect(ownerGpx.status()).toBe(200)
@@ -306,6 +345,24 @@ test('a shared trip opens without login and respects visibility toggles and revo
 
 		await sharedCard.getByRole('link', { name: SHARED_TRIP_NAME }).click()
 		await expect(page).toHaveURL(new RegExp(`/trip/${sharedTripId}$`))
+
+		// Owner Print action unfolds collapsed days while printing and hides chrome in print media.
+		await page.locator('.trip-days__toggle').first().click()
+		await expect(page.locator('.trip-days__day').first().locator('.trip-stop')).toHaveCount(0)
+		await installPrintSpy(page, '.trip-stop')
+		await page.getByRole('button', { name: 'Trip actions' }).click()
+		await page.getByRole('menuitem', { name: 'Print', exact: true }).click()
+		const ownerPrintState = await readPrintSpy(page)
+		expect(ownerPrintState.calls).toBe(1)
+		expect(ownerPrintState.stops).toBeGreaterThan(0)
+		await page.locator('.trip-days__toggle').first().click()
+
+		await page.emulateMedia({ media: 'print' })
+		await expect(page.locator('.trip-header__actions')).toBeHidden()
+		await expect(page.locator('#header')).toBeHidden()
+		await expect(page.getByRole('heading', { level: 2, name: SHARED_TRIP_NAME })).toBeVisible()
+		await page.emulateMedia({ media: 'screen' })
+
 		await page.getByRole('button', { name: 'Share trip' }).click()
 		await expect(shareDialog).toBeVisible()
 
