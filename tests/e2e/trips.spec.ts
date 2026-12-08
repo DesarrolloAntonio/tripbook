@@ -145,7 +145,7 @@ test('a trip from a folder shows its days, its stops, its map and its photos, an
 	await page.getByRole('button', { name: 'Save' }).click()
 	await expect(page.locator('.trip-stop h4')).toHaveText([STOP_NAME, SOUTHERN_NAME])
 
-	await page.getByRole('button', { name: 'Open photo' }).first().click()
+	await page.locator('.trip-days').getByRole('button', { name: 'Open photo' }).first().click()
 	const lightbox = page.getByRole('dialog')
 	await expect(lightbox.locator('img')).toBeVisible()
 	await expect(lightbox.getByRole('button', { name: 'Previous photo' })).toBeDisabled()

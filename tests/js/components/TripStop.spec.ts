@@ -139,7 +139,7 @@ describe('TripStop', () => {
 
 		expect(document.body.textContent).toContain('Your photos stay in the trip.')
 		expect(wrapper.emitted('delete')).toBeUndefined()
-		const confirm = [...document.querySelectorAll('.modal-wrapper button')].find((button) => button.textContent?.trim() === 'Delete stop')
+		const confirm = [...document.querySelectorAll<HTMLButtonElement>('.modal-wrapper button')].find((button) => button.textContent?.trim() === 'Delete stop')
 		confirm?.click()
 		await flushPromises()
 
