@@ -117,7 +117,7 @@ final class PublicTripProjectorTest extends TestCase {
 				'date' => '2026-08-12',
 				'latitude' => null,
 				'longitude' => null,
-				'position' => null,
+				'position' => 0,
 			],
 		], $projected['stops']);
 		$this->assertSame(['days' => 3, 'stops' => 1, 'photos' => 1, 'distanceM' => null], $projected['figures']);
@@ -144,5 +144,40 @@ final class PublicTripProjectorTest extends TestCase {
 		$this->assertSame('p-visible', $projected['coverPhotoId']);
 		$this->assertSame([], $projected['stops']);
 		$this->assertSame([], $projected['photos']);
+	}
+
+	public function testPhotoStopsKeepDerivedDatesCoordsAndOrderWhenPhotosHiddenAndManualStopsStayLocated(): void {
+		$trip = $this->trip();
+		$share = $this->share();
+		$share->showPhotos = false;
+		$share->showMap = true;
+		$share->showDays = true;
+		$share->showFigures = true;
+
+		// Photo-backed stop has null date/lat/lon/position in DB; manual stop has its own date/lat/lon and no photos.
+		$photo1 = $this->photo('p1', 's-photo', '2026-08-12T10:00:00', 47.8095, 13.0550);
+		$photo2 = $this->photo('p2', 's-photo', '2026-08-12T10:15:00', 47.8105, 13.0570);
+		$photoStop = $this->stop('s-photo', 'Salzburg');
+		$manualStop = $this->stop('s-manual', 'Munich', 48.1351, 11.5820, 'Final stop', '2026-08-14');
+
+		$clean = PublicTripProjector::sanitize([$photo1, $photo2], [$photoStop, $manualStop], [], null);
+		$positions = StopPositions::of($clean['photos'], null, $clean['stops'], []);
+		$route = ['distanceM' => 144_000, 'segments' => [], 'legs' => []];
+
+		$projected = PublicTripProjector::project($share, $trip, $clean['photos'], [$photo1, $photo2], $clean['stops'], [], $positions, $route);
+
+		$this->assertSame([], $projected['photos']);
+		$this->assertCount(2, $projected['stops']);
+		$this->assertSame('s-photo', $projected['stops'][0]['id']);
+		$this->assertSame('2026-08-12', $projected['stops'][0]['date']);
+		$this->assertEqualsWithDelta(47.81, (float)$projected['stops'][0]['latitude'], 0.0001);
+		$this->assertEqualsWithDelta(13.056, (float)$projected['stops'][0]['longitude'], 0.0001);
+		$this->assertSame(0, $projected['stops'][0]['position']);
+
+		$this->assertSame('s-manual', $projected['stops'][1]['id']);
+		$this->assertSame('2026-08-14', $projected['stops'][1]['date']);
+		$this->assertSame(48.1351, $projected['stops'][1]['latitude']);
+		$this->assertSame(11.5820, $projected['stops'][1]['longitude']);
+		$this->assertSame(0, $projected['stops'][1]['position']);
 	}
 }

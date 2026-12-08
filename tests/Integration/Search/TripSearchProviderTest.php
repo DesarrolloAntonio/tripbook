@@ -99,7 +99,7 @@ final class TripSearchProviderTest extends TestCase {
 		$this->assertSame('Ísland Ring Road', $byAccent['entries'][0]['title']);
 		$this->assertStringContainsString('/apps/tripbook/trip/' . $iceland, (string)$byAccent['entries'][0]['resourceUrl']);
 		$this->assertStringContainsString('/trip-photos/' . $photoId . '/preview', (string)$byAccent['entries'][0]['thumbnailUrl']);
-		$this->assertStringContainsString('2026-08-12 – 2026-08-19', (string)$byAccent['entries'][0]['subline']);
+		$this->assertStringContainsString('Aug 12 – Aug 19, 2026', (string)$byAccent['entries'][0]['subline']);
 
 		$byStop = $this->serialize($this->search('salzburg'));
 		$this->assertSame(['Alps Plan'], array_column($byStop['entries'], 'title'));

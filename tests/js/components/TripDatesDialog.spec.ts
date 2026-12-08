@@ -44,4 +44,18 @@ describe('TripDatesDialog', () => {
 		expect(wrapper.emitted('save')?.at(-1)).toEqual([null, null])
 		wrapper.unmount()
 	})
+
+	it('explains automatic photo dates when empty and closes on Escape', async () => {
+		const wrapper = mount(TripDatesDialog, {
+			props: { open: true, startDate: null, endDate: null, inferredRange: { start: '2026-07-10', end: '2026-07-13' } },
+			attachTo: document.body,
+		})
+		await flushPromises()
+
+		expect(document.body.textContent).toContain('Currently automatic from photos:')
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+		await flushPromises()
+		expect(wrapper.emitted('update:open')).toEqual([[false]])
+		wrapper.unmount()
+	})
 })

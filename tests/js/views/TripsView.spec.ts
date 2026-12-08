@@ -92,6 +92,7 @@ describe('TripsView', () => {
 		expect(plannedButton).toBeDefined()
 		await plannedButton!.trigger('click')
 		expect(wrapper.findAll('article.trip-card')).toHaveLength(1)
+		expect(wrapper.text()).toContain('1 of 2 trips')
 		expect(wrapper.text()).toContain('Japan')
 		expect(wrapper.text()).not.toContain('Iceland')
 
@@ -101,7 +102,7 @@ describe('TripsView', () => {
 		expect(wrapper.text()).toContain('Iceland')
 	})
 
-	it('switches to the overview map and loads mapped trips on demand', async () => {
+	it('switches to the overview map, persists view=map in the URL, and loads mapped trips on demand', async () => {
 		vi.mocked(api.listTrips).mockResolvedValue([aTripSummary({ id: 't1', name: 'Iceland', photoCount: 4 })])
 		vi.mocked(api.getTripsMap).mockResolvedValue([{ tripId: 't1', points: [{ lat: 64.3, lon: -20.1, name: 'Gullfoss' }] }])
 
@@ -114,5 +115,6 @@ describe('TripsView', () => {
 
 		expect(api.getTripsMap).toHaveBeenCalledTimes(1)
 		expect(wrapper.find('.trips-overview-map-stub').text()).toBe('1')
+		expect(wrapper.vm.$route.query.view).toBe('map')
 	})
 })

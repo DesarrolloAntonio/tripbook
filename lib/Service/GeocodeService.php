@@ -53,8 +53,30 @@ final class GeocodeService {
 		if ($results === null) {
 			throw new UpstreamFailed('The geocoding service is not available');
 		}
+		$results = self::deduplicate($results);
 		$this->cache->set($key, json_encode($results, JSON_THROW_ON_ERROR), self::TTL_SECONDS);
 		return $results;
+	}
+
+	/**
+	 * Drops duplicate results sharing the same normalized label (Nominatim often returns
+	 * multiple boundaries/nodes with an identical display_name).
+	 *
+	 * @param list<array{lat: float, lon: float, label: string}> $results
+	 * @return list<array{lat: float, lon: float, label: string}>
+	 */
+	private static function deduplicate(array $results): array {
+		$seen = [];
+		$unique = [];
+		foreach ($results as $item) {
+			$key = SearchText::normalize($item['label']);
+			if (isset($seen[$key])) {
+				continue;
+			}
+			$seen[$key] = true;
+			$unique[] = $item;
+		}
+		return $unique;
 	}
 
 	/**

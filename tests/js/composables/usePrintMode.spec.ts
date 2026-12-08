@@ -51,4 +51,27 @@ describe('usePrintMode', () => {
 		expect(wrapper.attributes('data-printing')).toBe('false')
 		wrapper.unmount()
 	})
+
+	it('awaits the optional beforePrint hook before calling window.print', async () => {
+		const order: string[] = []
+		const WithHook = defineComponent({
+			setup() {
+				return usePrintMode(async () => {
+					order.push('beforePrint')
+					await Promise.resolve()
+					order.push('beforePrintDone')
+				})
+			},
+			template: '<div />',
+		})
+		const wrapper = mount(WithHook)
+		vi.spyOn(window, 'print').mockImplementation(() => {
+			order.push('print')
+		})
+
+		await wrapper.vm.printTrip()
+
+		expect(order).toEqual(['beforePrint', 'beforePrintDone', 'print'])
+		wrapper.unmount()
+	})
 })

@@ -18,8 +18,10 @@ function numberOf(stop: TripStop, open: (stopId: string) => void): HTMLElement {
 	const element = document.createElement('button')
 	element.type = 'button'
 	element.className = STOP_MARKER_CLASS
+	const label = stopTitle(stop)
 	element.textContent = String(stop.number)
-	element.title = stopTitle(stop)
+	element.title = label
+	element.setAttribute('aria-label', `${stop.number}. ${label}`)
 	element.addEventListener('click', () => open(stop.stop.id))
 	return element
 }

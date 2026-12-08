@@ -7,7 +7,7 @@
 import type { PublicTrip, TripRoute } from '../api/types.ts'
 import type { StopDay, TripStop } from '../models/tripStops.ts'
 
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcRichText from '@nextcloud/vue/components/NcRichText'
@@ -45,7 +45,8 @@ const folded = ref<Set<string>>(new Set())
 const lightboxPhotoId = ref<string | null>(null)
 const coverMissing = ref(false)
 const dayRoutes = ref<Record<string, TripRoute>>({})
-const { printing, printTrip } = usePrintMode()
+const tripMap = ref<InstanceType<typeof TripMap> | null>(null)
+const { printing, printTrip } = usePrintMode(() => tripMap.value?.prepareForPrint?.())
 
 const adapted = computed(() => props.trip === null ? null : adaptPublicTrip(props.trip))
 const stops = computed(() => adapted.value === null ? [] : stopsOf(adapted.value.stops, adapted.value.photos))
@@ -72,6 +73,12 @@ const lightboxIndex = computed({
 	set: (index) => {
 		lightboxPhotoId.value = index === null ? null : shownBrowsed.value[index]?.id ?? null
 	},
+})
+
+onMounted(() => {
+	if (props.trip !== null) {
+		document.title = props.trip.name
+	}
 })
 
 watch([activeDay, shownStops], async ([day, dayStops]) => {
@@ -208,12 +215,15 @@ function scrollToStop(stopId: string): void {
 
 			<TripMap
 				v-if="props.trip.showMap"
+				ref="tripMap"
 				:photos="props.trip.showPhotos ? shownMapPhotos : []"
 				:stops="shownStops"
 				:route="shownRoute"
 				:focusKey="activeDay"
 				:styleUrl="props.mapStyleUrl"
 				:previewUrl="previewUrl"
+				:printing="printing"
+				hideUnlocatedNotice
 				@open="openPhoto"
 				@openStop="scrollToStop" />
 
@@ -300,9 +310,9 @@ function scrollToStop(stopId: string): void {
 				:previewUrl="previewUrl"
 				hideFileLink />
 
-			<footer class="public-trip__footer">
+			<div class="public-trip__footer" role="note">
 				{{ t('tripbook', 'Shared with Tripbook') }}
-			</footer>
+			</div>
 		</article>
 	</main>
 </template>

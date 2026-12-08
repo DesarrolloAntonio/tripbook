@@ -4,7 +4,7 @@
 -->
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
@@ -27,10 +27,13 @@ const emit = defineEmits<{
 
 const editing = ref(false)
 const draft = ref('')
+const form = ref<HTMLFormElement | null>(null)
 
-function start(): void {
+async function start(): Promise<void> {
 	draft.value = props.value
 	editing.value = true
+	await nextTick()
+	form.value?.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea')?.focus()
 }
 
 function save(): void {
@@ -42,6 +45,7 @@ function save(): void {
 <template>
 	<form
 		v-if="editing"
+		ref="form"
 		class="inline-editable-text"
 		@submit.prevent="save"
 		@keydown.esc="editing = false">

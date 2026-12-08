@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import { ref } from 'vue'
 import { geocode } from '../api/geocode.ts'
 import { t } from '../l10n.ts'
 import { reportError } from '../reportError.ts'
@@ -21,20 +22,26 @@ export function useGeocodeSearch(asYouType: boolean) {
 	const { results, pending, request, requestNow } = useDebouncedLookup(geocode, GEOCODE_DEBOUNCE_MS, (error) => {
 		reportError(t('tripbook', 'Could not search for the place'), error)
 	})
+	const hasSearched = ref(false)
 	let typed = ''
 
 	function type(query: string): void {
 		typed = query.trim()
+		hasSearched.value = false
 		if (asYouType) {
-			request(searchable(typed))
+			const normalized = searchable(typed)
+			hasSearched.value = normalized !== ''
+			request(normalized)
 		}
 	}
 
 	function submit(): void {
-		requestNow(searchable(typed))
+		const normalized = searchable(typed)
+		hasSearched.value = normalized !== ''
+		requestNow(normalized)
 	}
 
-	return { results, searching: pending, type, submit }
+	return { results, searching: pending, hasSearched, type, submit }
 }
 
 /** `query`, or '' (no search) for a letter or two. */

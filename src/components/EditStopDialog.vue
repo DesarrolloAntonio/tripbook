@@ -10,6 +10,7 @@ import type { LatLon } from '../utils/geo.ts'
 import { computed, ref, watch } from 'vue'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import LocationPicker from './LocationPicker.vue'
+import { useEscapeToClose } from '../composables/useEscapeToClose.ts'
 import { t } from '../l10n.ts'
 
 const open = defineModel<boolean>('open', { required: true })
@@ -24,6 +25,8 @@ const props = defineProps<{
 const emit = defineEmits<{
 	save: [stopId: string, fields: UpdateStopFields]
 }>()
+
+useEscapeToClose(open)
 
 const date = ref('')
 const latitude = ref<number | null>(null)

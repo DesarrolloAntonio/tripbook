@@ -12,9 +12,11 @@ use OCA\Tripbook\ConfigLexicon;
 use OCA\Tripbook\Exception\NotFound;
 use OCA\Tripbook\Service\GpxExporter;
 use OCA\Tripbook\Service\MapCsp;
+use OCA\Tripbook\Service\PublicTripProjector;
 use OCA\Tripbook\Service\PublicTripReader;
 use OCA\Tripbook\Service\ServiceUrl;
 use OCA\Tripbook\Service\StopPositions;
+use OCA\Tripbook\Service\TripSummary;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
@@ -24,19 +26,28 @@ use OCP\AppFramework\Http\Attribute\PublicPage;
 use OCP\AppFramework\Http\DataDownloadResponse;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\Http\FileDisplayResponse;
+use OCP\AppFramework\Http\Template\PublicTemplateResponse;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\IAppConfig;
 use OCP\IRequest;
+use OCP\IURLGenerator;
+use OCP\Util;
 
 /**
  * Unauthenticated public read-only view of a shared trip, its photo previews and its route.
+ *
+ * @psalm-import-type TripbookPublicTrip from PublicTripProjector
  *
  * @psalm-suppress UnusedClass routed by the framework (#[FrontpageRoute], #[Route])
  */
 #[OpenAPI(scope: OpenAPI::SCOPE_IGNORE)]
 final class PublicTripController extends Controller {
 	private const int MAX_PREVIEW_PX = 2048;
+	private const int OG_IMAGE_WIDTH = 1200;
+	private const int OG_IMAGE_HEIGHT = 630;
+	private const string SHOW_ROUTE = 'tripbook.publictrip.show';
+	private const string PHOTO_PREVIEW_ROUTE = 'tripbook.publictrip.photopreview';
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
@@ -45,6 +56,8 @@ final class PublicTripController extends Controller {
 		private readonly IInitialState $initialState,
 		private readonly IAppConfig $config,
 		private readonly MapCsp $mapCsp,
+		private readonly IURLGenerator $urls,
+		private readonly TripSummary $summary,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -61,9 +74,12 @@ final class PublicTripController extends Controller {
 			'mapStyleUrl' => $mapStyleUrl,
 		]);
 
-		$response = new TemplateResponse(Application::APP_ID, 'public', [], TemplateResponse::RENDER_AS_PUBLIC);
-		if ($trip === null) {
-			$response->setStatus(Http::STATUS_NOT_FOUND);
+		$status = $trip === null ? Http::STATUS_NOT_FOUND : Http::STATUS_OK;
+		$params = $trip === null ? [] : ['pageTitle' => $trip['name']];
+		$response = new PublicTemplateResponse(Application::APP_ID, 'public', $params, $status);
+		if ($trip !== null) {
+			$response->setHeaderTitle($trip['name']);
+			$this->addOpenGraphHeaders($trip);
 		}
 		$response->setContentSecurityPolicy($this->mapCsp->build());
 		return $response;
@@ -107,5 +123,53 @@ final class PublicTripController extends Controller {
 		return $exported === null
 			? new DataResponse(['error' => 'Not found'], Http::STATUS_NOT_FOUND)
 			: new DataDownloadResponse($exported['xml'], $exported['filename'], GpxExporter::CONTENT_TYPE);
+	}
+
+	/** @param TripbookPublicTrip $trip */
+	private function addOpenGraphHeaders(array $trip): void {
+		$url = $this->urls->linkToRouteAbsolute(self::SHOW_ROUTE, ['token' => $trip['token']]);
+		Util::addHeader('meta', ['property' => 'og:type', 'content' => 'website']);
+		Util::addHeader('meta', ['property' => 'og:title', 'content' => $trip['name']]);
+		Util::addHeader('meta', ['property' => 'og:url', 'content' => $url]);
+
+		$description = $this->openGraphDescription($trip);
+		if ($description !== '') {
+			Util::addHeader('meta', ['property' => 'og:description', 'content' => $description]);
+		}
+		if ($trip['showPhotos'] && $trip['coverPhotoId'] !== null) {
+			$imageUrl = $this->urls->linkToRouteAbsolute(self::PHOTO_PREVIEW_ROUTE, [
+				'token' => $trip['token'],
+				'photoId' => $trip['coverPhotoId'],
+				'x' => self::OG_IMAGE_WIDTH,
+				'y' => self::OG_IMAGE_HEIGHT,
+			]);
+			Util::addHeader('meta', ['property' => 'og:image', 'content' => $imageUrl]);
+		}
+	}
+
+	/** @param TripbookPublicTrip $trip */
+	private function openGraphDescription(array $trip): string {
+		$dates = [];
+		foreach ($trip['photos'] as $photo) {
+			if ($photo['takenAt'] !== null) {
+				$dates[] = substr($photo['takenAt'], 0, 10);
+			}
+		}
+		foreach ($trip['stops'] as $stop) {
+			if ($stop['date'] !== null) {
+				$dates[] = $stop['date'];
+			}
+		}
+		sort($dates);
+		$start = $trip['startDate'] ?? ($dates[0] ?? null);
+		$end = $trip['endDate'] ?? ($dates === [] ? null : $dates[count($dates) - 1]);
+		$dateRange = $this->summary->formatDateRange($start, $end);
+		$stopCount = $trip['showFigures'] && $trip['figures'] !== null
+			? $trip['figures']['stops']
+			: ($trip['showDays'] ? count($trip['stops']) : 0);
+		$photoCount = $trip['showPhotos']
+			? ($trip['showFigures'] && $trip['figures'] !== null ? $trip['figures']['photos'] : count($trip['photos']))
+			: 0;
+		return $this->summary->line($dateRange, $stopCount, $photoCount, false);
 	}
 }

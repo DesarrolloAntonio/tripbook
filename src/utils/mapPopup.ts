@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import '../styles/_map-popup.scss'
+
 /** What the hover card of a place tells. */
 export interface PopupPlace {
 	name: string

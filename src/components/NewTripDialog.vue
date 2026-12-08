@@ -19,6 +19,7 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import FolderIcon from 'vue-material-design-icons/FolderOutline.vue'
 import { albumFileIds, listAlbums } from '../api/albums.ts'
 import { MAX_IMPORT_FILES } from '../api/trips.ts'
+import { useEscapeToClose } from '../composables/useEscapeToClose.ts'
 import { n, t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { reportError } from '../reportError.ts'
@@ -30,6 +31,7 @@ import { pickFolder } from '../utils/pickFolder.ts'
 type SourceKind = 'album' | 'folder' | 'manual'
 
 const open = defineModel<boolean>('open', { required: true })
+useEscapeToClose(open)
 
 const MAX_NAME_LENGTH = 255
 

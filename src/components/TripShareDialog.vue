@@ -17,6 +17,7 @@ import OpenIcon from 'vue-material-design-icons/OpenInNew.vue'
 import RefreshIcon from 'vue-material-design-icons/Refresh.vue'
 import RevokeIcon from 'vue-material-design-icons/TrashCanOutline.vue'
 import { createTripShare, deleteTripShare, getTripShare, updateTripShare } from '../api/trips.ts'
+import { useEscapeToClose } from '../composables/useEscapeToClose.ts'
 import { t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { reportError } from '../reportError.ts'
@@ -27,10 +28,13 @@ const props = defineProps<{
 	tripId: string
 }>()
 
+useEscapeToClose(open)
+
 type ToggleKey = keyof Required<TripShareOptions>
 
 const loading = ref(true)
 const saving = ref(false)
+const confirmingRevoke = ref(false)
 const share = ref<TripShare | null>(null)
 const draft = reactive<Required<TripShareOptions>>({
 	showMap: true,
@@ -118,6 +122,7 @@ async function revokeLink(): Promise<void> {
 	try {
 		await deleteTripShare(props.tripId)
 		share.value = null
+		confirmingRevoke.value = false
 		showSuccess(t('tripbook', 'Public link revoked'))
 	} catch (error) {
 		reportError(t('tripbook', 'Could not revoke the public link'), error)
@@ -190,14 +195,30 @@ async function copyLink(): Promise<void> {
 						{{ item.label }}
 					</NcCheckboxRadioSwitch>
 				</fieldset>
-				<div v-if="share" class="trip-share__manage">
+				<div v-if="share && confirmingRevoke" class="trip-share__confirm-revoke">
+					<p class="trip-share__hint">
+						{{ t('tripbook', 'Revoke this public link? Anyone using it will lose access.') }}
+					</p>
+					<div class="trip-share__manage">
+						<NcButton variant="tertiary" :disabled="saving" @click="confirmingRevoke = false">
+							{{ t('tripbook', 'Cancel') }}
+						</NcButton>
+						<NcButton variant="error" :disabled="saving" @click="revokeLink">
+							<template #icon>
+								<RevokeIcon :size="ICON_SIZE" />
+							</template>
+							{{ t('tripbook', 'Stop sharing') }}
+						</NcButton>
+					</div>
+				</div>
+				<div v-else-if="share" class="trip-share__manage">
 					<NcButton variant="secondary" :disabled="saving" @click="regenerateLink">
 						<template #icon>
 							<RefreshIcon :size="ICON_SIZE" />
 						</template>
 						{{ t('tripbook', 'New link') }}
 					</NcButton>
-					<NcButton variant="error" :disabled="saving" @click="revokeLink">
+					<NcButton variant="error" :disabled="saving" @click="confirmingRevoke = true">
 						<template #icon>
 							<RevokeIcon :size="ICON_SIZE" />
 						</template>
@@ -245,6 +266,12 @@ async function copyLink(): Promise<void> {
 	}
 
 	&__options {
+		display: flex;
+		flex-direction: column;
+		gap: calc(var(--default-grid-baseline) * 2);
+	}
+
+	&__confirm-revoke {
 		display: flex;
 		flex-direction: column;
 		gap: calc(var(--default-grid-baseline) * 2);

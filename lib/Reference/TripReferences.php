@@ -50,7 +50,7 @@ final class TripReferences {
 		$url = $this->links->trip($trip->id);
 		$coverId = TripSummary::coverPhotoId($trip, $visiblePhotos);
 		$coverUrl = $coverId === null ? null : $this->links->tripPhotoPreview($coverId);
-		$dateRange = TripSummary::dateRange($trip, $visiblePhotos, $stops);
+		$dateRange = $this->summary->dateRange($trip, $visiblePhotos, $stops);
 		$stopCount = count($stops);
 		$photoCount = count($visiblePhotos);
 		$planned = $photoCount === 0;
