@@ -70,6 +70,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Overview map hover cards in `/trips` now load their styles reliably, embedded trip maps use cooperative
   scroll gestures with generous marker padding and accessible labels, dashboard thumbnails crop to squares,
   and external trip summaries format localized human-readable dates
+- App icons (`img/app.svg` and `img/app-dark.svg`) now start with an XML declaration and explicit dimensions
+  so Nextcloud Theming recognises them as SVGs and renders the Tripbook browser tab favicon
 - Setting: how near a place must be to a stop to be suggested for it (300 m unless changed)
 - Trips read the date and the position of HEIC and AVIF photos too, which PHP's exif extension cannot open
 - API: `/trips`, `/stops` and `/trip-photos`, and the `trip`, `stop` and `tripPhoto` types in sync; capability `trips`
