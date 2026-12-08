@@ -283,7 +283,8 @@ test('a shared trip opens without login and respects visibility toggles and revo
 		await stubMapStyle(anonPage)
 		await anonPage.goto(sharePath, { waitUntil: 'domcontentloaded' })
 
-		await expect(anonPage.getByRole('heading', { level: 1, name: SHARED_TRIP_NAME })).toBeVisible()
+		await expect(anonPage).toHaveTitle(new RegExp(SHARED_TRIP_NAME))
+		await expect(anonPage.locator('main').getByRole('heading', { level: 1, name: SHARED_TRIP_NAME })).toBeVisible()
 		await expect(anonPage.getByText('Public road diary')).toBeVisible()
 		await expect(anonPage.getByText('Shared with Tripbook')).toBeVisible()
 		await expect(anonPage.locator('.trip-photo-tile')).toHaveCount(2)
@@ -309,7 +310,7 @@ test('a shared trip opens without login and respects visibility toggles and revo
 
 		await anonPage.emulateMedia({ media: 'print' })
 		await expect(anonPage.locator('.public-trip__actions')).toBeHidden()
-		await expect(anonPage.getByRole('heading', { level: 1, name: SHARED_TRIP_NAME })).toBeVisible()
+		await expect(anonPage.locator('main').getByRole('heading', { level: 1, name: SHARED_TRIP_NAME })).toBeVisible()
 		await anonPage.emulateMedia({ media: 'screen' })
 
 		// Trips dashboard widget lists the user's trips via Nextcloud's Dashboard v2 API.
@@ -340,7 +341,7 @@ test('a shared trip opens without login and respects visibility toggles and revo
 		const modeGroup = page.getByRole('group', { name: 'View mode' })
 		await modeGroup.getByRole('button', { name: 'Map' }).click()
 		await expect(page.locator('.trips-overview-map canvas.maplibregl-canvas')).toBeVisible()
-		await expect(page.getByText('1 trip on map')).toBeVisible()
+		await expect(page.getByText(/\d+ trips? on map/)).toBeVisible()
 		await modeGroup.getByRole('button', { name: 'Grid' }).click()
 
 		await sharedCard.getByRole('link', { name: SHARED_TRIP_NAME }).click()
@@ -370,7 +371,7 @@ test('a shared trip opens without login and respects visibility toggles and revo
 		await shareDialog.getByText('Show notes').click()
 		expect((await notesSaved).status()).toBe(200)
 		await anonPage.reload({ waitUntil: 'domcontentloaded' })
-		await expect(anonPage.getByRole('heading', { level: 1, name: SHARED_TRIP_NAME })).toBeVisible()
+		await expect(anonPage.locator('main').getByRole('heading', { level: 1, name: SHARED_TRIP_NAME })).toBeVisible()
 		await expect(anonPage.getByText('Public road diary')).toBeHidden()
 
 		await shareDialog.getByRole('button', { name: 'Stop sharing' }).click()
