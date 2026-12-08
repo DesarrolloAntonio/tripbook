@@ -43,4 +43,16 @@ final class AppInfoTest extends TestCase {
 	public function testNavigationEntryOpensThePageRoute(): void {
 		$this->assertSame('tripbook.page.index', (string)$this->info()->navigations->navigation->route);
 	}
+
+	public function testAppIconsAreRecognisedAsSvgByNextcloudTheming(): void {
+		// Nextcloud's Theming IconBuilder detects SVGs via mime_content_type() or a leading "<svg"/"<?xml".
+		foreach (['app.svg', 'app-dark.svg'] as $icon) {
+			$path = __DIR__ . '/../../img/' . $icon;
+			$content = (string)file_get_contents($path);
+			$this->assertSame('image/svg+xml', mime_content_type($path), $icon);
+			$this->assertTrue(str_starts_with($content, '<?xml') || str_starts_with($content, '<svg'), $icon);
+			$this->assertStringContainsString('width="24"', $content, $icon);
+			$this->assertStringContainsString('height="24"', $content, $icon);
+		}
+	}
 }
