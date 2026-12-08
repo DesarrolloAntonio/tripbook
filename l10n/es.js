@@ -498,6 +498,7 @@ OC.L10N.register(
     "Press Enter to search" : "Pulsa Intro para buscar",
     "No results" : "Sin resultados",
     "{shown} of {total} trips" : "{shown} de {total} viajes",
-    "Try another filter" : "Prueba con otro filtro"
+    "Try another filter" : "Prueba con otro filtro",
+    "Press Ctrl+C to copy the selected link" : "Pulsa Ctrl+C para copiar el enlace seleccionado"
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

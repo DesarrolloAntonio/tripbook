@@ -27,6 +27,7 @@ const fake = vi.hoisted(() => ({
 		shown: FakeFeature[]
 		markers: HTMLElement[]
 		fitBounds: (bounds: unknown, options: unknown) => void
+		resize: () => void
 		easeTo: (options: unknown) => void
 	}>,
 	/** By cluster id: the zoom that splits the cluster and the photo ids in it. */
@@ -42,6 +43,7 @@ vi.mock('maplibre-gl', () => {
 		shown: FakeFeature[] = []
 		markers: HTMLElement[] = []
 		fitBounds = vi.fn()
+		resize = vi.fn()
 		easeTo = vi.fn()
 		constructor() {
 			fake.maps.push(this)
@@ -270,6 +272,20 @@ describe('TripMap', () => {
 
 			await wrapper.setProps({ photos: [photos[0]!], focusKey: '2026-08-12' })
 			await vi.waitFor(() => expect(fake.maps).toHaveLength(2))
+		})
+
+		it('preserves MapLibre classes on the canvas element when toggling print mode', async () => {
+			const { wrapper } = await loadedMap()
+			const canvas = wrapper.get('.trip-map__canvas').element
+			canvas.classList.add('maplibregl-map')
+
+			await wrapper.setProps({ printing: true })
+			expect(wrapper.get('.trip-map').classes()).toContain('trip-map--printing')
+			expect(canvas.classList.contains('maplibregl-map')).toBe(true)
+
+			await wrapper.setProps({ printing: false })
+			expect(wrapper.get('.trip-map').classes()).not.toContain('trip-map--printing')
+			expect(canvas.classList.contains('maplibregl-map')).toBe(true)
 		})
 	})
 })
