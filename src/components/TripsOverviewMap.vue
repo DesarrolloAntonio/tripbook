@@ -38,7 +38,7 @@ const POINTS_SOURCE = 'trips-overview-points'
 const SOLID_LINE_LAYER = 'trips-overview-lines-solid'
 const DASHED_LINE_LAYER = 'trips-overview-lines-dashed'
 const POINTS_LAYER = 'trips-overview-points-layer'
-const FIT_PADDING = 48
+const FIT_PADDING = 64
 const FIT_MAX_ZOOM = 11
 
 const container = ref<HTMLElement | null>(null)
@@ -98,11 +98,12 @@ async function createMap(element: HTMLElement): Promise<void> {
 		bounds: data.value.bounds ?? undefined,
 		fitBoundsOptions: { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM },
 		attributionControl: { compact: true },
+		cooperativeGestures: true,
 	})
 	instance.addControl(new maplibre.NavigationControl({ showCompass: false }), 'bottom-right')
 	instance.on('error', (event) => logger.warn('Trips overview map error', { error: event.error }))
 
-	const hoverPopup = new maplibre.Popup({ closeButton: false, closeOnClick: false, offset: 12 })
+	const hoverPopup = new maplibre.Popup({ className: 'map-popup', closeButton: false, closeOnClick: false, offset: 12 })
 
 	instance.on('load', () => {
 		if (destroyed || map !== instance) {

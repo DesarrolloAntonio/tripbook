@@ -50,6 +50,7 @@ const FIT_MAX_ZOOM = 14
 
 const container = ref<HTMLElement | null>(null)
 const bounds = computed(() => tripMapBounds(props.photos, props.stops))
+const boundsKey = computed(() => bounds.value === null ? '' : bounds.value.flat().join(','))
 const unlocatedCount = computed(() => photosWithoutPosition(props.photos))
 let map: MapLibreMap | undefined
 let showStops: ((stops: TripStop[]) => void) | undefined
@@ -76,7 +77,7 @@ watch(container, async (element) => {
 watch(() => props.photos, () => map?.getSource<GeoJSONSource>(PHOTOS_SOURCE)?.setData(photosToGeoJson(props.photos)))
 watch(() => props.route, () => map?.getSource<GeoJSONSource>(ROUTE_SOURCE)?.setData(routeToGeoJson(props.route)))
 watch(() => props.stops, () => showStops?.(props.stops))
-watch(() => props.focusKey, () => {
+watch([() => props.focusKey, boundsKey], () => {
 	if (map !== undefined && bounds.value !== null) {
 		map.fitBounds(bounds.value, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM })
 	}
@@ -137,6 +138,7 @@ async function createMap(element: HTMLElement): Promise<void> {
 	map = new maplibre.Map({
 		container: element,
 		style: props.styleUrl,
+		cooperativeGestures: true,
 		canvasContextAttributes: { preserveDrawingBuffer: true },
 	})
 	map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'top-right')

@@ -6,6 +6,7 @@
 import type * as MapLibre from 'maplibre-gl'
 
 import { tripPhotoPreviewUrl } from '../api/trips.ts'
+import { n, t } from '../l10n.ts'
 import { PHOTOS_SOURCE } from './tripMapData.ts'
 
 /** The class of a thumbnail; TripMap styles it. */
@@ -40,11 +41,14 @@ export function createThumbnails(maplibre: typeof MapLibre, map: MapLibre.Map, a
 		element.className = THUMBNAIL_CLASS
 		const clusterId: unknown = feature.properties.cluster_id
 		if (typeof clusterId === 'number') {
+			const count = Number(feature.properties.point_count)
+			element.setAttribute('aria-label', Number.isFinite(count) && count > 0 ? n('tripbook', '%n photo', '%n photos', count) : t('tripbook', 'Open photo'))
 			element.append(countBadge(String(feature.properties.point_count_abbreviated)))
 			element.addEventListener('click', () => actions.openCluster(clusterId, center))
 			void actions.photoOfCluster(clusterId).then((photoId) => photoId === undefined ? undefined : element.prepend(preview(photoId, element, makeUrl)))
 		} else {
 			const photoId = String(feature.properties.id)
+			element.setAttribute('aria-label', t('tripbook', 'Open photo'))
 			element.append(preview(photoId, element, makeUrl))
 			element.addEventListener('click', () => actions.openPhoto(photoId))
 		}
