@@ -31,6 +31,8 @@ const props = defineProps<{
 	/** Changing this key refits the map to the current photos (e.g. when filtering by day). */
 	focusKey?: string
 	previewUrl?: (id: string, width: number, height: number) => string
+	/** Hides the owner-oriented "N photos without location" notice (e.g. on public shared trips). */
+	hideUnlocatedNotice?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -198,10 +200,10 @@ function setCursor(cursor: string): void {
 <template>
 	<div class="trip-map">
 		<div v-if="bounds" ref="container" class="trip-map__canvas" />
-		<p v-if="!bounds && unlocatedCount > 0" class="trip-map__unlocated">
+		<p v-if="!props.hideUnlocatedNotice && !bounds && unlocatedCount > 0" class="trip-map__unlocated">
 			{{ t('tripbook', 'None of the photos says where it was taken, so there is no map.') }}
 		</p>
-		<p v-else-if="unlocatedCount > 0" class="trip-map__unlocated">
+		<p v-else-if="!props.hideUnlocatedNotice && unlocatedCount > 0" class="trip-map__unlocated">
 			{{ n('tripbook', '%n photo without location', '%n photos without location', unlocatedCount) }}
 		</p>
 	</div>

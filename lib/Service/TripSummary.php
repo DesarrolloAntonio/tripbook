@@ -84,6 +84,16 @@ final class TripSummary {
 		return $start ?? $end;
 	}
 
+	public function formatDateRange(?string $start, ?string $end): ?string {
+		if ($start === null && $end === null) {
+			return null;
+		}
+		if ($start !== null && $end !== null) {
+			return $start === $end ? $start : ($start . ' – ' . $end);
+		}
+		return $start ?? $end;
+	}
+
 	/** "2026-08-12 – 2026-08-19 · 4 stops · 28 photos", or "Planned" when bare. */
 	public function line(?string $dateRange, int $stopCount, int $photoCount, bool $planned): string {
 		$parts = [];

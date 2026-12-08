@@ -140,7 +140,7 @@ final class PublicTripProjector {
 			? self::serializePhotos($visiblePhotos, $share->showMap)
 			: [];
 		$publicStops = $includeContent
-			? self::serializeStops($stops, $allPhotos, $places, $share->showMap, $share->showNotes)
+			? self::serializeStops($stops, $visiblePhotos, $allPhotos, $places, $positions, $share->showMap, $share->showNotes)
 			: [];
 
 		return [
@@ -200,34 +200,97 @@ final class PublicTripProjector {
 
 	/**
 	 * @param list<Stop> $stops
+	 * @param list<TripPhoto> $visiblePhotos already sanitized (visible only, home stripped)
 	 * @param list<TripPhoto> $allPhotos
 	 * @param list<Place> $places
+	 * @param list<StopPosition> $positions home-sanitized located stop positions in visit order
 	 * @return list<TripbookPublicStop>
 	 */
-	private static function serializeStops(array $stops, array $allPhotos, array $places, bool $includeCoords, bool $includeNotes): array {
+	private static function serializeStops(
+		array $stops,
+		array $visiblePhotos,
+		array $allPhotos,
+		array $places,
+		array $positions,
+		bool $includeCoords,
+		bool $includeNotes,
+	): array {
 		$placesById = [];
 		foreach ($places as $place) {
 			$placesById[$place->id] = $place;
 		}
+		$positionsByStop = [];
+		foreach ($positions as $position) {
+			$positionsByStop[$position->stopId] = $position;
+		}
+		$earliestTakenByStop = [];
+		foreach ($visiblePhotos as $photo) {
+			if ($photo->stopId !== null && $photo->takenAt !== null) {
+				if (!isset($earliestTakenByStop[$photo->stopId]) || $photo->takenAt < $earliestTakenByStop[$photo->stopId]) {
+					$earliestTakenByStop[$photo->stopId] = $photo->takenAt;
+				}
+			}
+		}
 		[$visibleStopIds, $anyPhotoStopIds] = self::stopPhotoSets($allPhotos);
 
-		$result = [];
+		/** @var list<array{stop: Stop, place: ?Place, date: ?string, firstTaken: ?string, lat: ?float, lon: ?float}> $shown */
+		$shown = [];
 		foreach ($stops as $stop) {
 			if (!self::isShownStop($stop, $visibleStopIds, $anyPhotoStopIds)) {
 				continue;
 			}
 			$confirmedPlace = ($stop->match === Stop::MATCH_CONFIRMED && $stop->placeId !== null) ? ($placesById[$stop->placeId] ?? null) : null;
-			$lat = $stop->latitude ?? $confirmedPlace?->latitude;
-			$lon = $stop->longitude ?? $confirmedPlace?->longitude;
+			$firstTaken = $earliestTakenByStop[$stop->id] ?? null;
+			$date = $firstTaken !== null ? substr($firstTaken, 0, 10) : $stop->date;
+			$position = $positionsByStop[$stop->id] ?? null;
+			$lat = $position?->latitude ?? $stop->latitude ?? $confirmedPlace?->latitude;
+			$lon = $position?->longitude ?? $stop->longitude ?? $confirmedPlace?->longitude;
+			$shown[] = [
+				'stop' => $stop,
+				'place' => $confirmedPlace,
+				'date' => $date,
+				'firstTaken' => $firstTaken,
+				'lat' => $lat,
+				'lon' => $lon,
+			];
+		}
+
+		// Sort in canonical visit order so hidden photos never scramble days or stop numbering.
+		usort($shown, static fn (array $a, array $b): int => [
+			$a['date'] === null,
+			$a['date'],
+			$a['stop']->position === null,
+			$a['stop']->position,
+			$a['firstTaken'] === null,
+			$a['firstTaken'],
+			$a['stop']->id,
+		] <=> [
+			$b['date'] === null,
+			$b['date'],
+			$b['stop']->position === null,
+			$b['stop']->position,
+			$b['firstTaken'] === null,
+			$b['firstTaken'],
+			$b['stop']->id,
+		]);
+
+		/** @var array<string, int> $dayOrder */
+		$dayOrder = [];
+		$result = [];
+		foreach ($shown as $item) {
+			$stop = $item['stop'];
+			$dayKey = $item['date'] ?? '';
+			$order = $dayOrder[$dayKey] ?? 0;
+			$dayOrder[$dayKey] = $order + 1;
 			$result[] = [
 				'id' => $stop->id,
 				'name' => $stop->name,
-				'placeName' => $confirmedPlace?->name,
+				'placeName' => $item['place']?->name,
 				'note' => $includeNotes ? $stop->note : null,
-				'date' => $stop->date,
-				'latitude' => $includeCoords ? $lat : null,
-				'longitude' => $includeCoords ? $lon : null,
-				'position' => $stop->position,
+				'date' => $item['date'],
+				'latitude' => $includeCoords ? $item['lat'] : null,
+				'longitude' => $includeCoords ? $item['lon'] : null,
+				'position' => $stop->position ?? $order,
 			];
 		}
 		return $result;
