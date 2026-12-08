@@ -287,5 +287,24 @@ describe('TripMap', () => {
 			expect(wrapper.get('.trip-map').classes()).not.toContain('trip-map--printing')
 			expect(canvas.classList.contains('maplibregl-map')).toBe(true)
 		})
+
+		it('applies print class synchronously on beforeprint before resizing and removes it on afterprint', async () => {
+			const { wrapper, map } = await loadedMap()
+			const rootEl = wrapper.get('.trip-map').element
+			const hadPrintingAtResize: boolean[] = []
+			vi.mocked(map.resize).mockImplementation(() => {
+				hadPrintingAtResize.push(rootEl.classList.contains('trip-map--printing'))
+			})
+
+			window.dispatchEvent(new Event('beforeprint'))
+			expect(rootEl.classList.contains('trip-map--printing')).toBe(true)
+			expect(hadPrintingAtResize).toEqual([true])
+			expect(map.fitBounds).toHaveBeenCalledTimes(2)
+
+			window.dispatchEvent(new Event('afterprint'))
+			expect(rootEl.classList.contains('trip-map--printing')).toBe(false)
+			expect(hadPrintingAtResize).toEqual([true, false])
+			expect(map.fitBounds).toHaveBeenCalledTimes(3)
+		})
 	})
 })

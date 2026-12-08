@@ -48,6 +48,7 @@ const PRINT_RENDER_TIMEOUT_MS = 250
 /** Photos taken in one spot would otherwise be fitted at the highest zoom. */
 const FIT_MAX_ZOOM = 14
 
+const root = ref<HTMLElement | null>(null)
 const container = ref<HTMLElement | null>(null)
 const bounds = computed(() => tripMapBounds(props.photos, props.stops))
 const boundsKey = computed(() => bounds.value === null ? '' : bounds.value.flat().join(','))
@@ -92,6 +93,17 @@ watch(() => props.printing, async (isPrinting, wasPrinting) => {
 })
 
 function refitForPrint(): void {
+	// Apply print dimensions synchronously so browser shortcuts (Ctrl+P / Cmd+P)
+	// measure and refit the map before the browser snapshots the page.
+	root.value?.classList.add('trip-map--printing')
+	if (map !== undefined && bounds.value !== null) {
+		map.resize()
+		map.fitBounds(bounds.value, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, animate: false })
+	}
+}
+
+function restoreAfterPrint(): void {
+	root.value?.classList.remove('trip-map--printing')
 	if (map !== undefined && bounds.value !== null) {
 		map.resize()
 		map.fitBounds(bounds.value, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, animate: false })
@@ -121,11 +133,13 @@ defineExpose({ prepareForPrint })
 
 onMounted(() => {
 	window.addEventListener('beforeprint', refitForPrint)
+	window.addEventListener('afterprint', restoreAfterPrint)
 })
 
 onBeforeUnmount(() => {
 	destroyed = true
 	window.removeEventListener('beforeprint', refitForPrint)
+	window.removeEventListener('afterprint', restoreAfterPrint)
 	map?.remove()
 })
 
@@ -232,7 +246,7 @@ function setCursor(cursor: string): void {
 </script>
 
 <template>
-	<div class="trip-map" :class="{ 'trip-map--printing': props.printing }">
+	<div ref="root" class="trip-map" :class="{ 'trip-map--printing': props.printing }">
 		<div v-if="bounds" ref="container" class="trip-map__canvas" />
 		<p v-if="!props.hideUnlocatedNotice && !bounds && unlocatedCount > 0" class="trip-map__unlocated">
 			{{ t('tripbook', 'None of the photos says where it was taken, so there is no map.') }}

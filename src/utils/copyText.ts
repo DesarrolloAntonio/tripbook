@@ -3,6 +3,14 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+/** Returns true on macOS / iOS where the copy shortcut uses ⌘ instead of Ctrl. */
+export function isApplePlatform(): boolean {
+	const platform = (navigator as { userAgentData?: { platform?: string } }).userAgentData?.platform
+		?? navigator.platform
+		?? ''
+	return /mac|iphone|ipad|ipod/i.test(platform) || /mac os x|iphone|ipad|ipod/i.test(navigator.userAgent)
+}
+
 /**
  * Copies text to the clipboard. Uses the Clipboard API in secure contexts, and falls back to
  * selecting an existing visible input inside the current dialog (avoiding focus-trap loss)

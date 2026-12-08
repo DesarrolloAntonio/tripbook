@@ -3,7 +3,7 @@
     "info": {
         "title": "tripbook",
         "version": "0.0.1",
-        "description": "Your library of places to visit, with photos, maps and drive times",
+        "description": "Your travel library: places to visit and trips, with photos, maps and routes",
         "license": {
             "name": "AGPL-3.0-or-later"
         }

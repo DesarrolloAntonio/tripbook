@@ -21,7 +21,7 @@ import { useEscapeToClose } from '../composables/useEscapeToClose.ts'
 import { t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { reportError } from '../reportError.ts'
-import { copyToClipboard } from '../utils/copyText.ts'
+import { copyToClipboard, isApplePlatform } from '../utils/copyText.ts'
 
 const open = defineModel<boolean>('open', { required: true })
 
@@ -141,7 +141,9 @@ async function copyLink(): Promise<void> {
 	if (copied) {
 		showSuccess(t('tripbook', 'Link copied'))
 	} else {
-		showInfo(t('tripbook', 'Press Ctrl+C to copy the selected link'))
+		showInfo(isApplePlatform()
+			? t('tripbook', 'Press ⌘C to copy the selected link')
+			: t('tripbook', 'Press Ctrl+C to copy the selected link'))
 	}
 }
 </script>

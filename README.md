@@ -74,7 +74,7 @@ A place link pasted in Talk or Text shows as a card:
   rich link previews for place and trip links, and Smart Picker entries to find and
   insert them.
 - **Moving your data**: the Nextcloud *User migration* app exports and imports
-  your categories, collections, places, photo links and home point together with your
+  your categories, collections, places, trips, photo links and home point together with your
   files, so you can move to another Nextcloud server (import needs an account
   without Tripbook data; travel times are recalculated afterwards). An import
   links each photo to the file at the path its archive names, so import only
