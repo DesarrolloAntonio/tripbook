@@ -33,6 +33,8 @@ const props = defineProps<{
 	firstDate?: string | null
 	/** Markdown notes per day, keyed by YYYY-MM-DD. */
 	dayNotes?: Record<string, string> | null
+	/** Temporarily expands all folded days while printing / exporting to PDF. */
+	printAll?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -59,7 +61,7 @@ const stops = computed(() => props.days.flatMap((day) => day.stops))
 const originDate = computed(() => props.firstDate === undefined ? (props.days[0]?.date ?? null) : props.firstDate)
 
 function isFolded(day: StopDay): boolean {
-	return folded.value.has(dayKey(day.date))
+	return !props.printAll && folded.value.has(dayKey(day.date))
 }
 
 function toggleDay(day: StopDay): void {

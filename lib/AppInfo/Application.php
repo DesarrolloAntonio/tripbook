@@ -10,6 +10,7 @@ namespace OCA\Tripbook\AppInfo;
 use OCA\Tripbook\Capabilities;
 use OCA\Tripbook\ConfigLexicon;
 use OCA\Tripbook\Dashboard\PlannedPlacesWidget;
+use OCA\Tripbook\Dashboard\TripsWidget;
 use OCA\Tripbook\Listener\AutofillTaskListener;
 use OCA\Tripbook\Listener\RenderReferenceListener;
 use OCA\Tripbook\Listener\UserDeletedListener;
@@ -56,6 +57,7 @@ class Application extends App implements IBootstrap {
 		$context->registerConfigLexicon(ConfigLexicon::class);
 		$context->registerDeclarativeSettings(AdminSettings::class);
 		$context->registerDashboardWidget(PlannedPlacesWidget::class);
+		$context->registerDashboardWidget(TripsWidget::class);
 		$context->registerSearchProvider(PlaceSearchProvider::class);
 		$context->registerSearchProvider(TripSearchProvider::class);
 		$context->registerReferenceProvider(PlaceReferenceProvider::class);

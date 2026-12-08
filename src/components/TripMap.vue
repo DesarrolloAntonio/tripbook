@@ -9,7 +9,7 @@ import type { GeoJSONSource, MapLayerMouseEvent, Map as MapLibreMap } from 'mapl
 import type { TripPhoto, TripRoute } from '../api/types.ts'
 import type { TripStop } from '../models/tripStops.ts'
 
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { n, t } from '../l10n.ts'
 import { logger } from '../logger.ts'
 import { photosWithoutPosition } from '../models/trip.ts'
@@ -77,8 +77,20 @@ watch(() => props.focusKey, () => {
 	}
 })
 
+function refitForPrint(): void {
+	if (map !== undefined && bounds.value !== null) {
+		map.resize()
+		map.fitBounds(bounds.value, { padding: { top: 64, right: 48, bottom: 40, left: 48 }, maxZoom: FIT_MAX_ZOOM, animate: false })
+	}
+}
+
+onMounted(() => {
+	window.addEventListener('beforeprint', refitForPrint)
+})
+
 onBeforeUnmount(() => {
 	destroyed = true
+	window.removeEventListener('beforeprint', refitForPrint)
 	map?.remove()
 })
 
@@ -87,7 +99,12 @@ async function createMap(element: HTMLElement): Promise<void> {
 	if (destroyed || container.value !== element) {
 		return
 	}
-	map = new maplibre.Map({ container: element, style: props.styleUrl })
+	// Keep the WebGL drawing buffer so printing / Save as PDF renders the map instead of a blank box.
+	map = new maplibre.Map({
+		container: element,
+		style: props.styleUrl,
+		canvasContextAttributes: { preserveDrawingBuffer: true },
+	})
 	map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'top-right')
 	map.on('load', () => addTrip(maplibre))
 	map.on('error', ({ error }) => logger.error('Map error', { error }))

@@ -15,6 +15,7 @@ import TripIcon from 'vue-material-design-icons/BagSuitcaseOutline.vue'
 import OpenIcon from 'vue-material-design-icons/ChevronDown.vue'
 import FoldedIcon from 'vue-material-design-icons/ChevronRight.vue'
 import ExportIcon from 'vue-material-design-icons/DownloadOutline.vue'
+import PrintIcon from 'vue-material-design-icons/PrinterOutline.vue'
 import PhotoLightbox from '../components/PhotoLightbox.vue'
 import TripDayBar from '../components/TripDayBar.vue'
 import TripFigures from '../components/TripFigures.vue'
@@ -22,6 +23,7 @@ import TripLeg from '../components/TripLeg.vue'
 import TripMap from '../components/TripMap.vue'
 import TripPhotoGrid from '../components/TripPhotoGrid.vue'
 import { getPublicTripRoute, publicTripGpxUrl, publicTripPhotoPreviewUrl } from '../api/trips.ts'
+import { usePrintMode } from '../composables/usePrintMode.ts'
 import { n, t } from '../l10n.ts'
 import { adaptPublicTrip } from '../models/publicTrip.ts'
 import { tripRange } from '../models/trip.ts'
@@ -43,6 +45,7 @@ const folded = ref<Set<string>>(new Set())
 const lightboxPhotoId = ref<string | null>(null)
 const coverMissing = ref(false)
 const dayRoutes = ref<Record<string, TripRoute>>({})
+const { printing, printTrip } = usePrintMode()
 
 const adapted = computed(() => props.trip === null ? null : adaptPublicTrip(props.trip))
 const stops = computed(() => adapted.value === null ? [] : stopsOf(adapted.value.stops, adapted.value.photos))
@@ -104,7 +107,7 @@ function stopDetails(stop: TripStop): string | null {
 }
 
 function isFolded(day: StopDay): boolean {
-	return folded.value.has(dayKey(day.date))
+	return !printing.value && folded.value.has(dayKey(day.date))
 }
 
 function toggleDay(day: StopDay): void {
@@ -170,16 +173,24 @@ function scrollToStop(stopId: string): void {
 							{{ range }}
 						</p>
 					</div>
-					<NcButton
-						v-if="props.trip.showMap && stops.some((stop) => stop.position !== null)"
-						:href="publicTripGpxUrl(props.trip.token)"
-						download
-						variant="secondary">
-						<template #icon>
-							<ExportIcon :size="ICON_SIZE" />
-						</template>
-						{{ t('tripbook', 'Export GPX') }}
-					</NcButton>
+					<div class="public-trip__actions">
+						<NcButton
+							v-if="props.trip.showMap && stops.some((stop) => stop.position !== null)"
+							:href="publicTripGpxUrl(props.trip.token)"
+							download
+							variant="secondary">
+							<template #icon>
+								<ExportIcon :size="ICON_SIZE" />
+							</template>
+							{{ t('tripbook', 'Export GPX') }}
+						</NcButton>
+						<NcButton variant="tertiary" @click="printTrip">
+							<template #icon>
+								<PrintIcon :size="ICON_SIZE" />
+							</template>
+							{{ t('tripbook', 'Print') }}
+						</NcButton>
+					</div>
 				</div>
 			</header>
 
@@ -299,6 +310,15 @@ function scrollToStop(stopId: string): void {
 <style scoped lang="scss">
 @use '../styles/timeline.scss';
 
+// Nextcloud fixes `body` to the viewport height; let the public trip page scroll naturally.
+:global(body#body-public:has(#tripbook-public)) {
+	position: static;
+	height: auto;
+	min-height: 100%;
+	overflow-y: auto;
+	background-attachment: fixed;
+}
+
 :global(#body-public #content.app-tripbook) {
 	position: static;
 	display: block;
@@ -354,6 +374,14 @@ function scrollToStop(stopId: string): void {
 		align-items: flex-start;
 		justify-content: space-between;
 		gap: calc(var(--default-grid-baseline) * 2);
+	}
+
+	&__actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--default-grid-baseline);
+		flex-shrink: 0;
 	}
 
 	&__cover {

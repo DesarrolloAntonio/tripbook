@@ -59,7 +59,7 @@ A place link pasted in Talk or Text shows as a card:
   the trips it was visited in — or you can save any stop as a new place with its
   photo. Browse all your trips in the Trips overview gallery (`/trips`) with cover
   cards, an all-trips overview map, filters (Planned, With photos, Shared) and search, import or export trips as GPX 1.1
-  for OsmAnd, Organic Maps or Garmin, refresh photo EXIF metadata without losing stops or notes,
+  for OsmAnd, Organic Maps or Garmin, print or save a clean PDF itinerary summary, refresh photo EXIF metadata without losing stops or notes,
   and share any trip via a revocable public
   read-only link, choosing which sections to expose (map, figures, days, notes,
   photos); hidden photos and locations near your home are never shared. The photos stay
@@ -69,8 +69,8 @@ A place link pasted in Talk or Text shows as a card:
   and other clients. Both are OCS endpoints under
   `/ocs/v2.php/apps/tripbook/api/v1`; see [`docs/sync-protocol.md`](docs/sync-protocol.md)
   and [`openapi.json`](openapi.json).
-- **Nextcloud integrations**: your places and trips in the unified search; a "Places to
-  visit" dashboard widget with the planned places, their cover and drive time;
+- **Nextcloud integrations**: your places and trips in the unified search; "Places to
+  visit" and "Trips" dashboard widgets with covers, drive times, dates and counts;
   rich link previews for place and trip links, and Smart Picker entries to find and
   insert them.
 - **Moving your data**: the Nextcloud *User migration* app exports and imports

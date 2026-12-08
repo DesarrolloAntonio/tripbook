@@ -151,4 +151,20 @@ describe('TripDays', () => {
 		expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
 		wrapper.unmount()
 	})
+
+	it('temporarily expands folded days while printAll is true', async () => {
+		const photos = [aTripPhoto({ id: 'a', stopId: 's1', takenAt: '2026-08-12T10:00:00' })]
+		const wrapper = mount(TripDays, {
+			props: { days: daysWithStops(stopsOf([aStop({ id: 's1', name: 'Geysir' })], photos), photos), places: null, printAll: false },
+		})
+
+		await wrapper.get('.trip-days__toggle').trigger('click')
+		expect(wrapper.find('.trip-stop').exists()).toBe(false)
+
+		await wrapper.setProps({ printAll: true })
+		expect(wrapper.find('.trip-stop').exists()).toBe(true)
+
+		await wrapper.setProps({ printAll: false })
+		expect(wrapper.find('.trip-stop').exists()).toBe(false)
+	})
 })

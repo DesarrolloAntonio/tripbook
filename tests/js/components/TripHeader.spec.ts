@@ -93,4 +93,19 @@ describe('TripHeader', () => {
 		expect(wrapper.emitted('editDates')).toHaveLength(1)
 		wrapper.unmount()
 	})
+
+	it('offers Print in Trip actions and emits print when clicked', async () => {
+		const wrapper = mount(TripHeader, {
+			props: { trip: aTrip(), photos },
+			attachTo: '#content-vue',
+		})
+
+		await wrapper.get('button[aria-label="Trip actions"]').trigger('click')
+		await vi.waitFor(() => expect(buttonNamed('Print')).toBeDefined())
+		buttonNamed('Print')?.click()
+		await flushPromises()
+
+		expect(wrapper.emitted('print')).toHaveLength(1)
+		wrapper.unmount()
+	})
 })

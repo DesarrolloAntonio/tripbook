@@ -49,15 +49,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - All-trips overview map (`Map` view toggle in `/trips`) showing every trip's stops and routes together
   with solid lines for documented trips, dashed lines for planned trips, hover previews and click-to-open navigation
 
-### Fixed
-
-- Photos without an EXIF capture date (such as messaging-app or downloaded images) now stay undated
-  instead of inheriting their file upload modification time as a fake capture timestamp
 - Stops meet your places: a stop near one of your places asks whether you were there. Say yes and
   the stop links to the place, which becomes visited; say no and it does not ask again
 - Save a stop as a place: the place form opens with the name and the position of the stop, and the
   new place gets the first photo of the stop
 - A place tells the trips it was visited in, each a link to its trip
+- Trips dashboard widget ("Trips") showing upcoming and ongoing trips soonest first, followed by
+  recent trips, with covers, date ranges, stop/photo counts and direct links
+- Printable / Save-as-PDF itinerary view (`Print` action on trips and public shared trip pages)
+  with dedicated print layout, automatic unfolding of collapsed days and preserved map rendering
+
+### Fixed
+
+- Photos without an EXIF capture date (such as messaging-app or downloaded images) now stay undated
+  instead of inheriting their file upload modification time as a fake capture timestamp
 - Setting: how near a place must be to a stop to be suggested for it (300 m unless changed)
 - Trips read the date and the position of HEIC and AVIF photos too, which PHP's exif extension cannot open
 - API: `/trips`, `/stops` and `/trip-photos`, and the `trip`, `stop` and `tripPhoto` types in sync; capability `trips`
