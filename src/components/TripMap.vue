@@ -232,12 +232,8 @@ function setCursor(cursor: string): void {
 </script>
 
 <template>
-	<div class="trip-map">
-		<div
-			v-if="bounds"
-			ref="container"
-			class="trip-map__canvas"
-			:class="{ 'trip-map__canvas--printing': props.printing }" />
+	<div class="trip-map" :class="{ 'trip-map--printing': props.printing }">
+		<div v-if="bounds" ref="container" class="trip-map__canvas" />
 		<p v-if="!props.hideUnlocatedNotice && !bounds && unlocatedCount > 0" class="trip-map__unlocated">
 			{{ t('tripbook', 'None of the photos says where it was taken, so there is no map.') }}
 		</p>
@@ -250,15 +246,16 @@ function setCursor(cursor: string): void {
 <style scoped lang="scss">
 .trip-map {
 	&__canvas {
+		position: relative;
 		height: clamp(240px, 45vh, 480px);
 		border-radius: var(--border-radius-container);
 		overflow: hidden;
+	}
 
-		&--printing {
-			width: 680px;
-			max-width: 100%;
-			height: 320px;
-		}
+	&--printing &__canvas {
+		width: 680px;
+		max-width: 100%;
+		height: 320px;
 	}
 
 	// Created by MapLibre markers, outside the template. MapLibre positions them (absolute):

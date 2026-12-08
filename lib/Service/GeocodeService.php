@@ -45,7 +45,7 @@ final class GeocodeService {
 			/** @var list<array{lat: float, lon: float, label: string}>|null $decoded */
 			$decoded = json_decode($cached, true);
 			if (is_array($decoded)) {
-				return $decoded;
+				return self::deduplicate($decoded);
 			}
 		}
 

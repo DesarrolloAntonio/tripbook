@@ -73,6 +73,22 @@ final class GeocodeServiceTest extends TestCase {
 		$this->assertSame([30 * 24 * 3600], $this->ttls);
 	}
 
+	public function testDeduplicatesPreExistingCachedEntries(): void {
+		$http = $this->createMock(IClient::class);
+		$http->expects($this->never())->method('get');
+		$key = hash('sha256', "es\nmarienplatz");
+		$this->stored[$key] = json_encode([
+			['lat' => 48.1371, 'lon' => 11.5754, 'label' => 'Marienplatz, Munich'],
+			['lat' => 48.1376, 'lon' => 11.5761, 'label' => 'Marienplatz,  Munich'],
+		], JSON_THROW_ON_ERROR);
+		$service = $this->service($http);
+
+		$this->assertSame(
+			[['lat' => 48.1371, 'lon' => 11.5754, 'label' => 'Marienplatz, Munich']],
+			$service->search('Marienplatz', 'es'),
+		);
+	}
+
 	public function testFailureIsNotCached(): void {
 		$http = $this->createMock(IClient::class);
 		$http->expects($this->exactly(2))->method('get')->willThrowException(new \RuntimeException('down'));

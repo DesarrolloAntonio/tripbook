@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import type { TripShare, TripShareOptions } from '../api/types.ts'
 
-import { showSuccess } from '@nextcloud/dialogs'
+import { showInfo, showSuccess } from '@nextcloud/dialogs'
 import { computed, onMounted, reactive, ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
@@ -21,6 +21,7 @@ import { useEscapeToClose } from '../composables/useEscapeToClose.ts'
 import { t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { reportError } from '../reportError.ts'
+import { copyToClipboard } from '../utils/copyText.ts'
 
 const open = defineModel<boolean>('open', { required: true })
 
@@ -36,6 +37,7 @@ const loading = ref(true)
 const saving = ref(false)
 const confirmingRevoke = ref(false)
 const share = ref<TripShare | null>(null)
+const urlInput = ref<HTMLInputElement | null>(null)
 const draft = reactive<Required<TripShareOptions>>({
 	showMap: true,
 	showFigures: true,
@@ -135,11 +137,11 @@ async function copyLink(): Promise<void> {
 	if (share.value === null) {
 		return
 	}
-	try {
-		await navigator.clipboard.writeText(share.value.url)
+	const copied = await copyToClipboard(share.value.url, urlInput.value)
+	if (copied) {
 		showSuccess(t('tripbook', 'Link copied'))
-	} catch (error) {
-		reportError(t('tripbook', 'Could not copy the link'), error)
+	} else {
+		showInfo(t('tripbook', 'Press Ctrl+C to copy the selected link'))
 	}
 }
 </script>
@@ -157,6 +159,7 @@ async function copyLink(): Promise<void> {
 				</p>
 				<div v-if="share" class="trip-share__url-row">
 					<input
+						ref="urlInput"
 						class="trip-share__url"
 						type="text"
 						readonly
