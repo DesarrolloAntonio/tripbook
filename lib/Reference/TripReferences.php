@@ -8,14 +8,13 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Reference;
 
 use OCA\Tripbook\Db\StopRepository;
-use OCA\Tripbook\Db\Trip;
 use OCA\Tripbook\Db\TripPhoto;
 use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Service\PlaceLinks;
+use OCA\Tripbook\Service\TripSummary;
 use OCP\Collaboration\Reference\IReference;
 use OCP\Collaboration\Reference\Reference;
-use OCP\IL10N;
 
 /**
  * The preview of a trip for a link to it: plain fields (title, description, image) for clients
@@ -31,7 +30,7 @@ final class TripReferences {
 		private readonly StopRepository $stops,
 		private readonly TripPhotoRepository $photos,
 		private readonly PlaceLinks $links,
-		private readonly IL10N $l10n,
+		private readonly TripSummary $summary,
 	) {
 	}
 
@@ -49,16 +48,16 @@ final class TripReferences {
 		));
 
 		$url = $this->links->trip($trip->id);
-		$coverId = self::coverPhotoId($trip, $visiblePhotos);
+		$coverId = TripSummary::coverPhotoId($trip, $visiblePhotos);
 		$coverUrl = $coverId === null ? null : $this->links->tripPhotoPreview($coverId);
-		$dateRange = self::dateRange($trip, $visiblePhotos);
+		$dateRange = TripSummary::dateRange($trip, $visiblePhotos, $stops);
 		$stopCount = count($stops);
 		$photoCount = count($visiblePhotos);
 		$planned = $photoCount === 0;
 
 		$reference = new Reference($referenceText);
 		$reference->setTitle($trip->name);
-		$reference->setDescription($this->description($dateRange, $stopCount, $photoCount, $planned));
+		$reference->setDescription($this->summary->line($dateRange, $stopCount, $photoCount, $planned));
 		$reference->setImageUrl($coverUrl);
 		$reference->setUrl($url);
 		$reference->setRichObject(self::RICH_OBJECT_TYPE, [
@@ -71,66 +70,5 @@ final class TripReferences {
 			'url' => $url,
 		]);
 		return $reference;
-	}
-
-	/** @param list<TripPhoto> $visiblePhotos */
-	private static function coverPhotoId(Trip $trip, array $visiblePhotos): ?string {
-		if ($trip->coverPhotoId !== null) {
-			foreach ($visiblePhotos as $photo) {
-				if ($photo->id === $trip->coverPhotoId) {
-					return $trip->coverPhotoId;
-				}
-			}
-		}
-		$first = null;
-		foreach ($visiblePhotos as $photo) {
-			if ($first === null || self::isEarlier($photo, $first)) {
-				$first = $photo;
-			}
-		}
-		return $first?->id;
-	}
-
-	private static function isEarlier(TripPhoto $candidate, TripPhoto $current): bool {
-		if ($candidate->takenAt === $current->takenAt) {
-			return $candidate->id < $current->id;
-		}
-		if ($candidate->takenAt === null) {
-			return false;
-		}
-		return $current->takenAt === null || $candidate->takenAt < $current->takenAt;
-	}
-
-	/** @param list<TripPhoto> $visiblePhotos */
-	private static function dateRange(Trip $trip, array $visiblePhotos): ?string {
-		$dates = [];
-		foreach ($visiblePhotos as $photo) {
-			if ($photo->takenAt !== null) {
-				$dates[] = substr($photo->takenAt, 0, 10);
-			}
-		}
-		sort($dates);
-		$start = $trip->startDate ?? ($dates[0] ?? null);
-		$end = $trip->endDate ?? ($dates === [] ? null : $dates[count($dates) - 1]);
-		if ($start !== null && $end !== null) {
-			return $start === $end ? $start : ($start . ' – ' . $end);
-		}
-		return $start ?? $end;
-	}
-
-	private function description(?string $dateRange, int $stopCount, int $photoCount, bool $planned): string {
-		$parts = [];
-		if ($dateRange !== null) {
-			$parts[] = $dateRange;
-		}
-		if ($stopCount > 0) {
-			$parts[] = $this->l10n->n('%n stop', '%n stops', $stopCount);
-		}
-		if ($photoCount > 0) {
-			$parts[] = $this->l10n->n('%n photo', '%n photos', $photoCount);
-		} elseif ($planned && $parts === []) {
-			$parts[] = $this->l10n->t('Planned');
-		}
-		return implode(' · ', $parts);
 	}
 }

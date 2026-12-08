@@ -19,6 +19,8 @@ final class PlaceLinks {
 	private const string APP_ROUTE = 'tripbook.page.index';
 	/** The route of /place/{id}: the framework appends the `place` postfix to the app route. */
 	private const string PLACE_ROUTE = self::APP_ROUTE . 'place';
+	/** The route of /trips: the framework appends the `trips` postfix to the app route. */
+	private const string TRIPS_ROUTE = self::APP_ROUTE . 'trips';
 	/** The route of /trip/{tripId}: the framework appends the `trip` postfix to the app route. */
 	private const string TRIP_ROUTE = self::APP_ROUTE . 'trip';
 	private const string TRIP_PHOTO_PREVIEW_ROUTE = 'ocs.tripbook.tripphoto.preview';
@@ -50,6 +52,10 @@ final class PlaceLinks {
 
 	public function place(string $placeId): string {
 		return $this->urls->linkToRouteAbsolute(self::PLACE_ROUTE, ['id' => $placeId]);
+	}
+
+	public function trips(): string {
+		return $this->urls->linkToRouteAbsolute(self::TRIPS_ROUTE);
 	}
 
 	public function trip(string $tripId): string {
