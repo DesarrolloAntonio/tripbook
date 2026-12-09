@@ -6,8 +6,7 @@
 /*
  * Takes the screenshots of the README and App Store listing (docs/screenshots/) of a Nextcloud
  * whose Tripbook holds the demo data of scripts/seed-demo.php, at 1440 x 900: in the light theme,
- * and the places grid also in the dark one (Nextcloud's default theme follows the color scheme of
- * the browser).
+ * plus the trip photo timeline (trip-photos.png) in the dark theme.
  *
  *   node scripts/take-screenshots.ts [nextcloud-url]     (default http://localhost:8089)
  *
@@ -243,6 +242,42 @@ async function capturePublicTrip(browser: Browser, baseURL: string, sharePath: s
 	}
 }
 
+async function captureTripPhotos(browser: Browser, baseURL: string, tripId: string): Promise<void> {
+	const previous = (await occ('user:setting', USER, 'theming', 'enabled-themes').catch(() => '')).trim()
+	await occ('user:setting', USER, 'theming', 'enabled-themes', '["dark"]')
+	try {
+		const page = await openSession(browser, baseURL, 'dark')
+		try {
+			await open(page, `/trip/${tripId}`)
+			await page.getByRole('heading', { level: 2, name: FEATURED_TRIP_NAME }).waitFor()
+			await page.locator('.trip-photo-grid__more').first().waitFor()
+			// Scroll cleanly to Day 1 right below the sticky day bar so Day 1 (with its full row and
+			// "+N Show all" tile) and the start of Day 2 (with its photo row) fit without sliced text.
+			await page.evaluate(() => {
+				const scroller = document.querySelector<HTMLElement>('#app-content-vue')
+				const dayBar = document.querySelector<HTMLElement>('.trip-day-bar')
+				const firstDay = document.querySelector<HTMLElement>('.trip-days__day')
+				if (scroller !== null && firstDay !== null) {
+					const barHeight = dayBar?.getBoundingClientRect().height ?? 0
+					const offset = firstDay.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+					scroller.scrollTop = Math.max(0, scroller.scrollTop + offset - barHeight - 12)
+				}
+			})
+			await waitForVisibleImages(page)
+			await page.mouse.move(0, 0)
+			await capture(page, 'trip-photos')
+		} finally {
+			await page.close()
+		}
+	} finally {
+		if (previous === '') {
+			await occ('user:setting', USER, 'theming', 'enabled-themes', '--delete').catch(() => {})
+		} else {
+			await occ('user:setting', USER, 'theming', 'enabled-themes', previous).catch(() => {})
+		}
+	}
+}
+
 async function captureDashboard(page: Page): Promise<void> {
 	const previous = (await occ('user:setting', USER, 'dashboard', 'layout').catch(() => '')).trim()
 	await occ('user:setting', USER, 'dashboard', 'layout', DASHBOARD_WIDGETS)
@@ -313,8 +348,7 @@ async function main(): Promise<void> {
 			await captureForm(light)
 			await light.close()
 			await capturePublicTrip(browser, baseURL, demoTrip.sharePath)
-			const dark = await openSession(browser, baseURL, 'dark')
-			await captureGrid(dark, 'grid-dark')
+			await captureTripPhotos(browser, baseURL, demoTrip.id)
 		} finally {
 			await browser.close()
 		}

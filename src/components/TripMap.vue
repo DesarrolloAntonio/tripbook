@@ -262,6 +262,7 @@ function setCursor(cursor: string): void {
 .trip-map {
 	&__canvas {
 		position: relative;
+		isolation: isolate;
 		height: clamp(240px, 45vh, 480px);
 		border-radius: var(--border-radius-container);
 		overflow: hidden;
