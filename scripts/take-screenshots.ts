@@ -222,14 +222,14 @@ async function captureTrip(page: Page, tripId: string): Promise<void> {
 	await page.getByRole('heading', { level: 2, name: FEATURED_TRIP_NAME }).waitFor()
 	await page.locator('.trip-stop').first().waitFor()
 	await page.locator('canvas.maplibregl-canvas').first().waitFor()
-	// Scroll cleanly to the sticky day bar so no text is sliced above it, the entire map sits
-	// uncovered below it, and the Day 1 timeline (stops, notes and photos) fills the lower half.
+	// Keep the lower band of the cover under Nextcloud's sidebar toggle so the title, figures,
+	// notes, unobstructed day selector and full road map all fit cleanly in one 1440 x 900 frame.
 	await page.evaluate(() => {
 		const scroller = document.querySelector<HTMLElement>('#app-content-vue')
-		const dayBar = document.querySelector<HTMLElement>('.trip-day-bar')
-		if (scroller !== null && dayBar !== null) {
-			const offset = dayBar.getBoundingClientRect().top - scroller.getBoundingClientRect().top
-			scroller.scrollTop = Math.max(0, scroller.scrollTop + offset)
+		const cover = document.querySelector<HTMLElement>('.trip-header__cover')
+		if (scroller !== null && cover !== null) {
+			const coverBottom = cover.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top
+			scroller.scrollTop = Math.max(0, scroller.scrollTop + coverBottom - 100)
 		}
 	})
 	await waitForMap(page)
@@ -247,10 +247,9 @@ async function capturePublicTrip(browser: Browser, baseURL: string, sharePath: s
 		await page.goto(sharePath, { waitUntil: 'networkidle' })
 		await page.locator('main').getByRole('heading', { level: 1, name: FEATURED_TRIP_NAME }).waitFor()
 		await page.locator('canvas.maplibregl-canvas').first().waitFor()
-		// Scroll cleanly to the trip heading so the title, actions, notes and full map sit above Nextcloud's footer.
+		// Scroll cleanly past the cover to the trip heading so the title, actions, notes and full map sit above Nextcloud's footer.
 		await page.locator('main').getByRole('heading', { level: 1, name: FEATURED_TRIP_NAME }).evaluate((element) => {
-			const headerHeight = document.querySelector('#header, header')?.getBoundingClientRect().height ?? 0
-			const top = element.getBoundingClientRect().top + window.scrollY - headerHeight - 16
+			const top = element.getBoundingClientRect().top + window.scrollY - 8
 			window.scrollTo(0, Math.max(0, top))
 		})
 		await waitForMap(page)
