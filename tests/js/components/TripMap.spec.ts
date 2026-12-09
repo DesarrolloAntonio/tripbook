@@ -194,6 +194,28 @@ describe('TripMap', () => {
 
 			expect(map.markers[0]!.hidden).toBe(true)
 		})
+
+		it('syncs thumbnails on map idle so clusters rendered after fitBounds never stay without a thumbnail', async () => {
+			fake.clusters.set(9, { expansionZoom: 12, photoIds: ['c', 'd'] })
+			const wrapper = mountMap()
+			await vi.waitFor(() => expect(fake.maps).toHaveLength(1))
+			const map = fake.maps[0]!
+			map.handlers.get('load')?.({})
+			// Tiles were not ready during moveend right after fitBounds.
+			map.shown = []
+			map.handlers.get('moveend')?.({})
+			expect(map.markers).toHaveLength(0)
+
+			// Once tiles finish loading and MapLibre fires idle, the cluster thumbnail appears.
+			map.shown = [clusterFeature(9, 2)]
+			map.handlers.get('idle')?.({})
+			await flushPromises()
+
+			expect(map.markers).toHaveLength(1)
+			expect(map.markers[0]!.querySelector('.trip-map-thumbnail__count')?.textContent).toBe('2')
+			expect(map.markers[0]!.querySelector('img')?.src).toContain('/trip-photos/c/preview')
+			wrapper.unmount()
+		})
 	})
 
 	it('is left out when no photo has a position, saying how many lack one', async () => {

@@ -219,7 +219,7 @@ function addTrip(maplibre: typeof MapLibre): void {
 	const colors = readMapColors(getComputedStyle(container.value ?? document.body))
 	map.addSource(ROUTE_SOURCE, { type: 'geojson', data: routeToGeoJson(props.route) })
 	map.addSource(PHOTOS_SOURCE, { type: 'geojson', data: photosToGeoJson(props.photos), ...PHOTO_CLUSTER_OPTIONS })
-	for (const layer of [...routeLayers(colors), ...photoLayers(colors)]) {
+	for (const layer of [...routeLayers(colors), ...photoLayers()]) {
 		map.addLayer(layer)
 	}
 	showStops = createStopMarkers(maplibre, map, (stopId) => focusStop(stopId, false))
@@ -252,6 +252,7 @@ function showThumbnails(maplibre: typeof MapLibre, shownOn: MapLibreMap): void {
 		previewUrl: props.previewUrl,
 	})
 	shownOn.on('moveend', sync)
+	shownOn.on('idle', sync)
 	shownOn.on('sourcedata', (event) => {
 		if (event.sourceId === PHOTOS_SOURCE && event.isSourceLoaded) {
 			sync()

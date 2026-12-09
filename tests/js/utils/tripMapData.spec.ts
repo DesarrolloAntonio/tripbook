@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { photosBounds, photosToGeoJson } from '../../../src/utils/tripMapData.ts'
+import { PHOTO_CLUSTER_LAYER, PHOTO_POINT_LAYER, photoLayers, photosBounds, photosToGeoJson } from '../../../src/utils/tripMapData.ts'
 import { aTripPhoto } from '../fixtures.ts'
 
 const reykjavik = aTripPhoto({ id: 'a', latitude: 64.1355, longitude: -21.8954 })
@@ -28,5 +28,16 @@ describe('photosBounds', () => {
 
 	it('has no box without located photos', () => {
 		expect(photosBounds([unlocated, hidden])).toBeNull()
+	})
+})
+
+describe('photoLayers', () => {
+	it('styles fallback cluster and point circles in dark charcoal rather than stop-marker blue', () => {
+		const layers = photoLayers()
+		const cluster = layers.find((layer) => layer.id === PHOTO_CLUSTER_LAYER)
+		const point = layers.find((layer) => layer.id === PHOTO_POINT_LAYER)
+
+		expect(cluster).toMatchObject({ paint: { 'circle-color': '#1c1c1e', 'circle-stroke-color': '#ffffff' } })
+		expect(point).toMatchObject({ paint: { 'circle-color': '#1c1c1e', 'circle-stroke-color': '#ffffff' } })
 	})
 })
