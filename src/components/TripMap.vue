@@ -42,7 +42,7 @@ const emit = defineEmits<{
 	openStop: [stopId: string]
 }>()
 
-const FIT_PADDING = { top: 72, right: 56, bottom: 44, left: 56 }
+const FIT_PADDING = { top: 72, right: 56, bottom: 72, left: 56 }
 const PRINT_RENDER_TIMEOUT_MS = 250
 
 /** Photos taken in one spot would otherwise be fitted at the highest zoom. */
@@ -152,6 +152,7 @@ async function createMap(element: HTMLElement): Promise<void> {
 	map = new maplibre.Map({
 		container: element,
 		style: props.styleUrl,
+		attributionControl: { compact: true },
 		cooperativeGestures: true,
 		canvasContextAttributes: { preserveDrawingBuffer: true },
 	})

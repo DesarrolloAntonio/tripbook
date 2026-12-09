@@ -261,6 +261,7 @@ async function remove(): Promise<void> {
 				@change="onGpxSelected">
 			<TripFigures :figures="figures" />
 			<MarkdownNote
+				class="trip-view__notes"
 				:value="trip.notes"
 				:label="t('tripbook', 'Trip notes')"
 				:addLabel="t('tripbook', 'Add trip notes')"
@@ -376,12 +377,22 @@ async function remove(): Promise<void> {
 
 <style scoped lang="scss">
 .trip-view {
+	--trip-header-inset: calc(var(--default-clickable-area) + var(--default-grid-baseline) * 2);
+	--trip-day-bar-inset: var(--trip-header-inset);
 	display: flex;
 	flex-direction: column;
 	gap: calc(var(--default-grid-baseline) * 6);
 	max-width: 1200px;
 	margin: 0 auto;
 	padding: calc(var(--default-grid-baseline) * 4) calc(var(--default-grid-baseline) * 4) calc(var(--default-grid-baseline) * 10);
+
+	// Leaves room for Nextcloud's floating navigation toggle over the start of the content,
+	// keeping the title, figures, notes and sticky day bar aligned (also on coverless trips).
+	:deep(.trip-header__title),
+	:deep(.trip-figures),
+	&__notes {
+		padding-inline-start: var(--trip-header-inset);
+	}
 
 	&__loading {
 		margin-top: calc(var(--default-grid-baseline) * 10);

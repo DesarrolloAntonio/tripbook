@@ -200,40 +200,22 @@ async function captureTripsGalleryAndMap(page: Page): Promise<void> {
 	await capture(page, 'trips-map')
 }
 
-/** Gently pans the trip map upward without drag inertia so all 4 stop markers and thumbnails sit clear of the edges. */
-async function panTripMapUp(page: Page, pixels: number): Promise<void> {
-	const box = await page.locator('.trip-map canvas.maplibregl-canvas').first().boundingBox()
-	if (box === null) {
-		return
-	}
-	const cx = box.x + box.width / 2
-	const cy = box.y + box.height / 2
-	await page.mouse.move(cx, cy)
-	await page.mouse.down()
-	await page.mouse.move(cx, cy - pixels, { steps: 20 })
-	// Pause briefly before releasing so MapLibre does not apply drag inertia.
-	await page.waitForTimeout(300)
-	await page.mouse.up()
-	await page.waitForTimeout(1000)
-}
-
 async function captureTrip(page: Page, tripId: string): Promise<void> {
 	await open(page, `/trip/${tripId}`)
 	await page.getByRole('heading', { level: 2, name: FEATURED_TRIP_NAME }).waitFor()
 	await page.locator('.trip-stop').first().waitFor()
 	await page.locator('canvas.maplibregl-canvas').first().waitFor()
-	// Keep the lower band of the cover under Nextcloud's sidebar toggle so the title, figures,
-	// notes, unobstructed day selector and full road map all fit cleanly in one 1440 x 900 frame.
+	// Scroll cleanly to the trip title so the title, figures, notes, day bar, default-framed road
+	// map and Day 1 heading all appear cleanly with Nextcloud's navigation toggle in the left gutter.
 	await page.evaluate(() => {
 		const scroller = document.querySelector<HTMLElement>('#app-content-vue')
-		const cover = document.querySelector<HTMLElement>('.trip-header__cover')
-		if (scroller !== null && cover !== null) {
-			const coverBottom = cover.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top
-			scroller.scrollTop = Math.max(0, scroller.scrollTop + coverBottom - 100)
+		const title = document.querySelector<HTMLElement>('.trip-header__title')
+		if (scroller !== null && title !== null) {
+			const offset = title.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+			scroller.scrollTop = Math.max(0, scroller.scrollTop + offset - 12)
 		}
 	})
 	await waitForMap(page)
-	await panTripMapUp(page, 14)
 	await waitForVisibleImages(page)
 	await page.mouse.move(0, 0)
 	await capture(page, 'trip')
@@ -253,7 +235,6 @@ async function capturePublicTrip(browser: Browser, baseURL: string, sharePath: s
 			window.scrollTo(0, Math.max(0, top))
 		})
 		await waitForMap(page)
-		await panTripMapUp(page, 14)
 		await waitForVisibleImages(page)
 		await page.mouse.move(0, 0)
 		await capture(page, 'trip-public')

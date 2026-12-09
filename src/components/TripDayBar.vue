@@ -54,7 +54,8 @@ const firstDate = computed(() => props.days[0]?.date ?? null)
 	z-index: 2;
 	display: flex;
 	gap: calc(var(--default-grid-baseline) * 2);
-	padding: calc(var(--default-grid-baseline) * 2) 0;
+	padding-block: calc(var(--default-grid-baseline) * 2);
+	padding-inline: var(--trip-day-bar-inset, 0) 0;
 	overflow-x: auto;
 	border-bottom: 1px solid var(--color-border);
 	background: var(--color-main-background);
