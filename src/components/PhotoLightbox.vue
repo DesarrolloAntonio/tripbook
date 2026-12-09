@@ -9,7 +9,6 @@ import type { TripStop } from '../models/tripStops.ts'
 
 import { generateUrl } from '@nextcloud/router'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import NcButton from '@nextcloud/vue/components/NcButton'
 import NcModal from '@nextcloud/vue/components/NcModal'
 import CalendarIcon from 'vue-material-design-icons/CalendarClock.vue'
 import PreviousIcon from 'vue-material-design-icons/ChevronLeft.vue'
@@ -270,43 +269,44 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 							<OpenInNewIcon :size="ICON_SIZE" title="" aria-hidden="true" />
 						</a>
 					</div>
+					<div class="photo-lightbox__topbar-spacer" aria-hidden="true" />
 				</header>
 
 				<div
 					class="photo-lightbox__stage"
-					:class="{ 'photo-lightbox__stage--zoomed': zoomed }"
 					@touchstart.passive="onTouchStart"
 					@touchend.passive="onTouchEnd">
-					<img
-						class="photo-lightbox__image"
-						:class="{ 'photo-lightbox__image--zoomed': zoomed }"
-						:src="makeUrl(photo.id, PREVIEW_SIZE, PREVIEW_SIZE)"
-						alt=""
-						@click="onImageClick"
-						@dblclick="toggleZoom">
-
-					<NcButton
+					<button
 						v-if="hasMultiple"
+						type="button"
 						class="photo-lightbox__nav photo-lightbox__previous"
-						variant="tertiary"
 						:disabled="!hasPrevious"
+						:title="t('tripbook', 'Previous photo')"
 						:aria-label="t('tripbook', 'Previous photo')"
 						@click="previous">
-						<template #icon>
-							<PreviousIcon :size="ICON_SIZE * 2" />
-						</template>
-					</NcButton>
-					<NcButton
+						<PreviousIcon :size="40" title="" aria-hidden="true" />
+					</button>
+
+					<div class="photo-lightbox__frame" :class="{ 'photo-lightbox__frame--zoomed': zoomed }">
+						<img
+							class="photo-lightbox__image"
+							:class="{ 'photo-lightbox__image--zoomed': zoomed }"
+							:src="makeUrl(photo.id, PREVIEW_SIZE, PREVIEW_SIZE)"
+							alt=""
+							@click="onImageClick"
+							@dblclick="toggleZoom">
+					</div>
+
+					<button
 						v-if="hasMultiple"
+						type="button"
 						class="photo-lightbox__nav photo-lightbox__next"
-						variant="tertiary"
 						:disabled="!hasNext"
+						:title="t('tripbook', 'Next photo')"
 						:aria-label="t('tripbook', 'Next photo')"
 						@click="next">
-						<template #icon>
-							<NextIcon :size="ICON_SIZE * 2" />
-						</template>
-					</NcButton>
+						<NextIcon :size="40" title="" aria-hidden="true" />
+					</button>
 				</div>
 
 				<footer class="photo-lightbox__dock">
@@ -443,24 +443,26 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 	}
 
 	&__topbar {
-		position: absolute;
-		top: 0;
-		inset-inline: 0;
+		position: relative;
 		z-index: 4;
-		display: flex;
+		display: grid;
+		flex-shrink: 0;
+		grid-template-columns: 1fr auto 1fr;
 		align-items: center;
-		justify-content: space-between;
 		gap: calc(var(--default-grid-baseline) * 3);
-		// Leave room for NcModal's top-right close button.
-		padding: calc(var(--default-grid-baseline) * 3) 56px calc(var(--default-grid-baseline) * 5) calc(var(--default-grid-baseline) * 4);
-		background: linear-gradient(to bottom, rgb(0 0 0 / 75%), rgb(0 0 0 / 0%));
-		transition: opacity 0.2s ease, transform 0.2s ease;
+		min-height: 60px;
+		// Leave room on the right for NcModal's close button.
+		padding: calc(var(--default-grid-baseline) * 3) 64px calc(var(--default-grid-baseline) * 3) calc(var(--default-grid-baseline) * 4);
+		border-bottom: 1px solid rgb(255 255 255 / 8%);
+		background: rgb(16 17 22 / 94%);
+		transition: opacity 0.2s ease;
 	}
 
 	&__context {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
+		justify-self: start;
 		gap: calc(var(--default-grid-baseline) * 2);
 		min-width: 0;
 		font-size: var(--default-font-size);
@@ -512,27 +514,33 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 	&__toolbar {
 		display: flex;
 		align-items: center;
+		justify-self: center;
 		flex-shrink: 0;
-		gap: calc(var(--default-grid-baseline) * 1.5);
+		gap: calc(var(--default-grid-baseline) * 2);
+	}
+
+	&__topbar-spacer {
+		justify-self: end;
 	}
 
 	&__tool {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 38px;
-		height: 38px;
+		width: 40px;
+		height: 40px;
 		padding: 0;
-		border: 1px solid rgb(255 255 255 / 16%);
+		border: 1px solid rgb(255 255 255 / 24%);
 		border-radius: 50%;
-		background: rgb(24 25 29 / 68%);
+		background: rgb(255 255 255 / 12%);
 		color: #fff;
 		text-decoration: none;
 		cursor: pointer;
 		transition: background 0.15s ease, border-color 0.15s ease;
 
 		&:hover {
-			background: rgb(255 255 255 / 22%);
+			border-color: rgb(255 255 255 / 45%);
+			background: rgb(255 255 255 / 24%);
 		}
 
 		&--active {
@@ -547,9 +555,19 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 		display: flex;
 		flex: 1;
 		align-items: center;
-		justify-content: center;
+		gap: calc(var(--default-grid-baseline) * 3);
 		min-height: 0;
-		padding: calc(var(--default-grid-baseline) * 12) calc(var(--default-grid-baseline) * 4) calc(var(--default-grid-baseline) * 20);
+		padding: calc(var(--default-grid-baseline) * 3) calc(var(--default-grid-baseline) * 4);
+		overflow: hidden;
+	}
+
+	&__frame {
+		display: flex;
+		flex: 1;
+		align-items: center;
+		justify-content: center;
+		min-width: 0;
+		height: 100%;
 		overflow: hidden;
 
 		&--zoomed {
@@ -576,40 +594,50 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 	}
 
 	&__nav {
-		position: absolute;
-		top: 50%;
-		z-index: 3;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+		width: 56px;
+		height: 56px;
+		padding: 0;
+		border: 1.5px solid rgb(255 255 255 / 34%);
 		border-radius: 50%;
-		background: rgb(20 21 25 / 62%);
+		background: rgb(255 255 255 / 16%);
 		color: #fff;
-		transform: translateY(-50%);
-		transition: opacity 0.2s ease, background 0.15s ease;
+		box-shadow: 0 4px 14px rgb(0 0 0 / 45%);
+		cursor: pointer;
+		transition: opacity 0.2s ease, background 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
 
 		&:hover:not(:disabled) {
-			background: rgb(255 255 255 / 22%);
+			border-color: rgb(255 255 255 / 72%);
+			background: rgb(255 255 255 / 30%);
+			transform: scale(1.06);
+		}
+
+		&:focus-visible {
+			outline: 2px solid #fff;
+			outline-offset: 2px;
+		}
+
+		&:disabled {
+			opacity: 0.24;
+			cursor: default;
 		}
 	}
 
-	&__previous {
-		inset-inline-start: calc(var(--default-grid-baseline) * 3);
-	}
-
-	&__next {
-		inset-inline-end: calc(var(--default-grid-baseline) * 3);
-	}
-
 	&__dock {
-		position: absolute;
-		bottom: 0;
-		inset-inline: 0;
+		position: relative;
 		z-index: 4;
 		display: flex;
+		flex-shrink: 0;
 		flex-direction: column;
 		align-items: center;
 		gap: calc(var(--default-grid-baseline) * 2.5);
-		padding: calc(var(--default-grid-baseline) * 5) calc(var(--default-grid-baseline) * 4) calc(var(--default-grid-baseline) * 3);
-		background: linear-gradient(to top, rgb(0 0 0 / 82%), rgb(0 0 0 / 0%));
-		transition: opacity 0.2s ease, transform 0.2s ease;
+		padding: calc(var(--default-grid-baseline) * 2.5) calc(var(--default-grid-baseline) * 4) calc(var(--default-grid-baseline) * 3);
+		border-top: 1px solid rgb(255 255 255 / 8%);
+		background: rgb(16 17 22 / 94%);
+		transition: opacity 0.2s ease;
 	}
 
 	&__actions {
@@ -813,6 +841,25 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 
 @media (width <= 768px) {
 	.photo-lightbox {
+		&__topbar {
+			grid-template-columns: 1fr auto;
+			padding-inline: calc(var(--default-grid-baseline) * 3) 56px;
+		}
+
+		&__topbar-spacer {
+			display: none;
+		}
+
+		&__stage {
+			gap: calc(var(--default-grid-baseline) * 1.5);
+			padding: calc(var(--default-grid-baseline) * 2);
+		}
+
+		&__nav {
+			width: 44px;
+			height: 44px;
+		}
+
 		&__info {
 			position: absolute;
 			inset-inline: 0;
