@@ -14,10 +14,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Automatic walking routes on trip maps for consecutive stops within 2 km, using a configurable
-  OSRM walking service (`osrm_foot_url`, defaulting to `https://routing.openstreetmap.de/routed-foot`),
-  drawn with a dotted path and walking duration estimates on planned legs
+  OSRM walking service (`osrm_foot_url`, defaulting to `https://routing.openstreetmap.de/routed-foot`,
+  rate-limited to one request per second on the public server), drawn with a dotted path and
+  walking duration estimates on planned legs
 - Auto-fill the new trip title from the selected Photos album or folder name (without overwriting
   a name typed manually)
+- Added `multimedia` and `dashboard` categories alongside `organization` in `appinfo/info.xml`
+
+### Changed
+
+- Trip routes now follow located photos in chronological order (collapsing consecutive photos
+  within 50 m and respecting home-privacy sanitization on public links), while anchoring each
+  numbered stop marker on its first located photo and keeping inter-stop legs strictly between stops
+- Map photo cluster counters now use a dark badge with a camera icon so only numbered stop markers
+  appear as blue circles, and clicking a non-splittable cluster opens all of its photos in the
+  lightbox instead of only the first one
 
 ## [0.5.0] - 2026-12-08
 

@@ -44,6 +44,14 @@ final class AppInfoTest extends TestCase {
 		$this->assertSame('tripbook.page.index', (string)$this->info()->navigations->navigation->route);
 	}
 
+	public function testAppStoreCategoriesIncludeOrganizationMultimediaAndDashboard(): void {
+		$categories = [];
+		foreach ($this->info()->category as $category) {
+			$categories[] = (string)$category;
+		}
+		$this->assertSame(['organization', 'multimedia', 'dashboard'], $categories);
+	}
+
 	public function testAppIconsAreRecognisedAsSvgByNextcloudTheming(): void {
 		// Nextcloud's Theming IconBuilder detects SVGs via mime_content_type() or a leading "<svg"/"<?xml".
 		foreach (['app.svg', 'app-dark.svg'] as $icon) {

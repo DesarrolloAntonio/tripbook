@@ -170,8 +170,8 @@ final class PublicTripProjectorTest extends TestCase {
 		$this->assertCount(2, $projected['stops']);
 		$this->assertSame('s-photo', $projected['stops'][0]['id']);
 		$this->assertSame('2026-08-12', $projected['stops'][0]['date']);
-		$this->assertEqualsWithDelta(47.81, (float)$projected['stops'][0]['latitude'], 0.0001);
-		$this->assertEqualsWithDelta(13.056, (float)$projected['stops'][0]['longitude'], 0.0001);
+		$this->assertEqualsWithDelta(47.8095, (float)$projected['stops'][0]['latitude'], 0.0001);
+		$this->assertEqualsWithDelta(13.0550, (float)$projected['stops'][0]['longitude'], 0.0001);
 		$this->assertSame(0, $projected['stops'][0]['position']);
 
 		$this->assertSame('s-manual', $projected['stops'][1]['id']);
@@ -179,5 +179,21 @@ final class PublicTripProjectorTest extends TestCase {
 		$this->assertSame(48.1351, $projected['stops'][1]['latitude']);
 		$this->assertSame(11.5820, $projected['stops'][1]['longitude']);
 		$this->assertSame(0, $projected['stops'][1]['position']);
+	}
+
+	public function testStripsHomeNearWaypointsFromPublicStopPositionsEvenWhenPhotosAreHidden(): void {
+		$home = [40.4168, -3.7038];
+		$nearHome = $this->photo('p-home', 's1', '2026-08-12T09:00:00', 40.4170, -3.7040);
+		$away1 = $this->photo('p-away-1', 's1', '2026-08-12T10:00:00', 40.4500, -3.6900);
+		$away2 = $this->photo('p-away-2', 's1', '2026-08-12T10:30:00', 40.4600, -3.6800);
+		$hiddenAway = $this->photo('p-hidden', 's1', '2026-08-12T10:15:00', 40.4550, -3.6850, hidden: true);
+
+		$clean = PublicTripProjector::sanitize([$nearHome, $away1, $hiddenAway, $away2], [$this->stop('s1', 'Walk')], [], $home);
+		$positions = StopPositions::of($clean['photos'], null, $clean['stops'], []);
+
+		$this->assertCount(1, $positions);
+		$this->assertSame(40.4500, $positions[0]->latitude);
+		$this->assertSame(-3.6900, $positions[0]->longitude);
+		$this->assertSame([[40.4500, -3.6900], [40.4600, -3.6800]], $positions[0]->waypoints);
 	}
 }

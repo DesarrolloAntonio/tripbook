@@ -39,6 +39,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
 	open: [photoId: string]
+	openCluster: [photoIds: string[]]
 	openStop: [stopId: string]
 }>()
 
@@ -217,7 +218,7 @@ async function openClusterUnder(event: MapLayerMouseEvent): Promise<void> {
 	}
 }
 
-/** Zooms until the cluster splits; photos taken in one spot never do, so the first of them opens. */
+/** Zooms until the cluster splits; photos taken in one spot never do, so all of them open in the lightbox. */
 async function openCluster(clusterId: number, center: [number, number]): Promise<void> {
 	const zoom = await map?.getSource<GeoJSONSource>(PHOTOS_SOURCE)?.getClusterExpansionZoom(clusterId)
 	if (zoom === undefined) {
@@ -227,9 +228,11 @@ async function openCluster(clusterId: number, center: [number, number]): Promise
 		map?.easeTo({ center, zoom })
 		return
 	}
-	const photoId = await firstPhotoOf(clusterId)
-	if (photoId !== undefined) {
-		emit('open', photoId)
+	const photoIds = await photosOfCluster(clusterId)
+	if (photoIds.length === 1) {
+		emit('open', photoIds[0]!)
+	} else if (photoIds.length > 1) {
+		emit('openCluster', photoIds)
 	}
 }
 
@@ -237,6 +240,13 @@ async function firstPhotoOf(clusterId: number): Promise<string | undefined> {
 	const [first] = await map?.getSource<GeoJSONSource>(PHOTOS_SOURCE)?.getClusterLeaves(clusterId, 1, 0) ?? []
 	const id: unknown = first?.properties?.id
 	return typeof id === 'string' ? id : undefined
+}
+
+async function photosOfCluster(clusterId: number): Promise<string[]> {
+	const leaves = await map?.getSource<GeoJSONSource>(PHOTOS_SOURCE)?.getClusterLeaves(clusterId, Infinity, 0) ?? []
+	return leaves
+		.map((leaf) => leaf.properties?.id)
+		.filter((id): id is string => typeof id === 'string')
 }
 
 function setCursor(cursor: string): void {
@@ -319,13 +329,23 @@ function setCursor(cursor: string): void {
 		position: absolute;
 		top: calc(var(--default-grid-baseline) * -2);
 		inset-inline-end: calc(var(--default-grid-baseline) * -2);
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
 		min-width: calc(var(--default-grid-baseline) * 5);
-		padding: 0 var(--default-grid-baseline);
+		padding: 0 5px;
+		border: 1px solid rgb(255 255 255 / 25%);
 		border-radius: var(--border-radius-pill);
-		background: var(--color-primary-element);
-		color: var(--color-primary-element-text);
+		background: rgb(28 28 30 / 88%);
+		color: #fff;
+		box-shadow: 0 1px 3px rgb(0 0 0 / 35%);
 		font-size: var(--font-size-small);
+		font-weight: 600;
 		line-height: calc(var(--default-grid-baseline) * 5);
+	}
+
+	:deep(.trip-map-thumbnail__count-icon) {
+		flex-shrink: 0;
 	}
 
 	&__unlocated {

@@ -27,7 +27,7 @@ import { usePrintMode } from '../composables/usePrintMode.ts'
 import { n, t } from '../l10n.ts'
 import { adaptPublicTrip } from '../models/publicTrip.ts'
 import { tripRange } from '../models/trip.ts'
-import { daysWithStops, photosAsShown, routeLegBetween, stopsOf, straightRoute } from '../models/tripStops.ts'
+import { daysWithStops, hasRoutablePoints, photosAsShown, routeLegBetween, stopsOf, straightRoute } from '../models/tripStops.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { formatTimeRange, formatTripRange } from '../utils/formatTripDates.ts'
 import { ALL_DAYS, dayAnchor, dayHeading, dayKey, stopAnchor, stopTitle } from '../utils/stopLabels.ts'
@@ -43,6 +43,7 @@ const COVER_HEIGHT = 600
 const selectedDay = ref(ALL_DAYS)
 const folded = ref<Set<string>>(new Set())
 const lightboxPhotoId = ref<string | null>(null)
+const lightboxClusterIds = ref<string[] | null>(null)
 const coverMissing = ref(false)
 const dayRoutes = ref<Record<string, TripRoute>>({})
 const tripMap = ref<InstanceType<typeof TripMap> | null>(null)
@@ -65,13 +66,26 @@ const shownRoute = computed<TripRoute>(() => {
 	return dayRoutes.value[activeDay.value] ?? straightRoute(shownStops.value)
 })
 
+const lightboxPhotos = computed(() => {
+	if (lightboxClusterIds.value === null) {
+		return shownBrowsed.value
+	}
+	const ids = new Set(lightboxClusterIds.value)
+	return shownBrowsed.value.filter((photo) => ids.has(photo.id))
+})
+
 const lightboxIndex = computed({
 	get: () => {
-		const index = shownBrowsed.value.findIndex((photo) => photo.id === lightboxPhotoId.value)
+		const index = lightboxPhotos.value.findIndex((photo) => photo.id === lightboxPhotoId.value)
 		return index === -1 ? null : index
 	},
 	set: (index) => {
-		lightboxPhotoId.value = index === null ? null : shownBrowsed.value[index]?.id ?? null
+		if (index === null) {
+			lightboxPhotoId.value = null
+			lightboxClusterIds.value = null
+			return
+		}
+		lightboxPhotoId.value = lightboxPhotos.value[index]?.id ?? null
 	},
 })
 
@@ -85,7 +99,7 @@ watch([activeDay, shownStops], async ([day, dayStops]) => {
 	if (props.trip === null || !props.trip.showMap || day === ALL_DAYS || dayRoutes.value[day] !== undefined) {
 		return
 	}
-	if (dayStops.filter((stop) => stop.position !== null).length < 2) {
+	if (!hasRoutablePoints(dayStops)) {
 		return
 	}
 	try {
@@ -146,8 +160,22 @@ function selectDay(key: string): void {
 
 function openPhoto(photoId: string): void {
 	if (props.trip?.showPhotos) {
+		lightboxClusterIds.value = null
 		lightboxPhotoId.value = photoId
 	}
+}
+
+function openCluster(photoIds: string[]): void {
+	if (!props.trip?.showPhotos) {
+		return
+	}
+	const ids = new Set(photoIds)
+	const ordered = shownBrowsed.value.filter((photo) => ids.has(photo.id))
+	if (ordered.length === 0) {
+		return
+	}
+	lightboxClusterIds.value = ordered.map((photo) => photo.id)
+	lightboxPhotoId.value = ordered[0]!.id
 }
 
 function scrollToStop(stopId: string): void {
@@ -225,6 +253,7 @@ function scrollToStop(stopId: string): void {
 				:printing="printing"
 				hideUnlocatedNotice
 				@open="openPhoto"
+				@openCluster="openCluster"
 				@openStop="scrollToStop" />
 
 			<div v-if="props.trip.showDays && shownDays.length > 0" class="public-trip__days">
@@ -306,7 +335,7 @@ function scrollToStop(stopId: string): void {
 			<PhotoLightbox
 				v-if="props.trip.showPhotos"
 				v-model:index="lightboxIndex"
-				:photos="shownBrowsed"
+				:photos="lightboxPhotos"
 				:previewUrl="previewUrl"
 				hideFileLink />
 

@@ -245,4 +245,56 @@ final class TripRouteTest extends TestCase {
 		$this->assertSame('road', $route->between($stops)['segments'][0]['kind']);
 		$this->assertSame('road', $route->between($stops)['segments'][0]['kind']);
 	}
+
+	public function testRoutesThroughChronologicalPhotoWaypointsCollapsingCloseOnesAndKeepsInterStopLegOnly(): void {
+		$cathedral = self::SEVILLE_CATHEDRAL;
+		// ~15 m away from Cathedral: must be collapsed (< 50 m).
+		$cathedralNearby = [37.3862, -5.9930];
+		$alcazar = self::SEVILLE_ALCAZAR;
+		$plazaEspana = self::SEVILLE_PLAZA_ESPANA;
+		$coords = [[-5.9931, 37.3861], [-5.9903, 37.3831], [-5.9869, 37.3772]];
+
+		$this->osrm->expects($this->once())->method('line')
+			->with([$cathedral, $alcazar, $plazaEspana], OsrmClient::PROFILE_FOOT)
+			->willReturn([
+				'distanceM' => 1_550,
+				'coordinates' => $coords,
+				'legs' => [
+					['distanceM' => 650, 'durationS' => 520],
+					['distanceM' => 900, 'durationS' => 720],
+				],
+			]);
+
+		// Stop 1 walked from Cathedral -> Alcazar (with a nearby photo collapsed); Stop 2 begins at Plaza de Espana.
+		$route = $this->route()->between([
+			new StopPosition('stop-1', $cathedral[0], $cathedral[1], [$cathedral, $cathedralNearby, $alcazar]),
+			new StopPosition('stop-2', $plazaEspana[0], $plazaEspana[1]),
+		]);
+
+		$this->assertSame(1_550, $route['distanceM']);
+		$this->assertSame([['kind' => 'foot', 'coordinates' => $coords]], $route['segments']);
+		// Inter-stop leg is strictly Alcazar -> Plaza de Espana (900 m / 720 s), NOT summing Cathedral -> Alcazar.
+		$this->assertSame([
+			['fromStopId' => 'stop-1', 'toStopId' => 'stop-2', 'kind' => 'foot', 'distanceM' => 900, 'durationS' => 720],
+		], $route['legs']);
+	}
+
+	public function testSingleStopWithSpreadOutPhotosStillDrawsTheWalk(): void {
+		$coords = [[-5.9931, 37.3861], [-5.9903, 37.3831]];
+		$this->osrm->expects($this->once())->method('line')
+			->with([self::SEVILLE_CATHEDRAL, self::SEVILLE_ALCAZAR], OsrmClient::PROFILE_FOOT)
+			->willReturn([
+				'distanceM' => 650,
+				'coordinates' => $coords,
+				'legs' => [['distanceM' => 650, 'durationS' => 520]],
+			]);
+
+		$route = $this->route()->between([
+			new StopPosition('stop-1', self::SEVILLE_CATHEDRAL[0], self::SEVILLE_CATHEDRAL[1], [self::SEVILLE_CATHEDRAL, self::SEVILLE_ALCAZAR]),
+		]);
+
+		$this->assertSame(650, $route['distanceM']);
+		$this->assertSame([['kind' => 'foot', 'coordinates' => $coords]], $route['segments']);
+		$this->assertSame([], $route['legs']);
+	}
 }

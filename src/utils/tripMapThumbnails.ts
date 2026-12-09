@@ -15,6 +15,10 @@ export const THUMBNAIL_CLASS = 'trip-map-thumbnail'
 /** Twice the size it is drawn at, for high-density screens. */
 const PREVIEW_SIZE = 128
 
+const SVG_NS = 'http://www.w3.org/2000/svg'
+/** Material Design camera outline, used to distinguish photo counts from numbered stop pills. */
+const CAMERA_ICON_PATH = 'M4 4h3l2-2h6l2 2h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2m8 3a5 5 0 0 0-5 5a5 5 0 0 0 5 5a5 5 0 0 0 5-5a5 5 0 0 0-5-5m0 2a3 3 0 0 1 3 3a3 3 0 0 1-3 3a3 3 0 0 1-3-3a3 3 0 0 1 3-3'
+
 type LonLat = [number, number]
 
 export interface ThumbnailActions {
@@ -101,9 +105,23 @@ function preview(photoId: string, thumbnail: HTMLElement, makeUrl: (id: string, 
 	return image
 }
 
+function cameraIcon(): SVGSVGElement {
+	const svg = document.createElementNS(SVG_NS, 'svg')
+	svg.setAttribute('viewBox', '0 0 24 24')
+	svg.setAttribute('width', '12')
+	svg.setAttribute('height', '12')
+	svg.setAttribute('aria-hidden', 'true')
+	svg.classList.add(`${THUMBNAIL_CLASS}__count-icon`)
+	const path = document.createElementNS(SVG_NS, 'path')
+	path.setAttribute('fill', 'currentColor')
+	path.setAttribute('d', CAMERA_ICON_PATH)
+	svg.append(path)
+	return svg
+}
+
 function countBadge(count: string): HTMLElement {
 	const badge = document.createElement('span')
 	badge.className = `${THUMBNAIL_CLASS}__count`
-	badge.textContent = count
+	badge.append(cameraIcon(), document.createTextNode(count))
 	return badge
 }

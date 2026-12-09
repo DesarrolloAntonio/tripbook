@@ -149,27 +149,31 @@ describe('TripMap', () => {
 			expect(wrapper.emitted('open')).toEqual([['a']])
 		})
 
-		it('shows a cluster as one of its photos with their count, and zooms into it when clicked', async () => {
+		it('shows a cluster as one of its photos with a camera icon badge, and zooms into it when clicked', async () => {
 			fake.clusters.set(7, { expansionZoom: 9, photoIds: ['c', 'd'] })
 			const { wrapper, map } = await mapShowing([clusterFeature(7, 12)])
 
 			expect(map.markers[0]!.querySelector('img')?.src).toContain('/trip-photos/c/preview')
-			expect(map.markers[0]!.textContent).toBe('12')
+			const badge = map.markers[0]!.querySelector('.trip-map-thumbnail__count')
+			expect(badge?.textContent).toBe('12')
+			expect(badge?.querySelector('svg.trip-map-thumbnail__count-icon')).not.toBeNull()
 			map.markers[0]!.click()
 			await flushPromises()
 
 			expect(map.easeTo).toHaveBeenCalledWith({ center: [-21.8954, 64.1355], zoom: 9 })
 			expect(wrapper.emitted('open')).toBeUndefined()
+			expect(wrapper.emitted('openCluster')).toBeUndefined()
 		})
 
-		it('opens the first photo of a cluster that no zoom splits', async () => {
-			fake.clusters.set(7, { expansionZoom: PHOTO_CLUSTER_MAX_ZOOM + 1, photoIds: ['c', 'd'] })
-			const { wrapper, map } = await mapShowing([clusterFeature(7, 2)])
+		it('opens all photos of a cluster that no zoom splits', async () => {
+			fake.clusters.set(7, { expansionZoom: PHOTO_CLUSTER_MAX_ZOOM + 1, photoIds: ['c', 'd', 'e'] })
+			const { wrapper, map } = await mapShowing([clusterFeature(7, 3)])
 
 			map.markers[0]!.click()
 			await flushPromises()
 
-			expect(wrapper.emitted('open')).toEqual([['c']])
+			expect(wrapper.emitted('openCluster')).toEqual([[['c', 'd', 'e']]])
+			expect(wrapper.emitted('open')).toBeUndefined()
 			expect(map.easeTo).not.toHaveBeenCalled()
 		})
 

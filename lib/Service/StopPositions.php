@@ -26,16 +26,15 @@ final class StopPositions {
 	 * @return list<StopPosition> the stops with a position, in their visit/planned order (undated ones last)
 	 */
 	public static function of(array $photos, ?string $day = null, array $stops = [], array $places = []): array {
-		/** @var array<string, array{latitudes: list<float>, longitudes: list<float>, first: ?string, day: ?string, position: ?int}> $byStop */
+		/** @var array<string, array{waypoints: list<array{float, float}>, first: ?string, day: ?string, position: ?int}> $byStop */
 		$byStop = [];
-		foreach ($photos as $photo) {
+		foreach (TripPhotos::inTheOrderTaken($photos) as $photo) {
 			if ($photo->stopId === null || $photo->hidden) {
 				continue;
 			}
-			$stop = $byStop[$photo->stopId] ?? ['latitudes' => [], 'longitudes' => [], 'first' => null, 'day' => null, 'position' => null];
+			$stop = $byStop[$photo->stopId] ?? ['waypoints' => [], 'first' => null, 'day' => null, 'position' => null];
 			if ($photo->latitude !== null && $photo->longitude !== null) {
-				$stop['latitudes'][] = $photo->latitude;
-				$stop['longitudes'][] = $photo->longitude;
+				$stop['waypoints'][] = [$photo->latitude, $photo->longitude];
 			}
 			if ($photo->takenAt !== null && ($stop['first'] === null || $photo->takenAt < $stop['first'])) {
 				$stop['first'] = $photo->takenAt;
@@ -44,7 +43,7 @@ final class StopPositions {
 			$byStop[$photo->stopId] = $stop;
 		}
 		self::applyStopFields($byStop, $stops, $places);
-		$located = array_filter($byStop, static fn (array $stop): bool => $stop['latitudes'] !== [] && self::matchesDay($stop['day'], $day));
+		$located = array_filter($byStop, static fn (array $stop): bool => $stop['waypoints'] !== [] && self::matchesDay($stop['day'], $day));
 		uksort($located, static fn (string $a, string $b): int => [
 			$located[$a]['day'] === null,
 			$located[$a]['day'],
@@ -64,13 +63,15 @@ final class StopPositions {
 		]);
 		$positions = [];
 		foreach ($located as $stopId => $stop) {
-			$positions[] = new StopPosition($stopId, array_sum($stop['latitudes']) / count($stop['latitudes']), array_sum($stop['longitudes']) / count($stop['longitudes']));
+			[$lat, $lon] = $stop['waypoints'][0];
+			$waypoints = count($stop['waypoints']) > 1 ? $stop['waypoints'] : [];
+			$positions[] = new StopPosition($stopId, $lat, $lon, $waypoints);
 		}
 		return $positions;
 	}
 
 	/**
-	 * @param array<string, array{latitudes: list<float>, longitudes: list<float>, first: ?string, day: ?string, position: ?int}> $byStop
+	 * @param array<string, array{waypoints: list<array{float, float}>, first: ?string, day: ?string, position: ?int}> $byStop
 	 * @param list<Stop> $stops
 	 * @param list<Place> $places
 	 */
@@ -91,16 +92,15 @@ final class StopPositions {
 					$byStop[$stop->id]['day'] = $stop->date;
 				}
 			}
-			if (($byStop[$stop->id]['latitudes'] ?? []) !== []) {
+			if (($byStop[$stop->id]['waypoints'] ?? []) !== []) {
 				continue;
 			}
 			$coords = self::fallbackCoordinates($stop, $placesById);
 			if ($coords === null) {
 				continue;
 			}
-			$entry = $byStop[$stop->id] ?? ['latitudes' => [], 'longitudes' => [], 'first' => null, 'day' => $stop->date, 'position' => $stop->position];
-			$entry['latitudes'] = [$coords[0]];
-			$entry['longitudes'] = [$coords[1]];
+			$entry = $byStop[$stop->id] ?? ['waypoints' => [], 'first' => null, 'day' => $stop->date, 'position' => $stop->position];
+			$entry['waypoints'] = [[$coords[0], $coords[1]]];
 			$byStop[$stop->id] = $entry;
 		}
 	}

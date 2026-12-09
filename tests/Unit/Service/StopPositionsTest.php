@@ -15,8 +15,11 @@ use OCA\Tripbook\Service\StopPositions;
 use PHPUnit\Framework\TestCase;
 
 final class StopPositionsTest extends TestCase {
+	private int $nextPhoto = 0;
+
 	private function photo(?string $stopId, ?string $takenAt, ?float $latitude = null, ?float $longitude = null, bool $hidden = false): TripPhoto {
 		$photo = new TripPhoto();
+		$photo->id = sprintf('photo-%04d', ++$this->nextPhoto);
 		$photo->stopId = $stopId;
 		$photo->takenAt = $takenAt;
 		$photo->latitude = $latitude;
@@ -25,15 +28,17 @@ final class StopPositionsTest extends TestCase {
 		return $photo;
 	}
 
-	public function testAStopIsInTheMiddleOfItsVisibleLocatedPhotos(): void {
+	public function testAStopUsesItsFirstVisibleLocatedPhotoAndCollectsChronologicalWaypoints(): void {
 		$positions = StopPositions::of([
-			$this->photo('geysir', '2026-08-12T10:00:00', 64.0, -20.0),
 			$this->photo('geysir', '2026-08-12T10:10:00', 64.2, -20.4),
+			$this->photo('geysir', '2026-08-12T10:00:00', 64.0, -20.0),
 			$this->photo('geysir', '2026-08-12T10:20:00'),
-			$this->photo('geysir', '2026-08-12T10:30:00', 10.0, 10.0, hidden: true),
+			$this->photo('geysir', '2026-08-12T09:50:00', 10.0, 10.0, hidden: true),
 		]);
 
-		$this->assertEquals([new StopPosition('geysir', 64.1, -20.2)], $positions);
+		$this->assertEquals([
+			new StopPosition('geysir', 64.0, -20.0, [[64.0, -20.0], [64.2, -20.4]]),
+		], $positions);
 	}
 
 	public function testStopsComeInTheOrderTheyWereFirstPhotographedUndatedOnesLast(): void {

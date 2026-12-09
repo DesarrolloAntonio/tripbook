@@ -16,7 +16,7 @@ export interface TripStop {
 	number: number
 	/** Its visible photos, in the order they were taken. */
 	photos: TripPhoto[]
-	/** The middle of its located photos, its own coordinates, or its confirmed place; null when none. */
+	/** The first located photo of the stop, its own coordinates, or its confirmed place; null when none. */
 	position: LatLon | null
 }
 
@@ -44,16 +44,9 @@ const MS_PER_SECOND = 1000
 const MS_PER_DAY = 86_400_000
 const MAX_PLANNED_DAYS = 366
 
-function mean(values: number[]): number {
-	return values.reduce((sum, value) => sum + value, 0) / values.length
-}
-
-function middle(photos: TripPhoto[]): LatLon | null {
-	const located = photos.filter((photo) => photo.latitude !== null && photo.longitude !== null)
-	if (located.length === 0) {
-		return null
-	}
-	return { lat: mean(located.map((photo) => photo.latitude!)), lon: mean(located.map((photo) => photo.longitude!)) }
+function firstLocated(photos: TripPhoto[]): LatLon | null {
+	const first = photos.find((photo) => photo.latitude !== null && photo.longitude !== null)
+	return first === undefined ? null : { lat: first.latitude!, lon: first.longitude! }
 }
 
 function photosByStop(photos: TripPhoto[]): Map<string, TripPhoto[]> {
@@ -126,7 +119,7 @@ export function stopsOf(stops: Stop[], photos: TripPhoto[], places: readonly Pla
 		.filter((stop) => byStop.has(stop.id) || isManualStop(stop, anyPhotoStopIds))
 		.map((stop) => {
 			const ownPhotos = byStop.get(stop.id) ?? []
-			return { stop, photos: ownPhotos, position: middle(ownPhotos) ?? ownPosition(stop) ?? placePosition(stop, placesById) }
+			return { stop, photos: ownPhotos, position: firstLocated(ownPhotos) ?? ownPosition(stop) ?? placePosition(stop, placesById) }
 		})
 		.sort(byVisitOrder)
 		.map((stop, index) => ({ ...stop, number: index + 1 }))
@@ -273,13 +266,33 @@ export function straightRoute(stops: TripStop[]): TripRoute {
 	}
 }
 
+/** Whether the given stops have at least two located waypoints (stops or photos within them). */
+export function hasRoutablePoints(stops: TripStop[]): boolean {
+	let count = 0
+	for (const stop of stops) {
+		const locatedPhotos = stop.photos.filter((photo) => photo.latitude !== null && photo.longitude !== null).length
+		if (locatedPhotos > 0) {
+			count += locatedPhotos
+		} else if (stop.position !== null) {
+			count += 1
+		}
+		if (count >= 2) {
+			return true
+		}
+	}
+	return false
+}
+
 /** The trip in numbers; the distance is the one of `route`, or in straight legs while there is none. */
 export function tripFigures(stops: TripStop[], photos: TripPhoto[], route: TripRoute | null, range?: PlannedDateRange | null): TripFigures {
 	const datedDays = daysWithStops(stops, photos, range).filter((day) => day.date !== null).length
+	const hasRouteDistance = route !== null && route.distanceM > 0
 	return {
 		days: datedDays,
 		stops: stops.length,
 		photos: inOrderTaken(photos).length,
-		distanceM: positions(stops).length < 2 ? null : (route ?? straightRoute(stops)).distanceM,
+		distanceM: hasRouteDistance
+			? route.distanceM
+			: (positions(stops).length < 2 ? null : (route ?? straightRoute(stops)).distanceM),
 	}
 }

@@ -22,6 +22,8 @@ use OCP\ICacheFactory;
  * @psalm-import-type TripbookRouteLeg from ResponseDefinitions
  */
 final class TripRoute {
+	/** Consecutive photos within a stop closer than this collapse into one route waypoint. */
+	public const int WAYPOINT_MIN_METRES = 50;
 	/** Consecutive stops up to this far apart, in a straight line, are routed on foot. */
 	public const int WALK_METRES = 2_000;
 	/** Stops farther apart than this, in a straight line, were not driven between. */
@@ -34,7 +36,7 @@ final class TripRoute {
 	private const int TTL_SECONDS = 30 * 24 * 3600;
 	/** Decimals of a degree that tell two stops apart: about a metre. */
 	private const int POSITION_DECIMALS = 5;
-	private const string CACHE_VERSION = 'v3:';
+	private const string CACHE_VERSION = 'v4:';
 
 	private readonly ICache $cache;
 
@@ -57,7 +59,7 @@ final class TripRoute {
 		return [
 			'distanceM' => $cached['distanceM'],
 			'segments' => $cached['segments'],
-			'legs' => self::attachStopIds($stops, $deduped['pointIndices'], $cached['legs']),
+			'legs' => self::attachStopIds($stops, $deduped['firstPointIndices'], $deduped['lastPointIndices'], $cached['legs']),
 		];
 	}
 
@@ -127,35 +129,62 @@ final class TripRoute {
 	}
 
 	/**
+	 * Expands each stop into its chronological photo waypoints (collapsing consecutive photos
+	 * within WAYPOINT_MIN_METRES inside each stop, while always preserving the stop's anchor
+	 * point so its numbered marker stays on the route line).
+	 *
 	 * @param list<StopPosition> $stops
-	 * @return array{points: list<array{float, float}>, pointIndices: list<int>}
+	 * @return array{points: list<array{float, float}>, firstPointIndices: list<int>, lastPointIndices: list<int>}
 	 */
 	private static function deduplicate(array $stops): array {
 		$points = [];
-		$pointIndices = [];
+		$firstPointIndices = [];
+		$lastPointIndices = [];
 		foreach ($stops as $stop) {
-			$point = [round($stop->latitude, self::POSITION_DECIMALS), round($stop->longitude, self::POSITION_DECIMALS)];
-			if ($points === [] || $points[count($points) - 1] !== $point) {
-				$points[] = $point;
+			$raw = $stop->waypoints !== [] ? $stop->waypoints : [[$stop->latitude, $stop->longitude]];
+			$stopPoints = [];
+			foreach ($raw as $waypoint) {
+				$rounded = [round($waypoint[0], self::POSITION_DECIMALS), round($waypoint[1], self::POSITION_DECIMALS)];
+				if ($stopPoints === []) {
+					$stopPoints[] = $rounded;
+					continue;
+				}
+				$prev = $stopPoints[count($stopPoints) - 1];
+				if (Distance::metres($prev[0], $prev[1], $rounded[0], $rounded[1]) >= self::WAYPOINT_MIN_METRES) {
+					$stopPoints[] = $rounded;
+				}
 			}
-			$pointIndices[] = count($points) - 1;
+			foreach ($stopPoints as $index => $point) {
+				if ($points === [] || $points[count($points) - 1] !== $point) {
+					$points[] = $point;
+				}
+				if ($index === 0) {
+					$firstPointIndices[] = count($points) - 1;
+				}
+			}
+			$lastPointIndices[] = count($points) - 1;
 		}
-		return ['points' => $points, 'pointIndices' => $pointIndices];
+		return ['points' => $points, 'firstPointIndices' => $firstPointIndices, 'lastPointIndices' => $lastPointIndices];
 	}
 
 	/**
+	 * Maps consecutive stops to the leg strictly between leaving the previous stop (its last
+	 * waypoint) and arriving at the next stop (its first waypoint), without adding intra-stop
+	 * movement.
+	 *
 	 * @param list<StopPosition> $stops
-	 * @param list<int> $pointIndices index into `$points` for each stop
+	 * @param list<int> $firstPointIndices first route point index of each stop
+	 * @param list<int> $lastPointIndices last route point index of each stop
 	 * @param list<array{kind: string, distanceM: int, durationS: ?int}> $pointLegs one per consecutive pair of `$points`
 	 * @return list<TripbookRouteLeg>
 	 */
-	private static function attachStopIds(array $stops, array $pointIndices, array $pointLegs): array {
+	private static function attachStopIds(array $stops, array $firstPointIndices, array $lastPointIndices, array $pointLegs): array {
 		$legs = [];
 		for ($i = 1; $i < count($stops); $i++) {
 			$from = $stops[$i - 1];
 			$to = $stops[$i];
-			$fromPoint = $pointIndices[$i - 1];
-			$toPoint = $pointIndices[$i];
+			$fromPoint = $lastPointIndices[$i - 1];
+			$toPoint = $firstPointIndices[$i];
 			if ($fromPoint === $toPoint) {
 				$legs[] = ['fromStopId' => $from->stopId, 'toStopId' => $to->stopId, 'kind' => self::ROAD, 'distanceM' => 0, 'durationS' => 0];
 				continue;

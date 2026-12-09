@@ -19,6 +19,8 @@ use OCP\IAppConfig;
 class OsrmClient {
 	public const string PROFILE_DRIVING = 'driving';
 	public const string PROFILE_FOOT = 'foot';
+	/** Public FOSSGIS foot routing host: usage policy allows at most one request per second. */
+	private const string PUBLIC_FOOT_HOST = 'routing.openstreetmap.de';
 	/** Answers of OSRM for points that no road joins, or that lie far from every road. */
 	private const array NO_ROUTE_CODES = ['NoRoute', 'NoSegment'];
 	/** A place this far from the nearest road is not reached by car. */
@@ -30,6 +32,7 @@ class OsrmClient {
 	public function __construct(
 		private readonly JsonFetcher $fetcher,
 		private readonly IAppConfig $config,
+		private readonly RequestPace $pace,
 	) {
 	}
 
@@ -86,6 +89,9 @@ class OsrmClient {
 			),
 			'/',
 		);
+		if ($isFoot && strtolower((string)parse_url($base, PHP_URL_HOST)) === self::PUBLIC_FOOT_HOST && !$this->pace->takeTurn('osrm-foot')) {
+			return null;
+		}
 		// OSRM takes longitude first.
 		$path = implode(';', array_map(static fn (array $point): string => self::coordinate($point[1]) . ',' . self::coordinate($point[0]), $points));
 		// OSRM says that it found no route with a 400.

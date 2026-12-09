@@ -333,7 +333,7 @@ final class PublicTripProjector {
 			'days' => count($dates),
 			'stops' => $shownStops,
 			'photos' => count($visiblePhotos),
-			'distanceM' => count($positions) >= 2 && $route !== null ? $route['distanceM'] : null,
+			'distanceM' => $route !== null && ($route['distanceM'] > 0 || count($positions) >= 2) ? $route['distanceM'] : null,
 		];
 	}
 

@@ -10,6 +10,7 @@ namespace OCA\Tripbook\Tests\Unit\Http;
 use OCA\Tripbook\Exception\NoRoute;
 use OCA\Tripbook\Http\JsonFetcher;
 use OCA\Tripbook\Http\OsrmClient;
+use OCA\Tripbook\Http\RequestPace;
 use OCP\App\IAppManager;
 use OCP\Http\Client\IClient;
 use OCP\Http\Client\IClientService;
@@ -24,6 +25,7 @@ final class OsrmClientTest extends TestCase {
 		IClient $http,
 		string $configured = 'https://osrm.example.org/',
 		string $footConfigured = 'https://osrm-foot.example.org/',
+		?RequestPace $pace = null,
 	): OsrmClient {
 		$service = $this->createMock(IClientService::class);
 		$service->method('newClient')->willReturn($http);
@@ -36,7 +38,11 @@ final class OsrmClientTest extends TestCase {
 				default => $configured,
 			},
 		);
-		return new OsrmClient(new JsonFetcher($service, $apps, new NullLogger()), $config);
+		if ($pace === null) {
+			$pace = $this->createStub(RequestPace::class);
+			$pace->method('takeTurn')->willReturn(true);
+		}
+		return new OsrmClient(new JsonFetcher($service, $apps, new NullLogger()), $config, $pace);
 	}
 
 	private function response(int $status, string $body): IResponse {
@@ -162,5 +168,30 @@ final class OsrmClientTest extends TestCase {
 		$this->expectException(NoRoute::class);
 
 		$this->client($http)->line([[37.3861, -5.9931], [37.3831, -5.9903]], OsrmClient::PROFILE_FOOT);
+	}
+
+	public function testPacesRequestsToPublicFossgisFootServerAndSkipsWhenTurnDoesNotCome(): void {
+		$http = $this->createMock(IClient::class);
+		$http->expects($this->never())->method('get');
+		$pace = $this->createMock(RequestPace::class);
+		$pace->expects($this->once())->method('takeTurn')->with('osrm-foot')->willReturn(false);
+
+		$this->assertNull(
+			$this->client($http, footConfigured: 'https://routing.openstreetmap.de/routed-foot', pace: $pace)
+				->line([[37.3861, -5.9931], [37.3831, -5.9903]], OsrmClient::PROFILE_FOOT),
+		);
+	}
+
+	public function testDoesNotPaceSelfHostedFootServer(): void {
+		$http = $this->createMock(IClient::class);
+		$http->expects($this->once())->method('get')
+			->willReturn($this->response(200, '{"code":"Ok","waypoints":[{"distance":1},{"distance":1}],"routes":[{"distance":100,"duration":80,"legs":[{"distance":100,"duration":80}],"geometry":{"type":"LineString","coordinates":[[-5.9931,37.3861],[-5.9903,37.3831]]}}]}'));
+		$pace = $this->createMock(RequestPace::class);
+		$pace->expects($this->never())->method('takeTurn');
+
+		$this->assertNotNull(
+			$this->client($http, footConfigured: 'https://osrm-foot.example.org/', pace: $pace)
+				->line([[37.3861, -5.9931], [37.3831, -5.9903]], OsrmClient::PROFILE_FOOT),
+		);
 	}
 }
