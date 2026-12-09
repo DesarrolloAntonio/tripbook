@@ -16,8 +16,8 @@ final class TripbookApi {
 	) {
 	}
 
-	/** @return array<string, mixed>|list<array<string, mixed>> the `data` of the OCS answer */
-	public function send(string $method, string $path, ?array $json = null, ?string $imageBytes = null, ?int $ifMatchVersion = null): array {
+	/** @return array<string, mixed>|list<array<string, mixed>>|null the `data` of the OCS answer */
+	public function send(string $method, string $path, ?array $json = null, ?string $imageBytes = null, ?int $ifMatchVersion = null): ?array {
 		$headers = [
 			'OCS-APIRequest: true',
 			'Accept: application/json',

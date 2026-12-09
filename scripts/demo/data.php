@@ -106,3 +106,137 @@ const DEMO_PLACES = [
 		'collection' => 'Castles and old towns', 'commonsFile' => 'Salzburg Altstadt vom Mönchsberg.jpg',
 	],
 ];
+
+/** Folder in the user's Files where demo trip photos are uploaded. */
+const DEMO_TRIPS_FOLDER = 'Tripbook Demo';
+
+/*
+ * Demo trips (created in order; GET /trips lists latest created first):
+ * - Two documented road trips with Wikimedia Commons photos, multi-day stops and Markdown notes
+ *   (one shared via a public read-only link).
+ * - One upcoming planned trip without photos, drawn with a dashed line on the overview map.
+ */
+const DEMO_TRIPS = [
+	[
+		'name' => 'Swiss Waterfalls & Peaks',
+		'folder' => 'Swiss Waterfalls & Peaks',
+		'notes' => "Two-day drive from northern Switzerland into the Bernese Oberland.\n\n- Park by the **Lauterbrunnen** station and walk up the valley floor",
+		'dayNotes' => [
+			'2026-09-18' => 'Started early at the Rhine Falls before heading south to Lake Lucerne.',
+			'2026-09-19' => 'Clear Alpine morning in **Lauterbrunnen** — seventy-two waterfalls around the valley.',
+		],
+		'share' => false,
+		'stops' => [
+			[
+				'name' => 'Rhine Falls',
+				'place' => 'Rhine Falls',
+				'latitude' => 47.6779, 'longitude' => 8.6152,
+				'note' => 'Took the yellow boat out to the central rock in the spray.',
+				'photos' => [
+					['file' => '01-rhine-falls.jpg', 'commonsFile' => 'Chutes du Rhin - Octobre 2021.jpg', 'takenAt' => '2026:09:18 09:30:00'],
+				],
+			],
+			[
+				'name' => 'Lucerne',
+				'latitude' => 47.0516, 'longitude' => 8.3075,
+				'note' => 'Crossed **Chapel Bridge** at golden hour before dinner along the Reuss.',
+				'photos' => [
+					['file' => '02-lucerne-bridge.jpg', 'commonsFile' => 'Luzern asv2022-10 Kapellbrücke img1.jpg', 'takenAt' => '2026:09:18 16:40:00'],
+					['file' => '03-lucerne-oldtown.jpg', 'commonsFile' => 'Luzern Kapellbruecke.jpg', 'takenAt' => '2026:09:18 17:15:00'],
+				],
+			],
+			[
+				'name' => 'Lauterbrunnen',
+				'latitude' => 46.5935, 'longitude' => 7.9091,
+				'note' => 'Walked beneath **Staubbach Falls** with fresh snow on the high peaks.',
+				'photos' => [
+					['file' => '04-lauterbrunnen.jpg', 'commonsFile' => '043 Lauterbrunnen Photo by Giles Laurent.jpg', 'takenAt' => '2026:09:19 10:20:00'],
+				],
+			],
+		],
+	],
+	[
+		'name' => 'Dolomites & Ligurian Coast',
+		'startDate' => '2027-06-14',
+		'endDate' => '2027-06-17',
+		'notes' => "Planned early-summer road trip across northern Italy from the Dolomites to the sea.\n\n- Reserve the **Rifugio Auronzo** toll pass ahead of time\n- Leave the car in La Spezia and take the regional train into Cinque Terre",
+		'dayNotes' => [
+			'2027-06-14' => 'Drive over the Brenner Pass to reach the **Dolomites** by midday.',
+			'2027-06-16' => 'Head down to the Ligurian coast for the cliffside walk between villages.',
+		],
+		'share' => false,
+		'stops' => [
+			[
+				'name' => 'Tre Cime di Lavaredo',
+				'date' => '2027-06-14',
+				'latitude' => 46.6186, 'longitude' => 12.3056,
+				'note' => 'Three-hour loop trail from Rifugio Auronzo around the three limestone peaks.',
+			],
+			[
+				'name' => 'Verona',
+				'date' => '2027-06-15',
+				'latitude' => 45.4384, 'longitude' => 10.9916,
+				'note' => 'Evening walk across **Ponte Pietra** and dinner near Piazza delle Erbe.',
+			],
+			[
+				'name' => 'Cinque Terre',
+				'date' => '2027-06-16',
+				'latitude' => 44.1350, 'longitude' => 9.6848,
+				'note' => 'Coastal trail from Monterosso to **Vernazza**, then sunset by the harbour.',
+			],
+		],
+	],
+	[
+		'name' => 'Alpine Lakes & Castles',
+		'folder' => 'Alpine Lakes & Castles',
+		'notes' => "Three-day road trip from Munich through Bavaria, the Salzkammergut and Slovenia.\n\n- Book **Neuschwanstein** timed tickets online a week ahead\n- Arrive in Hallstatt before 10:00 while the lakeshore is still quiet",
+		'dayNotes' => [
+			'2026-07-10' => 'Left Munich at 08:00 via the A95. Clear morning views over **Marienbrücke**, then east to Salzburg.',
+			'2026-07-11' => 'Followed the lakes of the Salzkammergut south to **Hallstatt**.',
+			'2026-07-12' => 'Crossed the Karawanks into Slovenia — rowed a *pletna* boat to Bled Island in the late afternoon.',
+		],
+		'share' => true,
+		'stops' => [
+			[
+				'name' => 'Neuschwanstein Castle',
+				'place' => 'Neuschwanstein Castle',
+				'latitude' => 47.5576, 'longitude' => 10.7498,
+				'note' => 'Walked up to **Marienbrücke** for the classic view over the gorge before the 11:00 guided tour.',
+				'photos' => [
+					['file' => '01-neuschwanstein.jpg', 'commonsFile' => 'Neuschwanstein Castle 2024-02.jpg', 'takenAt' => '2026:07:10 10:15:00'],
+					['file' => '02-marienbruecke.jpg', 'commonsFile' => 'Neuschwanstein Castle from Marienbrücke, 2011 May.jpg', 'takenAt' => '2026:07:10 11:05:00'],
+				],
+			],
+			[
+				'name' => 'Salzburg Old Town',
+				'place' => 'Salzburg Old Town',
+				'latitude' => 47.7995, 'longitude' => 13.0434,
+				'note' => 'Took the funicular up to **Hohensalzburg Fortress** and strolled down Getreidegasse.',
+				'photos' => [
+					['file' => '03-salzburg-oldtown.jpg', 'commonsFile' => 'Salzburg Altstadt vom Mönchsberg.jpg', 'takenAt' => '2026:07:10 16:10:00'],
+					['file' => '04-hohensalzburg.jpg', 'commonsFile' => 'Festung Hohensalzburg von Nordost.jpg', 'takenAt' => '2026:07:10 17:00:00'],
+				],
+			],
+			[
+				'name' => 'Hallstatt',
+				'place' => 'Hallstatt',
+				'latitude' => 47.5622, 'longitude' => 13.6493,
+				'note' => 'Quiet lakeshore walk along the wooden houses before the midday boats arrived.',
+				'photos' => [
+					['file' => '05-hallstatt-centre.jpg', 'commonsFile' => 'Hallstatt - Zentrum .JPG', 'takenAt' => '2026:07:11 09:20:00'],
+					['file' => '06-hallstatt-north.jpg', 'commonsFile' => 'Hallstatt - Nordansicht.JPG', 'takenAt' => '2026:07:11 10:45:00'],
+				],
+			],
+			[
+				'name' => 'Lake Bled',
+				'place' => 'Lake Bled',
+				'latitude' => 46.3636, 'longitude' => 14.0938,
+				'note' => 'Two-hour flat loop around the lake and **Bled cream cake** overlooking the island.',
+				'photos' => [
+					['file' => '07-lake-bled-aerial.jpg', 'commonsFile' => 'Aerial image of Lake Bled (view from the southwest).jpg', 'takenAt' => '2026:07:12 14:30:00'],
+					['file' => '08-bled-island.jpg', 'commonsFile' => 'Blejski otok, Bled, Slovenija (2025).jpg', 'takenAt' => '2026:07:12 16:15:00'],
+				],
+			],
+		],
+	],
+];

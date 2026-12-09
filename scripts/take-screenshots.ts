@@ -4,9 +4,10 @@
  */
 
 /*
- * Takes the screenshots of the README (docs/screenshots/) of a Nextcloud whose Tripbook holds the
- * demo data of scripts/seed-demo.php, at 1440 x 900: in the light theme, and the grid also in the
- * dark one (Nextcloud's default theme follows the color scheme of the browser).
+ * Takes the screenshots of the README and App Store listing (docs/screenshots/) of a Nextcloud
+ * whose Tripbook holds the demo data of scripts/seed-demo.php, at 1440 x 900: in the light theme,
+ * and the places grid also in the dark one (Nextcloud's default theme follows the color scheme of
+ * the browser).
  *
  *   node scripts/take-screenshots.ts [nextcloud-url]     (default http://localhost:8089)
  *
@@ -26,12 +27,15 @@ import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { distanceInMeters } from '../src/utils/geo.ts'
-import { login, tripbookApi } from '../tests/e2e/support/nextcloud.ts'
+import { login, occ, tripbookApi, USER } from '../tests/e2e/support/nextcloud.ts'
 import { computeAllDriveTimes, routeThrough, startRoutingStub } from '../tests/e2e/support/routing.ts'
 
 const OUTPUT_DIRECTORY = join(dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'screenshots')
 const VIEWPORT = { width: 1440, height: 900 }
 const APP_PATH = '/index.php/apps/tripbook'
+const DASHBOARD_PATH = '/index.php/apps/dashboard/'
+const FEATURED_TRIP_NAME = 'Alpine Lakes & Castles'
+const DASHBOARD_WIDGETS = 'tripbook_trips,tripbook'
 
 /** Neuschwanstein Castle (from scripts/seed-demo.php): the map is centered on it, so that the middle of the map is the place to hover. */
 const MAP_FOCUS = { lat: 47.5576, lon: 10.7498, zoom: 7 }
@@ -148,30 +152,161 @@ async function captureForm(page: Page): Promise<void> {
 	await capture(page, 'form')
 }
 
+interface FeaturedTrip {
+	id: string
+	sharePath: string
+}
+
+/** Finds the featured demo trip and its public share path (created by scripts/seed-demo.php). */
+async function featuredTrip(baseURL: string): Promise<FeaturedTrip> {
+	const api = await tripbookApi(baseURL)
+	try {
+		const trips: Array<{ id: string, name: string }> = (await (await api.get('trips')).json()).ocs.data
+		const match = trips.find((trip) => trip.name === FEATURED_TRIP_NAME)
+		if (match === undefined) {
+			throw new Error(`Demo trip "${FEATURED_TRIP_NAME}" not found: run scripts/seed-demo.php first`)
+		}
+		const share: { url?: string } | null = (await (await api.get(`trips/${match.id}/share`)).json()).ocs.data
+		if (share === null || typeof share.url !== 'string') {
+			throw new Error(`Demo trip "${FEATURED_TRIP_NAME}" has no public share link: run scripts/seed-demo.php first`)
+		}
+		return { id: match.id, sharePath: new URL(share.url).pathname }
+	} finally {
+		await api.dispose()
+	}
+}
+
+async function captureTripsGalleryAndMap(page: Page): Promise<void> {
+	await open(page, '/trips')
+	await page.locator('article.trip-card', { hasText: FEATURED_TRIP_NAME }).waitFor()
+	await waitForVisibleImages(page)
+	await page.mouse.move(0, 0)
+	await capture(page, 'trips')
+
+	await page.getByRole('group', { name: 'View mode' }).getByRole('button', { name: 'Map' }).click()
+	await page.locator('.trips-overview-map canvas.maplibregl-canvas').waitFor()
+	await page.getByText(/\d+ trips? on map/).waitFor()
+	await waitForMap(page)
+	await page.mouse.move(0, 0)
+	await capture(page, 'trips-map')
+}
+
+async function captureTrip(page: Page, tripId: string): Promise<void> {
+	await open(page, `/trip/${tripId}`)
+	await page.getByRole('heading', { level: 2, name: FEATURED_TRIP_NAME }).waitFor()
+	await page.locator('.trip-stop').first().waitFor()
+	await waitForMap(page)
+	// Frame the day selector, full road map and Day 1 timeline (stops, notes and photos) together,
+	// leaving room above the day bar so Nextcloud's sidebar toggle never overlaps "All days".
+	await page.locator('.trip-day-bar').evaluate((element) => {
+		element.scrollIntoView({ block: 'start' })
+		let parent = element.parentElement
+		while (parent !== null && parent.scrollTop === 0) {
+			parent = parent.parentElement
+		}
+		if (parent !== null) {
+			parent.scrollTop = Math.max(0, parent.scrollTop - 56)
+		} else {
+			window.scrollBy(0, -56)
+		}
+	})
+	await waitForVisibleImages(page)
+	await page.mouse.move(0, 0)
+	await capture(page, 'trip')
+}
+
+async function capturePublicTrip(browser: Browser, baseURL: string, sharePath: string): Promise<void> {
+	const context = await browser.newContext({ baseURL, viewport: VIEWPORT, colorScheme: 'light', locale: 'en-US' })
+	try {
+		const page = await context.newPage()
+		page.setDefaultTimeout(SLOW_SERVER_TIMEOUT_MS)
+		await page.goto(sharePath, { waitUntil: 'networkidle' })
+		await page.locator('main').getByRole('heading', { level: 1, name: FEATURED_TRIP_NAME }).waitFor()
+		await waitForMap(page)
+		await waitForVisibleImages(page)
+		await page.mouse.move(0, 0)
+		await capture(page, 'trip-public')
+	} finally {
+		await context.close()
+	}
+}
+
+async function captureDashboard(page: Page): Promise<void> {
+	const previous = (await occ('user:setting', USER, 'dashboard', 'layout').catch(() => '')).trim()
+	await occ('user:setting', USER, 'dashboard', 'layout', DASHBOARD_WIDGETS)
+	try {
+		await page.goto(DASHBOARD_PATH, { waitUntil: 'networkidle' })
+		await page.getByRole('heading', { name: 'Trips' }).waitFor()
+		await page.getByRole('heading', { name: 'Places to visit' }).waitFor()
+		await page.getByText(FEATURED_TRIP_NAME).waitFor()
+		await page.getByText('Mont-Saint-Michel').waitFor()
+		// Dashboard widget thumbnails preload asynchronously before replacing the placeholder icon.
+		await page.waitForLoadState('networkidle')
+		await page.waitForFunction(() => Array.from(document.querySelectorAll('.icon-file')).length === 0)
+		await waitForVisibleImages(page)
+		await page.mouse.move(0, 0)
+		await capture(page, 'dashboard')
+	} finally {
+		if (previous === '') {
+			await occ('user:setting', USER, 'dashboard', 'layout', '--delete').catch(() => {})
+		} else {
+			await occ('user:setting', USER, 'dashboard', 'layout', previous).catch(() => {})
+		}
+	}
+}
+
 async function openSession(browser: Browser, baseURL: string, colorScheme: 'light' | 'dark'): Promise<Page> {
-	const page = await browser.newPage({ baseURL, viewport: VIEWPORT, colorScheme })
+	const page = await browser.newPage({ baseURL, viewport: VIEWPORT, colorScheme, locale: 'en-US' })
 	page.setDefaultTimeout(SLOW_SERVER_TIMEOUT_MS)
 	await login(page)
 	return page
+}
+
+async function withEnglishLocale<T>(run: () => Promise<T>): Promise<T> {
+	const previousLang = (await occ('user:setting', USER, 'core', 'lang').catch(() => '')).trim()
+	const previousLocale = (await occ('user:setting', USER, 'core', 'locale').catch(() => '')).trim()
+	await occ('user:setting', USER, 'core', 'lang', 'en')
+	await occ('user:setting', USER, 'core', 'locale', 'en_US')
+	try {
+		return await run()
+	} finally {
+		if (previousLang === '') {
+			await occ('user:setting', USER, 'core', 'lang', '--delete').catch(() => {})
+		} else {
+			await occ('user:setting', USER, 'core', 'lang', previousLang).catch(() => {})
+		}
+		if (previousLocale === '') {
+			await occ('user:setting', USER, 'core', 'locale', '--delete').catch(() => {})
+		} else {
+			await occ('user:setting', USER, 'core', 'locale', previousLocale).catch(() => {})
+		}
+	}
 }
 
 async function main(): Promise<void> {
 	const baseURL = process.argv[2] ?? 'http://localhost:8089'
 	mkdirSync(OUTPUT_DIRECTORY, { recursive: true })
 	await computePlausibleDriveTimes(baseURL)
-	const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
-	try {
-		const light = await openSession(browser, baseURL, 'light')
-		await captureGrid(light, 'grid')
-		await captureMap(light)
-		await captureSidebar(light)
-		await captureForm(light)
-		await light.close()
-		const dark = await openSession(browser, baseURL, 'dark')
-		await captureGrid(dark, 'grid-dark')
-	} finally {
-		await browser.close()
-	}
+	const demoTrip = await featuredTrip(baseURL)
+	await withEnglishLocale(async () => {
+		const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+		try {
+			const light = await openSession(browser, baseURL, 'light')
+			await captureTripsGalleryAndMap(light)
+			await captureTrip(light, demoTrip.id)
+			await captureDashboard(light)
+			await captureGrid(light, 'grid')
+			await captureMap(light)
+			await captureSidebar(light)
+			await captureForm(light)
+			await light.close()
+			await capturePublicTrip(browser, baseURL, demoTrip.sharePath)
+			const dark = await openSession(browser, baseURL, 'dark')
+			await captureGrid(dark, 'grid-dark')
+		} finally {
+			await browser.close()
+		}
+	})
 }
 
 await main()
