@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Automatic walking routes on trip maps for consecutive stops within 2 km, using a configurable
+  OSRM walking service (`osrm_foot_url`, defaulting to `https://routing.openstreetmap.de/routed-foot`),
+  drawn with a dotted path and walking duration estimates on planned legs
+- Auto-fill the new trip title from the selected Photos album or folder name (without overwriting
+  a name typed manually)
+
 ## [0.5.0] - 2026-12-08
 
 ### Added

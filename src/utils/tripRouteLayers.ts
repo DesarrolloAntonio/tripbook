@@ -15,6 +15,9 @@ const LINE_WIDTH = 4
 /** See-through, so that the roads and names under the line stay readable. */
 const LINE_OPACITY = 0.7
 
+/** Dot and gap of a walking stretch, in line widths. */
+const FOOT_DASHES = [0.25, 1.5]
+
 /** Dash and gap of a straight leg, in line widths. */
 const STRAIGHT_DASHES = [1, 2]
 
@@ -46,7 +49,11 @@ function lineLayer(kind: RouteSegment['kind'], colors: MapColors, dashes?: numbe
 	}
 }
 
-/** A solid line along the roads; dashes where the way is not known (a flight, a ferry, no answer). */
+/** A solid line along roads, dots along footpaths, and dashes where the way is not known (a flight, a ferry, no answer). */
 export function routeLayers(colors: MapColors): AddLayerObject[] {
-	return [lineLayer('road', colors), lineLayer('straight', colors, STRAIGHT_DASHES)]
+	return [
+		lineLayer('road', colors),
+		lineLayer('foot', colors, FOOT_DASHES),
+		lineLayer('straight', colors, STRAIGHT_DASHES),
+	]
 }

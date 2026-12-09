@@ -39,7 +39,9 @@ export async function useStubbedTripServices(): Promise<() => Promise<void>> {
 	})
 	const restoreGeocoding = await useAppConfig('nominatim_url', stub.url)
 	const restoreRouting = await useAppConfig('osrm_url', stub.url)
+	const restoreFootRouting = await useAppConfig('osrm_foot_url', stub.url)
 	return async () => {
+		await restoreFootRouting()
 		await restoreRouting()
 		await restoreGeocoding()
 		await stub.stop()

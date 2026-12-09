@@ -14,24 +14,27 @@ use OCP\ICache;
 use OCP\ICacheFactory;
 
 /**
- * The way from stop to stop of a trip: by road where a road joins them, and a straight leg
- * where none does or the next stop is a flight away.
+ * The way from stop to stop of a trip: on foot for nearby stops, by road between further ones,
+ * and a straight leg where no path joins them or the next stop is a flight away.
  *
  * @psalm-import-type TripbookTripRoute from ResponseDefinitions
  * @psalm-import-type TripbookRouteSegment from ResponseDefinitions
  * @psalm-import-type TripbookRouteLeg from ResponseDefinitions
  */
 final class TripRoute {
+	/** Consecutive stops up to this far apart, in a straight line, are routed on foot. */
+	public const int WALK_METRES = 2_000;
 	/** Stops farther apart than this, in a straight line, were not driven between. */
 	public const int FLIGHT_METRES = 500_000;
-	/** A longer road is asked in parts, each starting where the one before ended. */
+	/** A longer stretch is asked in parts, each starting where the one before ended. */
 	public const int MAX_POINTS_PER_REQUEST = 50;
+	public const string FOOT = 'foot';
 	public const string ROAD = 'road';
 	public const string STRAIGHT = 'straight';
 	private const int TTL_SECONDS = 30 * 24 * 3600;
 	/** Decimals of a degree that tell two stops apart: about a metre. */
 	private const int POSITION_DECIMALS = 5;
-	private const string CACHE_VERSION = 'v2:';
+	private const string CACHE_VERSION = 'v3:';
 
 	private readonly ICache $cache;
 
@@ -76,23 +79,51 @@ final class TripRoute {
 		$distance = 0;
 		$complete = true;
 		foreach (self::runs($points) as [$kind, $run]) {
-			$road = null;
-			if ($kind === self::ROAD) {
-				try {
-					$road = $this->osrm->line($run);
-					$complete = $complete && $road !== null;
-				} catch (NoRoute) {
-				}
-			}
-			$segments[] = $road === null ? self::straight($run) : ['kind' => self::ROAD, 'coordinates' => $road['coordinates']];
+			$resolved = $this->askRun($kind, $run);
+			$complete = $complete && $resolved['complete'];
+			$road = $resolved['road'];
+			$resolvedKind = $resolved['kind'];
+			$segments[] = $road === null ? self::straight($run) : ['kind' => $resolvedKind, 'coordinates' => $road['coordinates']];
 			$distance += $road === null ? self::length($run) : $road['distanceM'];
-			$legs = [...$legs, ...self::legsOfRun($run, $road)];
+			$legs = [...$legs, ...self::legsOfRun($run, $road, $resolvedKind)];
 		}
 		$route = ['distanceM' => $distance, 'segments' => $segments, 'legs' => $legs];
 		if ($complete) {
 			$this->cache->set($key, json_encode($route, JSON_THROW_ON_ERROR), self::TTL_SECONDS);
 		}
 		return $route;
+	}
+
+	/**
+	 * Resolves one stretch via OSRM. A walking stretch falls back to driving when the foot
+	 * profile has no route or is temporarily unreachable (in the latter case without caching).
+	 *
+	 * @param list<array{float, float}> $run
+	 * @return array{kind: string, road: ?array{distanceM: int, coordinates: list<array{float, float}>, legs: list<array{distanceM: int, durationS: int}>}, complete: bool}
+	 */
+	private function askRun(string $kind, array $run): array {
+		if ($kind === self::STRAIGHT) {
+			return ['kind' => self::STRAIGHT, 'road' => null, 'complete' => true];
+		}
+		if ($kind === self::FOOT) {
+			try {
+				$walk = $this->osrm->line($run, OsrmClient::PROFILE_FOOT);
+				if ($walk !== null) {
+					return ['kind' => self::FOOT, 'road' => $walk, 'complete' => true];
+				}
+				// Foot service temporarily unreachable: fall back to driving for now, but do not cache.
+				$fallback = $this->askRun(self::ROAD, $run);
+				return ['kind' => $fallback['kind'], 'road' => $fallback['road'], 'complete' => false];
+			} catch (NoRoute) {
+				return $this->askRun(self::ROAD, $run);
+			}
+		}
+		try {
+			$road = $this->osrm->line($run, OsrmClient::PROFILE_DRIVING);
+			return ['kind' => $road === null ? self::STRAIGHT : self::ROAD, 'road' => $road, 'complete' => $road !== null];
+		} catch (NoRoute) {
+			return ['kind' => self::STRAIGHT, 'road' => null, 'complete' => true];
+		}
 	}
 
 	/**
@@ -142,16 +173,16 @@ final class TripRoute {
 	 * @param array{distanceM: int, coordinates: list<array{float, float}>, legs?: list<array{distanceM: int, durationS: int}>}|null $road
 	 * @return list<array{kind: string, distanceM: int, durationS: ?int}>
 	 */
-	private static function legsOfRun(array $run, ?array $road): array {
+	private static function legsOfRun(array $run, ?array $road, string $resolvedKind): array {
 		$expected = count($run) - 1;
 		$roadLegs = $road['legs'] ?? [];
 		if ($road !== null && count($roadLegs) === $expected) {
 			return array_map(
-				static fn (array $leg): array => ['kind' => self::ROAD, 'distanceM' => $leg['distanceM'], 'durationS' => $leg['durationS']],
+				static fn (array $leg): array => ['kind' => $resolvedKind, 'distanceM' => $leg['distanceM'], 'durationS' => $leg['durationS']],
 				$roadLegs,
 			);
 		}
-		$kind = $road === null ? self::STRAIGHT : self::ROAD;
+		$kind = $road === null ? self::STRAIGHT : $resolvedKind;
 		$legs = [];
 		for ($i = 1; $i < count($run); $i++) {
 			$legs[] = [
@@ -164,7 +195,7 @@ final class TripRoute {
 	}
 
 	/**
-	 * Cuts the way into stretches to ask the road of, and flights.
+	 * Cuts the way into walking stretches, road stretches, and flights.
 	 *
 	 * @param list<array{float, float}> $points
 	 * @return list<array{string, list<array{float, float}>}> the kind and the points of each, at least two
@@ -172,29 +203,50 @@ final class TripRoute {
 	private static function runs(array $points): array {
 		/** @var list<array{string, list<array{float, float}>}> $runs */
 		$runs = [];
-		/** @var list<array{float, float}> $road */
-		$road = [];
+		$currentKind = null;
+		/** @var list<array{float, float}> $current */
+		$current = [];
 		for ($i = 1; $i < count($points); $i++) {
 			$from = $points[$i - 1];
 			$to = $points[$i];
-			if (Distance::metres($from[0], $from[1], $to[0], $to[1]) > self::FLIGHT_METRES) {
-				if ($road !== []) {
-					$runs[] = [self::ROAD, $road];
-					$road = [];
+			$edgeKind = self::edgeKind($from, $to);
+			if ($edgeKind === self::STRAIGHT) {
+				if ($current !== [] && $currentKind !== null) {
+					$runs[] = [$currentKind, $current];
+					$current = [];
+					$currentKind = null;
 				}
 				$runs[] = [self::STRAIGHT, [$from, $to]];
 				continue;
 			}
-			$road = $road === [] ? [$from, $to] : [...$road, $to];
-			if (count($road) === self::MAX_POINTS_PER_REQUEST) {
-				$runs[] = [self::ROAD, $road];
-				$road = [];
+			if ($current !== [] && $currentKind !== null && $currentKind !== $edgeKind) {
+				$runs[] = [$currentKind, $current];
+				$current = [];
+			}
+			$currentKind = $edgeKind;
+			$current = $current === [] ? [$from, $to] : [...$current, $to];
+			if (count($current) === self::MAX_POINTS_PER_REQUEST) {
+				$runs[] = [$currentKind, $current];
+				$current = [];
+				$currentKind = null;
 			}
 		}
-		if ($road !== []) {
-			$runs[] = [self::ROAD, $road];
+		if ($current !== [] && $currentKind !== null) {
+			$runs[] = [$currentKind, $current];
 		}
 		return $runs;
+	}
+
+	/**
+	 * @param array{float, float} $from
+	 * @param array{float, float} $to
+	 */
+	private static function edgeKind(array $from, array $to): string {
+		$metres = Distance::metres($from[0], $from[1], $to[0], $to[1]);
+		if ($metres > self::FLIGHT_METRES) {
+			return self::STRAIGHT;
+		}
+		return $metres <= self::WALK_METRES ? self::FOOT : self::ROAD;
 	}
 
 	/**

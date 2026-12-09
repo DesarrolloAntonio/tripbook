@@ -21,6 +21,9 @@ final class ConfigLexicon implements ILexicon {
 	/** Routing service for travel times. */
 	public const string OSRM_URL = 'osrm_url';
 	public const string OSRM_URL_DEFAULT = 'https://router.project-osrm.org';
+	/** Routing service for walking routes between nearby trip stops. */
+	public const string OSRM_FOOT_URL = 'osrm_foot_url';
+	public const string OSRM_FOOT_URL_DEFAULT = 'https://routing.openstreetmap.de/routed-foot';
 	/** Geocoding service. */
 	public const string NOMINATIM_URL = 'nominatim_url';
 	public const string NOMINATIM_URL_DEFAULT = 'https://nominatim.openstreetmap.org';
@@ -49,6 +52,7 @@ final class ConfigLexicon implements ILexicon {
 	public function getAppConfigs(): array {
 		return [
 			new Entry(self::OSRM_URL, ValueType::STRING, self::OSRM_URL_DEFAULT, 'Base URL of the OSRM routing service'),
+			new Entry(self::OSRM_FOOT_URL, ValueType::STRING, self::OSRM_FOOT_URL_DEFAULT, 'Base URL of the OSRM walking routing service'),
 			new Entry(self::NOMINATIM_URL, ValueType::STRING, self::NOMINATIM_URL_DEFAULT, 'Base URL of the Nominatim geocoding service'),
 			new Entry(self::MAP_STYLE_URL, ValueType::STRING, self::MAP_STYLE_URL_DEFAULT, 'URL of the map style used by the web interface'),
 			new Entry(self::MAP_EXTRA_DOMAINS, ValueType::STRING, '', 'Extra hosts (space-separated) the map may load tiles, sprites and fonts from'),

@@ -256,18 +256,18 @@ export interface TripsMapEntry {
 	points: TripsMapPoint[]
 }
 
-/** A stretch of the way between stops: along the road, or straight where no road is known. */
+/** A stretch of the way between stops: on foot, along the road, or straight where no path is known. */
 export interface RouteSegment {
-	kind: 'road' | 'straight'
+	kind: 'road' | 'foot' | 'straight'
 	/** Longitude and latitude of each point, as in GeoJSON. */
 	coordinates: [number, number][]
 }
 
-/** Road distance and driving duration between two consecutive located stops. */
+/** Routed distance and estimated duration between two consecutive located stops. */
 export interface RouteLeg {
 	fromStopId: string
 	toStopId: string
-	kind: 'road' | 'straight'
+	kind: 'road' | 'foot' | 'straight'
 	distanceM: number
 	durationS: number | null
 }

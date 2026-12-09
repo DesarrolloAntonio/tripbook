@@ -199,7 +199,16 @@ describe('legBetween', () => {
 		const [from, to] = stopsOf([a, b], [])
 
 		const leg = legBetween(from!, to!, { fromStopId: 's1', toStopId: 's2', kind: 'road', distanceM: 187_000, durationS: 7_200 })
-		expect(leg).toEqual({ distanceM: 187_000, seconds: 7_200, estimated: true })
+		expect(leg).toEqual({ distanceM: 187_000, seconds: 7_200, estimated: true, mode: 'road' })
+	})
+
+	it('marks estimated walking legs as foot mode', () => {
+		const a = aStop({ id: 's1', name: 'Cathedral', date: '2026-08-12', latitude: 37.3861, longitude: -5.9931, position: 0 })
+		const b = aStop({ id: 's2', name: 'Alcazar', date: '2026-08-12', latitude: 37.3831, longitude: -5.9903, position: 1 })
+		const [from, to] = stopsOf([a, b], [])
+
+		const leg = legBetween(from!, to!, { fromStopId: 's1', toStopId: 's2', kind: 'foot', distanceM: 665, durationS: 540 })
+		expect(leg).toEqual({ distanceM: 665, seconds: 540, estimated: true, mode: 'foot' })
 	})
 })
 

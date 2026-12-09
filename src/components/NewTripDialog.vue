@@ -9,7 +9,7 @@ import type { TripPhotoSource } from '../api/types.ts'
 import type { PickedFolder } from '../utils/pickFolder.ts'
 
 import { showInfo, showSuccess } from '@nextcloud/dialogs'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
@@ -40,6 +40,7 @@ const trips = useTripsStore()
 const { photosEnabled } = useSettingsStore().config
 
 const name = ref('')
+const lastSuggestedName = ref('')
 const startDate = ref('')
 const endDate = ref('')
 const kind = ref<SourceKind>(photosEnabled ? 'album' : 'folder')
@@ -72,6 +73,41 @@ const buttons = computed(() => [
 		disabled: name.value.trim() === '' || !hasSource.value || invalidDates.value || creating.value,
 	},
 ])
+
+function folderName(path: string): string {
+	return path.split('/').filter((segment) => segment !== '').at(-1) ?? ''
+}
+
+function applySuggestedName(suggestion: string): void {
+	const next = suggestion.trim().slice(0, MAX_NAME_LENGTH)
+	if (next === '') {
+		return
+	}
+	if (name.value.trim() === '' || name.value === lastSuggestedName.value) {
+		name.value = next
+		lastSuggestedName.value = next
+	}
+}
+
+watch(album, (chosen) => {
+	if (chosen !== null) {
+		applySuggestedName(chosen.name)
+	}
+})
+
+watch(folder, (chosen) => {
+	if (chosen !== null) {
+		applySuggestedName(folderName(chosen.path))
+	}
+})
+
+watch(kind, (nextKind) => {
+	if (nextKind === 'album' && album.value !== null) {
+		applySuggestedName(album.value.name)
+	} else if (nextKind === 'folder' && folder.value !== null) {
+		applySuggestedName(folderName(folder.value.path))
+	}
+})
 
 onMounted(async () => {
 	if (!photosEnabled) {

@@ -218,12 +218,14 @@ export function photoMoves(stops: TripStop[], photo: TripPhoto): PhotoMoves {
 
 /** The way from one stop to the next one: what there is between leaving the first and arriving at the second. */
 export interface StopLeg {
-	/** Road distance when the route gave a leg, else straight line; null when a position is missing. */
+	/** Routed distance when the route gave a leg, else straight line; null when a position is missing. */
 	distanceM: number | null
-	/** Lived time between photos, or estimated driving time from OSRM when photo times are absent. */
+	/** Lived time between photos, or estimated travel time from OSRM when photo times are absent. */
 	seconds: number | null
-	/** True when `seconds` is an OSRM drive estimate rather than photo timestamps. */
+	/** True when `seconds` is an OSRM estimate rather than photo timestamps. */
 	estimated?: boolean
+	/** Travel mode of an estimated leg (`foot` for nearby stops, `road` for driving). */
+	mode?: 'road' | 'foot'
 }
 
 function secondsBetween(from: string | null | undefined, to: string | null | undefined): number | null {
@@ -249,7 +251,7 @@ export function legBetween(from: TripStop, to: TripStop, routeLeg?: RouteLeg | n
 		return { distanceM, seconds: livedSeconds }
 	}
 	if (matchedLeg !== null && matchedLeg.durationS !== null) {
-		return { distanceM, seconds: matchedLeg.durationS, estimated: true }
+		return { distanceM, seconds: matchedLeg.durationS, estimated: true, mode: matchedLeg.kind === 'foot' ? 'foot' : 'road' }
 	}
 	return { distanceM, seconds: null }
 }
