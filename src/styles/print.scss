@@ -74,6 +74,12 @@
 		gap: 16px !important;
 	}
 
+	.trip-header__title,
+	.trip-figures,
+	.trip-view__notes {
+		padding-inline-start: 0 !important;
+	}
+
 	.trip-header,
 	.public-trip__header,
 	.trip-figures,

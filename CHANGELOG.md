@@ -90,6 +90,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   location search deduplicates cached and fresh results, and external trip summaries format localized human-readable dates
 - App icons (`img/app.svg` and `img/app-dark.svg`) now start with an XML declaration and explicit dimensions
   so Nextcloud Theming recognises them as SVGs and renders the Tripbook browser tab favicon
+- Trip maps now use compact attribution and symmetric bottom fit padding (both on screen and when printing)
+  so southernmost stop photo thumbnails are never clipped by the bottom edge or attribution bar
+- Private trip headers (title, figures, notes and the sticky day bar) now leave clearance for Nextcloud's
+  floating navigation toggle so "All days" and coverless trip titles are never overlapped
 
 - Places that no road leads to from home (overseas, say) no longer stop the calculation of the
   other drive times, are no longer retried every day and no longer get the drive time to the

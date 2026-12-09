@@ -11,8 +11,10 @@ declare(strict_types=1);
 /*
  * Fills a Tripbook account with demo data through the REST API: twelve famous European places
  * (scripts/demo/data.php) with a credited photo from Wikimedia Commons each (generated
- * placeholder photos when Commons cannot be reached), three collections and, when the account
- * has none, a home. Running it again adds only what is missing.
+ * placeholder photos when Commons cannot be reached), three collections, three demo trips
+ * (two documented with geotagged Wikimedia Commons photos and Markdown notes, one shared
+ * publicly, plus one upcoming planned trip without photos) and, when the account has none, a
+ * home. Running it again adds only what is missing.
  *
  *   php scripts/seed-demo.php http://localhost:8089
  *
@@ -23,8 +25,10 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/demo/data.php';
 require_once __DIR__ . '/demo/TripbookApi.php';
+require_once __DIR__ . '/demo/NextcloudFiles.php';
 require_once __DIR__ . '/demo/commons-photo.php';
 require_once __DIR__ . '/demo/placeholder-photo.php';
+require_once __DIR__ . '/demo/exif-jpeg.php';
 
 /** The account of the development install, assumed only on the hosts below. */
 const DEV_ACCOUNT = ['admin', 'admin'];
@@ -117,6 +121,159 @@ function ensureHome(TripbookApi $api): void {
 	}
 }
 
+/**
+ * Ensures the demo trips exist (two documented with Commons photos, one planned without photos).
+ *
+ * @param array<string, string> $placeIds
+ */
+function ensureTrips(TripbookApi $api, NextcloudFiles $files, array $placeIds): void {
+	$existing = idsByName($api->send('GET', 'trips') ?? []);
+	foreach (DEMO_TRIPS as $tripDef) {
+		$name = $tripDef['name'];
+		if (isset($existing[$name])) {
+			$tripId = $existing[$name];
+		} else {
+			$tripId = createDemoTrip($api, $files, $tripDef, $placeIds);
+		}
+		if (($tripDef['share'] ?? false) === true) {
+			ensureTripShare($api, $tripId, $name);
+		}
+	}
+}
+
+/**
+ * Creates one demo trip with either uploaded geotagged photos or planned stops.
+ *
+ * @param array<string, mixed> $tripDef
+ * @param array<string, string> $placeIds
+ */
+function createDemoTrip(TripbookApi $api, NextcloudFiles $files, array $tripDef, array $placeIds): string {
+	$payload = array_filter([
+		'name' => $tripDef['name'],
+		'startDate' => $tripDef['startDate'] ?? null,
+		'endDate' => $tripDef['endDate'] ?? null,
+		'notes' => $tripDef['notes'] ?? null,
+		'dayNotes' => $tripDef['dayNotes'] ?? null,
+	], static fn (mixed $value): bool => $value !== null);
+	$created = $api->send('POST', 'trips', $payload);
+	$tripId = $created['id'];
+	say("Created trip {$tripDef['name']}");
+
+	if (isset($tripDef['folder'])) {
+		seedPhotoTrip($api, $files, $tripId, $tripDef, $placeIds);
+	} else {
+		seedPlannedTrip($api, $tripId, $tripDef);
+	}
+	return $tripId;
+}
+
+/**
+ * Uploads geotagged Commons JPEGs for a demo trip, imports the folder, names stops and links places.
+ *
+ * @param array<string, mixed> $tripDef
+ * @param array<string, string> $placeIds
+ */
+function seedPhotoTrip(TripbookApi $api, NextcloudFiles $files, string $tripId, array $tripDef, array $placeIds): void {
+	$folderPath = DEMO_TRIPS_FOLDER . '/' . $tripDef['folder'];
+	$files->ensureFolder($folderPath);
+
+	foreach ($tripDef['stops'] as $stopDef) {
+		foreach ($stopDef['photos'] as $index => $photoDef) {
+			try {
+				$raw = fetchCommonsJpeg($photoDef['commonsFile']);
+				say("Downloaded Commons photo {$photoDef['commonsFile']} for {$stopDef['name']}");
+			} catch (RuntimeException $e) {
+				say("No Commons photo for {$stopDef['name']} ({$e->getMessage()}): using JPEG fallback");
+				$raw = fallbackJpeg(hueOf($stopDef['name'], $index * 40));
+			}
+			$tagged = injectExif($raw, $photoDef['takenAt'], $stopDef['latitude'], $stopDef['longitude']);
+			$files->uploadFile("$folderPath/{$photoDef['file']}", $tagged);
+		}
+	}
+
+	$folderId = $files->fileId($folderPath);
+	$imported = $api->send('POST', "trips/$tripId/photos", ['folderId' => $folderId]);
+	say("Imported {$imported['added']} photos into {$tripDef['name']}");
+
+	$details = $api->send('GET', "trips/$tripId");
+	$stops = orderedStopsOf($details);
+	foreach ($tripDef['stops'] as $index => $stopDef) {
+		$stop = $stops[$index] ?? null;
+		if ($stop === null) {
+			continue;
+		}
+		$update = array_filter([
+			'name' => $stopDef['name'],
+			'note' => $stopDef['note'] ?? null,
+		], static fn (mixed $value): bool => $value !== null);
+		$api->send('PUT', "stops/{$stop['id']}", $update, null, (int)$stop['version']);
+		if (isset($stopDef['place'], $placeIds[$stopDef['place']])) {
+			$api->send('POST', "stops/{$stop['id']}/place", ['placeId' => $placeIds[$stopDef['place']]]);
+		}
+	}
+
+	$firstPhotoId = $details['photos'][0]['id'] ?? null;
+	if (is_string($firstPhotoId) && ($details['coverPhotoId'] ?? null) === null) {
+		$current = $api->send('GET', "trips/$tripId");
+		$api->send('PUT', "trips/$tripId", ['coverPhotoId' => $firstPhotoId], null, (int)$current['version']);
+	}
+}
+
+/**
+ * Returns the trip's stops ordered by their earliest photo's capture timestamp.
+ *
+ * @param array<string, mixed> $details
+ * @return list<array<string, mixed>>
+ */
+function orderedStopsOf(array $details): array {
+	$firstTaken = [];
+	foreach ($details['photos'] as $photo) {
+		$sid = $photo['stopId'] ?? null;
+		if (is_string($sid) && !isset($firstTaken[$sid])) {
+			$firstTaken[$sid] = $photo['takenAt'] ?? '';
+		}
+	}
+	$stops = $details['stops'];
+	usort(
+		$stops,
+		static fn (array $a, array $b): int => ($firstTaken[$a['id']] ?? '') <=> ($firstTaken[$b['id']] ?? ''),
+	);
+	return $stops;
+}
+
+/**
+ * Adds located stops (without photos) to a planned demo trip.
+ *
+ * @param array<string, mixed> $tripDef
+ */
+function seedPlannedTrip(TripbookApi $api, string $tripId, array $tripDef): void {
+	foreach ($tripDef['stops'] as $index => $stopDef) {
+		$api->send('POST', "trips/$tripId/stops", array_filter([
+			'name' => $stopDef['name'],
+			'date' => $stopDef['date'] ?? null,
+			'latitude' => $stopDef['latitude'],
+			'longitude' => $stopDef['longitude'],
+			'note' => $stopDef['note'] ?? null,
+			'position' => $index,
+		], static fn (mixed $value): bool => $value !== null));
+	}
+	say('Added ' . count($tripDef['stops']) . " planned stops to {$tripDef['name']}");
+}
+
+function ensureTripShare(TripbookApi $api, string $tripId, string $tripName): void {
+	$share = $api->send('GET', "trips/$tripId/share");
+	if ($share === null) {
+		$created = $api->send('POST', "trips/$tripId/share", [
+			'showMap' => true,
+			'showFigures' => true,
+			'showDays' => true,
+			'showNotes' => true,
+			'showPhotos' => true,
+		]);
+		say("Shared trip $tripName ({$created['url']})");
+	}
+}
+
 /** @return array{string, string}|null user and password; null when they are needed and not given */
 function accountFor(string $url): ?array {
 	[$user, $password] = [getenv('NC_USER'), getenv('NC_PASS')];
@@ -137,16 +294,19 @@ function main(array $arguments): int {
 		return 1;
 	}
 	$api = new TripbookApi($arguments[1], ...$account);
+	$files = new NextcloudFiles($arguments[1], ...$account);
 
 	$collectionIds = ensureCollections($api);
-	$placeIds = idsByName($api->send('GET', 'places'));
+	$placeIds = idsByName($api->send('GET', 'places') ?? []);
 	foreach (DEMO_PLACES as $place) {
 		$placeId = ensurePlace($api, $place, $placeIds);
+		$placeIds[$place['name']] = $placeId;
 		ensurePhotos($api, $placeId, $place);
 		ensureMembership($api, $placeId, $collectionIds[$place['collection']]);
 	}
 	ensureHome($api);
-	say('Done: ' . count(DEMO_PLACES) . ' places in ' . count(DEMO_COLLECTIONS) . ' collections');
+	ensureTrips($api, $files, $placeIds);
+	say('Done: ' . count(DEMO_PLACES) . ' places in ' . count(DEMO_COLLECTIONS) . ' collections, and ' . count(DEMO_TRIPS) . ' trips');
 	return 0;
 }
 

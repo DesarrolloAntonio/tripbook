@@ -21,6 +21,7 @@ interface FakeFeature {
 /** Records what TripMap asks of MapLibre; `handlers` plays the events MapLibre would send. */
 const fake = vi.hoisted(() => ({
 	maps: [] as Array<{
+		options: Record<string, unknown>
 		handlers: Map<string, Handler>
 		sources: Map<string, unknown>
 		/** What the map shows of the photos source: single photos and clusters. */
@@ -38,6 +39,7 @@ vi.mock('maplibre-gl/dist/maplibre-gl-worker.mjs?url', () => ({ default: '/worke
 vi.mock('maplibre-gl/dist/maplibre-gl.css', () => ({}))
 vi.mock('maplibre-gl', () => {
 	class FakeMap {
+		options: Record<string, unknown>
 		handlers = new Map<string, Handler>()
 		sources = new Map<string, unknown>()
 		shown: FakeFeature[] = []
@@ -45,7 +47,8 @@ vi.mock('maplibre-gl', () => {
 		fitBounds = vi.fn()
 		resize = vi.fn()
 		easeTo = vi.fn()
-		constructor() {
+		constructor(options: Record<string, unknown> = {}) {
+			this.options = options
 			fake.maps.push(this)
 		}
 
@@ -305,6 +308,23 @@ describe('TripMap', () => {
 			expect(rootEl.classList.contains('trip-map--printing')).toBe(false)
 			expect(hadPrintingAtResize).toEqual([true, false])
 			expect(map.fitBounds).toHaveBeenCalledTimes(3)
+		})
+
+		it('uses compact attribution and generous bottom padding for thumbnails on screen and in print', async () => {
+			const { map } = await loadedMap()
+
+			expect(map.options.attributionControl).toEqual({ compact: true })
+			expect(map.fitBounds).toHaveBeenCalledWith(
+				expect.any(Array),
+				expect.objectContaining({ padding: expect.objectContaining({ top: 72, bottom: 72 }) }),
+			)
+
+			window.dispatchEvent(new Event('beforeprint'))
+			expect(map.fitBounds).toHaveBeenLastCalledWith(
+				expect.any(Array),
+				expect.objectContaining({ padding: expect.objectContaining({ top: 72, bottom: 72 }), animate: false }),
+			)
+			window.dispatchEvent(new Event('afterprint'))
 		})
 	})
 })

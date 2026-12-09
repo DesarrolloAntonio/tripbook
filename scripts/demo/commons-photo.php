@@ -15,8 +15,8 @@ const COMMONS_IMAGE_HOST = 'upload.wikimedia.org';
 /** Wide enough for the sidebar, small enough for a quick import. */
 const COMMONS_PHOTO_WIDTH = 1280;
 
-/** Wikimedia asks automated clients to name themselves. */
-const COMMONS_USER_AGENT = 'Tripbook-demo-seed/1.0 (development script of the Tripbook Nextcloud app)';
+/** Wikimedia asks automated clients to name themselves with a contact URL. */
+const COMMONS_USER_AGENT = 'Tripbook-demo-seed/1.0 (+https://github.com/DesarrolloAntonio/tripbook)';
 
 /**
  * What the photo import endpoint needs to fetch and credit a Commons file: a scaled copy on
