@@ -20,13 +20,13 @@ import type { Browser, Page } from '@playwright/test'
 import type { LatLon } from '../src/utils/geo.ts'
 import type { StubRoute } from '../tests/e2e/support/routing.ts'
 
-import { chromium } from '@playwright/test'
+import { chromium, request } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { distanceInMeters } from '../src/utils/geo.ts'
-import { login, occ, tripbookApi, USER } from '../tests/e2e/support/nextcloud.ts'
+import { login, occ, PASSWORD, tripbookApi, USER } from '../tests/e2e/support/nextcloud.ts'
 import { computeAllDriveTimes, routeThrough, startRoutingStub } from '../tests/e2e/support/routing.ts'
 
 const OUTPUT_DIRECTORY = join(dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'screenshots')
@@ -106,7 +106,7 @@ async function capture(page: Page, name: string): Promise<void> {
 
 async function captureGrid(page: Page, name: string): Promise<void> {
 	await open(page, '/?sort=travel')
-	await page.getByRole('link', { name: /Neuschwanstein Castle/ }).waitFor()
+	await page.getByRole('list', { name: 'Places' }).getByRole('link', { name: /Neuschwanstein Castle/ }).waitFor()
 	await waitForVisibleImages(page)
 	await capture(page, name)
 }
@@ -131,7 +131,7 @@ async function captureMap(page: Page): Promise<void> {
 
 async function captureSidebar(page: Page): Promise<void> {
 	await open(page, '/')
-	await page.getByRole('link', { name: /Neuschwanstein Castle/ }).click()
+	await page.getByRole('list', { name: 'Places' }).getByRole('link', { name: /Neuschwanstein Castle/ }).click()
 	await page.getByRole('complementary').getByRole('heading', { name: 'Neuschwanstein Castle' }).waitFor()
 	await waitForVisibleImages(page)
 	await waitForMap(page)
@@ -330,10 +330,26 @@ async function withEnglishLocale<T>(run: () => Promise<T>): Promise<T> {
 	}
 }
 
+/** Resets the demo account's Nextcloud user status to online with no status message or icon. */
+async function resetUserStatus(baseURL: string): Promise<void> {
+	const api = await request.newContext({
+		baseURL: `${baseURL}/ocs/v2.php/apps/user_status/api/v1/`,
+		httpCredentials: { username: USER, password: PASSWORD, send: 'always' },
+		extraHTTPHeaders: { 'OCS-APIRequest': 'true', Accept: 'application/json' },
+	})
+	try {
+		await api.delete('user_status/message')
+		await api.put('user_status/status', { data: { statusType: 'online' } })
+	} finally {
+		await api.dispose()
+	}
+}
+
 async function main(): Promise<void> {
 	const baseURL = process.argv[2] ?? 'http://localhost:8089'
 	mkdirSync(OUTPUT_DIRECTORY, { recursive: true })
 	await computePlausibleDriveTimes(baseURL)
+	await resetUserStatus(baseURL)
 	const demoTrip = await featuredTrip(baseURL)
 	await withEnglishLocale(async () => {
 		const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
