@@ -4,14 +4,30 @@
  */
 
 import { flushPromises, mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import PhotoLightbox from '../../../src/components/PhotoLightbox.vue'
-import { aTripPhoto } from '../fixtures.ts'
+import { stopsOf } from '../../../src/models/tripStops.ts'
+import { aStop, aTripPhoto } from '../fixtures.ts'
 
-const photos = [aTripPhoto({ id: 'a', fileId: 1 }), aTripPhoto({ id: 'b', fileId: 2 }), aTripPhoto({ id: 'c', fileId: 3 })]
+vi.mock('../../../src/components/PhotoLightboxMinimap.vue', () => ({
+	default: { template: '<div class="lightbox-minimap-stub" />' },
+}))
+
+const photos = [
+	aTripPhoto({ id: 'a', fileId: 1, stopId: 's1', takenAt: '2026-08-12T10:00:00', latitude: 37.3861, longitude: -5.9931 }),
+	aTripPhoto({ id: 'b', fileId: 2, stopId: 's1', takenAt: '2026-08-12T10:05:00', latitude: 37.3831, longitude: -5.9903 }),
+	aTripPhoto({ id: 'c', fileId: 3, stopId: 's2', takenAt: '2026-08-12T10:15:00' }),
+]
+const stops = stopsOf([
+	aStop({ id: 's1', name: 'Cathedral', note: 'Morning visit' }),
+	aStop({ id: 's2', name: 'Plaza' }),
+], photos)
 
 async function mountAt(index: number) {
-	const wrapper = mount(PhotoLightbox, { props: { photos, index }, attachTo: document.body })
+	const wrapper = mount(PhotoLightbox, {
+		props: { photos, stops, mapStyleUrl: '/style.json', index },
+		attachTo: document.body,
+	})
 	await flushPromises()
 	return wrapper
 }
@@ -25,12 +41,47 @@ function press(key: string): void {
 }
 
 describe('PhotoLightbox', () => {
-	it('shows a large preview of the photo and links to its file', async () => {
+	it('shows a large preview, context topbar, filmstrip, and link to its file', async () => {
 		const wrapper = await mountAt(1)
 
 		expect(shownImage()).toBe('b')
 		expect(document.querySelector('.photo-lightbox img')?.getAttribute('src')).toContain('x=2048')
 		expect(document.querySelector('a[href$="/f/2"]')).not.toBeNull()
+		expect(document.querySelector('.photo-lightbox__counter')?.textContent).toBe('2 / 3')
+		expect(document.querySelector('.photo-lightbox__stop-name')?.textContent).toBe('Cathedral')
+		expect(document.querySelectorAll('.photo-lightbox__thumb')).toHaveLength(3)
+		wrapper.unmount()
+	})
+
+	it('jumps directly to a photo clicked in the bottom filmstrip', async () => {
+		const wrapper = await mountAt(0)
+
+		document.querySelectorAll<HTMLButtonElement>('.photo-lightbox__thumb')[2]!.click()
+		await flushPromises()
+
+		expect(wrapper.emitted('update:index')).toEqual([[2]])
+		wrapper.unmount()
+	})
+
+	it('toggles the info drawer with the button or "i" key, shows metadata + minimap, and focuses the map', async () => {
+		const wrapper = await mountAt(1)
+
+		expect(document.querySelector('.photo-lightbox__info')).toBeNull()
+		press('i')
+		await flushPromises()
+
+		const info = document.querySelector('.photo-lightbox__info')
+		expect(info).not.toBeNull()
+		expect(info?.textContent).toContain('Cathedral')
+		expect(info?.textContent).toContain('Morning visit')
+		expect(info?.textContent).toContain('37.38310, -5.99030')
+		expect(info?.querySelector('.lightbox-minimap-stub')).not.toBeNull()
+
+		document.querySelector<HTMLButtonElement>('.photo-lightbox__map-focus')!.click()
+		await flushPromises()
+
+		expect(wrapper.emitted('focusOnMap')).toEqual([[37.3831, -5.9903]])
+		expect(wrapper.emitted('update:index')).toEqual([[null]])
 		wrapper.unmount()
 	})
 

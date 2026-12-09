@@ -4,17 +4,30 @@
 -->
 
 <script setup lang="ts">
-import type { TripPhoto } from '../api/types.ts'
+import type { TripPhoto, TripRoute } from '../api/types.ts'
+import type { TripStop } from '../models/tripStops.ts'
 
 import { generateUrl } from '@nextcloud/router'
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcModal from '@nextcloud/vue/components/NcModal'
+import CalendarIcon from 'vue-material-design-icons/CalendarClock.vue'
 import PreviousIcon from 'vue-material-design-icons/ChevronLeft.vue'
 import NextIcon from 'vue-material-design-icons/ChevronRight.vue'
+import CloseIcon from 'vue-material-design-icons/Close.vue'
+import FocusMapIcon from 'vue-material-design-icons/CrosshairsGps.vue'
+import InfoIcon from 'vue-material-design-icons/InformationOutline.vue'
+import ZoomOutIcon from 'vue-material-design-icons/MagnifyMinusOutline.vue'
+import ZoomInIcon from 'vue-material-design-icons/MagnifyPlusOutline.vue'
+import LocationIcon from 'vue-material-design-icons/MapMarkerOutline.vue'
+import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
+import PhotoLightboxMinimap from './PhotoLightboxMinimap.vue'
 import { tripPhotoPreviewUrl } from '../api/trips.ts'
 import { t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
+import { formatPhotoDateTime } from '../utils/formatTripDates.ts'
+import { googleMapsUrl, openStreetMapUrl } from '../utils/mapLinks.ts'
+import { stopTitle } from '../utils/stopLabels.ts'
 
 /** The photo shown; null closes the lightbox. */
 const index = defineModel<number | null>('index', { required: true })
@@ -22,16 +35,53 @@ const index = defineModel<number | null>('index', { required: true })
 const props = defineProps<{
 	/** The photos in the order they are browsed. */
 	photos: TripPhoto[]
+	/** Stops of the trip, used to show stop context in the top bar and info panel. */
+	stops?: TripStop[]
+	/** Trip route, drawn behind the photo pin on the info panel minimap. */
+	route?: TripRoute | null
+	/** MapLibre style URL for the info panel minimap; omitted when map is disabled. */
+	mapStyleUrl?: string
 	previewUrl?: (id: string, width: number, height: number) => string
 	hideFileLink?: boolean
 }>()
 
+const emit = defineEmits<{
+	/** Closes the lightbox and centers the main trip map on the photo's coordinates. */
+	focusOnMap: [lat: number, lon: number]
+}>()
+
 /** Large enough for a full screen, small enough to load quickly. */
 const PREVIEW_SIZE = 2048
+const THUMB_SIZE = 128
+const SWIPE_MIN_PX = 48
+const SWIPE_MAX_VERTICAL_PX = 80
 
+const showInfo = ref(false)
+const zoomed = ref(false)
+const chromeHidden = ref(false)
+const filmstrip = ref<HTMLElement | null>(null)
+let touchStartX = 0
+let touchStartY = 0
+
+const makeUrl = computed(() => props.previewUrl ?? tripPhotoPreviewUrl)
 const photo = computed(() => index.value === null ? undefined : props.photos[index.value])
 const hasPrevious = computed(() => index.value !== null && index.value > 0)
 const hasNext = computed(() => index.value !== null && index.value < props.photos.length - 1)
+const hasMultiple = computed(() => props.photos.length > 1)
+const counterText = computed(() => index.value === null ? '' : `${index.value + 1} / ${props.photos.length}`)
+const currentStop = computed(() => {
+	const stopId = photo.value?.stopId
+	if (stopId === null || stopId === undefined || props.stops === undefined) {
+		return null
+	}
+	return props.stops.find((stop) => stop.stop.id === stopId) ?? null
+})
+const formattedDate = computed(() => photo.value?.takenAt ? formatPhotoDateTime(photo.value.takenAt) : null)
+const hasCoordinates = computed(() => photo.value !== undefined && photo.value.latitude !== null && photo.value.longitude !== null)
+const coordinatesText = computed(() => hasCoordinates.value
+	? `${photo.value!.latitude!.toFixed(5)}, ${photo.value!.longitude!.toFixed(5)}`
+	: null)
+const showChrome = computed(() => !chromeHidden.value || showInfo.value)
 
 function previous(): void {
 	if (hasPrevious.value) {
@@ -45,14 +95,116 @@ function next(): void {
 	}
 }
 
+function selectPhoto(target: number): void {
+	if (target >= 0 && target < props.photos.length) {
+		index.value = target
+	}
+}
+
+function toggleInfo(): void {
+	showInfo.value = !showInfo.value
+}
+
+function toggleZoom(): void {
+	zoomed.value = !zoomed.value
+}
+
+function onImageClick(): void {
+	if (zoomed.value) {
+		zoomed.value = false
+		return
+	}
+	chromeHidden.value = !chromeHidden.value
+}
+
+function focusPhotoOnMap(): void {
+	if (!hasCoordinates.value || photo.value === undefined) {
+		return
+	}
+	const lat = photo.value.latitude!
+	const lon = photo.value.longitude!
+	close()
+	emit('focusOnMap', lat, lon)
+}
+
 function close(): void {
 	index.value = null
 }
 
-function onKey(event: KeyboardEvent): void {
-	const actions: Record<string, () => void> = { ArrowLeft: previous, ArrowRight: next, Escape: close }
-	actions[event.key]?.()
+function onTouchStart(event: TouchEvent): void {
+	const touch = event.touches[0]
+	if (touch === undefined) {
+		return
+	}
+	touchStartX = touch.clientX
+	touchStartY = touch.clientY
 }
+
+function onTouchEnd(event: TouchEvent): void {
+	if (zoomed.value) {
+		return
+	}
+	const touch = event.changedTouches[0]
+	if (touch === undefined) {
+		return
+	}
+	const dx = touch.clientX - touchStartX
+	const dy = Math.abs(touch.clientY - touchStartY)
+	if (Math.abs(dx) >= SWIPE_MIN_PX && dy <= SWIPE_MAX_VERTICAL_PX) {
+		if (dx < 0) {
+			next()
+		} else {
+			previous()
+		}
+	}
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+	if (!(target instanceof HTMLElement)) {
+		return false
+	}
+	return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable
+}
+
+function onKey(event: KeyboardEvent): void {
+	if (index.value === null || isEditableTarget(event.target)) {
+		return
+	}
+	if (event.key === 'ArrowLeft') {
+		previous()
+	} else if (event.key === 'ArrowRight') {
+		next()
+	} else if (event.key === 'Escape') {
+		close()
+	} else if ((event.key === 'i' || event.key === 'I') && !event.ctrlKey && !event.metaKey && !event.altKey) {
+		toggleInfo()
+	}
+}
+
+function preloadAdjacent(currentIndex: number): void {
+	if (typeof Image === 'undefined') {
+		return
+	}
+	for (const neighborIndex of [currentIndex - 1, currentIndex + 1]) {
+		const neighbor = props.photos[neighborIndex]
+		if (neighbor !== undefined) {
+			const img = new Image()
+			img.src = makeUrl.value(neighbor.id, PREVIEW_SIZE, PREVIEW_SIZE)
+		}
+	}
+}
+
+watch(index, async (nextIndex) => {
+	zoomed.value = false
+	if (nextIndex === null) {
+		chromeHidden.value = false
+		return
+	}
+	preloadAdjacent(nextIndex)
+	await nextTick()
+	const activeThumb = filmstrip.value?.querySelector<HTMLElement>('.photo-lightbox__thumb--active')
+	activeThumb?.scrollIntoView?.({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+}, { immediate: true })
 
 onMounted(() => document.addEventListener('keydown', onKey))
 onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
@@ -66,40 +218,207 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 		:name="t('tripbook', 'Photo')"
 		:closeOnClickOutside="false"
 		@close="close">
-		<div class="photo-lightbox">
-			<img :src="(props.previewUrl ?? tripPhotoPreviewUrl)(photo.id, PREVIEW_SIZE, PREVIEW_SIZE)" alt="">
-			<NcButton
-				class="photo-lightbox__previous"
-				variant="tertiary"
-				:disabled="!hasPrevious"
-				:aria-label="t('tripbook', 'Previous photo')"
-				@click="previous">
-				<template #icon>
-					<PreviousIcon :size="ICON_SIZE * 2" />
-				</template>
-			</NcButton>
-			<NcButton
-				class="photo-lightbox__next"
-				variant="tertiary"
-				:disabled="!hasNext"
-				:aria-label="t('tripbook', 'Next photo')"
-				@click="next">
-				<template #icon>
-					<NextIcon :size="ICON_SIZE * 2" />
-				</template>
-			</NcButton>
-			<div class="photo-lightbox__actions">
-				<!-- What the page offers to do with the photo on screen. -->
-				<slot name="actions" :photo="photo" />
+		<div class="photo-lightbox" :class="{ 'photo-lightbox--chrome-hidden': !showChrome, 'photo-lightbox--info-open': showInfo }">
+			<div class="photo-lightbox__main">
+				<header class="photo-lightbox__topbar">
+					<div class="photo-lightbox__context">
+						<span v-if="currentStop" class="photo-lightbox__stop-pill">
+							<span class="photo-lightbox__stop-number">{{ currentStop.number }}</span>
+							<span class="photo-lightbox__stop-name">{{ stopTitle(currentStop) }}</span>
+						</span>
+						<span v-if="formattedDate" class="photo-lightbox__date">{{ formattedDate }}</span>
+						<span v-if="hasMultiple" class="photo-lightbox__counter">{{ counterText }}</span>
+					</div>
+					<div class="photo-lightbox__toolbar">
+						<button
+							type="button"
+							class="photo-lightbox__tool"
+							:class="{ 'photo-lightbox__tool--active': zoomed }"
+							:aria-pressed="zoomed"
+							:title="zoomed ? t('tripbook', 'Zoom out') : t('tripbook', 'Zoom in')"
+							:aria-label="zoomed ? t('tripbook', 'Zoom out') : t('tripbook', 'Zoom in')"
+							@click="toggleZoom">
+							<ZoomOutIcon
+								v-if="zoomed"
+								:size="ICON_SIZE"
+								title=""
+								aria-hidden="true" />
+							<ZoomInIcon
+								v-else
+								:size="ICON_SIZE"
+								title=""
+								aria-hidden="true" />
+						</button>
+						<button
+							type="button"
+							class="photo-lightbox__tool"
+							:class="{ 'photo-lightbox__tool--active': showInfo }"
+							:aria-pressed="showInfo"
+							:title="t('tripbook', 'Photo details')"
+							:aria-label="t('tripbook', 'Photo details')"
+							@click="toggleInfo">
+							<InfoIcon :size="ICON_SIZE" title="" aria-hidden="true" />
+						</button>
+						<a
+							v-if="!props.hideFileLink"
+							class="photo-lightbox__tool photo-lightbox__file"
+							:href="generateUrl(`/f/${photo.fileId}`)"
+							target="_blank"
+							rel="noopener"
+							:title="t('tripbook', 'Open in Files')"
+							:aria-label="t('tripbook', 'Open in Files')">
+							<OpenInNewIcon :size="ICON_SIZE" title="" aria-hidden="true" />
+						</a>
+					</div>
+				</header>
+
+				<div
+					class="photo-lightbox__stage"
+					:class="{ 'photo-lightbox__stage--zoomed': zoomed }"
+					@touchstart.passive="onTouchStart"
+					@touchend.passive="onTouchEnd">
+					<img
+						class="photo-lightbox__image"
+						:class="{ 'photo-lightbox__image--zoomed': zoomed }"
+						:src="makeUrl(photo.id, PREVIEW_SIZE, PREVIEW_SIZE)"
+						alt=""
+						@click="onImageClick"
+						@dblclick="toggleZoom">
+
+					<NcButton
+						v-if="hasMultiple"
+						class="photo-lightbox__nav photo-lightbox__previous"
+						variant="tertiary"
+						:disabled="!hasPrevious"
+						:aria-label="t('tripbook', 'Previous photo')"
+						@click="previous">
+						<template #icon>
+							<PreviousIcon :size="ICON_SIZE * 2" />
+						</template>
+					</NcButton>
+					<NcButton
+						v-if="hasMultiple"
+						class="photo-lightbox__nav photo-lightbox__next"
+						variant="tertiary"
+						:disabled="!hasNext"
+						:aria-label="t('tripbook', 'Next photo')"
+						@click="next">
+						<template #icon>
+							<NextIcon :size="ICON_SIZE * 2" />
+						</template>
+					</NcButton>
+				</div>
+
+				<footer class="photo-lightbox__dock">
+					<div v-if="$slots.actions" class="photo-lightbox__actions">
+						<!-- What the page offers to do with the photo on screen. -->
+						<slot name="actions" :photo="photo" />
+					</div>
+					<div
+						v-if="hasMultiple"
+						ref="filmstrip"
+						class="photo-lightbox__filmstrip"
+						role="listbox"
+						:aria-label="t('tripbook', 'Photos')">
+						<button
+							v-for="(item, itemIndex) in props.photos"
+							:key="item.id"
+							type="button"
+							role="option"
+							class="photo-lightbox__thumb"
+							:class="{ 'photo-lightbox__thumb--active': itemIndex === index }"
+							:aria-selected="itemIndex === index"
+							:aria-label="t('tripbook', 'Photo {number}', { number: itemIndex + 1 })"
+							@click="selectPhoto(itemIndex)">
+							<img :src="makeUrl(item.id, THUMB_SIZE, THUMB_SIZE)" alt="" loading="lazy">
+						</button>
+					</div>
+				</footer>
 			</div>
-			<a
-				v-if="!props.hideFileLink"
-				class="photo-lightbox__file"
-				:href="generateUrl(`/f/${photo.fileId}`)"
-				target="_blank"
-				rel="noopener">
-				{{ t('tripbook', 'Open in Files') }}
-			</a>
+
+			<aside v-if="showInfo" class="photo-lightbox__info" :aria-label="t('tripbook', 'Photo details')">
+				<header class="photo-lightbox__info-header">
+					<h3>{{ t('tripbook', 'Photo details') }}</h3>
+					<button
+						type="button"
+						class="photo-lightbox__info-close"
+						:aria-label="t('tripbook', 'Close')"
+						@click="showInfo = false">
+						<CloseIcon :size="ICON_SIZE" title="" aria-hidden="true" />
+					</button>
+				</header>
+
+				<div class="photo-lightbox__info-body">
+					<section v-if="hasCoordinates && props.mapStyleUrl" class="photo-lightbox__info-map">
+						<PhotoLightboxMinimap
+							:latitude="photo.latitude!"
+							:longitude="photo.longitude!"
+							:styleUrl="props.mapStyleUrl"
+							:route="props.route" />
+						<div class="photo-lightbox__map-actions">
+							<button type="button" class="photo-lightbox__map-focus" @click="focusPhotoOnMap">
+								<FocusMapIcon :size="16" title="" aria-hidden="true" />
+								{{ t('tripbook', 'Show on map') }}
+							</button>
+							<a
+								class="photo-lightbox__map-link"
+								:href="openStreetMapUrl(photo.latitude!, photo.longitude!)"
+								target="_blank"
+								rel="noopener">
+								OpenStreetMap
+							</a>
+							<a
+								class="photo-lightbox__map-link"
+								:href="googleMapsUrl(photo.latitude!, photo.longitude!)"
+								target="_blank"
+								rel="noopener">
+								Google Maps
+							</a>
+						</div>
+					</section>
+
+					<dl class="photo-lightbox__meta">
+						<div class="photo-lightbox__meta-row">
+							<dt>
+								<CalendarIcon :size="16" title="" aria-hidden="true" />
+								{{ t('tripbook', 'Taken') }}
+							</dt>
+							<dd>{{ formattedDate ?? t('tripbook', 'No date') }}</dd>
+						</div>
+
+						<div v-if="currentStop" class="photo-lightbox__meta-row">
+							<dt>
+								<span class="photo-lightbox__stop-number">{{ currentStop.number }}</span>
+								{{ t('tripbook', 'Stop') }}
+							</dt>
+							<dd>
+								<strong>{{ stopTitle(currentStop) }}</strong>
+								<p v-if="currentStop.stop.note" class="photo-lightbox__stop-note">
+									{{ currentStop.stop.note }}
+								</p>
+							</dd>
+						</div>
+
+						<div class="photo-lightbox__meta-row">
+							<dt>
+								<LocationIcon :size="16" title="" aria-hidden="true" />
+								{{ t('tripbook', 'Location') }}
+							</dt>
+							<dd>{{ coordinatesText ?? t('tripbook', 'No location') }}</dd>
+						</div>
+					</dl>
+
+					<a
+						v-if="!props.hideFileLink"
+						class="photo-lightbox__info-file"
+						:href="generateUrl(`/f/${photo.fileId}`)"
+						target="_blank"
+						rel="noopener">
+						<OpenInNewIcon :size="16" title="" aria-hidden="true" />
+						{{ t('tripbook', 'Open in Files') }}
+					</a>
+				</div>
+			</aside>
 		</div>
 	</NcModal>
 </template>
@@ -108,44 +427,406 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 .photo-lightbox {
 	position: relative;
 	display: flex;
-	align-items: center;
-	justify-content: center;
 	width: 100%;
 	height: 100%;
+	background: #0d0e11;
+	color: #f5f5f7;
+	overflow: hidden;
 
-	img {
+	&__main {
+		position: relative;
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-width: 0;
+		height: 100%;
+	}
+
+	&__topbar {
+		position: absolute;
+		top: 0;
+		inset-inline: 0;
+		z-index: 4;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: calc(var(--default-grid-baseline) * 3);
+		// Leave room for NcModal's top-right close button.
+		padding: calc(var(--default-grid-baseline) * 3) 56px calc(var(--default-grid-baseline) * 5) calc(var(--default-grid-baseline) * 4);
+		background: linear-gradient(to bottom, rgb(0 0 0 / 75%), rgb(0 0 0 / 0%));
+		transition: opacity 0.2s ease, transform 0.2s ease;
+	}
+
+	&__context {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: calc(var(--default-grid-baseline) * 2);
+		min-width: 0;
+		font-size: var(--default-font-size);
+	}
+
+	&__stop-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: calc(var(--default-grid-baseline) * 1.5);
+		max-width: 100%;
+		font-weight: 600;
+	}
+
+	&__stop-number {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+		min-width: 22px;
+		height: 22px;
+		padding: 0 6px;
+		border-radius: var(--border-radius-pill);
+		background: var(--color-primary-element);
+		color: var(--color-primary-element-text);
+		font-size: var(--font-size-small);
+		font-weight: bold;
+	}
+
+	&__stop-name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	&__date {
+		color: rgb(255 255 255 / 78%);
+		font-size: var(--font-size-small);
+	}
+
+	&__counter {
+		padding: 2px 8px;
+		border-radius: var(--border-radius-pill);
+		background: rgb(255 255 255 / 14%);
+		color: rgb(255 255 255 / 92%);
+		font-size: var(--font-size-small);
+		font-variant-numeric: tabular-nums;
+	}
+
+	&__toolbar {
+		display: flex;
+		align-items: center;
+		flex-shrink: 0;
+		gap: calc(var(--default-grid-baseline) * 1.5);
+	}
+
+	&__tool {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 38px;
+		height: 38px;
+		padding: 0;
+		border: 1px solid rgb(255 255 255 / 16%);
+		border-radius: 50%;
+		background: rgb(24 25 29 / 68%);
+		color: #fff;
+		text-decoration: none;
+		cursor: pointer;
+		transition: background 0.15s ease, border-color 0.15s ease;
+
+		&:hover {
+			background: rgb(255 255 255 / 22%);
+		}
+
+		&--active {
+			border-color: var(--color-primary-element);
+			background: var(--color-primary-element);
+			color: var(--color-primary-element-text);
+		}
+	}
+
+	&__stage {
+		position: relative;
+		display: flex;
+		flex: 1;
+		align-items: center;
+		justify-content: center;
+		min-height: 0;
+		padding: calc(var(--default-grid-baseline) * 12) calc(var(--default-grid-baseline) * 4) calc(var(--default-grid-baseline) * 20);
+		overflow: hidden;
+
+		&--zoomed {
+			overflow: auto;
+			align-items: flex-start;
+			justify-content: flex-start;
+		}
+	}
+
+	&__image {
 		max-width: 100%;
 		max-height: 100%;
 		object-fit: contain;
+		user-select: none;
+		cursor: zoom-in;
+		transition: transform 0.2s ease;
+
+		&--zoomed {
+			max-width: none;
+			max-height: none;
+			margin: auto;
+			cursor: zoom-out;
+		}
 	}
 
-	&__previous,
-	&__next {
+	&__nav {
 		position: absolute;
 		top: 50%;
+		z-index: 3;
+		border-radius: 50%;
+		background: rgb(20 21 25 / 62%);
+		color: #fff;
 		transform: translateY(-50%);
+		transition: opacity 0.2s ease, background 0.15s ease;
+
+		&:hover:not(:disabled) {
+			background: rgb(255 255 255 / 22%);
+		}
 	}
 
 	&__previous {
-		inset-inline-start: calc(var(--default-grid-baseline) * 2);
-	}
-
-	&__next {
-		inset-inline-end: calc(var(--default-grid-baseline) * 2);
-	}
-
-	&__actions {
-		position: absolute;
-		bottom: calc(var(--default-grid-baseline) * 3);
 		inset-inline-start: calc(var(--default-grid-baseline) * 3);
 	}
 
-	&__file {
-		position: absolute;
-		bottom: calc(var(--default-grid-baseline) * 3);
+	&__next {
 		inset-inline-end: calc(var(--default-grid-baseline) * 3);
-		color: #fff;
+	}
+
+	&__dock {
+		position: absolute;
+		bottom: 0;
+		inset-inline: 0;
+		z-index: 4;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: calc(var(--default-grid-baseline) * 2.5);
+		padding: calc(var(--default-grid-baseline) * 5) calc(var(--default-grid-baseline) * 4) calc(var(--default-grid-baseline) * 3);
+		background: linear-gradient(to top, rgb(0 0 0 / 82%), rgb(0 0 0 / 0%));
+		transition: opacity 0.2s ease, transform 0.2s ease;
+	}
+
+	&__actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		max-width: 100%;
+	}
+
+	&__filmstrip {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		max-width: 100%;
+		padding: 4px 6px;
+		overflow-x: auto;
+		scrollbar-width: thin;
+	}
+
+	&__thumb {
+		position: relative;
+		flex-shrink: 0;
+		width: 52px;
+		height: 52px;
+		padding: 0;
+		border: 2px solid transparent;
+		border-radius: var(--border-radius-element);
+		background: rgb(255 255 255 / 8%);
+		overflow: hidden;
+		opacity: 0.62;
+		cursor: pointer;
+		transition: opacity 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
+
+		&:hover {
+			opacity: 0.9;
+		}
+
+		&--active {
+			border-color: #fff;
+			opacity: 1;
+			transform: scale(1.08);
+		}
+
+		img {
+			display: block;
+			width: 100%;
+			height: 100%;
+			object-fit: cover;
+		}
+	}
+
+	&--chrome-hidden &__topbar,
+	&--chrome-hidden &__dock,
+	&--chrome-hidden &__nav {
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	&__info {
+		display: flex;
+		flex-shrink: 0;
+		flex-direction: column;
+		width: 340px;
+		max-width: 100%;
+		height: 100%;
+		border-inline-start: 1px solid rgb(255 255 255 / 12%);
+		background: #17191e;
+		color: #f0f2f5;
+		z-index: 5;
+	}
+
+	&__info-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		// Leave room for NcModal's top-right close button on desktop.
+		padding: calc(var(--default-grid-baseline) * 3) 56px calc(var(--default-grid-baseline) * 3) calc(var(--default-grid-baseline) * 4);
+		border-bottom: 1px solid rgb(255 255 255 / 10%);
+
+		h3 {
+			margin: 0;
+			font-size: var(--default-font-size);
+			font-weight: 600;
+		}
+	}
+
+	&__info-close {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 32px;
+		height: 32px;
+		padding: 0;
+		border: none;
+		border-radius: 50%;
+		background: transparent;
+		color: rgb(255 255 255 / 78%);
+		cursor: pointer;
+
+		&:hover {
+			background: rgb(255 255 255 / 12%);
+			color: #fff;
+		}
+	}
+
+	&__info-body {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		gap: calc(var(--default-grid-baseline) * 4);
+		padding: calc(var(--default-grid-baseline) * 4);
+		overflow-y: auto;
+	}
+
+	&__info-map {
+		display: flex;
+		flex-direction: column;
+		gap: calc(var(--default-grid-baseline) * 2);
+	}
+
+	&__map-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: calc(var(--default-grid-baseline) * 2);
+	}
+
+	&__map-focus {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 5px 12px;
+		border: none;
+		border-radius: var(--border-radius-pill);
+		background: var(--color-primary-element);
+		color: var(--color-primary-element-text);
+		font: inherit;
+		font-size: var(--font-size-small);
+		font-weight: 600;
+		cursor: pointer;
+
+		&:hover {
+			opacity: 0.92;
+		}
+	}
+
+	&__map-link {
+		color: rgb(255 255 255 / 78%);
+		font-size: var(--font-size-small);
 		text-decoration: underline;
+
+		&:hover {
+			color: #fff;
+		}
+	}
+
+	&__meta {
+		display: flex;
+		flex-direction: column;
+		gap: calc(var(--default-grid-baseline) * 3);
+		margin: 0;
+	}
+
+	&__meta-row {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+
+		dt {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			color: rgb(255 255 255 / 62%);
+			font-size: var(--font-size-small);
+		}
+
+		dd {
+			margin: 0;
+			color: #f5f5f7;
+			overflow-wrap: anywhere;
+		}
+	}
+
+	&__stop-note {
+		margin: 6px 0 0;
+		color: rgb(255 255 255 / 78%);
+		font-size: var(--font-size-small);
+		white-space: pre-wrap;
+	}
+
+	&__info-file {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		align-self: flex-start;
+		color: #fff;
+		font-size: var(--font-size-small);
+		text-decoration: underline;
+	}
+}
+
+@media (width <= 768px) {
+	.photo-lightbox {
+		&__info {
+			position: absolute;
+			inset-inline: 0;
+			bottom: 0;
+			width: 100%;
+			height: 62%;
+			border-inline-start: none;
+			border-top: 1px solid rgb(255 255 255 / 16%);
+			border-radius: var(--border-radius-large) var(--border-radius-large) 0 0;
+		}
+
+		&__info-header {
+			padding-inline-end: calc(var(--default-grid-baseline) * 4);
+		}
 	}
 }
 </style>

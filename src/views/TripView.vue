@@ -161,6 +161,14 @@ function scrollToStop(stopId: string): void {
 	void tripDays.value?.revealStop(stopId)
 }
 
+function focusStopOnMap(stopId: string): void {
+	tripMap.value?.focusStop?.(stopId)
+}
+
+function focusPointOnMap(lat: number, lon: number): void {
+	tripMap.value?.focusPoint?.(lat, lon)
+}
+
 function selectDay(key: string): void {
 	selectedDay.value = key
 	if (key !== ALL_DAYS) {
@@ -327,6 +335,7 @@ async function remove(): Promise<void> {
 				:places="tripPlaces.places"
 				:printAll="printing"
 				@open="openPhoto"
+				@focusStop="focusStopOnMap"
 				@missing="previewMissing = true"
 				@addStop="openAddStop"
 				@editStop="openEditStop"
@@ -356,7 +365,13 @@ async function remove(): Promise<void> {
 					</div>
 				</template>
 			</NcEmptyContent>
-			<PhotoLightbox v-model:index="lightboxIndex" :photos="lightboxPhotos">
+			<PhotoLightbox
+				v-model:index="lightboxIndex"
+				:photos="lightboxPhotos"
+				:stops="stops"
+				:route="shownRoute"
+				:mapStyleUrl="mapStyleUrl"
+				@focusOnMap="focusPointOnMap">
 				<template #actions="{ photo }">
 					<TripPhotoMoves
 						:moves="photoMoves(stops, photo)"

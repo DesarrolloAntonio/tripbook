@@ -500,6 +500,16 @@
     "{shown} of {total} trips" : "{shown} de {total} viajes",
     "Try another filter" : "Prueba con otro filtro",
     "Press Ctrl+C to copy the selected link" : "Pulsa Ctrl+C para copiar el enlace seleccionado",
-    "Press ⌘C to copy the selected link" : "Pulsa ⌘C para copiar el enlace seleccionado"
+    "Press ⌘C to copy the selected link" : "Pulsa ⌘C para copiar el enlace seleccionado",
+    "Zoom out" : "Alejar",
+    "Zoom in" : "Acercar",
+    "Photo details" : "Información de la foto",
+    "Photo {number}" : "Foto {number}",
+    "Taken" : "Tomada",
+    "No date" : "Sin fecha",
+    "Stop" : "Parada",
+    "No location" : "Sin ubicación",
+    "Go to stop" : "Ir a la parada",
+    "Show stop {number} on map" : "Mostrar la parada {number} en el mapa"
 },"pluralForm" :"nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

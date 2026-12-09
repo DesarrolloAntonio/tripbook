@@ -181,6 +181,14 @@ function openCluster(photoIds: string[]): void {
 function scrollToStop(stopId: string): void {
 	document.getElementById(stopAnchor(stopId))?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
+
+function focusStopOnMap(stopId: string): void {
+	tripMap.value?.focusStop?.(stopId)
+}
+
+function focusPointOnMap(lat: number, lon: number): void {
+	tripMap.value?.focusPoint?.(lat, lon)
+}
 </script>
 
 <template>
@@ -299,7 +307,16 @@ function scrollToStop(stopId: string): void {
 									:routeLeg="routeLegBetween(shownRoute, day.stops[index - 1]!.stop.id, stop.stop.id)" />
 								<section :id="stopAnchor(stop.stop.id)" class="public-trip__stop">
 									<header class="public-trip__stop-header">
-										<span class="public-trip__stop-number" aria-hidden="true">{{ stop.number }}</span>
+										<button
+											v-if="props.trip.showMap && stop.position"
+											type="button"
+											class="public-trip__stop-number public-trip__stop-number--focusable"
+											:title="t('tripbook', 'Show on map')"
+											:aria-label="t('tripbook', 'Show stop {number} on map', { number: stop.number })"
+											@click="focusStopOnMap(stop.stop.id)">
+											{{ stop.number }}
+										</button>
+										<span v-else class="public-trip__stop-number" aria-hidden="true">{{ stop.number }}</span>
 										<div class="public-trip__stop-text">
 											<h3>{{ stopHeading(stop) }}</h3>
 											<p v-if="stopDetails(stop)" class="public-trip__stop-details">
@@ -336,8 +353,12 @@ function scrollToStop(stopId: string): void {
 				v-if="props.trip.showPhotos"
 				v-model:index="lightboxIndex"
 				:photos="lightboxPhotos"
+				:stops="stops"
+				:route="props.trip.showMap ? shownRoute : null"
+				:mapStyleUrl="props.trip.showMap ? props.mapStyleUrl : undefined"
 				:previewUrl="previewUrl"
-				hideFileLink />
+				hideFileLink
+				@focusOnMap="focusPointOnMap" />
 
 			<div class="public-trip__footer" role="note">
 				{{ t('tripbook', 'Shared with Tripbook') }}
@@ -497,13 +518,31 @@ function scrollToStop(stopId: string): void {
 		position: relative;
 		flex-shrink: 0;
 		min-width: var(--size);
+		padding: 0;
 		margin-top: calc((var(--default-clickable-area) - var(--size)) / 2);
+		border: none;
 		border-radius: var(--border-radius-pill);
 		background: var(--color-primary-element);
 		color: var(--color-primary-element-text);
+		font: inherit;
 		font-weight: bold;
 		line-height: var(--size);
 		text-align: center;
+
+		&--focusable {
+			cursor: pointer;
+			transition: transform 0.15s ease, box-shadow 0.15s ease;
+
+			&:hover {
+				transform: scale(1.1);
+				box-shadow: 0 2px 6px var(--color-box-shadow);
+			}
+
+			&:focus-visible {
+				outline: 2px solid var(--color-main-text);
+				outline-offset: 2px;
+			}
+		}
 	}
 
 	&__stop-text {

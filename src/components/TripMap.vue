@@ -10,12 +10,14 @@ import type { TripPhoto, TripRoute } from '../api/types.ts'
 import type { TripStop } from '../models/tripStops.ts'
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import CloseIcon from 'vue-material-design-icons/Close.vue'
 import { n, t } from '../l10n.ts'
 import { logger } from '../logger.ts'
 import { photosWithoutPosition } from '../models/trip.ts'
 import { reportError } from '../reportError.ts'
 import { loadMapLibre } from '../utils/loadMapLibre.ts'
 import { readMapColors } from '../utils/mapColors.ts'
+import { stopTitle } from '../utils/stopLabels.ts'
 import { PHOTO_CLUSTER_LAYER, PHOTO_CLUSTER_MAX_ZOOM, PHOTO_CLUSTER_OPTIONS, PHOTO_POINT_LAYER, photoLayers, PHOTOS_SOURCE, photosToGeoJson, tripMapBounds } from '../utils/tripMapData.ts'
 import { createThumbnails } from '../utils/tripMapThumbnails.ts'
 import { ROUTE_SOURCE, routeLayers, routeToGeoJson } from '../utils/tripRouteLayers.ts'
@@ -48,14 +50,18 @@ const PRINT_RENDER_TIMEOUT_MS = 250
 
 /** Photos taken in one spot would otherwise be fitted at the highest zoom. */
 const FIT_MAX_ZOOM = 14
+const FOCUS_STOP_ZOOM = 15
+const FOCUS_PHOTO_ZOOM = 16
 
 const root = ref<HTMLElement | null>(null)
 const container = ref<HTMLElement | null>(null)
+const focusedStopId = ref<string | null>(null)
+const focusedStop = computed(() => props.stops.find((stop) => stop.stop.id === focusedStopId.value) ?? null)
 const bounds = computed(() => tripMapBounds(props.photos, props.stops))
 const boundsKey = computed(() => bounds.value === null ? '' : bounds.value.flat().join(','))
 const unlocatedCount = computed(() => photosWithoutPosition(props.photos))
 let map: MapLibreMap | undefined
-let showStops: ((stops: TripStop[]) => void) | undefined
+let showStops: ((stops: TripStop[], activeStopId?: string | null) => void) | undefined
 let destroyed = false
 
 // The container appears once a photo has a position, and goes away on a day with none.
@@ -78,8 +84,14 @@ watch(container, async (element) => {
 
 watch(() => props.photos, () => map?.getSource<GeoJSONSource>(PHOTOS_SOURCE)?.setData(photosToGeoJson(props.photos)))
 watch(() => props.route, () => map?.getSource<GeoJSONSource>(ROUTE_SOURCE)?.setData(routeToGeoJson(props.route)))
-watch(() => props.stops, () => showStops?.(props.stops))
+watch([() => props.stops, focusedStopId], () => {
+	if (focusedStopId.value !== null && !props.stops.some((stop) => stop.stop.id === focusedStopId.value)) {
+		focusedStopId.value = null
+	}
+	showStops?.(props.stops, focusedStopId.value)
+})
 watch([() => props.focusKey, boundsKey], () => {
+	focusedStopId.value = null
 	if (map !== undefined && bounds.value !== null) {
 		map.fitBounds(bounds.value, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM })
 	}
@@ -130,7 +142,44 @@ async function prepareForPrint(): Promise<void> {
 	await rendered
 }
 
-defineExpose({ prepareForPrint })
+function easeToPoint(lon: number, lat: number, minZoom: number): void {
+	if (map === undefined) {
+		return
+	}
+	const currentZoom = typeof map.getZoom === 'function' ? map.getZoom() : 0
+	map.easeTo({ center: [lon, lat], zoom: Math.max(currentZoom, minZoom) })
+}
+
+/** Centers the map on a stop; when requested from the timeline, also scrolls the map into view. */
+function focusStop(stopId: string, scrollIntoView = true): void {
+	const stop = props.stops.find((candidate) => candidate.stop.id === stopId)
+	if (stop?.position === null || stop === undefined) {
+		return
+	}
+	focusedStopId.value = stopId
+	if (scrollIntoView) {
+		root.value?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+	}
+	easeToPoint(stop.position.lon, stop.position.lat, FOCUS_STOP_ZOOM)
+}
+
+/** Centers the map on an arbitrary photo coordinate and scrolls the map into view. */
+function focusPoint(lat: number, lon: number): void {
+	focusedStopId.value = null
+	root.value?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+	easeToPoint(lon, lat, FOCUS_PHOTO_ZOOM)
+}
+
+function goToFocusedStop(): void {
+	if (focusedStopId.value === null) {
+		return
+	}
+	const id = focusedStopId.value
+	focusedStopId.value = null
+	emit('openStop', id)
+}
+
+defineExpose({ prepareForPrint, focusStop, focusPoint })
 
 onMounted(() => {
 	window.addEventListener('beforeprint', refitForPrint)
@@ -173,8 +222,8 @@ function addTrip(maplibre: typeof MapLibre): void {
 	for (const layer of [...routeLayers(colors), ...photoLayers(colors)]) {
 		map.addLayer(layer)
 	}
-	showStops = createStopMarkers(maplibre, map, (stopId) => emit('openStop', stopId))
-	showStops(props.stops)
+	showStops = createStopMarkers(maplibre, map, (stopId) => focusStop(stopId, false))
+	showStops(props.stops, focusedStopId.value)
 	map.on('click', PHOTO_POINT_LAYER, openPhoto)
 	map.on('click', PHOTO_CLUSTER_LAYER, openClusterUnder)
 	showThumbnails(maplibre, map)
@@ -258,7 +307,23 @@ function setCursor(cursor: string): void {
 
 <template>
 	<div ref="root" class="trip-map" :class="{ 'trip-map--printing': props.printing }">
-		<div v-if="bounds" ref="container" class="trip-map__canvas" />
+		<div v-if="bounds" class="trip-map__frame">
+			<div ref="container" class="trip-map__canvas" />
+			<div v-if="focusedStop && !props.printing" class="trip-map__focus-bar" role="status">
+				<span class="trip-map__focus-number">{{ focusedStop.number }}</span>
+				<span class="trip-map__focus-title">{{ stopTitle(focusedStop) }}</span>
+				<button type="button" class="trip-map__focus-go" @click="goToFocusedStop">
+					{{ t('tripbook', 'Go to stop') }}
+				</button>
+				<button
+					type="button"
+					class="trip-map__focus-close"
+					:aria-label="t('tripbook', 'Close')"
+					@click="focusedStopId = null">
+					<CloseIcon :size="16" title="" aria-hidden="true" />
+				</button>
+			</div>
+		</div>
 		<p v-if="!props.hideUnlocatedNotice && !bounds && unlocatedCount > 0" class="trip-map__unlocated">
 			{{ t('tripbook', 'None of the photos says where it was taken, so there is no map.') }}
 		</p>
@@ -270,12 +335,92 @@ function setCursor(cursor: string): void {
 
 <style scoped lang="scss">
 .trip-map {
+	&__frame {
+		position: relative;
+	}
+
 	&__canvas {
 		position: relative;
 		isolation: isolate;
 		height: clamp(240px, 45vh, 480px);
 		border-radius: var(--border-radius-container);
 		overflow: hidden;
+	}
+
+	&__focus-bar {
+		position: absolute;
+		bottom: calc(var(--default-grid-baseline) * 3);
+		inset-inline-start: 50%;
+		z-index: 3;
+		display: inline-flex;
+		align-items: center;
+		gap: calc(var(--default-grid-baseline) * 2);
+		max-width: calc(100% - var(--default-grid-baseline) * 6);
+		padding: var(--default-grid-baseline) calc(var(--default-grid-baseline) * 2);
+		border: 1px solid var(--color-border);
+		border-radius: var(--border-radius-pill);
+		background: var(--color-main-background);
+		color: var(--color-main-text);
+		box-shadow: 0 2px 10px var(--color-box-shadow);
+		transform: translateX(-50%);
+	}
+
+	&__focus-number {
+		flex-shrink: 0;
+		min-width: calc(var(--default-grid-baseline) * 6);
+		padding: 0 var(--default-grid-baseline);
+		border-radius: var(--border-radius-pill);
+		background: var(--color-primary-element);
+		color: var(--color-primary-element-text);
+		font-size: var(--font-size-small);
+		font-weight: bold;
+		line-height: calc(var(--default-grid-baseline) * 5);
+		text-align: center;
+	}
+
+	&__focus-title {
+		overflow: hidden;
+		font-weight: 600;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	&__focus-go {
+		flex-shrink: 0;
+		padding: 2px calc(var(--default-grid-baseline) * 2);
+		border: none;
+		border-radius: var(--border-radius-pill);
+		background: var(--color-primary-element-light);
+		color: var(--color-primary-element-text-dark);
+		font: inherit;
+		font-size: var(--font-size-small);
+		font-weight: 600;
+		cursor: pointer;
+
+		&:hover {
+			background: var(--color-primary-element);
+			color: var(--color-primary-element-text);
+		}
+	}
+
+	&__focus-close {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+		width: 24px;
+		height: 24px;
+		padding: 0;
+		border: none;
+		border-radius: var(--border-radius-pill);
+		background: transparent;
+		color: var(--color-text-maxcontrast);
+		cursor: pointer;
+
+		&:hover {
+			background: var(--color-background-hover);
+			color: var(--color-main-text);
+		}
 	}
 
 	&--printing &__canvas {
@@ -323,6 +468,13 @@ function setCursor(cursor: string): void {
 		font-weight: bold;
 		line-height: calc(var(--default-grid-baseline) * 5);
 		cursor: pointer;
+		transition: transform 0.15s ease, box-shadow 0.15s ease;
+
+		&.trip-map-stop--active {
+			z-index: 2;
+			transform: scale(1.2);
+			box-shadow: 0 0 0 3px var(--color-primary-element-light), 0 2px 8px var(--color-box-shadow);
+		}
 	}
 
 	:deep(.trip-map-thumbnail__count) {

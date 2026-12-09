@@ -240,13 +240,33 @@ describe('TripMap', () => {
 			return map.markers.filter((marker) => marker.classList.contains('trip-map-stop'))
 		}
 
-		it('numbers the stops that have a position and opens the one clicked', async () => {
+		it('numbers the stops that have a position, centers on click, and offers jumping to the stop', async () => {
 			const { wrapper, map } = await loadedMap()
 
 			expect(stopNumbers(map).map((marker) => [marker.textContent, marker.title])).toEqual([['1', 'Geysir'], ['2', 'Stop 2']])
 			stopNumbers(map)[1]!.click()
+			await flushPromises()
 
+			expect(map.easeTo).toHaveBeenCalledWith({ center: [-20.1, 64.4], zoom: 15 })
+			expect(wrapper.emitted('openStop')).toBeUndefined()
+			expect(wrapper.find('.trip-map__focus-bar').text()).toContain('Stop 2')
+
+			await wrapper.get('.trip-map__focus-go').trigger('click')
 			expect(wrapper.emitted('openStop')).toEqual([['s2']])
+		})
+
+		it('exposes focusStop and focusPoint to center the map from the timeline or lightbox', async () => {
+			const { wrapper, map } = await loadedMap()
+
+			wrapper.vm.focusStop('s1')
+			await flushPromises()
+			expect(map.easeTo).toHaveBeenCalledWith({ center: [-20.3, 64.3], zoom: 15 })
+			expect(wrapper.find('.trip-map__focus-bar').text()).toContain('Geysir')
+
+			wrapper.vm.focusPoint(37.3861, -5.9931)
+			await flushPromises()
+			expect(map.easeTo).toHaveBeenLastCalledWith({ center: [-5.9931, 37.3861], zoom: 16 })
+			expect(wrapper.find('.trip-map__focus-bar').exists()).toBe(false)
 		})
 
 		it('shows the stops anew when they change', async () => {

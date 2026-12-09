@@ -29,6 +29,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Map photo cluster counters now use a dark badge with a camera icon so only numbered stop markers
   appear as blue circles, and clicking a non-splittable cluster opens all of its photos in the
   lightbox instead of only the first one
+- Clicking a stop number in the timeline scrolls to and centers the map on that stop; clicking a
+  stop number on the map centers and highlights it with a floating bar to jump to the stop in the
+  timeline
+- Redesigned full-screen photo lightbox with a translucent top bar (stop name, date/time, photo
+  counter, zoom toggle, info toggle), bottom thumbnail filmstrip carousel, swipe & adjacent preload
+  navigation, and a slide-over info panel (`I`) featuring an interactive minimap with the trip
+  route, "Show on map" button, stop note, and external map links
 
 ## [0.5.0] - 2026-12-08
 
