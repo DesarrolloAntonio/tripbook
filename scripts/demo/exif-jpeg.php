@@ -19,20 +19,20 @@ function fetchCommonsJpeg(string $fileName): string {
 		'ignore_errors' => true,
 	]]);
 	$status = 0;
-	for ($attempt = 1; $attempt <= 4; $attempt++) {
+	for ($attempt = 1; $attempt <= 5; $attempt++) {
 		$bytes = @file_get_contents($photo['fullUrl'], false, $context);
 		$headers = $http_response_header ?? [];
 		$status = (int)(explode(' ', $headers[0] ?? '')[1] ?? 0);
 		if ($bytes !== false && $status >= 200 && $status < 300 && str_starts_with($bytes, "\xFF\xD8")) {
-			// Pause briefly between downloads to respect Wikimedia thumbnail rate limits.
-			usleep(500_000);
+			// Pause politely between downloads to respect Wikimedia thumbnail rate limits.
+			sleep(1);
 			return $bytes;
 		}
 		if ($status !== 429 && $status !== 503) {
 			break;
 		}
-		$wait = retryAfterSeconds($headers) ?? ($attempt * 2);
-		sleep(min($wait, 15));
+		$wait = retryAfterSeconds($headers) ?? ($attempt * 3);
+		sleep(min($wait, 20));
 	}
 	throw new RuntimeException("Could not download JPEG for $fileName (status $status)");
 }

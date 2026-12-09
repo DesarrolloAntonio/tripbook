@@ -10,11 +10,11 @@ offline-first sync API for mobile clients. Requires Nextcloud 35.
 
 | | |
 |---|---|
-| ![A trip with its road route map and day-by-day timeline](docs/screenshots/trip.png) | ![The trips overview gallery](docs/screenshots/trips.png) |
-| ![The all-trips overview map](docs/screenshots/trips-map.png) | ![A public shared trip page](docs/screenshots/trip-public.png) |
-| ![The places grid](docs/screenshots/grid.png) | ![The places map](docs/screenshots/map.png) |
-| ![A place in the sidebar](docs/screenshots/sidebar.png) | ![The place form](docs/screenshots/form.png) |
-| ![The places grid in the dark theme](docs/screenshots/grid-dark.png) | ![The Trips and Places to visit dashboard widgets](docs/screenshots/dashboard.png) |
+| ![A trip with its road route map and stops](docs/screenshots/trip.png) | ![The day-by-day trip timeline and photos in the dark theme](docs/screenshots/trip-photos.png) |
+| ![The trips overview gallery](docs/screenshots/trips.png) | ![The all-trips overview map](docs/screenshots/trips-map.png) |
+| ![A public shared trip page](docs/screenshots/trip-public.png) | ![The places grid](docs/screenshots/grid.png) |
+| ![The places map](docs/screenshots/map.png) | ![A place in the sidebar](docs/screenshots/sidebar.png) |
+| ![The place form](docs/screenshots/form.png) | ![The Trips and Places to visit dashboard widgets](docs/screenshots/dashboard.png) |
 
 A place link pasted in Talk or Text shows as a card:
 
@@ -269,10 +269,11 @@ which lists the strings of the source that have no translation and regenerates
 
 With the demo data in the install and the server running,
 `CHROMIUM_PATH=/usr/bin/chromium npm run screenshots` writes the images of this
-file to `docs/screenshots/` (1440 x 900, English UI, light theme, plus the places grid in the dark theme,
-including the Trips gallery, overview map, trip timeline, public shared trip page and Nextcloud Dashboard
-widgets). It needs access to the map style host and OSRM, and recalculates the drive times of the account
-through a local routing stub (straight-line distance x 1.3 at 80 km/h), which it configures with `occ`.
+file to `docs/screenshots/` (1440 x 900, English UI, light theme, plus the trip photo timeline
+in the dark theme, including the Trips gallery, overview map, trip view, public shared trip page
+and Nextcloud Dashboard widgets). It needs access to the map style host and OSRM, and recalculates
+the drive times of the account through a local routing stub (straight-line distance x 1.3 at 80 km/h),
+which it configures with `occ`.
 
 ## License
 
