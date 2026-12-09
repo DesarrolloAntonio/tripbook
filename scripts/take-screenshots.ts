@@ -136,6 +136,15 @@ async function captureSidebar(page: Page): Promise<void> {
 	await page.getByRole('complementary').getByRole('heading', { name: 'Neuschwanstein Castle' }).waitFor()
 	await waitForVisibleImages(page)
 	await waitForMap(page)
+	// Clicking a card below the fold scrolls the main pane slightly; reset it so "Sort by" stays unclipped.
+	await page.evaluate(() => {
+		window.scrollTo(0, 0)
+		for (const el of document.querySelectorAll('#app-content-vue, .app-content, main')) {
+			if (el.scrollTop > 0) {
+				el.scrollTop = 0
+			}
+		}
+	})
 	// The click left the pointer over a card, which would show its hover ring.
 	await page.mouse.move(0, 0)
 	await capture(page, 'sidebar')
@@ -191,25 +200,40 @@ async function captureTripsGalleryAndMap(page: Page): Promise<void> {
 	await capture(page, 'trips-map')
 }
 
+/** Gently pans the trip map upward without drag inertia so all 4 stop markers and thumbnails sit clear of the edges. */
+async function panTripMapUp(page: Page, pixels: number): Promise<void> {
+	const box = await page.locator('.trip-map canvas.maplibregl-canvas').first().boundingBox()
+	if (box === null) {
+		return
+	}
+	const cx = box.x + box.width / 2
+	const cy = box.y + box.height / 2
+	await page.mouse.move(cx, cy)
+	await page.mouse.down()
+	await page.mouse.move(cx, cy - pixels, { steps: 20 })
+	// Pause briefly before releasing so MapLibre does not apply drag inertia.
+	await page.waitForTimeout(300)
+	await page.mouse.up()
+	await page.waitForTimeout(1000)
+}
+
 async function captureTrip(page: Page, tripId: string): Promise<void> {
 	await open(page, `/trip/${tripId}`)
 	await page.getByRole('heading', { level: 2, name: FEATURED_TRIP_NAME }).waitFor()
 	await page.locator('.trip-stop').first().waitFor()
-	await waitForMap(page)
-	// Frame the day selector, full road map and Day 1 timeline (stops, notes and photos) together,
-	// leaving room above the day bar so Nextcloud's sidebar toggle never overlaps "All days".
-	await page.locator('.trip-day-bar').evaluate((element) => {
-		element.scrollIntoView({ block: 'start' })
-		let parent = element.parentElement
-		while (parent !== null && parent.scrollTop === 0) {
-			parent = parent.parentElement
-		}
-		if (parent !== null) {
-			parent.scrollTop = Math.max(0, parent.scrollTop - 56)
-		} else {
-			window.scrollBy(0, -56)
+	await page.locator('canvas.maplibregl-canvas').first().waitFor()
+	// Scroll cleanly to the sticky day bar so no text is sliced above it, the entire map sits
+	// uncovered below it, and the Day 1 timeline (stops, notes and photos) fills the lower half.
+	await page.evaluate(() => {
+		const scroller = document.querySelector<HTMLElement>('#app-content-vue')
+		const dayBar = document.querySelector<HTMLElement>('.trip-day-bar')
+		if (scroller !== null && dayBar !== null) {
+			const offset = dayBar.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+			scroller.scrollTop = Math.max(0, scroller.scrollTop + offset)
 		}
 	})
+	await waitForMap(page)
+	await panTripMapUp(page, 14)
 	await waitForVisibleImages(page)
 	await page.mouse.move(0, 0)
 	await capture(page, 'trip')
@@ -222,7 +246,15 @@ async function capturePublicTrip(browser: Browser, baseURL: string, sharePath: s
 		page.setDefaultTimeout(SLOW_SERVER_TIMEOUT_MS)
 		await page.goto(sharePath, { waitUntil: 'networkidle' })
 		await page.locator('main').getByRole('heading', { level: 1, name: FEATURED_TRIP_NAME }).waitFor()
+		await page.locator('canvas.maplibregl-canvas').first().waitFor()
+		// Scroll cleanly to the trip heading so the title, actions, notes and full map sit above Nextcloud's footer.
+		await page.locator('main').getByRole('heading', { level: 1, name: FEATURED_TRIP_NAME }).evaluate((element) => {
+			const headerHeight = document.querySelector('#header, header')?.getBoundingClientRect().height ?? 0
+			const top = element.getBoundingClientRect().top + window.scrollY - headerHeight - 16
+			window.scrollTo(0, Math.max(0, top))
+		})
 		await waitForMap(page)
+		await panTripMapUp(page, 14)
 		await waitForVisibleImages(page)
 		await page.mouse.move(0, 0)
 		await capture(page, 'trip-public')
