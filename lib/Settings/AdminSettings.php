@@ -65,6 +65,12 @@ final class AdminSettings implements IDeclarativeSettingsFormWithHandlers {
 					ConfigLexicon::OSRM_URL_DEFAULT,
 				),
 				$this->urlField(
+					ConfigLexicon::OSRM_FOOT_URL,
+					$this->l10n->t('OSRM walking routing service URL'),
+					$this->l10n->t('Used by the server for walking routes between nearby trip stops. Self-hosting is recommended for privacy.'),
+					ConfigLexicon::OSRM_FOOT_URL_DEFAULT,
+				),
+				$this->urlField(
 					ConfigLexicon::NOMINATIM_URL,
 					$this->l10n->t('Nominatim geocoding service URL'),
 					$this->l10n->t('Used by the server to look up places by name. Self-hosting is recommended for privacy.'),

@@ -60,6 +60,7 @@ final class AdminSettingsTest extends TestCase {
 				ConfigLexicon::MAP_STYLE_URL,
 				ConfigLexicon::MAP_EXTRA_DOMAINS,
 				ConfigLexicon::OSRM_URL,
+				ConfigLexicon::OSRM_FOOT_URL,
 				ConfigLexicon::NOMINATIM_URL,
 				ConfigLexicon::AUTOFILL_ENABLED,
 				ConfigLexicon::AUTOFILL_AI_ENABLED,
@@ -74,6 +75,7 @@ final class AdminSettingsTest extends TestCase {
 
 		$this->assertSame(ConfigLexicon::MAP_STYLE_URL_DEFAULT, $fields[ConfigLexicon::MAP_STYLE_URL]['default']);
 		$this->assertSame(ConfigLexicon::OSRM_URL_DEFAULT, $fields[ConfigLexicon::OSRM_URL]['default']);
+		$this->assertSame(ConfigLexicon::OSRM_FOOT_URL_DEFAULT, $fields[ConfigLexicon::OSRM_FOOT_URL]['default']);
 		$this->assertSame(ConfigLexicon::NOMINATIM_URL_DEFAULT, $fields[ConfigLexicon::NOMINATIM_URL]['default']);
 		$this->assertTrue($fields[ConfigLexicon::AUTOFILL_ENABLED]['default']);
 		$this->assertTrue($fields[ConfigLexicon::AUTOFILL_AI_ENABLED]['default']);

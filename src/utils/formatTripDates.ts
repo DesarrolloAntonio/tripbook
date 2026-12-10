@@ -42,3 +42,15 @@ export function formatTimeRange(first: string, last: string, locale = getCanonic
 	const format = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' })
 	return format.formatRange(new Date(`${first}Z`), new Date(`${last}Z`))
 }
+
+/** "Aug 12, 2026, 10:05 AM" in the user's locale (camera local wall-clock time). */
+export function formatPhotoDateTime(takenAt: string, locale = getCanonicalLocale()): string {
+	return new Intl.DateTimeFormat(locale, {
+		day: 'numeric',
+		month: 'short',
+		year: 'numeric',
+		hour: 'numeric',
+		minute: '2-digit',
+		timeZone: 'UTC',
+	}).format(new Date(`${takenAt}Z`))
+}

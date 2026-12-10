@@ -41,6 +41,11 @@ describe('legText', () => {
 		expect(legText({ seconds: 60, distanceM: 500 })).toBe('1 min · 1 km')
 	})
 
+	it('formats estimated driving and walking legs with their mode', () => {
+		expect(legText({ seconds: 5400, distanceM: 120_000, estimated: true, mode: 'road' })).toBe('~1 h 30 min drive · 120 km')
+		expect(legText({ seconds: 600, distanceM: 750, estimated: true, mode: 'foot' })).toBe('~10 min walk · 1 km')
+	})
+
 	it('tells nothing when nothing is known', () => {
 		expect(legText({ seconds: null, distanceM: null })).toBeNull()
 	})

@@ -8,6 +8,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import PhotoLightbox from '../../../src/components/PhotoLightbox.vue'
 import TripDays from '../../../src/components/TripDays.vue'
 import TripMap from '../../../src/components/TripMap.vue'
 import TripView from '../../../src/views/TripView.vue'
@@ -299,5 +300,29 @@ describe('TripView', () => {
 			expect(wrapper.text()).not.toContain(HINT)
 			expect(wrapper.text()).toContain('Nextcloud could not make a preview of some photos')
 		})
+	})
+
+	it('opens the lightbox scoped to the photos of a map cluster in chronological order and resets on close', async () => {
+		const photos = [
+			aTripPhoto({ id: 'p1', stopId: 's1', takenAt: '2026-08-12T10:00:00', latitude: 37.3861, longitude: -5.9931 }),
+			aTripPhoto({ id: 'p2', stopId: 's1', takenAt: '2026-08-12T10:05:00', latitude: 37.3861, longitude: -5.9931 }),
+			aTripPhoto({ id: 'p3', stopId: 's1', takenAt: '2026-08-12T10:10:00', latitude: 37.3831, longitude: -5.9903 }),
+		]
+		vi.mocked(getTrip).mockResolvedValue({ ...aTrip({ id: 'trip-1' }), stops: [aStop({ id: 's1', name: 'Seville' })], photos })
+		const { wrapper } = await mountTrip()
+
+		// Emit cluster IDs out of order to verify chronological ordering.
+		wrapper.getComponent(TripMap).vm.$emit('openCluster', ['p2', 'p1'])
+		await flushPromises()
+
+		const lightbox = wrapper.getComponent(PhotoLightbox)
+		expect(lightbox.props('index')).toBe(0)
+		expect(lightbox.props('photos').map((photo: { id: string }) => photo.id)).toEqual(['p1', 'p2'])
+
+		// Closing the lightbox restores the full trip photo list.
+		lightbox.vm.$emit('update:index', null)
+		await flushPromises()
+		expect(lightbox.props('index')).toBeNull()
+		expect(lightbox.props('photos').map((photo: { id: string }) => photo.id)).toEqual(['p1', 'p2', 'p3'])
 	})
 })

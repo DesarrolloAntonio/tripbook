@@ -22,6 +22,10 @@ final class TripRouteTest extends TestCase {
 	private const array VIK = [63.4186, -19.0060];
 	private const array HOFN = [64.2539, -15.2082];
 	private const array MADRID = [40.4168, -3.7038];
+	private const array SEVILLE_CATHEDRAL = [37.3861, -5.9931];
+	private const array SEVILLE_ALCAZAR = [37.3831, -5.9903];
+	private const array SEVILLE_PLAZA_ESPANA = [37.3772, -5.9869];
+	private const array CORDOBA = [37.8882, -4.7794];
 
 	private OsrmClient&MockObject $osrm;
 	/** @var array<string, mixed> */
@@ -66,7 +70,7 @@ final class TripRouteTest extends TestCase {
 	public function testTheRoadGoesThroughTheStopsInOneRequest(): void {
 		$line = [[-21.9, 64.1], [-19.0, 63.4], [-15.2, 64.3]];
 		$this->osrm->expects($this->once())->method('line')
-			->with([self::REYKJAVIK, self::VIK, self::HOFN])
+			->with([self::REYKJAVIK, self::VIK, self::HOFN], OsrmClient::PROFILE_DRIVING)
 			->willReturn([
 				'distanceM' => 442_000,
 				'coordinates' => $line,
@@ -91,7 +95,7 @@ final class TripRouteTest extends TestCase {
 
 	public function testAFlightIsAStraightLegBetweenTheRoadsBeforeAndAfterIt(): void {
 		$road = ['distanceM' => 190_000, 'coordinates' => [[-21.9, 64.1], [-19.0, 63.4]], 'legs' => [['distanceM' => 190_000, 'durationS' => 7_500]]];
-		$this->osrm->expects($this->once())->method('line')->with([self::REYKJAVIK, self::VIK])->willReturn($road);
+		$this->osrm->expects($this->once())->method('line')->with([self::REYKJAVIK, self::VIK], OsrmClient::PROFILE_DRIVING)->willReturn($road);
 
 		$route = $this->route()->between(self::stops(self::MADRID, self::REYKJAVIK, self::VIK));
 
@@ -113,7 +117,7 @@ final class TripRouteTest extends TestCase {
 	}
 
 	public function testStopsOnTheSameSpotAreOnePointOfTheRoute(): void {
-		$this->osrm->expects($this->once())->method('line')->with([self::REYKJAVIK, self::VIK])->willReturn(['distanceM' => 1, 'coordinates' => [[0.0, 0.0], [1.0, 1.0]], 'legs' => [['distanceM' => 1, 'durationS' => 10]]]);
+		$this->osrm->expects($this->once())->method('line')->with([self::REYKJAVIK, self::VIK], OsrmClient::PROFILE_DRIVING)->willReturn(['distanceM' => 1, 'coordinates' => [[0.0, 0.0], [1.0, 1.0]], 'legs' => [['distanceM' => 1, 'durationS' => 10]]]);
 
 		$route = $this->route()->between(self::stops(self::REYKJAVIK, self::REYKJAVIK, self::VIK, self::VIK));
 		$this->assertSame([
@@ -126,19 +130,109 @@ final class TripRouteTest extends TestCase {
 	public function testALongTripIsAskedInSeveralRequestsThatShareTheirEnds(): void {
 		$positions = [];
 		for ($i = 0; $i <= TripRoute::MAX_POINTS_PER_REQUEST; $i++) {
-			$positions[] = [64.0, -22.0 + $i / 100];
+			$positions[] = [64.0, -22.0 + $i / 10];
 		}
 		$asked = [];
-		$this->osrm->method('line')->willReturnCallback(function (array $points) use (&$asked): array {
-			$asked[] = $points;
+		$this->osrm->method('line')->willReturnCallback(function (array $points, string $profile) use (&$asked): array {
+			$asked[] = [$profile, $points];
 			return ['distanceM' => 1_000, 'coordinates' => [[0.0, 0.0], [1.0, 1.0]], 'legs' => []];
 		});
 
 		$route = $this->route()->between(self::stops(...$positions));
 
-		$this->assertSame([TripRoute::MAX_POINTS_PER_REQUEST, 2], array_map(count(...), $asked));
-		$this->assertSame($asked[0][TripRoute::MAX_POINTS_PER_REQUEST - 1], $asked[1][0]);
+		$this->assertSame([OsrmClient::PROFILE_DRIVING, OsrmClient::PROFILE_DRIVING], array_column($asked, 0));
+		$this->assertSame([TripRoute::MAX_POINTS_PER_REQUEST, 2], array_map(static fn (array $call): int => count($call[1]), $asked));
+		$this->assertSame($asked[0][1][TripRoute::MAX_POINTS_PER_REQUEST - 1], $asked[1][1][0]);
 		$this->assertSame(2_000, $route['distanceM']);
+	}
+
+	public function testNearbyStopsAreRoutedOnFootAndMixedWithDrivingSegments(): void {
+		$walkCoords = [[-5.9931, 37.3861], [-5.9903, 37.3831], [-5.9869, 37.3772]];
+		$driveCoords = [[-5.9869, 37.3772], [-4.7794, 37.8882]];
+		$calls = [];
+		$this->osrm->expects($this->exactly(2))->method('line')
+			->willReturnCallback(function (array $points, string $profile) use (&$calls, $walkCoords, $driveCoords): array {
+				$calls[] = [$profile, $points];
+				if ($profile === OsrmClient::PROFILE_FOOT) {
+					return [
+						'distanceM' => 1_550,
+						'coordinates' => $walkCoords,
+						'legs' => [
+							['distanceM' => 650, 'durationS' => 520],
+							['distanceM' => 900, 'durationS' => 720],
+						],
+					];
+				}
+				return [
+					'distanceM' => 140_000,
+					'coordinates' => $driveCoords,
+					'legs' => [['distanceM' => 140_000, 'durationS' => 5_400]],
+				];
+			});
+
+		$route = $this->route()->between(self::stops(
+			self::SEVILLE_CATHEDRAL,
+			self::SEVILLE_ALCAZAR,
+			self::SEVILLE_PLAZA_ESPANA,
+			self::CORDOBA,
+		));
+
+		$this->assertSame([
+			[OsrmClient::PROFILE_FOOT, [self::SEVILLE_CATHEDRAL, self::SEVILLE_ALCAZAR, self::SEVILLE_PLAZA_ESPANA]],
+			[OsrmClient::PROFILE_DRIVING, [self::SEVILLE_PLAZA_ESPANA, self::CORDOBA]],
+		], $calls);
+		$this->assertSame(141_550, $route['distanceM']);
+		$this->assertSame([
+			['kind' => 'foot', 'coordinates' => $walkCoords],
+			['kind' => 'road', 'coordinates' => $driveCoords],
+		], $route['segments']);
+		$this->assertSame([
+			['fromStopId' => 'stop-0', 'toStopId' => 'stop-1', 'kind' => 'foot', 'distanceM' => 650, 'durationS' => 520],
+			['fromStopId' => 'stop-1', 'toStopId' => 'stop-2', 'kind' => 'foot', 'distanceM' => 900, 'durationS' => 720],
+			['fromStopId' => 'stop-2', 'toStopId' => 'stop-3', 'kind' => 'road', 'distanceM' => 140_000, 'durationS' => 5_400],
+		], $route['legs']);
+	}
+
+	public function testWalkingFallsBackToDrivingOnNoRouteAndCaches(): void {
+		$drive = ['distanceM' => 1_200, 'coordinates' => [[-5.9931, 37.3861], [-5.9903, 37.3831]], 'legs' => [['distanceM' => 1_200, 'durationS' => 180]]];
+		$this->osrm->expects($this->exactly(2))->method('line')
+			->willReturnCallback(static function (array $points, string $profile) use ($drive): array {
+				if ($profile === OsrmClient::PROFILE_FOOT) {
+					throw new NoRoute();
+				}
+				return $drive;
+			});
+
+		$stops = self::stops(self::SEVILLE_CATHEDRAL, self::SEVILLE_ALCAZAR);
+		$service = $this->route();
+		$first = $service->between($stops);
+		$second = $service->between($stops);
+
+		$this->assertSame('road', $first['segments'][0]['kind']);
+		$this->assertSame('road', $first['legs'][0]['kind']);
+		$this->assertSame($first, $second);
+	}
+
+	public function testWalkingFallsBackToDrivingWithoutCachingWhenFootServiceIsDown(): void {
+		$drive = ['distanceM' => 1_200, 'coordinates' => [[-5.9931, 37.3861], [-5.9903, 37.3831]], 'legs' => [['distanceM' => 1_200, 'durationS' => 180]]];
+		$walk = ['distanceM' => 650, 'coordinates' => [[-5.9931, 37.3861], [-5.9903, 37.3831]], 'legs' => [['distanceM' => 650, 'durationS' => 520]]];
+		$attempt = 0;
+		$this->osrm->expects($this->exactly(3))->method('line')
+			->willReturnCallback(static function (array $points, string $profile) use (&$attempt, $drive, $walk): ?array {
+				$attempt++;
+				if ($attempt === 1 && $profile === OsrmClient::PROFILE_FOOT) {
+					return null;
+				}
+				return $profile === OsrmClient::PROFILE_FOOT ? $walk : $drive;
+			});
+
+		$stops = self::stops(self::SEVILLE_CATHEDRAL, self::SEVILLE_ALCAZAR);
+		$service = $this->route();
+
+		$this->assertSame('road', $service->between($stops)['segments'][0]['kind']);
+		$this->assertSame('foot', $service->between($stops)['segments'][0]['kind']);
+		// Now cached: no 4th OSRM call.
+		$this->assertSame('foot', $service->between($stops)['segments'][0]['kind']);
 	}
 
 	public function testARouteIsRememberedButNotOneDrawnWhileTheServiceWasDown(): void {
@@ -150,5 +244,57 @@ final class TripRouteTest extends TestCase {
 		$this->assertSame([self::straight(self::REYKJAVIK, self::VIK)], $route->between($stops)['segments']);
 		$this->assertSame('road', $route->between($stops)['segments'][0]['kind']);
 		$this->assertSame('road', $route->between($stops)['segments'][0]['kind']);
+	}
+
+	public function testRoutesThroughChronologicalPhotoWaypointsCollapsingCloseOnesAndKeepsInterStopLegOnly(): void {
+		$cathedral = self::SEVILLE_CATHEDRAL;
+		// ~15 m away from Cathedral: must be collapsed (< 50 m).
+		$cathedralNearby = [37.3862, -5.9930];
+		$alcazar = self::SEVILLE_ALCAZAR;
+		$plazaEspana = self::SEVILLE_PLAZA_ESPANA;
+		$coords = [[-5.9931, 37.3861], [-5.9903, 37.3831], [-5.9869, 37.3772]];
+
+		$this->osrm->expects($this->once())->method('line')
+			->with([$cathedral, $alcazar, $plazaEspana], OsrmClient::PROFILE_FOOT)
+			->willReturn([
+				'distanceM' => 1_550,
+				'coordinates' => $coords,
+				'legs' => [
+					['distanceM' => 650, 'durationS' => 520],
+					['distanceM' => 900, 'durationS' => 720],
+				],
+			]);
+
+		// Stop 1 walked from Cathedral -> Alcazar (with a nearby photo collapsed); Stop 2 begins at Plaza de Espana.
+		$route = $this->route()->between([
+			new StopPosition('stop-1', $cathedral[0], $cathedral[1], [$cathedral, $cathedralNearby, $alcazar]),
+			new StopPosition('stop-2', $plazaEspana[0], $plazaEspana[1]),
+		]);
+
+		$this->assertSame(1_550, $route['distanceM']);
+		$this->assertSame([['kind' => 'foot', 'coordinates' => $coords]], $route['segments']);
+		// Inter-stop leg is strictly Alcazar -> Plaza de Espana (900 m / 720 s), NOT summing Cathedral -> Alcazar.
+		$this->assertSame([
+			['fromStopId' => 'stop-1', 'toStopId' => 'stop-2', 'kind' => 'foot', 'distanceM' => 900, 'durationS' => 720],
+		], $route['legs']);
+	}
+
+	public function testSingleStopWithSpreadOutPhotosStillDrawsTheWalk(): void {
+		$coords = [[-5.9931, 37.3861], [-5.9903, 37.3831]];
+		$this->osrm->expects($this->once())->method('line')
+			->with([self::SEVILLE_CATHEDRAL, self::SEVILLE_ALCAZAR], OsrmClient::PROFILE_FOOT)
+			->willReturn([
+				'distanceM' => 650,
+				'coordinates' => $coords,
+				'legs' => [['distanceM' => 650, 'durationS' => 520]],
+			]);
+
+		$route = $this->route()->between([
+			new StopPosition('stop-1', self::SEVILLE_CATHEDRAL[0], self::SEVILLE_CATHEDRAL[1], [self::SEVILLE_CATHEDRAL, self::SEVILLE_ALCAZAR]),
+		]);
+
+		$this->assertSame(650, $route['distanceM']);
+		$this->assertSame([['kind' => 'foot', 'coordinates' => $coords]], $route['segments']);
+		$this->assertSame([], $route['legs']);
 	}
 }

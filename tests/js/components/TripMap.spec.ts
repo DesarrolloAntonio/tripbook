@@ -69,9 +69,15 @@ vi.mock('maplibre-gl', () => {
 			}
 		}
 
-		querySourceFeatures() {
+		queryRenderedFeatures() {
 			return this.shown
 		}
+
+		hasImage() {
+			return false
+		}
+
+		addImage() {}
 
 		addLayer() {}
 		addControl() {}
@@ -83,11 +89,14 @@ vi.mock('maplibre-gl', () => {
 	class FakeMarker {
 		element: HTMLElement
 		map: FakeMap | undefined
+		lngLat: [number, number] | undefined
 		constructor(options: { element: HTMLElement }) {
 			this.element = options.element
 		}
 
-		setLngLat() {
+		setLngLat(coords: [number, number]) {
+			this.lngLat = coords
+			this.element.dataset.lngLat = coords.join(',')
 			return this
 		}
 
@@ -149,27 +158,31 @@ describe('TripMap', () => {
 			expect(wrapper.emitted('open')).toEqual([['a']])
 		})
 
-		it('shows a cluster as one of its photos with their count, and zooms into it when clicked', async () => {
+		it('shows a cluster as one of its photos with a camera icon badge, and zooms into it when clicked', async () => {
 			fake.clusters.set(7, { expansionZoom: 9, photoIds: ['c', 'd'] })
 			const { wrapper, map } = await mapShowing([clusterFeature(7, 12)])
 
 			expect(map.markers[0]!.querySelector('img')?.src).toContain('/trip-photos/c/preview')
-			expect(map.markers[0]!.textContent).toBe('12')
+			const badge = map.markers[0]!.querySelector('.trip-map-thumbnail__count')
+			expect(badge?.textContent).toBe('12')
+			expect(badge?.querySelector('svg.trip-map-thumbnail__count-icon')).not.toBeNull()
 			map.markers[0]!.click()
 			await flushPromises()
 
 			expect(map.easeTo).toHaveBeenCalledWith({ center: [-21.8954, 64.1355], zoom: 9 })
 			expect(wrapper.emitted('open')).toBeUndefined()
+			expect(wrapper.emitted('openCluster')).toBeUndefined()
 		})
 
-		it('opens the first photo of a cluster that no zoom splits', async () => {
-			fake.clusters.set(7, { expansionZoom: PHOTO_CLUSTER_MAX_ZOOM + 1, photoIds: ['c', 'd'] })
-			const { wrapper, map } = await mapShowing([clusterFeature(7, 2)])
+		it('opens all photos of a cluster that no zoom splits', async () => {
+			fake.clusters.set(7, { expansionZoom: PHOTO_CLUSTER_MAX_ZOOM + 1, photoIds: ['c', 'd', 'e'] })
+			const { wrapper, map } = await mapShowing([clusterFeature(7, 3)])
 
 			map.markers[0]!.click()
 			await flushPromises()
 
-			expect(wrapper.emitted('open')).toEqual([['c']])
+			expect(wrapper.emitted('openCluster')).toEqual([[['c', 'd', 'e']]])
+			expect(wrapper.emitted('open')).toBeUndefined()
 			expect(map.easeTo).not.toHaveBeenCalled()
 		})
 
@@ -183,12 +196,49 @@ describe('TripMap', () => {
 			expect(map.markers.map((marker) => marker.querySelector('img')?.src)).toEqual([expect.stringContaining('/trip-photos/b/preview')])
 		})
 
+		it('repositions an existing cluster thumbnail when its rendered coordinates move', async () => {
+			fake.clusters.set(7, { expansionZoom: 9, photoIds: ['c', 'd'] })
+			const { map } = await mapShowing([clusterFeature(7, 12)])
+			expect(map.markers[0]!.dataset.lngLat).toBe('-21.8954,64.1355')
+
+			map.shown = [{
+				geometry: { type: 'Point', coordinates: [-21.5, 64.2] },
+				properties: { cluster: true, cluster_id: 7, point_count: 12, point_count_abbreviated: '12' },
+			}]
+			map.handlers.get('moveend')?.({})
+
+			expect(map.markers).toHaveLength(1)
+			expect(map.markers[0]!.dataset.lngLat).toBe('-21.5,64.2')
+		})
+
 		it('leaves the dot of the map in sight when a photo has no preview', async () => {
 			const { map } = await mapShowing([photoFeature('a')])
 
 			map.markers[0]!.querySelector('img')?.dispatchEvent(new Event('error'))
 
 			expect(map.markers[0]!.hidden).toBe(true)
+		})
+
+		it('syncs thumbnails on map idle so clusters rendered after fitBounds never stay without a thumbnail', async () => {
+			fake.clusters.set(9, { expansionZoom: 12, photoIds: ['c', 'd'] })
+			const wrapper = mountMap()
+			await vi.waitFor(() => expect(fake.maps).toHaveLength(1))
+			const map = fake.maps[0]!
+			map.handlers.get('load')?.({})
+			// Tiles were not ready during moveend right after fitBounds.
+			map.shown = []
+			map.handlers.get('moveend')?.({})
+			expect(map.markers).toHaveLength(0)
+
+			// Once tiles finish loading and MapLibre fires idle, the cluster thumbnail appears.
+			map.shown = [clusterFeature(9, 2)]
+			map.handlers.get('idle')?.({})
+			await flushPromises()
+
+			expect(map.markers).toHaveLength(1)
+			expect(map.markers[0]!.querySelector('.trip-map-thumbnail__count')?.textContent).toBe('2')
+			expect(map.markers[0]!.querySelector('img')?.src).toContain('/trip-photos/c/preview')
+			wrapper.unmount()
 		})
 	})
 
@@ -236,13 +286,33 @@ describe('TripMap', () => {
 			return map.markers.filter((marker) => marker.classList.contains('trip-map-stop'))
 		}
 
-		it('numbers the stops that have a position and opens the one clicked', async () => {
+		it('numbers the stops that have a position, centers on click, and offers jumping to the stop', async () => {
 			const { wrapper, map } = await loadedMap()
 
 			expect(stopNumbers(map).map((marker) => [marker.textContent, marker.title])).toEqual([['1', 'Geysir'], ['2', 'Stop 2']])
 			stopNumbers(map)[1]!.click()
+			await flushPromises()
 
+			expect(map.easeTo).toHaveBeenCalledWith({ center: [-20.1, 64.4], zoom: 15 })
+			expect(wrapper.emitted('openStop')).toBeUndefined()
+			expect(wrapper.find('.trip-map__focus-bar').text()).toContain('Stop 2')
+
+			await wrapper.get('.trip-map__focus-go').trigger('click')
 			expect(wrapper.emitted('openStop')).toEqual([['s2']])
+		})
+
+		it('exposes focusStop and focusPoint to center the map from the timeline or lightbox', async () => {
+			const { wrapper, map } = await loadedMap()
+
+			wrapper.vm.focusStop('s1')
+			await flushPromises()
+			expect(map.easeTo).toHaveBeenCalledWith({ center: [-20.3, 64.3], zoom: 15 })
+			expect(wrapper.find('.trip-map__focus-bar').text()).toContain('Geysir')
+
+			wrapper.vm.focusPoint(37.3861, -5.9931)
+			await flushPromises()
+			expect(map.easeTo).toHaveBeenLastCalledWith({ center: [-5.9931, 37.3861], zoom: 16 })
+			expect(wrapper.find('.trip-map__focus-bar').exists()).toBe(false)
 		})
 
 		it('shows the stops anew when they change', async () => {

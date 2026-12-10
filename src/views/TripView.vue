@@ -37,7 +37,7 @@ import { useTripStops } from '../composables/useTripStops.ts'
 import { t } from '../l10n.ts'
 import { logger } from '../logger.ts'
 import { tripRange } from '../models/trip.ts'
-import { photoMoves, photosAsShown, straightRoute } from '../models/tripStops.ts'
+import { hasRoutablePoints, photoMoves, photosAsShown, straightRoute } from '../models/tripStops.ts'
 import { reportError } from '../reportError.ts'
 import { RouteName } from '../routeNames.ts'
 import { useSettingsStore } from '../stores/settings.ts'
@@ -56,6 +56,8 @@ const notFound = ref(false)
 const previewMissing = ref(false)
 /** The photo in the lightbox; null when closed. Kept by id, as moving a photo to another stop changes the order. */
 const lightboxPhotoId = ref<string | null>(null)
+/** When opened from a map cluster, limits the lightbox to the photos in that cluster. */
+const lightboxClusterIds = ref<string[] | null>(null)
 const selectedDay = ref(ALL_DAYS)
 const showingHidden = ref(false)
 const showAddStop = ref(false)
@@ -90,19 +92,32 @@ const shownMapPhotos = computed(() => activeDay.value === ALL_DAYS ? (trip.value
 const shownRoute = computed(() => activeDay.value === ALL_DAYS ? tripRoute.value : (trips.dayRoutes[activeDay.value] ?? straightRoute(shownStops.value)))
 
 watch([activeDay, shownStops], ([day, dayStops]) => {
-	if (day !== ALL_DAYS && dayStops.filter((stop) => stop.position !== null).length >= 2) {
+	if (day !== ALL_DAYS && hasRoutablePoints(dayStops)) {
 		void trips.loadDayRoute(day)
 	}
 })
 
-/** Position in `shownBrowsed` of the photo in the lightbox. */
+const lightboxPhotos = computed(() => {
+	if (lightboxClusterIds.value === null) {
+		return shownBrowsed.value
+	}
+	const ids = new Set(lightboxClusterIds.value)
+	return shownBrowsed.value.filter((photo) => ids.has(photo.id))
+})
+
+/** Position in `lightboxPhotos` of the photo in the lightbox. */
 const lightboxIndex = computed({
 	get: () => {
-		const index = shownBrowsed.value.findIndex((photo) => photo.id === lightboxPhotoId.value)
+		const index = lightboxPhotos.value.findIndex((photo) => photo.id === lightboxPhotoId.value)
 		return index === -1 ? null : index
 	},
 	set: (index) => {
-		lightboxPhotoId.value = index === null ? null : shownBrowsed.value[index]?.id ?? null
+		if (index === null) {
+			lightboxPhotoId.value = null
+			lightboxClusterIds.value = null
+			return
+		}
+		lightboxPhotoId.value = lightboxPhotos.value[index]?.id ?? null
 	},
 })
 
@@ -114,6 +129,7 @@ watch(() => route.params.tripId, async (tripId) => {
 	notFound.value = false
 	previewMissing.value = false
 	lightboxPhotoId.value = null
+	lightboxClusterIds.value = null
 	selectedDay.value = ALL_DAYS
 	try {
 		await trips.open(tripId)
@@ -127,11 +143,30 @@ watch(() => route.params.tripId, async (tripId) => {
 }, { immediate: true })
 
 function openPhoto(photoId: string): void {
+	lightboxClusterIds.value = null
 	lightboxPhotoId.value = photoId
+}
+
+function openCluster(photoIds: string[]): void {
+	const ids = new Set(photoIds)
+	const ordered = shownBrowsed.value.filter((photo) => ids.has(photo.id))
+	if (ordered.length === 0) {
+		return
+	}
+	lightboxClusterIds.value = ordered.map((photo) => photo.id)
+	lightboxPhotoId.value = ordered[0]!.id
 }
 
 function scrollToStop(stopId: string): void {
 	void tripDays.value?.revealStop(stopId)
+}
+
+function focusStopOnMap(stopId: string): void {
+	tripMap.value?.focusStop?.(stopId)
+}
+
+function focusPointOnMap(lat: number, lon: number): void {
+	tripMap.value?.focusPoint?.(lat, lon)
 }
 
 function selectDay(key: string): void {
@@ -142,10 +177,13 @@ function selectDay(key: string): void {
 }
 
 async function hideShownPhoto(photoId: string): Promise<void> {
-	const index = shownBrowsed.value.findIndex((photo) => photo.id === photoId)
-	const nextId = shownBrowsed.value[index + 1]?.id ?? shownBrowsed.value[index - 1]?.id ?? null
+	const index = lightboxPhotos.value.findIndex((photo) => photo.id === photoId)
+	const nextId = lightboxPhotos.value[index + 1]?.id ?? lightboxPhotos.value[index - 1]?.id ?? null
 	if (await hidePhoto(photoId) && lightboxPhotoId.value === photoId) {
 		lightboxPhotoId.value = nextId
+		if (nextId === null) {
+			lightboxClusterIds.value = null
+		}
 	}
 }
 
@@ -280,6 +318,7 @@ async function remove(): Promise<void> {
 				:styleUrl="mapStyleUrl"
 				:printing="printing"
 				@open="openPhoto"
+				@openCluster="openCluster"
 				@openStop="scrollToStop" />
 			<NcNoteCard v-if="previewMissing" type="info">
 				{{ heicPreviews
@@ -296,6 +335,7 @@ async function remove(): Promise<void> {
 				:places="tripPlaces.places"
 				:printAll="printing"
 				@open="openPhoto"
+				@focusStop="focusStopOnMap"
 				@missing="previewMissing = true"
 				@addStop="openAddStop"
 				@editStop="openEditStop"
@@ -325,7 +365,13 @@ async function remove(): Promise<void> {
 					</div>
 				</template>
 			</NcEmptyContent>
-			<PhotoLightbox v-model:index="lightboxIndex" :photos="shownBrowsed">
+			<PhotoLightbox
+				v-model:index="lightboxIndex"
+				:photos="lightboxPhotos"
+				:stops="stops"
+				:route="shownRoute"
+				:mapStyleUrl="mapStyleUrl"
+				@focusOnMap="focusPointOnMap">
 				<template #actions="{ photo }">
 					<TripPhotoMoves
 						:moves="photoMoves(stops, photo)"

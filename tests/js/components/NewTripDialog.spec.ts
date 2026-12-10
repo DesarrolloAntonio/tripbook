@@ -145,6 +145,59 @@ describe('NewTripDialog', () => {
 		expect(importPhotos).toHaveBeenCalledWith('trip-9', { folderId: 77 })
 	})
 
+	it('auto-fills the trip name from the chosen album without overwriting a manual name', async () => {
+		vi.mocked(listAlbums).mockResolvedValue([
+			{ name: 'Seville', count: 12 },
+			{ name: 'Granada', count: 8 },
+		])
+		const { wrapper } = await mountDialog()
+		const input = document.querySelector<HTMLInputElement>('input[type="text"]')!
+
+		await wrapper.findComponent({ name: 'NcSelect' }).vm.$emit('update:modelValue', { name: 'Seville', count: 12 })
+		await flushPromises()
+		expect(input.value).toBe('Seville')
+		expect(buttonNamed('Create trip').disabled).toBe(false)
+
+		// Switching albums before typing updates the suggested name.
+		await wrapper.findComponent({ name: 'NcSelect' }).vm.$emit('update:modelValue', { name: 'Granada', count: 8 })
+		await flushPromises()
+		expect(input.value).toBe('Granada')
+
+		// Once edited manually, picking another album leaves the typed name intact.
+		await typeName('Andalusia 2026')
+		await wrapper.findComponent({ name: 'NcSelect' }).vm.$emit('update:modelValue', { name: 'Seville', count: 12 })
+		await flushPromises()
+		expect(input.value).toBe('Andalusia 2026')
+	})
+
+	it('auto-fills the trip name from the chosen folder name without overwriting a manual name', async () => {
+		vi.mocked(pickFolder).mockResolvedValueOnce({ id: 77, path: '/Photos/Seville/' })
+			.mockResolvedValueOnce({ id: 78, path: '/Photos/Cordoba' })
+			.mockResolvedValueOnce({ id: 79, path: '/' })
+		await mountDialog()
+		const input = document.querySelector<HTMLInputElement>('input[type="text"]')!
+		await chooseRadio('Folder')
+
+		buttonNamed('Choose folder').click()
+		await flushPromises()
+		expect(input.value).toBe('Seville')
+
+		buttonNamed('Choose folder').click()
+		await flushPromises()
+		expect(input.value).toBe('Cordoba')
+
+		// Root folder has no name segment: keep the existing name.
+		buttonNamed('Choose folder').click()
+		await flushPromises()
+		expect(input.value).toBe('Cordoba')
+
+		await typeName('Spring break')
+		vi.mocked(pickFolder).mockResolvedValueOnce({ id: 80, path: '/Photos/Cadiz' })
+		buttonNamed('Choose folder').click()
+		await flushPromises()
+		expect(input.value).toBe('Spring break')
+	})
+
 	it('creates a trip without photos to build by hand from places', async () => {
 		const { router } = await mountDialog()
 		await typeName('Summer Plan')

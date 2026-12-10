@@ -76,6 +76,18 @@ describe('TripStop', () => {
 		expect(wrapper.findAll('.trip-photo-tile')).toHaveLength(2)
 	})
 
+	it('emits focusStop when clicking the stop number of a located stop', async () => {
+		const [located] = stopsOf(
+			[aStop({ id: 'geysir', name: 'Geysir' })],
+			[aTripPhoto({ id: 'b', stopId: 'geysir', takenAt: '2026-08-12T10:05:00', latitude: 64.31, longitude: -20.3 })],
+		)
+		const wrapper = mountStop(located!)
+
+		await wrapper.get('button.trip-stop__number').trigger('click')
+		expect(wrapper.emitted('focusStop')).toEqual([[]])
+		wrapper.unmount()
+	})
+
 	it('is called by its number while it has no name, and tells no times without dated photos', () => {
 		expect(mountStop(before).get('h4').text()).toBe('Stop 1')
 		expect(mountStop(after).get('.trip-stop__details').text()).toBe('1 photo')

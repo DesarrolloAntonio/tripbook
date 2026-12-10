@@ -403,9 +403,10 @@ final class TripController extends OCSController {
 	/**
 	 * Get the route of a trip
 	 *
-	 * The way from stop to stop, in the order they were visited: by road where a road joins
-	 * them (`kind: "road"`), and a straight leg (`kind: "straight"`) where none does, where the
-	 * next stop is more than 500 km away, or while the routing service does not answer.
+	 * The way from stop to stop, in the order they were visited: on foot for nearby stops up
+	 * to 2 km apart (`kind: "foot"`), by road where a road joins further ones (`kind: "road"`),
+	 * and a straight leg (`kind: "straight"`) where none does, where the next stop is more than
+	 * 500 km away, or while the routing service does not answer.
 	 * Coordinates are longitude and latitude, as in GeoJSON.
 	 *
 	 * @param string $id Trip id

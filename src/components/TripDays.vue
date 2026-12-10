@@ -39,6 +39,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
 	open: [photoId: string]
+	focusStop: [stopId: string]
 	/** A photo has no preview. */
 	missing: []
 	addStop: [date: string | null]
@@ -185,6 +186,7 @@ defineExpose({ revealStop, unfold })
 							:canMoveUp="index > 0"
 							:canMoveDown="index < day.stops.length - 1"
 							@open="emit('open', $event)"
+							@focusStop="emit('focusStop', stop.stop.id)"
 							@missing="emit('missing')"
 							@editDetails="emit('editStop', stop)"
 							@moveUp="moveStopInDay(day, index, -1)"

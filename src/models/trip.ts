@@ -30,8 +30,11 @@ export function inOrderTaken(photos: TripPhoto[]): TripPhoto[] {
 	const shown = visible(photos)
 	const dated = shown
 		.filter((photo) => photo.takenAt !== null)
-		.sort((a, b) => a.takenAt!.localeCompare(b.takenAt!))
-	return [...dated, ...shown.filter((photo) => photo.takenAt === null)]
+		.sort((a, b) => a.takenAt!.localeCompare(b.takenAt!) || a.id.localeCompare(b.id))
+	const undated = shown
+		.filter((photo) => photo.takenAt === null)
+		.sort((a, b) => a.id.localeCompare(b.id))
+	return [...dated, ...undated]
 }
 
 /** Visible photos in the order they were taken, by the camera's local date; undated ones last. */

@@ -55,4 +55,12 @@ const emit = defineEmits<{
 	flex-wrap: wrap;
 	gap: calc(var(--default-grid-baseline) * 2);
 }
+
+@media (width <= 768px) {
+	.trip-photo-moves {
+		flex-wrap: nowrap;
+		width: max-content;
+		white-space: nowrap;
+	}
+}
 </style>

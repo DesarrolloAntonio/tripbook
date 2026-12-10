@@ -7,7 +7,6 @@ import type { FeatureCollection, Point } from 'geojson'
 import type { AddLayerObject } from 'maplibre-gl'
 import type { TripPhoto } from '../api/types.ts'
 import type { TripStop } from '../models/tripStops.ts'
-import type { MapColors } from './mapColors.ts'
 import type { Bounds } from './placeGeoJson.ts'
 
 export const PHOTOS_SOURCE = 'trip-photos'
@@ -30,6 +29,10 @@ const LABEL_FONT = ['Noto Sans Regular']
 const POINT_RADIUS = 7
 
 const OUTLINE_WIDTH = 2
+
+/** Dark charcoal matching the photo cluster count badge, keeping primary blue exclusively for stop numbers. */
+const PHOTO_MARKER_COLOR = '#1c1c1e'
+const PHOTO_MARKER_TEXT = '#ffffff'
 
 type LocatedPhoto = TripPhoto & { latitude: number, longitude: number }
 
@@ -69,8 +72,8 @@ export function photosBounds(photos: readonly TripPhoto[]): Bounds | null {
 	return tripMapBounds(photos, [])
 }
 
-/** Clusters with their counts and single photos, all in the theme's primary color. */
-export function photoLayers(colors: MapColors): AddLayerObject[] {
+/** Fallback circles and counts under photo thumbnails, styled in dark charcoal so they never look like blue stop numbers. */
+export function photoLayers(): AddLayerObject[] {
 	return [
 		{
 			id: PHOTO_CLUSTER_LAYER,
@@ -78,11 +81,11 @@ export function photoLayers(colors: MapColors): AddLayerObject[] {
 			source: PHOTOS_SOURCE,
 			filter: ['has', 'point_count'],
 			paint: {
-				'circle-color': colors.planned,
+				'circle-color': PHOTO_MARKER_COLOR,
 				// Bigger circles for bigger clusters: 14 px below 10 photos, 18 px below 50, 24 px beyond.
 				'circle-radius': ['step', ['get', 'point_count'], 14, 10, 18, 50, 24],
 				'circle-stroke-width': OUTLINE_WIDTH,
-				'circle-stroke-color': colors.onMarker,
+				'circle-stroke-color': PHOTO_MARKER_TEXT,
 			},
 		},
 		{
@@ -91,7 +94,7 @@ export function photoLayers(colors: MapColors): AddLayerObject[] {
 			source: PHOTOS_SOURCE,
 			filter: ['has', 'point_count'],
 			layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': LABEL_FONT, 'text-size': 12 },
-			paint: { 'text-color': colors.onMarker },
+			paint: { 'text-color': PHOTO_MARKER_TEXT },
 		},
 		{
 			id: PHOTO_POINT_LAYER,
@@ -99,10 +102,10 @@ export function photoLayers(colors: MapColors): AddLayerObject[] {
 			source: PHOTOS_SOURCE,
 			filter: ['!', ['has', 'point_count']],
 			paint: {
-				'circle-color': colors.planned,
+				'circle-color': PHOTO_MARKER_COLOR,
 				'circle-radius': POINT_RADIUS,
 				'circle-stroke-width': OUTLINE_WIDTH,
-				'circle-stroke-color': colors.onMarker,
+				'circle-stroke-color': PHOTO_MARKER_TEXT,
 			},
 		},
 	]

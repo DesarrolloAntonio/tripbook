@@ -14,18 +14,25 @@ use OCP\AppFramework\Http;
 use OCP\IAppConfig;
 
 /**
- * Driving route between two points through an OSRM server (admin configurable).
+ * Driving and walking routes through OSRM servers (admin configurable).
  */
 class OsrmClient {
+	public const string PROFILE_DRIVING = 'driving';
+	public const string PROFILE_FOOT = 'foot';
+	/** Public FOSSGIS foot routing host: usage policy allows at most one request per second. */
+	private const string PUBLIC_FOOT_HOST = 'routing.openstreetmap.de';
 	/** Answers of OSRM for points that no road joins, or that lie far from every road. */
 	private const array NO_ROUTE_CODES = ['NoRoute', 'NoSegment'];
 	/** A place this far from the nearest road is not reached by car. */
 	private const int MAX_METRES_TO_THE_ROAD = 25_000;
+	/** A place this far from the nearest footpath is not reached on foot. */
+	private const int MAX_METRES_TO_THE_FOOTWAY = 2_000;
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		private readonly JsonFetcher $fetcher,
 		private readonly IAppConfig $config,
+		private readonly RequestPace $pace,
 	) {
 	}
 
@@ -43,16 +50,17 @@ class OsrmClient {
 	}
 
 	/**
-	 * The road through the points, in their order.
+	 * The way through the points, in their order.
 	 *
 	 * @param list<array{float, float}> $points latitude and longitude of each, at least two
+	 * @param string $profile OsrmClient::PROFILE_DRIVING or OsrmClient::PROFILE_FOOT
 	 * @return array{distanceM: int, coordinates: list<array{float, float}>, legs: list<array{distanceM: int, durationS: int}>}|null
 	 *                                                                                                                               the length, the line (longitude first, as GeoJSON) and one leg per consecutive pair
 	 *                                                                                                                               when OSRM returns them; null when the service is unreachable or its answer unusable
-	 * @throws NoRoute when the service answers that no road joins the points
+	 * @throws NoRoute when the service answers that no way joins the points
 	 */
-	public function line(array $points): ?array {
-		$route = $this->ask($points, 'overview=full&geometries=geojson');
+	public function line(array $points, string $profile = self::PROFILE_DRIVING): ?array {
+		$route = $this->ask($points, 'overview=full&geometries=geojson', $profile);
 		/** @var mixed $geometry */
 		$geometry = $route['geometry'] ?? null;
 		$coordinates = is_array($geometry) ? self::coordinates($geometry['coordinates'] ?? null) : null;
@@ -71,16 +79,28 @@ class OsrmClient {
 	 * @return array<array-key, mixed>|null the first route of the answer, which has a distance
 	 * @throws NoRoute
 	 */
-	private function ask(array $points, string $query): ?array {
-		$base = rtrim(ServiceUrl::of($this->config, ConfigLexicon::OSRM_URL, ConfigLexicon::OSRM_URL_DEFAULT), '/');
+	private function ask(array $points, string $query, string $profile = self::PROFILE_DRIVING): ?array {
+		$isFoot = $profile === self::PROFILE_FOOT;
+		$base = rtrim(
+			ServiceUrl::of(
+				$this->config,
+				$isFoot ? ConfigLexicon::OSRM_FOOT_URL : ConfigLexicon::OSRM_URL,
+				$isFoot ? ConfigLexicon::OSRM_FOOT_URL_DEFAULT : ConfigLexicon::OSRM_URL_DEFAULT,
+			),
+			'/',
+		);
+		if ($isFoot && strtolower((string)parse_url($base, PHP_URL_HOST)) === self::PUBLIC_FOOT_HOST && !$this->pace->takeTurn('osrm-foot')) {
+			return null;
+		}
 		// OSRM takes longitude first.
 		$path = implode(';', array_map(static fn (array $point): string => self::coordinate($point[1]) . ',' . self::coordinate($point[0]), $points));
 		// OSRM says that it found no route with a 400.
-		$body = $this->fetcher->getFromConfiguredService($base . '/route/v1/driving/' . $path . '?' . $query, [], [Http::STATUS_OK, Http::STATUS_BAD_REQUEST]);
+		$body = $this->fetcher->getFromConfiguredService($base . '/route/v1/' . $profile . '/' . $path . '?' . $query, [], [Http::STATUS_OK, Http::STATUS_BAD_REQUEST]);
 		if ($body === null) {
 			return null;
 		}
-		if (in_array($body['code'] ?? null, self::NO_ROUTE_CODES, true) || self::endsFarFromThePoints($body)) {
+		$maxSnap = $isFoot ? self::MAX_METRES_TO_THE_FOOTWAY : self::MAX_METRES_TO_THE_ROAD;
+		if (in_array($body['code'] ?? null, self::NO_ROUTE_CODES, true) || self::endsFarFromThePoints($body, $maxSnap)) {
 			throw new NoRoute();
 		}
 		/** @var mixed $route */
@@ -136,10 +156,10 @@ class OsrmClient {
 	 *
 	 * @param array<array-key, mixed> $body
 	 */
-	private static function endsFarFromThePoints(array $body): bool {
+	private static function endsFarFromThePoints(array $body, int $maxMetres): bool {
 		/** @var mixed $waypoint */
 		foreach (is_array($body['waypoints'] ?? null) ? $body['waypoints'] : [] as $waypoint) {
-			if (is_array($waypoint) && is_numeric($waypoint['distance'] ?? null) && (float)$waypoint['distance'] > self::MAX_METRES_TO_THE_ROAD) {
+			if (is_array($waypoint) && is_numeric($waypoint['distance'] ?? null) && (float)$waypoint['distance'] > $maxMetres) {
 				return true;
 			}
 		}

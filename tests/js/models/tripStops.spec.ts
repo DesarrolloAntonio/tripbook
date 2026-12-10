@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { calendarDatesIn, daysWithStops, legBetween, photoMoves, photosAsShown, stopsOf, straightRoute, tripFigures } from '../../../src/models/tripStops.ts'
+import { calendarDatesIn, daysWithStops, hasRoutablePoints, legBetween, photoMoves, photosAsShown, stopsOf, straightRoute, tripFigures } from '../../../src/models/tripStops.ts'
 import { aPlace, aStop, aTripPhoto } from '../fixtures.ts'
 
 const geysir = aStop({ id: 'geysir', name: 'Geysir' })
@@ -28,15 +28,25 @@ describe('stopsOf', () => {
 		])
 	})
 
-	it('is in the middle of its photos that have a position', () => {
+	it('is at its first visible located photo in chronological order', () => {
 		const photos = [
-			photoAt('a', 'geysir', '2026-08-12T10:00:00', 64),
 			photoAt('b', 'geysir', '2026-08-12T10:05:00', 65),
+			photoAt('a', 'geysir', '2026-08-12T10:00:00', 64),
 			photoAt('c', 'geysir', '2026-08-12T10:10:00'),
 		]
 
-		expect(stopsOf([geysir], photos)[0]!.position).toEqual({ lat: 64.5, lon: -20 })
+		expect(stopsOf([geysir], photos)[0]!.position).toEqual({ lat: 64, lon: -20 })
 		expect(stopsOf([geysir], [photos[2]!])[0]!.position).toBeNull()
+	})
+
+	it('detects routable points across multiple stops or multiple located photos in one stop', () => {
+		const onePhoto = stopsOf([geysir], [photoAt('a', 'geysir', '2026-08-12T10:00:00', 64)])
+		const twoPhotos = stopsOf([geysir], [
+			photoAt('a', 'geysir', '2026-08-12T10:00:00', 64),
+			photoAt('b', 'geysir', '2026-08-12T10:05:00', 64.01),
+		])
+		expect(hasRoutablePoints(onePhoto)).toBe(false)
+		expect(hasRoutablePoints(twoPhotos)).toBe(true)
 	})
 
 	it('leaves out the stops without visible photos', () => {
@@ -199,7 +209,16 @@ describe('legBetween', () => {
 		const [from, to] = stopsOf([a, b], [])
 
 		const leg = legBetween(from!, to!, { fromStopId: 's1', toStopId: 's2', kind: 'road', distanceM: 187_000, durationS: 7_200 })
-		expect(leg).toEqual({ distanceM: 187_000, seconds: 7_200, estimated: true })
+		expect(leg).toEqual({ distanceM: 187_000, seconds: 7_200, estimated: true, mode: 'road' })
+	})
+
+	it('marks estimated walking legs as foot mode', () => {
+		const a = aStop({ id: 's1', name: 'Cathedral', date: '2026-08-12', latitude: 37.3861, longitude: -5.9931, position: 0 })
+		const b = aStop({ id: 's2', name: 'Alcazar', date: '2026-08-12', latitude: 37.3831, longitude: -5.9903, position: 1 })
+		const [from, to] = stopsOf([a, b], [])
+
+		const leg = legBetween(from!, to!, { fromStopId: 's1', toStopId: 's2', kind: 'foot', distanceM: 665, durationS: 540 })
+		expect(leg).toEqual({ distanceM: 665, seconds: 540, estimated: true, mode: 'foot' })
 	})
 })
 

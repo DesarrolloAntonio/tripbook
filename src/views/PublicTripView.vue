@@ -27,7 +27,7 @@ import { usePrintMode } from '../composables/usePrintMode.ts'
 import { n, t } from '../l10n.ts'
 import { adaptPublicTrip } from '../models/publicTrip.ts'
 import { tripRange } from '../models/trip.ts'
-import { daysWithStops, photosAsShown, routeLegBetween, stopsOf, straightRoute } from '../models/tripStops.ts'
+import { daysWithStops, hasRoutablePoints, photosAsShown, routeLegBetween, stopsOf, straightRoute } from '../models/tripStops.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { formatTimeRange, formatTripRange } from '../utils/formatTripDates.ts'
 import { ALL_DAYS, dayAnchor, dayHeading, dayKey, stopAnchor, stopTitle } from '../utils/stopLabels.ts'
@@ -43,6 +43,7 @@ const COVER_HEIGHT = 600
 const selectedDay = ref(ALL_DAYS)
 const folded = ref<Set<string>>(new Set())
 const lightboxPhotoId = ref<string | null>(null)
+const lightboxClusterIds = ref<string[] | null>(null)
 const coverMissing = ref(false)
 const dayRoutes = ref<Record<string, TripRoute>>({})
 const tripMap = ref<InstanceType<typeof TripMap> | null>(null)
@@ -65,13 +66,26 @@ const shownRoute = computed<TripRoute>(() => {
 	return dayRoutes.value[activeDay.value] ?? straightRoute(shownStops.value)
 })
 
+const lightboxPhotos = computed(() => {
+	if (lightboxClusterIds.value === null) {
+		return shownBrowsed.value
+	}
+	const ids = new Set(lightboxClusterIds.value)
+	return shownBrowsed.value.filter((photo) => ids.has(photo.id))
+})
+
 const lightboxIndex = computed({
 	get: () => {
-		const index = shownBrowsed.value.findIndex((photo) => photo.id === lightboxPhotoId.value)
+		const index = lightboxPhotos.value.findIndex((photo) => photo.id === lightboxPhotoId.value)
 		return index === -1 ? null : index
 	},
 	set: (index) => {
-		lightboxPhotoId.value = index === null ? null : shownBrowsed.value[index]?.id ?? null
+		if (index === null) {
+			lightboxPhotoId.value = null
+			lightboxClusterIds.value = null
+			return
+		}
+		lightboxPhotoId.value = lightboxPhotos.value[index]?.id ?? null
 	},
 })
 
@@ -85,7 +99,7 @@ watch([activeDay, shownStops], async ([day, dayStops]) => {
 	if (props.trip === null || !props.trip.showMap || day === ALL_DAYS || dayRoutes.value[day] !== undefined) {
 		return
 	}
-	if (dayStops.filter((stop) => stop.position !== null).length < 2) {
+	if (!hasRoutablePoints(dayStops)) {
 		return
 	}
 	try {
@@ -146,12 +160,34 @@ function selectDay(key: string): void {
 
 function openPhoto(photoId: string): void {
 	if (props.trip?.showPhotos) {
+		lightboxClusterIds.value = null
 		lightboxPhotoId.value = photoId
 	}
 }
 
+function openCluster(photoIds: string[]): void {
+	if (!props.trip?.showPhotos) {
+		return
+	}
+	const ids = new Set(photoIds)
+	const ordered = shownBrowsed.value.filter((photo) => ids.has(photo.id))
+	if (ordered.length === 0) {
+		return
+	}
+	lightboxClusterIds.value = ordered.map((photo) => photo.id)
+	lightboxPhotoId.value = ordered[0]!.id
+}
+
 function scrollToStop(stopId: string): void {
 	document.getElementById(stopAnchor(stopId))?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+function focusStopOnMap(stopId: string): void {
+	tripMap.value?.focusStop?.(stopId)
+}
+
+function focusPointOnMap(lat: number, lon: number): void {
+	tripMap.value?.focusPoint?.(lat, lon)
 }
 </script>
 
@@ -225,6 +261,7 @@ function scrollToStop(stopId: string): void {
 				:printing="printing"
 				hideUnlocatedNotice
 				@open="openPhoto"
+				@openCluster="openCluster"
 				@openStop="scrollToStop" />
 
 			<div v-if="props.trip.showDays && shownDays.length > 0" class="public-trip__days">
@@ -270,7 +307,16 @@ function scrollToStop(stopId: string): void {
 									:routeLeg="routeLegBetween(shownRoute, day.stops[index - 1]!.stop.id, stop.stop.id)" />
 								<section :id="stopAnchor(stop.stop.id)" class="public-trip__stop">
 									<header class="public-trip__stop-header">
-										<span class="public-trip__stop-number" aria-hidden="true">{{ stop.number }}</span>
+										<button
+											v-if="props.trip.showMap && stop.position"
+											type="button"
+											class="public-trip__stop-number public-trip__stop-number--focusable"
+											:title="t('tripbook', 'Show on map')"
+											:aria-label="t('tripbook', 'Show stop {number} on map', { number: stop.number })"
+											@click="focusStopOnMap(stop.stop.id)">
+											{{ stop.number }}
+										</button>
+										<span v-else class="public-trip__stop-number" aria-hidden="true">{{ stop.number }}</span>
 										<div class="public-trip__stop-text">
 											<h3>{{ stopHeading(stop) }}</h3>
 											<p v-if="stopDetails(stop)" class="public-trip__stop-details">
@@ -306,9 +352,13 @@ function scrollToStop(stopId: string): void {
 			<PhotoLightbox
 				v-if="props.trip.showPhotos"
 				v-model:index="lightboxIndex"
-				:photos="shownBrowsed"
+				:photos="lightboxPhotos"
+				:stops="stops"
+				:route="props.trip.showMap ? shownRoute : null"
+				:mapStyleUrl="props.trip.showMap ? props.mapStyleUrl : undefined"
 				:previewUrl="previewUrl"
-				hideFileLink />
+				hideFileLink
+				@focusOnMap="focusPointOnMap" />
 
 			<div class="public-trip__footer" role="note">
 				{{ t('tripbook', 'Shared with Tripbook') }}
@@ -468,13 +518,31 @@ function scrollToStop(stopId: string): void {
 		position: relative;
 		flex-shrink: 0;
 		min-width: var(--size);
+		padding: 0;
 		margin-top: calc((var(--default-clickable-area) - var(--size)) / 2);
+		border: none;
 		border-radius: var(--border-radius-pill);
 		background: var(--color-primary-element);
 		color: var(--color-primary-element-text);
+		font: inherit;
 		font-weight: bold;
 		line-height: var(--size);
 		text-align: center;
+
+		&--focusable {
+			cursor: pointer;
+			transition: transform 0.15s ease, box-shadow 0.15s ease;
+
+			&:hover {
+				transform: scale(1.1);
+				box-shadow: 0 2px 6px var(--color-box-shadow);
+			}
+
+			&:focus-visible {
+				outline: 2px solid var(--color-main-text);
+				outline-offset: 2px;
+			}
+		}
 	}
 
 	&__stop-text {

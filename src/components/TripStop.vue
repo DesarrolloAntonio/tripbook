@@ -43,6 +43,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
 	open: [photoId: string]
+	/** Centers the trip map on this stop. */
+	focusStop: []
 	/** A photo has no preview. */
 	missing: []
 	/** Null gives the name back to the server to find. */
@@ -110,7 +112,16 @@ function rename(text: string): void {
 <template>
 	<section :id="stopAnchor(props.stop.stop.id)" class="trip-stop">
 		<header class="trip-stop__header">
-			<span class="trip-stop__number" aria-hidden="true">{{ props.stop.number }}</span>
+			<button
+				v-if="props.stop.position"
+				type="button"
+				class="trip-stop__number trip-stop__number--focusable"
+				:title="t('tripbook', 'Show on map')"
+				:aria-label="t('tripbook', 'Show stop {number} on map', { number: props.stop.number })"
+				@click="emit('focusStop')">
+				{{ props.stop.number }}
+			</button>
+			<span v-else class="trip-stop__number" aria-hidden="true">{{ props.stop.number }}</span>
 			<div class="trip-stop__text">
 				<InlineEditableText :value="props.stop.stop.name ?? ''" :label="t('tripbook', 'Name of the stop')" @save="rename">
 					<h4>{{ heading }}</h4>
@@ -225,14 +236,32 @@ function rename(text: string): void {
 		position: relative;
 		flex-shrink: 0;
 		min-width: var(--size);
+		padding: 0;
 		// Level with the name, whose row is as tall as its edit button.
 		margin-top: calc((var(--default-clickable-area) - var(--size)) / 2);
+		border: none;
 		border-radius: var(--border-radius-pill);
 		background: var(--color-primary-element);
 		color: var(--color-primary-element-text);
+		font: inherit;
 		font-weight: bold;
 		line-height: var(--size);
 		text-align: center;
+
+		&--focusable {
+			cursor: pointer;
+			transition: transform 0.15s ease, box-shadow 0.15s ease;
+
+			&:hover {
+				transform: scale(1.1);
+				box-shadow: 0 2px 6px var(--color-box-shadow);
+			}
+
+			&:focus-visible {
+				outline: 2px solid var(--color-main-text);
+				outline-offset: 2px;
+			}
+		}
 	}
 
 	// Takes the row, so that the name field and its buttons have room while editing.

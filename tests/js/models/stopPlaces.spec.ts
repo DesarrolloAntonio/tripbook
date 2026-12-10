@@ -40,7 +40,7 @@ describe('draftOfStop', () => {
 			aTripPhoto({ id: 'b', stopId: 's1', latitude: 64.31061234, longitude: -20.30261234 }),
 		])
 
-		expect(draftOfStop(stop!)).toEqual({ name: 'Geysir', status: 'visited', latitude: 64.310512, longitude: -20.302512 })
+		expect(draftOfStop(stop!)).toEqual({ name: 'Geysir', status: 'visited', latitude: 64.310412, longitude: -20.302412 })
 	})
 
 	it('leaves the name and the position to the user when the stop has none', () => {

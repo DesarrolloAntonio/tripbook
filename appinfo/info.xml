@@ -79,6 +79,8 @@ Los mapas son de OpenFreeMap y los tiempos y rutas en coche del servidor públic
 		<developer>https://github.com/DesarrolloAntonio/tripbook/blob/main/docs/sync-protocol.md</developer>
 	</documentation>
 	<category>organization</category>
+	<category>multimedia</category>
+	<category>dashboard</category>
 	<website>https://github.com/DesarrolloAntonio/tripbook</website>
 	<bugs>https://github.com/DesarrolloAntonio/tripbook/issues</bugs>
 	<repository type="git">https://github.com/DesarrolloAntonio/tripbook.git</repository>
