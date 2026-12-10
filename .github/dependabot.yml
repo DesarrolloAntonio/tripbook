@@ -9,6 +9,13 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
+    groups:
+      composer-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
     ignore:
       # Psalm 7 needs a newer PHP patch release than the PHP 8.3 the tools are pinned to
       # (config.platform); move to it together with that pin, by hand.
@@ -19,8 +26,26 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
+    groups:
+      stylelint:
+        patterns:
+          - "stylelint"
+          - "stylelint-*"
+      npm-minor-and-patch:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "stylelint"
+          - "stylelint-*"
+        update-types:
+          - "minor"
+          - "patch"
   # The workflows pin their actions by commit: without this nothing would move those pins.
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
       interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - "*"
