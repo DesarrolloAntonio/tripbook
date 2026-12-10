@@ -8,6 +8,8 @@ A Nextcloud app (working name) to keep a personal library of travel places:
 places, collections, photos and travel times, with a web interface and an
 offline-first sync API for mobile clients. Requires Nextcloud 35.
 
+![Tripbook overview: places gallery, Alpine trip route map, and dark-theme trip photo timeline](docs/screenshots/hero.png)
+
 | | |
 |---|---|
 | ![A trip with its road route map and stops](docs/screenshots/trip.png) | ![The day-by-day trip timeline and photos in the dark theme](docs/screenshots/trip-photos.png) |
