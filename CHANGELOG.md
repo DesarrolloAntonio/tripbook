@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-10
+
 ### Added
 
 - Automatic walking routes on trip maps for consecutive stops within 2 km, using a configurable
@@ -36,6 +38,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   counter, zoom toggle, info toggle), bottom thumbnail filmstrip carousel, swipe & adjacent preload
   navigation, and a slide-over info panel (`I`) featuring an interactive minimap with the trip
   route, "Show on map" button, stop note, and external map links
+
+### Fixed
+
+- Sync trip map photo thumbnails reliably on map idle and keep fallback photo cluster badges
+  styled consistently
+- Silence missing MapLibre sprite warnings across map views and maximize photo lightbox width on
+  mobile screens
 
 ## [0.5.0] - 2026-12-08
 
