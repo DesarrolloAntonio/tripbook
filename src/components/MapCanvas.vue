@@ -18,7 +18,7 @@ import { isSameMapPosition } from '../models/mapPosition.ts'
 import { reportError } from '../reportError.ts'
 import { useCategoriesStore } from '../stores/categories.ts'
 import { addCategoryIcons } from '../utils/categoryIcons.ts'
-import { loadMapLibre } from '../utils/loadMapLibre.ts'
+import { ignoreMissingStyleImages, loadMapLibre } from '../utils/loadMapLibre.ts'
 import { readMapColors } from '../utils/mapColors.ts'
 import { CLUSTER_LAYER, CLUSTER_OPTIONS, HOME_SOURCE, mapLayers, PLACES_SOURCE, POINT_LAYER } from '../utils/mapLayers.ts'
 import { attachPlacePopup, popupPlaceById } from '../utils/mapPlacePopup.ts'
@@ -81,6 +81,7 @@ async function createMap(): Promise<void> {
 	}
 	const start = props.initialPosition ?? WORLD_VIEW
 	map = new maplibre.Map({ container: container.value, style: props.styleUrl, center: [start.lon, start.lat], zoom: start.zoom, interactive: !props.staticView })
+	ignoreMissingStyleImages(map)
 	if (!props.staticView) {
 		map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'top-right')
 		hidePopup = attachPlacePopup(maplibre, map, POINT_LAYER, (id) => popupPlaceById(props.places, props.home !== undefined, id))

@@ -18,7 +18,7 @@ import { logger } from '../logger.ts'
 import { tripCoverCandidates, tripSummaryRange } from '../models/tripsFilter.ts'
 import { reportError } from '../reportError.ts'
 import { formatTripRange } from '../utils/formatTripDates.ts'
-import { loadMapLibre } from '../utils/loadMapLibre.ts'
+import { ignoreMissingStyleImages, loadMapLibre } from '../utils/loadMapLibre.ts'
 import { buildPopupContent } from '../utils/mapPopup.ts'
 import { buildOverviewGeoJson } from '../utils/tripsOverviewMap.ts'
 
@@ -100,6 +100,7 @@ async function createMap(element: HTMLElement): Promise<void> {
 		attributionControl: { compact: true },
 		cooperativeGestures: true,
 	})
+	ignoreMissingStyleImages(instance)
 	instance.addControl(new maplibre.NavigationControl({ showCompass: false }), 'bottom-right')
 	instance.on('error', (event) => logger.warn('Trips overview map error', { error: event.error }))
 
