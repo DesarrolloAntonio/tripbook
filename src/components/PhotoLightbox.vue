@@ -214,10 +214,14 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 		v-if="photo"
 		size="full"
 		dark
-		:name="t('tripbook', 'Photo')"
+		noClose
+		labelId="photo-lightbox-title"
 		:closeOnClickOutside="false"
 		@close="close">
 		<div class="photo-lightbox" :class="{ 'photo-lightbox--chrome-hidden': !showChrome, 'photo-lightbox--info-open': showInfo }">
+			<h2 id="photo-lightbox-title" class="photo-lightbox__sr-only">
+				{{ t('tripbook', 'Photo') }}
+			</h2>
 			<div class="photo-lightbox__main">
 				<header class="photo-lightbox__topbar">
 					<div class="photo-lightbox__context">
@@ -269,7 +273,16 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 							<OpenInNewIcon :size="ICON_SIZE" title="" aria-hidden="true" />
 						</a>
 					</div>
-					<div class="photo-lightbox__topbar-spacer" aria-hidden="true" />
+					<div class="photo-lightbox__topbar-end">
+						<button
+							type="button"
+							class="photo-lightbox__tool photo-lightbox__close"
+							:title="t('tripbook', 'Close')"
+							:aria-label="t('tripbook', 'Close')"
+							@click="close">
+							<CloseIcon :size="ICON_SIZE" title="" aria-hidden="true" />
+						</button>
+					</div>
 				</header>
 
 				<div
@@ -342,7 +355,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 					<button
 						type="button"
 						class="photo-lightbox__info-close"
-						:aria-label="t('tripbook', 'Close')"
+						:title="t('tripbook', 'Close photo details')"
+						:aria-label="t('tripbook', 'Close photo details')"
 						@click="showInfo = false">
 						<CloseIcon :size="ICON_SIZE" title="" aria-hidden="true" />
 					</button>
@@ -433,6 +447,18 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 	color: #f5f5f7;
 	overflow: hidden;
 
+	&__sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		padding: 0;
+		border: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
 	&__main {
 		position: relative;
 		display: flex;
@@ -451,11 +477,10 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 		align-items: center;
 		gap: calc(var(--default-grid-baseline) * 3);
 		min-height: 60px;
-		// Leave room on the right for NcModal's close button.
-		padding: calc(var(--default-grid-baseline) * 3) 64px calc(var(--default-grid-baseline) * 3) calc(var(--default-grid-baseline) * 4);
+		padding: calc(var(--default-grid-baseline) * 3) calc(var(--default-grid-baseline) * 4);
 		border-bottom: 1px solid rgb(255 255 255 / 8%);
 		background: rgb(16 17 22 / 94%);
-		transition: opacity 0.2s ease;
+		transition: background 0.2s ease, border-color 0.2s ease;
 	}
 
 	&__context {
@@ -466,6 +491,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 		gap: calc(var(--default-grid-baseline) * 2);
 		min-width: 0;
 		font-size: var(--default-font-size);
+		transition: opacity 0.2s ease;
 	}
 
 	&__stop-pill {
@@ -517,10 +543,14 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 		justify-self: center;
 		flex-shrink: 0;
 		gap: calc(var(--default-grid-baseline) * 2);
+		transition: opacity 0.2s ease;
 	}
 
-	&__topbar-spacer {
+	&__topbar-end {
+		display: flex;
+		align-items: center;
 		justify-self: end;
+		flex-shrink: 0;
 	}
 
 	&__tool {
@@ -689,11 +719,25 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 		}
 	}
 
-	&--chrome-hidden &__topbar,
+	&--chrome-hidden &__topbar {
+		border-bottom-color: transparent;
+		background: transparent;
+	}
+
+	&--chrome-hidden &__context,
+	&--chrome-hidden &__toolbar,
 	&--chrome-hidden &__dock,
 	&--chrome-hidden &__nav {
 		opacity: 0;
 		pointer-events: none;
+	}
+
+	&--chrome-hidden &__close {
+		opacity: 0.72;
+
+		&:hover {
+			opacity: 1;
+		}
 	}
 
 	&__info {
@@ -713,8 +757,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		// Leave room for NcModal's top-right close button on desktop.
-		padding: calc(var(--default-grid-baseline) * 3) 56px calc(var(--default-grid-baseline) * 3) calc(var(--default-grid-baseline) * 4);
+		padding: calc(var(--default-grid-baseline) * 3) calc(var(--default-grid-baseline) * 4);
 		border-bottom: 1px solid rgb(255 255 255 / 10%);
 
 		h3 {
@@ -842,12 +885,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 @media (width <= 768px) {
 	.photo-lightbox {
 		&__topbar {
-			grid-template-columns: 1fr auto;
-			padding-inline: calc(var(--default-grid-baseline) * 3) 56px;
-		}
-
-		&__topbar-spacer {
-			display: none;
+			grid-template-columns: 1fr auto auto;
+			padding-inline: calc(var(--default-grid-baseline) * 3);
 		}
 
 		&__stage {

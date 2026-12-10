@@ -512,6 +512,7 @@ OC.L10N.register(
     "Stop" : "Parada",
     "No location" : "Sin ubicación",
     "Go to stop" : "Ir a la parada",
-    "Show stop {number} on map" : "Mostrar la parada {number} en el mapa"
+    "Show stop {number} on map" : "Mostrar la parada {number} en el mapa",
+    "Close photo details" : "Cerrar información de la foto"
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

@@ -109,6 +109,16 @@ describe('PhotoLightbox', () => {
 		wrapper.unmount()
 	})
 
+	it('closes when clicking the top-right close button', async () => {
+		const wrapper = await mountAt(1)
+
+		document.querySelector<HTMLButtonElement>('.photo-lightbox__close')!.click()
+		await flushPromises()
+
+		expect(wrapper.emitted('update:index')).toEqual([[null]])
+		wrapper.unmount()
+	})
+
 	it('does not move past the first or the last photo', async () => {
 		const wrapper = await mountAt(2)
 
