@@ -8,15 +8,15 @@ A Nextcloud app (working name) to keep a personal library of travel places:
 places, collections, photos and travel times, with a web interface and an
 offline-first sync API for mobile clients. Requires Nextcloud 35.
 
-![Tripbook overview: places gallery, Alpine trip route map, and dark-theme trip photo timeline](docs/screenshots/hero.png)
+![Tripbook for Nextcloud — Plan every trip, day by day](docs/screenshots/trip.png)
 
 | | |
 |---|---|
-| ![A trip with its road route map and stops](docs/screenshots/trip.png) | ![The day-by-day trip timeline and photos in the dark theme](docs/screenshots/trip-photos.png) |
-| ![The trips overview gallery](docs/screenshots/trips.png) | ![The all-trips overview map](docs/screenshots/trips-map.png) |
-| ![A public shared trip page](docs/screenshots/trip-public.png) | ![The places grid](docs/screenshots/grid.png) |
-| ![The places map](docs/screenshots/map.png) | ![A place in the sidebar](docs/screenshots/sidebar.png) |
-| ![The place form](docs/screenshots/form.png) | ![The Trips and Places to visit dashboard widgets](docs/screenshots/dashboard.png) |
+| ![Every stop, with its photos](docs/screenshots/trip-photos.png) | ![All your trips on one map](docs/screenshots/trips-map.png) |
+| ![A wish list of places to visit](docs/screenshots/grid.png) | ![Everything about a place, at a glance](docs/screenshots/sidebar.png) |
+| ![Add a place in seconds](docs/screenshots/form.png) | ![Share a trip with a public link](docs/screenshots/trip-public.png) |
+
+![Your next trips on the Dashboard](docs/screenshots/dashboard.png)
 
 A place link pasted in Talk or Text shows as a card:
 

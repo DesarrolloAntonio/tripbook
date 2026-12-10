@@ -28,7 +28,6 @@ import { fileURLToPath } from 'node:url'
 import { distanceInMeters } from '../src/utils/geo.ts'
 import { login, occ, PASSWORD, tripbookApi, USER } from '../tests/e2e/support/nextcloud.ts'
 import { computeAllDriveTimes, routeThrough, startRoutingStub } from '../tests/e2e/support/routing.ts'
-import { composeHero } from './compose-hero.ts'
 
 const OUTPUT_DIRECTORY = join(dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'screenshots')
 const VIEWPORT = { width: 1440, height: 900 }
@@ -366,7 +365,6 @@ async function main(): Promise<void> {
 			await light.close()
 			await capturePublicTrip(browser, baseURL, demoTrip.sharePath)
 			await captureTripPhotos(browser, baseURL, demoTrip.id)
-			await composeHero(browser)
 		} finally {
 			await browser.close()
 		}
