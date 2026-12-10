@@ -84,6 +84,7 @@ Los mapas son de OpenFreeMap y los tiempos y rutas en coche o a pie de los servi
 	<website>https://github.com/DesarrolloAntonio/tripbook</website>
 	<bugs>https://github.com/DesarrolloAntonio/tripbook/issues</bugs>
 	<repository type="git">https://github.com/DesarrolloAntonio/tripbook.git</repository>
+	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.0/docs/screenshots/hero.png</screenshot>
 	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.0/docs/screenshots/trip.png</screenshot>
 	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.0/docs/screenshots/trip-photos.png</screenshot>
 	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.0/docs/screenshots/trips.png</screenshot>
@@ -92,7 +93,6 @@ Los mapas son de OpenFreeMap y los tiempos y rutas en coche o a pie de los servi
 	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.0/docs/screenshots/grid.png</screenshot>
 	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.0/docs/screenshots/map.png</screenshot>
 	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.0/docs/screenshots/sidebar.png</screenshot>
-	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.0/docs/screenshots/form.png</screenshot>
 	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.0/docs/screenshots/dashboard.png</screenshot>
 	<dependencies>
 		<nextcloud min-version="35" max-version="35"/>
