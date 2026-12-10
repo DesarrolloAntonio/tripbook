@@ -19,11 +19,19 @@ export async function loadMapLibre(): Promise<typeof MapLibre> {
 	return maplibre
 }
 
-/** Supplies a transparent placeholder for style icons absent from the sprite sheet, avoiding console noise. */
+/**
+ * Supplies a transparent 1x1 placeholder for style icons absent from the sprite sheet.
+ * Uses `setMissingStyleImageResolver` so MapLibre resolves the icon before logging a warning,
+ * with `styleimagemissing` as a fallback.
+ */
 export function ignoreMissingStyleImages(map: MapLibre.Map): void {
-	map.on('styleimagemissing', ({ id }) => {
+	const supplyPlaceholder = (id: string): void => {
 		if (!map.hasImage(id)) {
 			map.addImage(id, EMPTY_STYLE_IMAGE)
 		}
-	})
+	}
+	if (typeof map.setMissingStyleImageResolver === 'function') {
+		map.setMissingStyleImageResolver(supplyPlaceholder)
+	}
+	map.on('styleimagemissing', ({ id }) => supplyPlaceholder(id))
 }

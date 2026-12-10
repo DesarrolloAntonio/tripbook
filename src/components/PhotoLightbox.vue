@@ -1186,6 +1186,53 @@ onBeforeUnmount(() => {
 		}
 	}
 }
+
+@media (width <= 600px) {
+	.photo-lightbox {
+		&__stage {
+			gap: 0;
+			padding: calc(var(--default-grid-baseline) * 1.5) 0;
+		}
+
+		&__nav {
+			position: absolute;
+			top: 50%;
+			z-index: 3;
+			width: 40px;
+			height: 40px;
+			border-color: rgb(255 255 255 / 26%);
+			background: rgb(16 17 22 / 55%);
+			transform: translateY(-50%);
+
+			:deep(svg) {
+				width: 28px;
+				height: 28px;
+			}
+
+			&:focus {
+				background: rgb(16 17 22 / 55%);
+			}
+
+			&:hover:not(:disabled) {
+				background: rgb(16 17 22 / 78%);
+				transform: translateY(-50%) scale(1.06);
+			}
+
+			&:disabled {
+				opacity: 0;
+				pointer-events: none;
+			}
+		}
+
+		&__previous {
+			inset-inline-start: calc(var(--default-grid-baseline) * 2);
+		}
+
+		&__next {
+			inset-inline-end: calc(var(--default-grid-baseline) * 2);
+		}
+	}
+}
 </style>
 
 <style lang="scss">
