@@ -7,7 +7,7 @@ import type * as MapLibre from 'maplibre-gl'
 
 import { tripPhotoPreviewUrl } from '../api/trips.ts'
 import { n, t } from '../l10n.ts'
-import { PHOTOS_SOURCE } from './tripMapData.ts'
+import { PHOTO_CLUSTER_LAYER, PHOTO_POINT_LAYER } from './tripMapData.ts'
 
 /** The class of a thumbnail; TripMap styles it. */
 export const THUMBNAIL_CLASS = 'trip-map-thumbnail'
@@ -29,26 +29,35 @@ export interface ThumbnailActions {
 	previewUrl?: (id: string, width: number, height: number) => string
 }
 
+interface ThumbnailEntry {
+	marker: MapLibre.Marker
+	center: LonLat
+}
+
 /**
- * Photo previews over the photos and clusters of the map's photos source, which draws a dot
+ * Photo previews over the photos and clusters currently rendered on the map, which draws a dot
  * under each. The returned function matches them to what the map shows now: call it when the
  * map has moved or its photos changed.
  */
 export function createThumbnails(maplibre: typeof MapLibre, map: MapLibre.Map, actions: ThumbnailActions): () => void {
-	const markers = new Map<string, MapLibre.Marker>()
+	const markers = new Map<string, ThumbnailEntry>()
 
 	const makeUrl = actions.previewUrl ?? tripPhotoPreviewUrl
 
-	function show(feature: MapLibre.GeoJSONFeature, center: LonLat): MapLibre.Marker {
+	function show(feature: MapLibre.GeoJSONFeature, center: LonLat): ThumbnailEntry {
 		const element = document.createElement('button')
 		element.type = 'button'
 		element.className = THUMBNAIL_CLASS
+		const entry: ThumbnailEntry = {
+			marker: new maplibre.Marker({ element }).setLngLat(center).addTo(map),
+			center,
+		}
 		const clusterId: unknown = feature.properties.cluster_id
 		if (typeof clusterId === 'number') {
 			const count = Number(feature.properties.point_count)
 			element.setAttribute('aria-label', Number.isFinite(count) && count > 0 ? n('tripbook', '%n photo', '%n photos', count) : t('tripbook', 'Open photo'))
 			element.append(countBadge(String(feature.properties.point_count_abbreviated)))
-			element.addEventListener('click', () => actions.openCluster(clusterId, center))
+			element.addEventListener('click', () => actions.openCluster(clusterId, entry.center))
 			void actions.photoOfCluster(clusterId).then((photoId) => photoId === undefined ? undefined : element.prepend(preview(photoId, element, makeUrl)))
 		} else {
 			const photoId = String(feature.properties.id)
@@ -56,25 +65,32 @@ export function createThumbnails(maplibre: typeof MapLibre, map: MapLibre.Map, a
 			element.append(preview(photoId, element, makeUrl))
 			element.addEventListener('click', () => actions.openPhoto(photoId))
 		}
-		return new maplibre.Marker({ element }).setLngLat(center).addTo(map)
+		return entry
 	}
 
 	return () => {
 		const shown = new Map<string, MapLibre.GeoJSONFeature>()
-		// A feature comes once per map tile it lies on.
-		for (const feature of map.querySourceFeatures(PHOTOS_SOURCE)) {
+		// Query rendered layers so stale tiles from other zoom levels cannot leave displaced markers.
+		for (const feature of map.queryRenderedFeatures({ layers: [PHOTO_CLUSTER_LAYER, PHOTO_POINT_LAYER] })) {
 			shown.set(keyOf(feature), feature)
 		}
-		for (const [key, marker] of markers) {
+		for (const [key, entry] of markers) {
 			if (!shown.has(key)) {
-				marker.remove()
+				entry.marker.remove()
 				markers.delete(key)
 			}
 		}
 		for (const [key, feature] of shown) {
 			const center = centerOf(feature)
-			if (!markers.has(key) && center !== undefined) {
+			if (center === undefined) {
+				continue
+			}
+			const existing = markers.get(key)
+			if (existing === undefined) {
 				markers.set(key, show(feature, center))
+			} else {
+				existing.center = center
+				existing.marker.setLngLat(center)
 			}
 		}
 	}

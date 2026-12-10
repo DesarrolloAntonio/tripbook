@@ -304,8 +304,8 @@ test('a shared trip opens without login and respects visibility toggles and revo
 		await expect(anonPage.locator('.public-trip__day').first().locator('.public-trip__stop')).toHaveCount(0)
 		await installPrintSpy(anonPage, '.public-trip__stop')
 		await anonPage.getByRole('button', { name: 'Print', exact: true }).click()
+		await expect.poll(async () => (await readPrintSpy(anonPage)).calls).toBe(1)
 		const publicPrintState = await readPrintSpy(anonPage)
-		expect(publicPrintState.calls).toBe(1)
 		expect(publicPrintState.stops).toBeGreaterThan(0)
 		await anonPage.locator('.public-trip__day-toggle').first().click()
 
@@ -354,8 +354,8 @@ test('a shared trip opens without login and respects visibility toggles and revo
 		await installPrintSpy(page, '.trip-stop')
 		await page.getByRole('button', { name: 'Trip actions' }).click()
 		await page.getByRole('menuitem', { name: 'Print', exact: true }).click()
+		await expect.poll(async () => (await readPrintSpy(page)).calls).toBe(1)
 		const ownerPrintState = await readPrintSpy(page)
-		expect(ownerPrintState.calls).toBe(1)
 		expect(ownerPrintState.stops).toBeGreaterThan(0)
 		await page.locator('.trip-days__toggle').first().click()
 

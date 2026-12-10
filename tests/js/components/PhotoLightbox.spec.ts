@@ -41,15 +41,32 @@ function press(key: string): void {
 }
 
 describe('PhotoLightbox', () => {
-	it('shows a large preview, context topbar, filmstrip, and link to its file', async () => {
+	it('shows a viewport-sized preview, context topbar, filmstrip, and link to its file', async () => {
 		const wrapper = await mountAt(1)
 
 		expect(shownImage()).toBe('b')
-		expect(document.querySelector('.photo-lightbox img')?.getAttribute('src')).toContain('x=2048')
+		expect(document.querySelector('.photo-lightbox img')?.getAttribute('src')).toContain('x=1024&y=768')
 		expect(document.querySelector('a[href$="/f/2"]')).not.toBeNull()
 		expect(document.querySelector('.photo-lightbox__counter')?.textContent).toBe('2 / 3')
 		expect(document.querySelector('.photo-lightbox__stop-name')?.textContent).toBe('Cathedral')
 		expect(document.querySelectorAll('.photo-lightbox__thumb')).toHaveLength(3)
+
+		document.querySelector<HTMLButtonElement>('.photo-lightbox__tool[aria-label="Zoom in"]')!.click()
+		await flushPromises()
+		expect(document.querySelector('.photo-lightbox img')?.getAttribute('src')).toContain('x=2048&y=2048')
+		wrapper.unmount()
+	})
+
+	it('only renders filmstrip thumbnail images within the active window on large trips', async () => {
+		const manyPhotos = Array.from({ length: 40 }, (_, i) => aTripPhoto({ id: `p${i}`, fileId: i + 1 }))
+		const wrapper = mount(PhotoLightbox, {
+			props: { photos: manyPhotos, index: 0 },
+			attachTo: document.body,
+		})
+		await flushPromises()
+
+		expect(document.querySelectorAll('.photo-lightbox__thumb')).toHaveLength(40)
+		expect(document.querySelectorAll('.photo-lightbox__thumb img').length).toBeLessThanOrEqual(15)
 		wrapper.unmount()
 	})
 

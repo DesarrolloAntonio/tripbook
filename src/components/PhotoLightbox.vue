@@ -49,9 +49,12 @@ const emit = defineEmits<{
 	focusOnMap: [lat: number, lon: number]
 }>()
 
-/** Large enough for a full screen, small enough to load quickly. */
-const PREVIEW_SIZE = 2048
+/** Large enough for full zoom; smaller viewports request a smaller bucket to spare the server. */
+const FULL_PREVIEW_SIZE = 2048
+const PREVIEW_BUCKETS = [512, 768, 1024, 1280, 1536, FULL_PREVIEW_SIZE] as const
 const THUMB_SIZE = 128
+const THUMB_WINDOW = 10
+const PRELOAD_DELAY_MS = 400
 const SWIPE_MIN_PX = 48
 const SWIPE_MAX_VERTICAL_PX = 80
 
@@ -59,8 +62,44 @@ const showInfo = ref(false)
 const zoomed = ref(false)
 const chromeHidden = ref(false)
 const filmstrip = ref<HTMLElement | null>(null)
+const frame = ref<HTMLElement | null>(null)
+const imageEl = ref<HTMLImageElement | null>(null)
+const loadedThumbs = ref<Set<number>>(new Set())
+const zoomFocus = ref<{ x: number, y: number } | null>(null)
+const pendingZoomScroll = ref(false)
+let preloadTimer: ReturnType<typeof setTimeout> | undefined
+let thumbObserver: IntersectionObserver | undefined
 let touchStartX = 0
 let touchStartY = 0
+
+function snapPreviewBucket(pixels: number): number {
+	for (const bucket of PREVIEW_BUCKETS) {
+		if (pixels <= bucket) {
+			return bucket
+		}
+	}
+	return FULL_PREVIEW_SIZE
+}
+
+function viewportPreviewSize(): { width: number, height: number } {
+	if (typeof window === 'undefined') {
+		return { width: 1280, height: 1024 }
+	}
+	const dpr = Math.min(window.devicePixelRatio || 1, 2)
+	const stageWidth = Math.max(320, window.innerWidth - 160)
+	const stageHeight = Math.max(320, window.innerHeight - 180)
+	return {
+		width: snapPreviewBucket(Math.round(stageWidth * dpr)),
+		height: snapPreviewBucket(Math.round(stageHeight * dpr)),
+	}
+}
+
+const previewDimensions = computed(() => {
+	if (zoomed.value) {
+		return { width: FULL_PREVIEW_SIZE, height: FULL_PREVIEW_SIZE }
+	}
+	return viewportPreviewSize()
+})
 
 const makeUrl = computed(() => props.previewUrl ?? tripPhotoPreviewUrl)
 const photo = computed(() => index.value === null ? undefined : props.photos[index.value])
@@ -104,25 +143,72 @@ function toggleInfo(): void {
 	showInfo.value = !showInfo.value
 }
 
-function toggleZoom(): void {
-	zoomed.value = !zoomed.value
+function applyZoomScroll(): void {
+	const container = frame.value
+	const img = imageEl.value
+	const focus = zoomFocus.value
+	if (container === null || img === null || focus === null) {
+		return
+	}
+	const maxLeft = Math.max(0, container.scrollWidth - container.clientWidth)
+	const maxTop = Math.max(0, container.scrollHeight - container.clientHeight)
+	const targetLeft = img.offsetWidth * focus.x - container.clientWidth / 2
+	const targetTop = img.offsetHeight * focus.y - container.clientHeight / 2
+	container.scrollLeft = Math.max(0, Math.min(targetLeft, maxLeft))
+	container.scrollTop = Math.max(0, Math.min(targetTop, maxTop))
+	if (img.complete && img.naturalWidth > 0) {
+		pendingZoomScroll.value = false
+	}
+}
+
+async function toggleZoom(event?: MouseEvent): Promise<void> {
+	if (zoomed.value) {
+		zoomed.value = false
+		pendingZoomScroll.value = false
+		zoomFocus.value = null
+		return
+	}
+	let focus = { x: 0.5, y: 0.5 }
+	if (event !== undefined && imageEl.value !== null && event.currentTarget === imageEl.value) {
+		const rect = imageEl.value.getBoundingClientRect()
+		if (rect.width > 0 && rect.height > 0) {
+			focus = {
+				x: Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)),
+				y: Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height)),
+			}
+		}
+	}
+	zoomFocus.value = focus
+	zoomed.value = true
+	pendingZoomScroll.value = true
+	await nextTick()
+	applyZoomScroll()
+}
+
+function onImageLoad(): void {
+	if (zoomed.value && pendingZoomScroll.value) {
+		applyZoomScroll()
+	}
 }
 
 function onImageClick(): void {
 	if (zoomed.value) {
 		zoomed.value = false
+		pendingZoomScroll.value = false
+		zoomFocus.value = null
 		return
 	}
 	chromeHidden.value = !chromeHidden.value
 }
 
-function focusPhotoOnMap(): void {
+async function focusPhotoOnMap(): Promise<void> {
 	if (!hasCoordinates.value || photo.value === undefined) {
 		return
 	}
 	const lat = photo.value.latitude!
 	const lon = photo.value.longitude!
 	close()
+	await nextTick()
 	emit('focusOnMap', lat, lon)
 }
 
@@ -180,38 +266,125 @@ function onKey(event: KeyboardEvent): void {
 	}
 }
 
-function preloadAdjacent(currentIndex: number): void {
-	if (typeof Image === 'undefined') {
-		return
-	}
-	for (const neighborIndex of [currentIndex - 1, currentIndex + 1]) {
-		const neighbor = props.photos[neighborIndex]
-		if (neighbor !== undefined) {
-			const img = new Image()
-			img.src = makeUrl.value(neighbor.id, PREVIEW_SIZE, PREVIEW_SIZE)
-		}
+function clearPreloadTimer(): void {
+	if (preloadTimer !== undefined) {
+		clearTimeout(preloadTimer)
+		preloadTimer = undefined
 	}
 }
 
-watch(index, async (nextIndex) => {
-	zoomed.value = false
-	if (nextIndex === null) {
-		chromeHidden.value = false
+function schedulePreloadAdjacent(currentIndex: number): void {
+	clearPreloadTimer()
+	if (typeof Image === 'undefined') {
 		return
 	}
-	preloadAdjacent(nextIndex)
+	const { width, height } = viewportPreviewSize()
+	preloadTimer = setTimeout(() => {
+		preloadTimer = undefined
+		if (index.value !== currentIndex) {
+			return
+		}
+		for (const neighborIndex of [currentIndex - 1, currentIndex + 1]) {
+			const neighbor = props.photos[neighborIndex]
+			if (neighbor !== undefined) {
+				const img = new Image()
+				img.src = makeUrl.value(neighbor.id, width, height)
+			}
+		}
+	}, PRELOAD_DELAY_MS)
+}
+
+function markThumbWindow(centerIndex: number): void {
+	const next = new Set(loadedThumbs.value)
+	const start = Math.max(0, centerIndex - THUMB_WINDOW)
+	const end = Math.min(props.photos.length - 1, centerIndex + THUMB_WINDOW)
+	let changed = false
+	for (let i = start; i <= end; i++) {
+		if (!next.has(i)) {
+			next.add(i)
+			changed = true
+		}
+	}
+	if (changed) {
+		loadedThumbs.value = next
+	}
+}
+
+function shouldLoadThumb(itemIndex: number): boolean {
+	if (loadedThumbs.value.has(itemIndex)) {
+		return true
+	}
+	return index.value !== null && Math.abs(itemIndex - index.value) <= THUMB_WINDOW
+}
+
+function observeFilmstrip(): void {
+	thumbObserver?.disconnect()
+	thumbObserver = undefined
+	if (filmstrip.value === null || typeof IntersectionObserver === 'undefined') {
+		return
+	}
+	thumbObserver = new IntersectionObserver((entries) => {
+		const next = new Set(loadedThumbs.value)
+		let changed = false
+		for (const entry of entries) {
+			if (!entry.isIntersecting) {
+				continue
+			}
+			const rawIndex = (entry.target as HTMLElement).dataset.thumbIndex
+			const thumbIndex = rawIndex === undefined ? Number.NaN : Number(rawIndex)
+			if (!Number.isNaN(thumbIndex) && !next.has(thumbIndex)) {
+				next.add(thumbIndex)
+				changed = true
+				thumbObserver?.unobserve(entry.target)
+			}
+		}
+		if (changed) {
+			loadedThumbs.value = next
+		}
+	}, { root: filmstrip.value, rootMargin: '0px 240px' })
+	for (const button of filmstrip.value.querySelectorAll<HTMLElement>('.photo-lightbox__thumb')) {
+		thumbObserver.observe(button)
+	}
+}
+
+watch(() => props.photos, () => {
+	loadedThumbs.value = new Set()
+	if (index.value !== null) {
+		markThumbWindow(index.value)
+	}
+})
+
+watch(index, async (nextIndex) => {
+	zoomed.value = false
+	pendingZoomScroll.value = false
+	zoomFocus.value = null
+	clearPreloadTimer()
+	if (nextIndex === null) {
+		chromeHidden.value = false
+		thumbObserver?.disconnect()
+		thumbObserver = undefined
+		return
+	}
+	markThumbWindow(nextIndex)
+	schedulePreloadAdjacent(nextIndex)
 	await nextTick()
+	observeFilmstrip()
 	const activeThumb = filmstrip.value?.querySelector<HTMLElement>('.photo-lightbox__thumb--active')
 	activeThumb?.scrollIntoView?.({ behavior: 'smooth', inline: 'center', block: 'nearest' })
 }, { immediate: true })
 
 onMounted(() => document.addEventListener('keydown', onKey))
-onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
+onBeforeUnmount(() => {
+	clearPreloadTimer()
+	thumbObserver?.disconnect()
+	document.removeEventListener('keydown', onKey)
+})
 </script>
 
 <template>
 	<NcModal
 		v-if="photo"
+		class="photo-lightbox-modal"
 		size="full"
 		dark
 		noClose
@@ -240,7 +413,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 							:aria-pressed="zoomed"
 							:title="zoomed ? t('tripbook', 'Zoom out') : t('tripbook', 'Zoom in')"
 							:aria-label="zoomed ? t('tripbook', 'Zoom out') : t('tripbook', 'Zoom in')"
-							@click="toggleZoom">
+							@click="toggleZoom()">
 							<ZoomOutIcon
 								v-if="zoomed"
 								:size="ICON_SIZE"
@@ -300,12 +473,14 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 						<PreviousIcon :size="40" title="" aria-hidden="true" />
 					</button>
 
-					<div class="photo-lightbox__frame" :class="{ 'photo-lightbox__frame--zoomed': zoomed }">
+					<div ref="frame" class="photo-lightbox__frame" :class="{ 'photo-lightbox__frame--zoomed': zoomed }">
 						<img
+							ref="imageEl"
 							class="photo-lightbox__image"
 							:class="{ 'photo-lightbox__image--zoomed': zoomed }"
-							:src="makeUrl(photo.id, PREVIEW_SIZE, PREVIEW_SIZE)"
+							:src="makeUrl(photo.id, previewDimensions.width, previewDimensions.height)"
 							alt=""
+							@load="onImageLoad"
 							@click="onImageClick"
 							@dblclick="toggleZoom">
 					</div>
@@ -340,10 +515,18 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 							role="option"
 							class="photo-lightbox__thumb"
 							:class="{ 'photo-lightbox__thumb--active': itemIndex === index }"
+							:data-thumb-index="itemIndex"
 							:aria-selected="itemIndex === index"
 							:aria-label="t('tripbook', 'Photo {number}', { number: itemIndex + 1 })"
 							@click="selectPhoto(itemIndex)">
-							<img :src="makeUrl(item.id, THUMB_SIZE, THUMB_SIZE)" alt="" loading="lazy">
+							<img
+								v-if="shouldLoadThumb(itemIndex)"
+								:src="makeUrl(item.id, THUMB_SIZE, THUMB_SIZE)"
+								alt=""
+								width="52"
+								height="52"
+								loading="lazy"
+								decoding="async">
 						</button>
 					</div>
 				</footer>
@@ -568,12 +751,26 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 		cursor: pointer;
 		transition: background 0.15s ease, border-color 0.15s ease;
 
+		&:focus {
+			border-color: rgb(255 255 255 / 24%);
+			background: rgb(255 255 255 / 12%);
+			color: #fff;
+			outline: none;
+			box-shadow: none;
+		}
+
 		&:hover {
 			border-color: rgb(255 255 255 / 45%);
 			background: rgb(255 255 255 / 24%);
 		}
 
-		&--active {
+		&:focus-visible {
+			outline: 2px solid #fff;
+			outline-offset: 2px;
+		}
+
+		&--active,
+		&--active:focus {
 			border-color: var(--color-primary-element);
 			background: var(--color-primary-element);
 			color: var(--color-primary-element-text);
@@ -638,6 +835,13 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 		box-shadow: 0 4px 14px rgb(0 0 0 / 45%);
 		cursor: pointer;
 		transition: opacity 0.2s ease, background 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
+
+		&:focus {
+			background: rgb(255 255 255 / 16%);
+			color: #fff;
+			outline: none;
+			box-shadow: 0 4px 14px rgb(0 0 0 / 45%);
+		}
 
 		&:hover:not(:disabled) {
 			border-color: rgb(255 255 255 / 72%);
@@ -762,6 +966,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 
 		h3 {
 			margin: 0;
+			color: #f5f5f7;
 			font-size: var(--default-font-size);
 			font-weight: 600;
 		}
@@ -780,9 +985,21 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 		color: rgb(255 255 255 / 78%);
 		cursor: pointer;
 
+		&:focus {
+			background: transparent;
+			color: rgb(255 255 255 / 78%);
+			outline: none;
+			box-shadow: none;
+		}
+
 		&:hover {
 			background: rgb(255 255 255 / 12%);
 			color: #fff;
+		}
+
+		&:focus-visible {
+			outline: 2px solid #fff;
+			outline-offset: 2px;
 		}
 	}
 
@@ -861,6 +1078,10 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 			margin: 0;
 			color: #f5f5f7;
 			overflow-wrap: anywhere;
+
+			strong {
+				color: inherit;
+			}
 		}
 	}
 
@@ -884,14 +1105,37 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 
 @media (width <= 768px) {
 	.photo-lightbox {
+		flex-direction: column;
+
 		&__topbar {
 			grid-template-columns: 1fr auto auto;
-			padding-inline: calc(var(--default-grid-baseline) * 3);
+			gap: calc(var(--default-grid-baseline) * 2);
+			min-height: 48px;
+			padding: calc(var(--default-grid-baseline) * 1.5) calc(var(--default-grid-baseline) * 2.5);
+		}
+
+		&__context {
+			flex-wrap: nowrap;
+			overflow: hidden;
+			gap: calc(var(--default-grid-baseline) * 1.5);
+		}
+
+		&__date {
+			display: none;
+		}
+
+		&__toolbar {
+			gap: calc(var(--default-grid-baseline) * 1.5);
+		}
+
+		&__tool {
+			width: 36px;
+			height: 36px;
 		}
 
 		&__stage {
 			gap: calc(var(--default-grid-baseline) * 1.5);
-			padding: calc(var(--default-grid-baseline) * 2);
+			padding: calc(var(--default-grid-baseline) * 1.5);
 		}
 
 		&__nav {
@@ -899,10 +1143,37 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 			height: 44px;
 		}
 
+		&__dock {
+			gap: calc(var(--default-grid-baseline) * 1.5);
+			padding: calc(var(--default-grid-baseline) * 1.5) calc(var(--default-grid-baseline) * 2.5) calc(var(--default-grid-baseline) * 2);
+		}
+
+		&__actions {
+			flex-wrap: nowrap;
+			justify-content: flex-start;
+			width: 100%;
+			overflow-x: auto;
+			scrollbar-width: none;
+		}
+
+		&__thumb {
+			width: 42px;
+			height: 42px;
+		}
+
+		&--info-open &__main {
+			flex: 0 0 38%;
+			height: 38%;
+		}
+
+		&--info-open &__dock,
+		&--info-open &__nav {
+			display: none;
+		}
+
 		&__info {
-			position: absolute;
-			inset-inline: 0;
-			bottom: 0;
+			position: static;
+			flex: 1 1 62%;
 			width: 100%;
 			height: 62%;
 			border-inline-start: none;
@@ -913,6 +1184,18 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 		&__info-header {
 			padding-inline-end: calc(var(--default-grid-baseline) * 4);
 		}
+	}
+}
+</style>
+
+<style lang="scss">
+.photo-lightbox-modal {
+	background-color: #0d0e11;
+
+	.modal-wrapper--full > .modal-container {
+		top: 0;
+		height: 100%;
+		background-color: #0d0e11;
 	}
 }
 </style>

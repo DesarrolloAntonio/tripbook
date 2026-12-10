@@ -9,7 +9,7 @@ import type { TripRoute } from '../api/types.ts'
 
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { logger } from '../logger.ts'
-import { loadMapLibre } from '../utils/loadMapLibre.ts'
+import { ignoreMissingStyleImages, loadMapLibre } from '../utils/loadMapLibre.ts'
 import { readMapColors } from '../utils/mapColors.ts'
 import { ROUTE_SOURCE, routeLayers, routeToGeoJson } from '../utils/tripRouteLayers.ts'
 
@@ -27,6 +27,14 @@ let map: MapLibreMap | undefined
 let marker: MapLibreMarker | undefined
 let destroyed = false
 
+function collapseAttribution(): void {
+	const attribution = container.value?.querySelector('.maplibregl-ctrl-attrib')
+	if (attribution !== null && attribution !== undefined) {
+		attribution.classList.remove('maplibregl-compact-show')
+		attribution.removeAttribute('open')
+	}
+}
+
 onMounted(async () => {
 	if (container.value === null) {
 		return
@@ -43,12 +51,14 @@ onMounted(async () => {
 			zoom: INITIAL_ZOOM,
 			attributionControl: { compact: true },
 		})
+		ignoreMissingStyleImages(map)
 		const dot = document.createElement('div')
 		dot.className = 'lightbox-minimap__pin'
 		marker = new maplibre.Marker({ element: dot })
 			.setLngLat([props.longitude, props.latitude])
 			.addTo(map)
 		map.on('load', () => {
+			collapseAttribution()
 			if (map === undefined || props.route === undefined || props.route === null) {
 				return
 			}
@@ -58,6 +68,7 @@ onMounted(async () => {
 				map.addLayer(layer)
 			}
 		})
+		map.once('idle', collapseAttribution)
 		map.on('error', ({ error }) => logger.error('Lightbox minimap error', { error }))
 	} catch (error) {
 		logger.error('Could not load lightbox minimap', { error })

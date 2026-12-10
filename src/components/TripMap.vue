@@ -15,7 +15,7 @@ import { n, t } from '../l10n.ts'
 import { logger } from '../logger.ts'
 import { photosWithoutPosition } from '../models/trip.ts'
 import { reportError } from '../reportError.ts'
-import { loadMapLibre } from '../utils/loadMapLibre.ts'
+import { ignoreMissingStyleImages, loadMapLibre } from '../utils/loadMapLibre.ts'
 import { readMapColors } from '../utils/mapColors.ts'
 import { stopTitle } from '../utils/stopLabels.ts'
 import { PHOTO_CLUSTER_LAYER, PHOTO_CLUSTER_MAX_ZOOM, PHOTO_CLUSTER_OPTIONS, PHOTO_POINT_LAYER, photoLayers, PHOTOS_SOURCE, photosToGeoJson, tripMapBounds } from '../utils/tripMapData.ts'
@@ -150,6 +150,15 @@ function easeToPoint(lon: number, lat: number, minZoom: number): void {
 	map.easeTo({ center: [lon, lat], zoom: Math.max(currentZoom, minZoom) })
 }
 
+function scrollMapIntoView(): void {
+	root.value?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+	if (typeof requestAnimationFrame === 'function') {
+		requestAnimationFrame(() => {
+			root.value?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+		})
+	}
+}
+
 /** Centers the map on a stop; when requested from the timeline, also scrolls the map into view. */
 function focusStop(stopId: string, scrollIntoView = true): void {
 	const stop = props.stops.find((candidate) => candidate.stop.id === stopId)
@@ -158,7 +167,7 @@ function focusStop(stopId: string, scrollIntoView = true): void {
 	}
 	focusedStopId.value = stopId
 	if (scrollIntoView) {
-		root.value?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+		scrollMapIntoView()
 	}
 	easeToPoint(stop.position.lon, stop.position.lat, FOCUS_STOP_ZOOM)
 }
@@ -166,7 +175,7 @@ function focusStop(stopId: string, scrollIntoView = true): void {
 /** Centers the map on an arbitrary photo coordinate and scrolls the map into view. */
 function focusPoint(lat: number, lon: number): void {
 	focusedStopId.value = null
-	root.value?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+	scrollMapIntoView()
 	easeToPoint(lon, lat, FOCUS_PHOTO_ZOOM)
 }
 
@@ -206,6 +215,7 @@ async function createMap(element: HTMLElement): Promise<void> {
 		cooperativeGestures: true,
 		canvasContextAttributes: { preserveDrawingBuffer: true },
 	})
+	ignoreMissingStyleImages(map)
 	map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'top-right')
 	map.on('load', () => addTrip(maplibre))
 	map.on('error', ({ error }) => logger.error('Map error', { error }))
@@ -391,16 +401,15 @@ function setCursor(cursor: string): void {
 		padding: 2px calc(var(--default-grid-baseline) * 2);
 		border: none;
 		border-radius: var(--border-radius-pill);
-		background: var(--color-primary-element-light);
-		color: var(--color-primary-element-text-dark);
+		background: var(--color-primary-element);
+		color: var(--color-primary-element-text);
 		font: inherit;
 		font-size: var(--font-size-small);
 		font-weight: 600;
 		cursor: pointer;
 
 		&:hover {
-			background: var(--color-primary-element);
-			color: var(--color-primary-element-text);
+			background: var(--color-primary-element-hover, var(--color-primary-element));
 		}
 	}
 

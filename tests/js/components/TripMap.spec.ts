@@ -69,9 +69,15 @@ vi.mock('maplibre-gl', () => {
 			}
 		}
 
-		querySourceFeatures() {
+		queryRenderedFeatures() {
 			return this.shown
 		}
+
+		hasImage() {
+			return false
+		}
+
+		addImage() {}
 
 		addLayer() {}
 		addControl() {}
@@ -83,11 +89,14 @@ vi.mock('maplibre-gl', () => {
 	class FakeMarker {
 		element: HTMLElement
 		map: FakeMap | undefined
+		lngLat: [number, number] | undefined
 		constructor(options: { element: HTMLElement }) {
 			this.element = options.element
 		}
 
-		setLngLat() {
+		setLngLat(coords: [number, number]) {
+			this.lngLat = coords
+			this.element.dataset.lngLat = coords.join(',')
 			return this
 		}
 
@@ -185,6 +194,21 @@ describe('TripMap', () => {
 			map.handlers.get('moveend')?.({})
 
 			expect(map.markers.map((marker) => marker.querySelector('img')?.src)).toEqual([expect.stringContaining('/trip-photos/b/preview')])
+		})
+
+		it('repositions an existing cluster thumbnail when its rendered coordinates move', async () => {
+			fake.clusters.set(7, { expansionZoom: 9, photoIds: ['c', 'd'] })
+			const { map } = await mapShowing([clusterFeature(7, 12)])
+			expect(map.markers[0]!.dataset.lngLat).toBe('-21.8954,64.1355')
+
+			map.shown = [{
+				geometry: { type: 'Point', coordinates: [-21.5, 64.2] },
+				properties: { cluster: true, cluster_id: 7, point_count: 12, point_count_abbreviated: '12' },
+			}]
+			map.handlers.get('moveend')?.({})
+
+			expect(map.markers).toHaveLength(1)
+			expect(map.markers[0]!.dataset.lngLat).toBe('-21.5,64.2')
 		})
 
 		it('leaves the dot of the map in sight when a photo has no preview', async () => {
