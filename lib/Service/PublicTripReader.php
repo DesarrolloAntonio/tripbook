@@ -113,9 +113,9 @@ final class PublicTripReader {
 	}
 
 	/**
-	 * Preview of a visible photo belonging to the shared trip.
+	 * Preview of a visible, home-sanitized photo belonging to the shared trip.
 	 *
-	 * @throws NotFound unknown/revoked token, photos disabled, hidden/unknown photo, or no preview
+	 * @throws NotFound unknown/revoked token, photos disabled, hidden/home-near/unknown photo, or no preview
 	 */
 	public function preview(string $token, string $photoId, int $width, int $height): ISimpleFile {
 		$resolved = $this->resolve($token);
@@ -126,6 +126,23 @@ final class PublicTripReader {
 		$photo = $this->photos->findOwned($share->userId, $photoId);
 		if ($photo === null || $photo->deleted || $photo->hidden || $photo->tripId !== $trip->id) {
 			throw new NotFound('Shared photo not found');
+		}
+		$home = $this->ownerHome($share->userId);
+		if ($home !== null) {
+			$rawPhotos = $this->photos->findLiveByTrip($share->userId, $trip->id);
+			$rawStops = $this->stops->findLiveByTrip($share->userId, $trip->id);
+			$rawPlaces = $rawStops === [] ? [] : $this->places->findAllLive($share->userId);
+			$clean = PublicTripProjector::sanitize($rawPhotos, $rawStops, $rawPlaces, $home);
+			$allowed = false;
+			foreach ($clean['photos'] as $candidate) {
+				if ($candidate->id === $photoId) {
+					$allowed = true;
+					break;
+				}
+			}
+			if (!$allowed) {
+				throw new NotFound('Shared photo not found');
+			}
 		}
 		return $this->tripPhotos->preview($share->userId, $photoId, $width, $height);
 	}

@@ -62,28 +62,42 @@ final class PublicTripProjectorTest extends TestCase {
 		return $stop;
 	}
 
-	public function testStripsHomeCoordinatesAndExcludesHiddenPhotos(): void {
+	public function testExcludesHomeNearStopsAndPhotosAndHiddenPhotos(): void {
 		$home = [40.4168, -3.7038];
 		$nearHomePhoto = $this->photo('p-home', 's-home', '2026-08-12T08:00:00', 40.4170, -3.7040);
+		$unlocatedAtHomeStop = $this->photo('p-home-nogps', 's-home', '2026-08-12T08:05:00', null, null);
 		$farPhoto = $this->photo('p-visible', 's-far', '2026-08-12T14:00:00', 47.8095, 13.0550);
 		$hiddenPhoto = $this->photo('p-hidden', 's-far', '2026-08-12T14:05:00', 47.8095, 13.0550, hidden: true);
-		$homeStop = $this->stop('s-home', 'Home', 40.4169, -3.7039, 'Left early');
+		$homeStop = $this->stop('s-home', 'Home Street', 40.4169, -3.7039, 'Left early');
+		$photoOnlyHomeStop = $this->stop('s-home-photos', 'My Neighbourhood');
+		$photoOnlyHomePhoto = $this->photo('p-neighbourhood', 's-home-photos', '2026-08-12T08:15:00', 40.4172, -3.7035);
 		$farStop = $this->stop('s-far', 'Salzburg', 47.8095, 13.0550, 'Old town');
 		$homePlace = new Place();
 		$homePlace->id = 'pl-home';
 		$homePlace->name = 'My House';
 		$homePlace->latitude = 40.4168;
 		$homePlace->longitude = -3.7038;
+		$placeLinkedHomeStop = $this->stop('s-place-home', 'Confirmed Home');
+		$placeLinkedHomeStop->placeId = 'pl-home';
+		$placeLinkedHomeStop->match = Stop::MATCH_CONFIRMED;
 
-		$clean = PublicTripProjector::sanitize([$nearHomePhoto, $farPhoto, $hiddenPhoto], [$homeStop, $farStop], [$homePlace], $home);
+		$rawPhotos = [$nearHomePhoto, $unlocatedAtHomeStop, $photoOnlyHomePhoto, $farPhoto, $hiddenPhoto];
+		$rawStops = [$homeStop, $photoOnlyHomeStop, $placeLinkedHomeStop, $farStop];
+		$clean = PublicTripProjector::sanitize($rawPhotos, $rawStops, [$homePlace], $home);
 
-		$this->assertCount(2, $clean['photos'], 'hidden photo is excluded');
-		$this->assertNull($clean['photos'][0]->latitude);
-		$this->assertNull($clean['photos'][0]->longitude);
-		$this->assertSame(47.8095, $clean['photos'][1]->latitude);
-		$this->assertNull($clean['stops'][0]->latitude);
-		$this->assertSame(47.8095, $clean['stops'][1]->latitude);
+		$this->assertSame(['p-visible'], array_map(static fn (TripPhoto $p): string => $p->id, $clean['photos']));
+		$this->assertSame(['s-far'], array_map(static fn (Stop $s): string => $s->id, $clean['stops']));
+		$this->assertSame(47.8095, $clean['photos'][0]->latitude);
+		$this->assertSame(47.8095, $clean['stops'][0]->latitude);
 		$this->assertNull($clean['places'][0]->latitude);
+
+		// End-to-end projection omits home stop names, notes and photos completely.
+		$share = $this->share();
+		$share->showNotes = true;
+		$positions = StopPositions::of($clean['photos'], null, $clean['stops'], $clean['places']);
+		$projected = PublicTripProjector::project($share, $this->trip(), $clean['photos'], $rawPhotos, $clean['stops'], $clean['places'], $positions, null);
+		$this->assertSame(['s-far'], array_column($projected['stops'], 'id'));
+		$this->assertSame(['p-visible'], array_column($projected['photos'], 'id'));
 	}
 
 	public function testEnforcesVisibilityTogglesServerSide(): void {

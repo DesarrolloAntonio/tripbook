@@ -61,7 +61,7 @@ final class TripShares {
 		$share->showMap = $options['showMap'] ?? true;
 		$share->showFigures = $options['showFigures'] ?? true;
 		$share->showDays = $options['showDays'] ?? true;
-		$share->showNotes = $options['showNotes'] ?? true;
+		$share->showNotes = $options['showNotes'] ?? false;
 		$share->showPhotos = $options['showPhotos'] ?? true;
 		$share->createdAt = $now;
 		$share->updatedAt = $now;

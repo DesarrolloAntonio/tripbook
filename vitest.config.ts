@@ -24,6 +24,12 @@ export default defineConfig({
 			include: ['src/**/*.{ts,vue}'],
 			reporter: ['text-summary', 'json-summary', 'html'],
 			reportsDirectory: 'build/coverage/js',
+			thresholds: {
+				statements: 80,
+				branches: 74,
+				functions: 80,
+				lines: 80,
+			},
 		},
 	},
 })

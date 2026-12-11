@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (120/min) and `/sync/push` (60/min) plus a 2 MB push body cap (`413`), and replaced
   `applied`/`already_applied` with an explicit `expired`/`result_purged` status for replays older
   than 30 days
+- Strengthened public trip share privacy: stops and photos within 1 km of the owner's home are now
+  excluded completely from public shares (including stop names, notes, GPX exports, and the public
+  photo preview endpoint), and `Show notes` now starts off by default when creating a new public link
+- Added per-user rate limits on expensive trip endpoints (`importPhotos`, `refreshPhotos`, `route`,
+  `gpx`), `beforeunload` tab-close protection on forms with unsaved changes, hostile Markdown XSS
+  tests, and JavaScript test coverage floor thresholds in Vitest
 
 ## [0.6.0] - 2026-12-10
 

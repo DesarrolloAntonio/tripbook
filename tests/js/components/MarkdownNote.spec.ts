@@ -28,4 +28,31 @@ describe('MarkdownNote', () => {
 
 		expect(wrapper.emitted('save')).toEqual([[null]])
 	})
+
+	it('sanitizes hostile HTML and javascript: links in rendered Markdown', () => {
+		const hostile = [
+			'**Safe heading**',
+			'<script>window.__xss = 1</script>',
+			'<img src="x" onerror="window.__xss = 2">',
+			'<svg onload="window.__xss = 3"></svg>',
+			'[Click me](javascript:alert(1))',
+			'<a href="javascript:alert(2)" onclick="alert(3)">Evil link</a>',
+			'[Safe link](https://example.com)',
+		].join('\n\n')
+
+		const wrapper = mount(MarkdownNote, { props: { value: hostile, label: 'Trip notes' } })
+		const body = wrapper.get('.markdown-note__body').element
+
+		expect(body.querySelectorAll('script')).toHaveLength(0)
+		for (const el of body.querySelectorAll('*')) {
+			for (const attr of Array.from(el.attributes)) {
+				expect(attr.name.toLowerCase().startsWith('on')).toBe(false)
+				if (attr.name.toLowerCase() === 'href' || attr.name.toLowerCase() === 'src') {
+					expect(attr.value.trim().toLowerCase().startsWith('javascript:')).toBe(false)
+				}
+			}
+		}
+		expect(wrapper.text()).toContain('Safe heading')
+		expect(body.querySelector('a[href="https://example.com"]')).not.toBeNull()
+	})
 })

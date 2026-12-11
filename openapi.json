@@ -10137,7 +10137,7 @@
             "post": {
                 "operationId": "trip-import-photos",
                 "summary": "Add photos to a trip",
-                "description": "Either the files of a Photos album (`fileIds`, with the album's name in `album`) or every image under a folder (`folderId`). The files are referenced, not copied. Files that are not images the user can read are skipped; files the trip already has are left alone, and hidden ones are shown again.",
+                "description": "Either the files of a Photos album (`fileIds`, with the album's name in `album`) or every image under a folder (`folderId`). The files are referenced, not copied. Files that are not images the user can read are skipped; files the trip already has are left alone, and hidden ones are shown again. At most 30 requests per minute and user (more gives 429).",
                 "tags": [
                     "trip"
                 ],
@@ -10336,7 +10336,7 @@
             "post": {
                 "operationId": "trip-refresh-photos",
                 "summary": "Refresh capture dates and coordinates of a trip's photos from Files",
-                "description": "Re-reads EXIF capture dates and GPS coordinates from each photo's file without changing stops, notes, cover photo or hidden state.",
+                "description": "Re-reads EXIF capture dates and GPS coordinates from each photo's file without changing stops, notes, cover photo or hidden state. At most 15 requests per minute and user (more gives 429).",
                 "tags": [
                     "trip"
                 ],
@@ -10987,7 +10987,7 @@
             "get": {
                 "operationId": "trip-route",
                 "summary": "Get the route of a trip",
-                "description": "The way from stop to stop, in the order they were visited: on foot for nearby stops up to 2 km apart (`kind: \"foot\"`), by road where a road joins further ones (`kind: \"road\"`), and a straight leg (`kind: \"straight\"`) where none does, where the next stop is more than 500 km away, or while the routing service does not answer. Coordinates are longitude and latitude, as in GeoJSON.",
+                "description": "The way from stop to stop, in the order they were visited: on foot for nearby stops up to 2 km apart (`kind: \"foot\"`), by road where a road joins further ones (`kind: \"road\"`), and a straight leg (`kind: \"straight\"`) where none does, where the next stop is more than 500 km away, or while the routing service does not answer. Coordinates are longitude and latitude, as in GeoJSON. At most 60 requests per minute and user (more gives 429).",
                 "tags": [
                     "trip"
                 ],
@@ -11156,7 +11156,7 @@
             "get": {
                 "operationId": "trip-gpx",
                 "summary": "Export a trip as GPX 1.1",
-                "description": "Downloads a GPX 1.1 XML file containing the located stops of the trip as waypoints and its road route as track segments.",
+                "description": "Downloads a GPX 1.1 XML file containing the located stops of the trip as waypoints and its road route as track segments. At most 30 requests per minute and user (more gives 429).",
                 "tags": [
                     "trip"
                 ],

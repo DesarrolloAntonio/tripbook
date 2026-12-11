@@ -20,7 +20,7 @@ const SHARE: TripShare = {
 	showMap: true,
 	showFigures: true,
 	showDays: true,
-	showNotes: true,
+	showNotes: false,
 	showPhotos: true,
 	createdAt: '2026-12-07T10:00:00Z',
 	updatedAt: '2026-12-07T10:00:00Z',
@@ -49,7 +49,7 @@ describe('TripShareDialog', () => {
 
 		buttonNamed('Create public link')?.click()
 		await flushPromises()
-		expect(createTripShare).toHaveBeenCalledWith('t1', { showMap: true, showFigures: true, showDays: true, showNotes: true, showPhotos: true })
+		expect(createTripShare).toHaveBeenCalledWith('t1', { showMap: true, showFigures: true, showDays: true, showNotes: false, showPhotos: true })
 		expect(document.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe(SHARE.url)
 
 		const switches = wrapper.findAllComponents({ name: 'NcCheckboxRadioSwitch' })
