@@ -7,8 +7,10 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Tests\Integration\Sync;
 
+use OC\AppFramework\ORM\EntityManager;
 use OCA\Tripbook\Db\Photo;
 use OCA\Tripbook\Db\PhotoRepository;
+use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Db\Travel;
 use OCA\Tripbook\Db\TravelRepository;
 use OCA\Tripbook\Db\UserStateRepository;
@@ -493,6 +495,162 @@ final class PullServiceTest extends TestCase {
 		$huge = $this->pull->pull($this->userId, 0, 1_000_000);
 		$this->assertCount(2, $huge['changes']['places']);
 		$this->assertFalse($this->connection->inTransaction());
+	}
+
+	public function testWriteCommittedDuringPaginatedPullArrivesOnSubsequentPage(): void {
+		$a = $this->place('A');
+		$b = $this->place('B');
+
+		// Page 1 returns A (version 1) while B (version 2) remains.
+		$page1 = $this->pull->pull($this->userId, 0, 1);
+		$this->assertSame([$a], $this->ids($page1, 'changes', 'places'));
+		$this->assertTrue($page1['hasMore']);
+
+		// While the client paginates, a new place C is created and A is renamed (versions 3 and 4).
+		$c = $this->place('C');
+		$this->rename($a, 'A updated');
+
+		$cursor = $page1['cursor'];
+		$seen = [$a => $page1['changes']['places'][0]];
+		for ($round = 0; $round < 10; $round++) {
+			$page = $this->pull->pull($this->userId, $cursor, 1);
+			$this->assertFalse($page['reset']);
+			$cursor = $page['cursor'];
+			foreach ($page['changes']['places'] as $row) {
+				$seen[(string)$row['id']] = $row;
+			}
+			if (!$page['hasMore']) {
+				break;
+			}
+		}
+
+		$this->assertSame($this->clock->current($this->userId), $cursor);
+		$this->assertSame($this->sorted([$a, $b, $c]), $this->sorted(array_keys($seen)));
+		$this->assertSame('A updated', $seen[$a]['name']);
+		$this->assertSame('B', $seen[$b]['name']);
+		$this->assertSame('C', $seen[$c]['name']);
+	}
+
+	public function testPurgeCommittedDuringPaginatedPullRequestsReset(): void {
+		$this->place('A');
+		$this->place('B');
+		$this->place('C');
+
+		// Client already synced version 1 and starts pulling from cursor 1.
+		$page1 = $this->pull->pull($this->userId, 1, 1);
+		$this->assertFalse($page1['reset']);
+		$this->assertSame(2, $page1['cursor']);
+		$this->assertTrue($page1['hasMore']);
+
+		// Before page 2, a purge advances purgedVersion past the client's next cursor.
+		$states = Server::get(UserStateRepository::class);
+		$state = $states->getOrCreate($this->userId);
+		$state->purgedVersion = 3;
+		$states->update($state);
+
+		$page2 = $this->pull->pull($this->userId, $page1['cursor'], 1);
+		$this->assertTrue($page2['reset']);
+		$this->assertSame(0, $page2['cursor']);
+		$this->assertFalse($page2['hasMore']);
+		$this->assertEmptyPage($page2);
+
+		// Re-syncing from cursor 0 succeeds with all live rows.
+		$full = $this->pull->pull($this->userId, 0);
+		$this->assertFalse($full['reset']);
+		$this->assertCount(3, $full['changes']['places']);
+	}
+
+	public function testRowUpdatedBetweenKeyPlanAndHydrationSetsHasMoreAndDefersRow(): void {
+		$a = $this->place('A');
+		$b = $this->place('B');
+		$bVersion = $this->clock->current($this->userId);
+
+		// Simulate a concurrent update to B committing after key planning (step 1) and before hydration (step 3):
+		// intercept the places repository's second query (findOwnedByIds) to bump B's version beyond H.
+		$real = $this->connection;
+		$userId = $this->userId;
+		$queries = 0;
+		$hooked = $this->createMock(IDBConnection::class);
+		$hooked->method('getQueryBuilder')->willReturnCallback(function () use ($real, $userId, $b, $bVersion, &$queries): IQueryBuilder {
+			if (++$queries === 2) {
+				$newVersion = $bVersion + 1;
+				$qb = $real->getQueryBuilder();
+				$qb->update('tripbook_places')
+					->set('name', $qb->createNamedParameter('B concurrent'))
+					->set('version', $qb->createNamedParameter($newVersion, IQueryBuilder::PARAM_INT))
+					->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+					->andWhere($qb->expr()->eq('id', $qb->createNamedParameter($b)))
+					->executeStatement();
+				$qbState = $real->getQueryBuilder();
+				$qbState->update('tripbook_users')
+					->set('version', $qbState->createNamedParameter($newVersion, IQueryBuilder::PARAM_INT))
+					->where($qbState->expr()->eq('user_id', $qbState->createNamedParameter($userId)))
+					->executeStatement();
+			}
+			return $real->getQueryBuilder();
+		});
+		$hookedPlaces = new PlaceRepository($hooked, Server::get(EntityManager::class));
+		$pull = $this->pullServiceWith([PlaceRepository::class => $hookedPlaces]);
+
+		$page = $pull->pull($this->userId, 0);
+		// B's version changed between key planning and hydration: omitted from this page, hasMore flagged.
+		$this->assertFalse($page['reset']);
+		$this->assertTrue($page['hasMore']);
+		$this->assertSame($bVersion, $page['cursor']);
+		$this->assertSame([$a], $this->ids($page, 'changes', 'places'));
+
+		// The next pull picks up the concurrently updated B.
+		$next = $this->pull->pull($this->userId, $page['cursor']);
+		$this->assertFalse($next['hasMore']);
+		$this->assertSame([$b], $this->ids($next, 'changes', 'places'));
+		$this->assertSame('B concurrent', $next['changes']['places'][0]['name']);
+	}
+
+	public function testPurgeCommittedBetweenInitialCheckAndEndOfPullRequestsReset(): void {
+		$this->place('A');
+		$cursor = $this->pull->pull($this->userId, 0)['cursor'];
+		$this->place('B');
+
+		// Simulate a purge raising purged_version past $cursor while pull() is reading (before step 4's re-check).
+		$real = $this->connection;
+		$userId = $this->userId;
+		$queries = 0;
+		$hooked = $this->createMock(IDBConnection::class);
+		$hooked->method('getQueryBuilder')->willReturnCallback(function () use ($real, $userId, $cursor, &$queries): IQueryBuilder {
+			if (++$queries === 2) {
+				$qb = $real->getQueryBuilder();
+				$qb->update('tripbook_users')
+					->set('purged_version', $qb->createNamedParameter($cursor + 1, IQueryBuilder::PARAM_INT))
+					->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+					->executeStatement();
+			}
+			return $real->getQueryBuilder();
+		});
+		$hookedPlaces = new PlaceRepository($hooked, Server::get(EntityManager::class));
+		$pull = $this->pullServiceWith([PlaceRepository::class => $hookedPlaces]);
+
+		$page = $pull->pull($this->userId, $cursor);
+		$this->assertTrue($page['reset']);
+		$this->assertSame(0, $page['cursor']);
+		$this->assertFalse($page['hasMore']);
+		$this->assertEmptyPage($page);
+	}
+
+	/**
+	 * @param array<class-string, object> $overrides
+	 */
+	private function pullServiceWith(array $overrides): PullService {
+		$reflection = new \ReflectionClass(PullService::class);
+		$constructor = $reflection->getConstructor();
+		$this->assertNotNull($constructor);
+		$arguments = [];
+		foreach ($constructor->getParameters() as $parameter) {
+			$type = $parameter->getType();
+			$this->assertInstanceOf(\ReflectionNamedType::class, $type);
+			$name = $type->getName();
+			$arguments[] = $overrides[$name] ?? Server::get($name);
+		}
+		return $reflection->newInstanceArgs($arguments);
 	}
 
 	private function insertPhoto(string $id, string $placeId, int $version): void {

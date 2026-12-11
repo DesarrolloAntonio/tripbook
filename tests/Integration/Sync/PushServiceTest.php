@@ -228,25 +228,43 @@ final class PushServiceTest extends TestCase {
 		$this->assertArrayHasKey('name', $again['results'][2]['server']['errors'] ?? []);
 	}
 
-	public function testReplayWithoutStoredResultFallsBackToAlreadyApplied(): void {
-		$this->push->push($this->userId, $this->clientId, [self::mutation(1, 'place', Uuid::v7(), ['name' => 'A'])]);
-		// The stored result was purged (older than the retention).
+	public function testReplayWithoutStoredResultFallsBackToExpired(): void {
+		$this->push->push($this->userId, $this->clientId, [
+			self::mutation(1, 'place', Uuid::v7(), ['name' => 'A']),
+			// Rejected mutation: once purged, replay must not pretend it was applied.
+			self::mutation(2, 'place', Uuid::v7(), ['name' => '']),
+		]);
+		// The stored results were purged (older than the retention).
 		$qb = $this->connection->getQueryBuilder();
 		$qb->delete('tripbook_push_results')
 			->where($qb->expr()->eq('client_id', $qb->createNamedParameter($this->clientId)))
 			->executeStatement();
 
-		$replay = $this->push->push($this->userId, $this->clientId, [self::mutation(1, 'place', Uuid::v7(), ['name' => 'A'])]);
+		$replay = $this->push->push($this->userId, $this->clientId, [
+			self::mutation(1, 'place', Uuid::v7(), ['name' => 'A']),
+			self::mutation(2, 'place', Uuid::v7(), ['name' => '']),
+		]);
 
-		$this->assertSame([[
-			'mutationId' => 1,
-			'status' => 'applied',
-			'version' => null,
-			'reason' => 'already_applied',
-			'conflictFields' => [],
-			'server' => null,
-			'replayed' => true,
-		]], $replay['results']);
+		$this->assertSame([
+			[
+				'mutationId' => 1,
+				'status' => PushService::STATUS_EXPIRED,
+				'version' => null,
+				'reason' => PushService::REASON_RESULT_PURGED,
+				'conflictFields' => [],
+				'server' => null,
+				'replayed' => true,
+			],
+			[
+				'mutationId' => 2,
+				'status' => PushService::STATUS_EXPIRED,
+				'version' => null,
+				'reason' => PushService::REASON_RESULT_PURGED,
+				'conflictFields' => [],
+				'server' => null,
+				'replayed' => true,
+			],
+		], $replay['results']);
 	}
 
 	public function testPartiallyAppliedBatchResumesAfterTheLastRecordedMutation(): void {

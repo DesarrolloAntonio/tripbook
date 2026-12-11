@@ -316,22 +316,28 @@ namespace OCA\Tripbook;
  *     },
  * }
  *
+ * @psalm-type TripbookSyncFieldValue = string|int|float|bool|list<string>|array<string, string>|null
+ *
  * @psalm-type TripbookSyncMutation = array{
  *     mutationId: int,
- *     type: string,
+ *     type: 'place'|'collection'|'membership'|'photo'|'category'|'trip'|'stop'|'tripPhoto',
  *     id: string,
- *     op: string,
- *     baseVersion: ?int,
- *     fields?: array<string, mixed>,
+ *     op: 'upsert'|'delete',
+ *     baseVersion?: ?int,
+ *     fields?: array<string, TripbookSyncFieldValue>,
+ * }
+ *
+ * @psalm-type TripbookSyncValidationErrors = array{
+ *     errors: array<string, string>,
  * }
  *
  * @psalm-type TripbookSyncMutationResult = array{
  *     mutationId: int,
- *     status: string,
+ *     status: 'applied'|'conflict'|'rejected'|'expired',
  *     version: ?int,
  *     reason: ?string,
  *     conflictFields: list<string>,
- *     server: ?array<string, mixed>,
+ *     server: TripbookSyncPlace|TripbookSyncCollection|TripbookSyncMembership|TripbookSyncPhoto|TripbookSyncCategory|TripbookSyncTrip|TripbookSyncStop|TripbookSyncTripPhoto|TripbookSyncValidationErrors|null,
  *     replayed: bool,
  * }
  *

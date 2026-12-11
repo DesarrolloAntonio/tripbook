@@ -42,7 +42,7 @@ explains the semantics.
 A non-integer value gives `400` with `{"message", "errors"}`. An integer out of range gives
 `400` **with an empty body** (the framework rejects it before the app runs, so there is no
 OCS envelope or `errors` object). Either is a client bug in the parameters, not a server
-error to retry.
+error to retry. At most **120** requests per minute and user (more gives `429`).
 
 Response:
 
@@ -76,10 +76,13 @@ Response:
       "createdAt": "2026-11-25T10:00:00+00:00", "updatedAt": "2026-11-25T10:00:00+00:00",
       "name": "Restaurants", "icon": "silverware-fork-knife", "color": "red"
     }],
+    "trips": [],
+    "stops": [],
+    "tripPhotos": [],
     "travel": [{"placeId": "019a7c1e-5b2d-7c3e-9f00-1a2b3c4d5e6f", "durationS": 3600, "distanceM": 90000, "status": "ok", "version": 6}],
     "settings": {"home": {"lat": 40.25, "lon": -3.75, "label": null}, "photoFolder": "Tripbook", "matchRadiusM": 300, "version": 7}
   },
-  "deleted": {"places": ["019b0000-0000-7000-8000-000000000003"], "collections": [], "memberships": [], "photos": [], "categories": []}
+  "deleted": {"places": ["019b0000-0000-7000-8000-000000000003"], "collections": [], "memberships": [], "photos": [], "categories": [], "trips": [], "stops": [], "tripPhotos": []}
 }
 ```
 
@@ -121,8 +124,8 @@ is unknown as `general`.
 
 ```json
 {"cursor": 0, "hasMore": false, "reset": true,
- "changes": {"places": [], "collections": [], "memberships": [], "photos": [], "categories": [], "travel": [], "settings": null},
- "deleted": {"places": [], "collections": [], "memberships": [], "photos": [], "categories": []}}
+ "changes": {"places": [], "collections": [], "memberships": [], "photos": [], "categories": [], "trips": [], "stops": [], "tripPhotos": [], "travel": [], "settings": null},
+ "deleted": {"places": [], "collections": [], "memberships": [], "photos": [], "categories": [], "trips": [], "stops": [], "tripPhotos": []}}
 ```
 
 `reset: true` means the client's cursor can no longer be served incrementally: it is newer
@@ -133,7 +136,7 @@ client wipes its synced state (keeping its outbox) and pulls again from cursor `
 ### Retention
 
 A daily server job physically deletes tombstones (deleted places, collections,
-memberships, photos and categories) whose last change is older than `tombstone_days` (admin setting,
+memberships, photos, categories, trips, stops and trip photos) whose last change is older than `tombstone_days` (admin setting,
 default 90 days) and raises the user's purge mark to the highest version it removed. A
 cursor of `0` is never reset by a purge, but **a client whose last successful pull is older
 than `tombstone_days` may get `reset: true`**: it can no longer be told what was deleted, so
@@ -195,10 +198,14 @@ Request body (JSON):
   the device (v7 like every other id, so the client needs one generator). The first push
   with an unknown `clientId` registers it for the authenticated user; a `clientId`
   registered to another user gives `403`.
-- `mutations`: a list of at most **200** entries, applied in order.
+- `mutations`: a list of at most **200** entries, applied in order. Request bodies are
+  limited to **2 MB** (larger requests give `413`), and each user may send at most **60**
+  pushes per minute (more gives `429`).
   - `mutationId`: positive integer, strictly increasing within the batch and over the
     lifetime of the `clientId` (see the client guide).
-  - `type`: `place`, `collection`, `membership`, `photo` or `category`.
+  - `type`: `place`, `collection`, `membership`, `photo`, `category`, `trip`, `stop` or
+    `tripPhoto` (`tripPhoto` rows are created by the server on photo import and can only be
+    updated or deleted via push).
   - `id`: the entity id (lowercase UUID v7).
   - `op`: `upsert` (create or update) or `delete`.
   - `baseVersion`: the row version the client's edit was based on (from the last pull or
@@ -215,10 +222,14 @@ Response:
 {
   "results": [
     {"mutationId": 41, "status": "conflict", "version": 9, "reason": null, "conflictFields": ["name"],
-     "server": {"id": "019a7c1e-5b2d-7c3e-9f00-1a2b3c4d5e6f", "version": 9, "name": "Lago", "rating": 5, "...": "..."}},
+     "server": {"id": "019a7c1e-5b2d-7c3e-9f00-1a2b3c4d5e6f", "version": 9, "deleted": false, "createdAt": "2026-11-25T10:00:00+00:00", "updatedAt": "2026-11-25T10:05:00+00:00", "name": "Lago", "description": null, "latitude": 40.1, "longitude": -3.5, "locationText": null, "category": "general", "status": "planned", "rating": 5, "link": null, "sourceUrl": null, "tags": [], "coverPhotoId": null},
+     "replayed": false},
     {"mutationId": 42, "status": "rejected", "version": null, "reason": "duplicate", "conflictFields": [],
-     "server": {"id": "019a7c1e-6000-7000-8000-000000000002", "version": 6, "placeId": "...", "collectionId": "...", "...": "..."}},
-    {"mutationId": 43, "status": "applied", "version": 10, "reason": null, "conflictFields": [], "server": {"id": "019b...", "deleted": true, "...": "..."}}
+     "server": {"id": "019a7c1e-6000-7000-8000-000000000002", "version": 6, "deleted": false, "createdAt": "2026-11-25T10:00:00+00:00", "updatedAt": "2026-11-25T10:00:00+00:00", "placeId": "019a7c1e-5b2d-7c3e-9f00-1a2b3c4d5e6f", "collectionId": "019a7c1e-6000-7000-8000-000000000001"},
+     "replayed": false},
+    {"mutationId": 43, "status": "applied", "version": 10, "reason": null, "conflictFields": [],
+     "server": {"id": "019b0000-0000-7000-8000-000000000003", "version": 10, "deleted": true, "createdAt": "2026-11-25T10:00:00+00:00", "updatedAt": "2026-11-25T10:06:00+00:00", "name": "Old place", "description": null, "latitude": null, "longitude": null, "locationText": null, "category": "general", "status": "planned", "rating": null, "link": null, "sourceUrl": null, "tags": [], "coverPhotoId": null},
+     "replayed": false}
   ],
   "lastMutationId": 43
 }
@@ -228,8 +239,8 @@ Each result has:
 
 | Field | Meaning |
 |---|---|
-| `status` | `applied`, `conflict` or `rejected`. |
-| `version` | Row version after the mutation (`applied`, `conflict`); `null` for `rejected` and `already_applied`. |
+| `status` | `applied`, `conflict`, `rejected` or `expired`. |
+| `version` | Row version after the mutation (`applied`, `conflict`); `null` for `rejected` and `expired`. |
 | `reason` | `null`, or one of the reason codes below. |
 | `conflictFields` | Fields of the mutation that were **not** applied because of a conflict. |
 | `server` | The row as stored after the mutation (same shape as in pulls, tombstones included), `{"errors": {...}}` for `validation`, or `null`. |
@@ -242,7 +253,7 @@ Each result has:
 | status / reason | When | `server` |
 |---|---|---|
 | `applied` / `null` | Written, or nothing to change (an identical upsert does not consume a version; `version` is the current one). Deleting an already deleted row is `applied` with the tombstone's version. | the row |
-| `applied` / `already_applied` | `mutationId <= lastMutationId` of this client, handled more than 30 days ago (its stored result was purged; see [Resent mutations](#resent-mutations)). Nothing is touched. `replayed: true`. | `null` |
+| `expired` / `result_purged` | `mutationId <= lastMutationId` of this client, handled more than 30 days ago (its stored result was purged; see [Resent mutations](#resent-mutations)). Nothing is touched and the original outcome (`applied`, `conflict` or `rejected`) is no longer known. `replayed: true`. | `null` |
 | `conflict` / `null` | Some submitted fields conflicted (see below); the others were applied. | the row after applying the rest |
 | `rejected` / `validation` | Invalid fields (a place `category` that is not a built-in one or a live category of the user included), unknown `type`. Nothing written. | `{"errors": {"field": "message"}}` |
 | `rejected` / `invalid_id` | `id` is not a lowercase UUID v7. | `null` |
@@ -269,9 +280,11 @@ plus `replayed: true`. `server` is the row as it was then, not the current row: 
 pull brings any later change. One exception keeps the stored results small: the replay of
 an `applied` mutation whose result is larger than 8 kB (a place with a long description)
 has its `status` and `version` but `server: null`; take the row from the next pull. When the stored result is gone (handled more than 30 days
-ago, or the client was forgotten, see [Retention](#retention)), the answer is `applied` /
-`already_applied` with `version: null` and `server: null`, also with `replayed: true`: the
-client cannot learn the outcome any more and must re-read the entity from the next pull.
+ago, or the client was forgotten, see [Retention](#retention)), the answer is `expired` /
+`result_purged` with `version: null` and `server: null`, also with `replayed: true`: the
+client cannot learn whether the original mutation was applied, conflicted or rejected, so it
+must drop the entry from its outbox without assuming it succeeded and reconcile the entity
+from the next pull.
 
 ### Conflicts
 
@@ -294,6 +307,8 @@ Conflicts are detected per field:
 | `400` | Malformed request, checked before anything is applied: `clientId` not a lowercase UUID v7, `mutations` not a list, more than 200 mutations, `mutationId` missing / not a positive integer / not strictly increasing, `type`/`id` missing or not strings, `op` not `upsert`/`delete`, `baseVersion` not `null` or an integer >= 0, `fields` not an object. Body: `{"message": "...", "errors": {"mutations.2.op": "must be \"upsert\" or \"delete\""}}`. A top-level value of the wrong JSON type (e.g. `"mutations": "x"`) is rejected by the framework with an empty `400`. |
 | `401` | Not authenticated. |
 | `403` | The `clientId` belongs to another user. |
+| `413` | Request body exceeds 2 MB (`2097152` bytes). |
+| `429` | Rate limit exceeded (60 pushes per minute per user; 120 pulls per minute per user). |
 | `200` with fewer results than mutations | An unexpected server error stopped the batch. The results cover the mutations handled so far, `lastMutationId` is accurate; resend the rest. |
 
 ## Place and collection fields
@@ -677,7 +692,8 @@ server has [trips](#trips).
     response at all, or fewer results than sent) stay unacknowledged and must be sent first
     in the next push, with the same ids. For any of them it did handle, the server answers
     with the original result and `replayed: true`: handle it like a fresh one (or, for
-    `already_applied`, re-read the entity from the next pull).
+    `expired` / `result_purged`, drop it from the outbox without assuming it succeeded and
+    reconcile the entity from the next pull).
 - **Ordered by entity.** Mutations of one entity are sent in the order they were made, and
   a membership is sent after (or in the same batch as) the creation of its place and
   collection. Only an entity **waiting for conflict resolution** holds back its later

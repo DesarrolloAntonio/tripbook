@@ -18,6 +18,8 @@ use OCA\Tripbook\Sync\PushService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\RequestHeader;
+use OCP\AppFramework\Http\Attribute\UserRateLimit;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\OCSController;
 use OCP\IRequest;
@@ -48,7 +50,8 @@ final class SyncController extends OCSController {
 	 *
 	 * A page never splits a version, so it can hold more than `limit` rows when one version
 	 * touched many rows. Keep pulling with the returned cursor while `hasMore` is true. With
-	 * `reset` true the client must wipe its synced state and pull again from cursor 0.
+	 * `reset` true the client must wipe its synced state and pull again from cursor 0. At most
+	 * 120 requests per minute and user (more gives 429).
 	 *
 	 * @param int<0, max> $cursor Last cursor the client fully applied; 0 downloads everything
 	 * @param int<1, 1000> $limit Rows per page before the last version is completed
@@ -58,6 +61,7 @@ final class SyncController extends OCSController {
 	 * 400: cursor or limit is not an integer in range
 	 */
 	#[NoAdminRequired]
+	#[UserRateLimit(limit: 120, period: 60)]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/sync/pull')]
 	public function pull(int $cursor = 0, int $limit = 500): DataResponse {
 		// The default limit is a literal (= PullService::DEFAULT_LIMIT): the OpenAPI extractor
@@ -89,26 +93,46 @@ final class SyncController extends OCSController {
 	 * Mutations are applied in order, each one atomically with the record of its
 	 * mutationId, so a batch can be resent safely: mutations already handled are not applied
 	 * again and are answered with their original result and `replayed` true (status
-	 * "applied" and reason "already_applied" once that result is older than 30 days). Resend from the first mutation
-	 * after `lastMutationId` if the response holds fewer results than mutations sent.
+	 * "expired" and reason "result_purged" once that result is older than 30 days). Resend
+	 * from the first mutation after `lastMutationId` if the response holds fewer results than
+	 * mutations sent. At most 2 MB per request (more gives 413) and 60 requests per minute
+	 * and user (more gives 429).
 	 *
 	 * @param string $clientId UUID v7 of this installation, generated once and kept on the device
 	 * @param list<TripbookSyncMutation> $mutations At most 200, with strictly increasing mutationId
-	 * @return DataResponse<Http::STATUS_OK, TripbookSyncPushResponse, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN, TripbookError, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TripbookSyncPushResponse, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_REQUEST_ENTITY_TOO_LARGE, TripbookError, array{}>
 	 *
 	 * 200: One result per handled mutation, in order
 	 * 400: Malformed request; nothing was applied
 	 * 403: The clientId belongs to another user
+	 * 413: Request body exceeds 2 MB
 	 */
 	#[NoAdminRequired]
+	#[UserRateLimit(limit: 60, period: 60)]
+	#[RequestHeader(name: 'content-length', description: 'Size of the body in bytes, at most 2097152')]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/sync/push')]
 	public function push(string $clientId = '', array $mutations = []): DataResponse {
+		$length = $this->request->getHeader('content-length');
+		if ($length !== '' && (int)$length > PushService::MAX_PAYLOAD_BYTES) {
+			return self::tooLarge();
+		}
+		$encoded = json_encode($mutations);
+		if ($encoded !== false && strlen($encoded) > PushService::MAX_PAYLOAD_BYTES) {
+			return self::tooLarge();
+		}
 		try {
-			return new DataResponse($this->pushService->push($this->currentUser->id(), $clientId, $mutations));
+			/** @var TripbookSyncPushResponse $response */
+			$response = $this->pushService->push($this->currentUser->id(), $clientId, $mutations);
+			return new DataResponse($response);
 		} catch (ValidationFailed $e) {
 			return RestEntities::error(Http::STATUS_BAD_REQUEST, $e->errors);
 		} catch (ClientForbidden) {
 			return RestEntities::error(Http::STATUS_FORBIDDEN, ['clientId' => 'belongs to another user']);
 		}
+	}
+
+	/** @return DataResponse<Http::STATUS_REQUEST_ENTITY_TOO_LARGE, TripbookError, array{}> */
+	private static function tooLarge(): DataResponse {
+		return RestEntities::error(Http::STATUS_REQUEST_ENTITY_TOO_LARGE, ['body' => 'must be at most ' . PushService::MAX_PAYLOAD_BYTES . ' bytes']);
 	}
 }

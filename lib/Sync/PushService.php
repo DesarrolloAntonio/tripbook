@@ -24,7 +24,7 @@ use Psr\Log\LoggerInterface;
  * strictly increasing mutationId. The server keeps the last mutationId it recorded per
  * client; a mutation at or below it was already handled and is not applied again: the
  * response replays the result stored when it was handled (flagged `replayed`), or
- * applied/already_applied once that stored result was purged (after 30 days). Each mutation
+ * expired/result_purged once that stored result was purged (after 30 days). Each mutation
  * runs in its own transaction together with the update of last_mutation_id and the stored
  * result, so "applied" and "recorded" commit (or roll back) together. A rejected or
  * conflicting mutation is recorded too: the client must not resend it as a retry.
@@ -35,7 +35,9 @@ use Psr\Log\LoggerInterface;
  */
 final class PushService {
 	public const int MAX_MUTATIONS = 200;
-	public const string REASON_ALREADY_APPLIED = 'already_applied';
+	public const int MAX_PAYLOAD_BYTES = 2 * 1024 * 1024;
+	public const string STATUS_EXPIRED = 'expired';
+	public const string REASON_RESULT_PURGED = 'result_purged';
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
@@ -81,7 +83,7 @@ final class PushService {
 					$stored = $this->results->find($clientId, $mutationId);
 					$this->connection->commit();
 					$results[] = $stored === null
-						? self::alreadyApplied($mutationId)
+						? self::expiredReplay($mutationId)
 						: ['mutationId' => $mutationId, ...$stored, 'replayed' => true];
 					continue;
 				}
@@ -135,12 +137,12 @@ final class PushService {
 	 *
 	 * @return PushResult
 	 */
-	private static function alreadyApplied(int $mutationId): array {
+	private static function expiredReplay(int $mutationId): array {
 		return [
 			'mutationId' => $mutationId,
-			'status' => ApplyResult::APPLIED,
+			'status' => self::STATUS_EXPIRED,
 			'version' => null,
-			'reason' => self::REASON_ALREADY_APPLIED,
+			'reason' => self::REASON_RESULT_PURGED,
 			'conflictFields' => [],
 			'server' => null,
 			'replayed' => true,
