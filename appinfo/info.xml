@@ -69,7 +69,7 @@ Map tiles come from OpenFreeMap; drive times and road or walking routes from pub
 - En inglés y español
 
 Los mapas son de OpenFreeMap y los tiempos y rutas en coche o a pie de los servidores públicos de OSRM; el administrador puede cambiar ambos.]]></description>
-	<version>0.6.0</version>
+	<version>0.6.1</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author homepage="https://github.com/DesarrolloAntonio">DesarrolloAntonio</author>
 	<namespace>Tripbook</namespace>
@@ -84,14 +84,14 @@ Los mapas son de OpenFreeMap y los tiempos y rutas en coche o a pie de los servi
 	<website>https://github.com/DesarrolloAntonio/tripbook</website>
 	<bugs>https://github.com/DesarrolloAntonio/tripbook/issues</bugs>
 	<repository type="git">https://github.com/DesarrolloAntonio/tripbook.git</repository>
-	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.0/docs/screenshots/trip.png</screenshot>
-	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.0/docs/screenshots/trip-photos.png</screenshot>
-	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.0/docs/screenshots/trips-map.png</screenshot>
-	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.0/docs/screenshots/grid.png</screenshot>
-	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.0/docs/screenshots/sidebar.png</screenshot>
-	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.0/docs/screenshots/form.png</screenshot>
-	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.0/docs/screenshots/trip-public.png</screenshot>
-	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.0/docs/screenshots/dashboard.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.1/docs/screenshots/trip.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.1/docs/screenshots/trip-photos.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.1/docs/screenshots/trips-map.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.1/docs/screenshots/grid.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.1/docs/screenshots/sidebar.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.1/docs/screenshots/form.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.1/docs/screenshots/trip-public.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/DesarrolloAntonio/tripbook/v0.6.1/docs/screenshots/dashboard.png</screenshot>
 	<dependencies>
 		<nextcloud min-version="35" max-version="35"/>
 	</dependencies>
