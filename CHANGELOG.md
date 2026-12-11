@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Hardened the sync API contract: corrected `SyncMutation` and `SyncMutationResult` OpenAPI schemas
+  (optional nullable `baseVersion`, typed field values and entity union responses), documented all
+  eight sync entity types in `docs/sync-protocol.md`, enforced per-user rate limits on `/sync/pull`
+  (120/min) and `/sync/push` (60/min) plus a 2 MB push body cap (`413`), and replaced
+  `applied`/`already_applied` with an explicit `expired`/`result_purged` status for replays older
+  than 30 days
+
 ## [0.6.0] - 2026-12-10
 
 ### Added

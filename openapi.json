@@ -660,6 +660,37 @@
                     }
                 }
             },
+            "SyncFieldValue": {
+                "nullable": true,
+                "anyOf": [
+                    {
+                        "type": "string"
+                    },
+                    {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    {
+                        "type": "boolean"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            },
             "SyncMembership": {
                 "type": "object",
                 "required": [
@@ -702,8 +733,7 @@
                     "mutationId",
                     "type",
                     "id",
-                    "op",
-                    "baseVersion"
+                    "op"
                 ],
                 "properties": {
                     "mutationId": {
@@ -711,13 +741,27 @@
                         "format": "int64"
                     },
                     "type": {
-                        "type": "string"
+                        "type": "string",
+                        "enum": [
+                            "place",
+                            "collection",
+                            "membership",
+                            "photo",
+                            "category",
+                            "trip",
+                            "stop",
+                            "tripPhoto"
+                        ]
                     },
                     "id": {
                         "type": "string"
                     },
                     "op": {
-                        "type": "string"
+                        "type": "string",
+                        "enum": [
+                            "upsert",
+                            "delete"
+                        ]
                     },
                     "baseVersion": {
                         "type": "integer",
@@ -727,7 +771,7 @@
                     "fields": {
                         "type": "object",
                         "additionalProperties": {
-                            "type": "object"
+                            "$ref": "#/components/schemas/SyncFieldValue"
                         }
                     }
                 }
@@ -749,7 +793,13 @@
                         "format": "int64"
                     },
                     "status": {
-                        "type": "string"
+                        "type": "string",
+                        "enum": [
+                            "applied",
+                            "conflict",
+                            "rejected",
+                            "expired"
+                        ]
                     },
                     "version": {
                         "type": "integer",
@@ -767,11 +817,36 @@
                         }
                     },
                     "server": {
-                        "type": "object",
                         "nullable": true,
-                        "additionalProperties": {
-                            "type": "object"
-                        }
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/SyncPlace"
+                            },
+                            {
+                                "$ref": "#/components/schemas/SyncCollection"
+                            },
+                            {
+                                "$ref": "#/components/schemas/SyncMembership"
+                            },
+                            {
+                                "$ref": "#/components/schemas/SyncPhoto"
+                            },
+                            {
+                                "$ref": "#/components/schemas/SyncCategory"
+                            },
+                            {
+                                "$ref": "#/components/schemas/SyncTrip"
+                            },
+                            {
+                                "$ref": "#/components/schemas/SyncStop"
+                            },
+                            {
+                                "$ref": "#/components/schemas/SyncTripPhoto"
+                            },
+                            {
+                                "$ref": "#/components/schemas/SyncValidationErrors"
+                            }
+                        ]
                     },
                     "replayed": {
                         "type": "boolean"
@@ -1403,6 +1478,20 @@
                     },
                     "hidden": {
                         "type": "boolean"
+                    }
+                }
+            },
+            "SyncValidationErrors": {
+                "type": "object",
+                "required": [
+                    "errors"
+                ],
+                "properties": {
+                    "errors": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
                     }
                 }
             },
@@ -8466,7 +8555,7 @@
             "get": {
                 "operationId": "sync-pull",
                 "summary": "Download the changes made after a cursor",
-                "description": "A page never splits a version, so it can hold more than `limit` rows when one version touched many rows. Keep pulling with the returned cursor while `hasMore` is true. With `reset` true the client must wipe its synced state and pull again from cursor 0.",
+                "description": "A page never splits a version, so it can hold more than `limit` rows when one version touched many rows. Keep pulling with the returned cursor while `hasMore` is true. With `reset` true the client must wipe its synced state and pull again from cursor 0. At most 120 requests per minute and user (more gives 429).",
                 "tags": [
                     "sync"
                 ],
@@ -8609,7 +8698,7 @@
             "post": {
                 "operationId": "sync-push",
                 "summary": "Upload local changes",
-                "description": "Mutations are applied in order, each one atomically with the record of its mutationId, so a batch can be resent safely: mutations already handled are not applied again and are answered with their original result and `replayed` true (status \"applied\" and reason \"already_applied\" once that result is older than 30 days). Resend from the first mutation after `lastMutationId` if the response holds fewer results than mutations sent.",
+                "description": "Mutations are applied in order, each one atomically with the record of its mutationId, so a batch can be resent safely: mutations already handled are not applied again and are answered with their original result and `replayed` true (status \"expired\" and reason \"result_purged\" once that result is older than 30 days). Resend from the first mutation after `lastMutationId` if the response holds fewer results than mutations sent. At most 2 MB per request (more gives 413) and 60 requests per minute and user (more gives 429).",
                 "tags": [
                     "sync"
                 ],
@@ -8647,6 +8736,14 @@
                     }
                 },
                 "parameters": [
+                    {
+                        "name": "content-length",
+                        "in": "header",
+                        "description": "Size of the body in bytes, at most 2097152",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     {
                         "name": "OCS-APIRequest",
                         "in": "header",
@@ -8721,6 +8818,36 @@
                     },
                     "403": {
                         "description": "The clientId belongs to another user",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Error"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Request body exceeds 2 MB",
                         "content": {
                             "application/json": {
                                 "schema": {

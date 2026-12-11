@@ -238,6 +238,22 @@ final class SyncControllerTest extends TestCase {
 		$this->assertSame(200, $response['data']['lastMutationId'] ?? null);
 	}
 
+	public function testOversizedPushIsPayloadTooLarge(): void {
+		$mutations = [];
+		// 25 places x ~95 KB description > 2 MiB MAX_PAYLOAD_BYTES while well under the 200-mutation limit.
+		$bigText = str_repeat('a', 95_000);
+		for ($i = 1; $i <= 25; $i++) {
+			$mutations[] = self::mutation($i, 'place', Uuid::v7(), ['name' => 'P' . $i, 'description' => $bigText]);
+		}
+
+		$response = $this->request('POST', '/push', ['clientId' => Uuid::v7(), 'mutations' => $mutations]);
+
+		$this->assertSame(413, $response['status']);
+		$this->assertIsArray($response['data']);
+		$this->assertArrayHasKey('body', $response['data']['errors'] ?? []);
+		$this->assertSame(0, $this->request('GET', '/pull')['data']['cursor'] ?? null);
+	}
+
 	public function testMalformedPushIsBadRequest(): void {
 		$response = $this->request('POST', '/push', ['clientId' => 'not-a-uuid', 'mutations' => [
 			['mutationId' => 1, 'type' => 'place', 'id' => Uuid::v7(), 'op' => 'merge', 'fields' => []],
