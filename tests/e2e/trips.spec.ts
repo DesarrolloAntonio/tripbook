@@ -286,7 +286,7 @@ test('a shared trip opens without login and respects visibility toggles and revo
 
 		await expect(anonPage).toHaveTitle(new RegExp(SHARED_TRIP_NAME))
 		await expect(anonPage.locator('main').getByRole('heading', { level: 1, name: SHARED_TRIP_NAME })).toBeVisible()
-		await expect(anonPage.getByText('Public road diary')).toBeVisible()
+		await expect(anonPage.getByText('Public road diary')).toBeHidden()
 		await expect(anonPage.getByText('Shared with Tripbook')).toBeVisible()
 		await expect(anonPage.locator('.trip-photo-tile')).toHaveCount(2)
 		const tileImage = anonPage.locator('.trip-photo-tile img').first()
@@ -373,7 +373,7 @@ test('a shared trip opens without login and respects visibility toggles and revo
 		expect((await notesSaved).status()).toBe(200)
 		await anonPage.reload({ waitUntil: 'domcontentloaded' })
 		await expect(anonPage.locator('main').getByRole('heading', { level: 1, name: SHARED_TRIP_NAME })).toBeVisible()
-		await expect(anonPage.getByText('Public road diary')).toBeHidden()
+		await expect(anonPage.getByText('Public road diary')).toBeVisible()
 
 		await shareDialog.getByRole('button', { name: 'Stop sharing' }).click()
 		await expect(shareDialog.getByText('Revoke this public link?')).toBeVisible()

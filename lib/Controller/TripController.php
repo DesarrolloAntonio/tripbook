@@ -228,7 +228,7 @@ final class TripController extends OCSController {
 	 * Either the files of a Photos album (`fileIds`, with the album's name in `album`) or every
 	 * image under a folder (`folderId`). The files are referenced, not copied. Files that are not
 	 * images the user can read are skipped; files the trip already has are left alone, and
-	 * hidden ones are shown again.
+	 * hidden ones are shown again. At most 30 requests per minute and user (more gives 429).
 	 *
 	 * @param string $id Trip id
 	 * @param ?list<int> $fileIds Files to add, at most 2000
@@ -242,6 +242,7 @@ final class TripController extends OCSController {
 	 * 404: Unknown, deleted or other user's trip, or a folder the user does not have
 	 */
 	#[NoAdminRequired]
+	#[UserRateLimit(limit: 30, period: 60)]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/trips/{id}/photos')]
 	public function importPhotos(string $id, ?array $fileIds = null, ?string $album = null, ?int $folderId = null, bool $onlyNew = false): DataResponse {
 		if (($fileIds === null) === ($folderId === null)) {
@@ -270,7 +271,7 @@ final class TripController extends OCSController {
 	 * Refresh capture dates and coordinates of a trip's photos from Files
 	 *
 	 * Re-reads EXIF capture dates and GPS coordinates from each photo's file without changing
-	 * stops, notes, cover photo or hidden state.
+	 * stops, notes, cover photo or hidden state. At most 15 requests per minute and user (more gives 429).
 	 *
 	 * @param string $id Trip id
 	 * @return DataResponse<Http::STATUS_OK, TripbookTripPhotoRefresh, array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
@@ -279,6 +280,7 @@ final class TripController extends OCSController {
 	 * 404: Unknown, deleted or other user's trip
 	 */
 	#[NoAdminRequired]
+	#[UserRateLimit(limit: 15, period: 60)]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/trips/{id}/photos/refresh')]
 	public function refreshPhotos(string $id): DataResponse {
 		$userId = $this->currentUser->id();
@@ -407,7 +409,7 @@ final class TripController extends OCSController {
 	 * to 2 km apart (`kind: "foot"`), by road where a road joins further ones (`kind: "road"`),
 	 * and a straight leg (`kind: "straight"`) where none does, where the next stop is more than
 	 * 500 km away, or while the routing service does not answer.
-	 * Coordinates are longitude and latitude, as in GeoJSON.
+	 * Coordinates are longitude and latitude, as in GeoJSON. At most 60 requests per minute and user (more gives 429).
 	 *
 	 * @param string $id Trip id
 	 * @param ?string $day Optional YYYY-MM-DD date (or `undated`) to limit the route to that day's stops
@@ -418,6 +420,7 @@ final class TripController extends OCSController {
 	 * 404: Unknown, deleted or other user's trip
 	 */
 	#[NoAdminRequired]
+	#[UserRateLimit(limit: 60, period: 60)]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/trips/{id}/route')]
 	public function route(string $id, ?string $day = null): DataResponse {
 		if ($day !== null && $day !== StopPositions::UNDATED && preg_match('/^\d{4}-\d{2}-\d{2}\z/', $day) !== 1) {
@@ -438,7 +441,7 @@ final class TripController extends OCSController {
 	 * Export a trip as GPX 1.1
 	 *
 	 * Downloads a GPX 1.1 XML file containing the located stops of the trip as waypoints and its
-	 * road route as track segments.
+	 * road route as track segments. At most 30 requests per minute and user (more gives 429).
 	 *
 	 * @param string $id Trip id
 	 * @return DataDownloadResponse<Http::STATUS_OK, 'application/gpx+xml', array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
@@ -448,6 +451,7 @@ final class TripController extends OCSController {
 	 */
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
+	#[UserRateLimit(limit: 30, period: 60)]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/trips/{id}/gpx')]
 	public function gpx(string $id): DataDownloadResponse|DataResponse {
 		$userId = $this->currentUser->id();

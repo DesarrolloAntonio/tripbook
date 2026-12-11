@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Tests\Unit\Sync;
 
 use OCA\Tripbook\Controller\SyncController;
+use OCA\Tripbook\Controller\TripController;
 use OCA\Tripbook\Sync\ApplyResult;
 use OCA\Tripbook\Sync\EntityType;
 use OCA\Tripbook\Sync\PushService;
@@ -84,11 +85,16 @@ final class SyncContractTest extends TestCase {
 		}
 	}
 
-	public function testSyncEndpointsDeclareUserRateLimits(): void {
-		$controller = new \ReflectionClass(SyncController::class);
+	public function testSyncAndExpensiveTripEndpointsDeclareUserRateLimits(): void {
+		$sync = new \ReflectionClass(SyncController::class);
 		foreach (['pull', 'push'] as $method) {
-			$attrs = $controller->getMethod($method)->getAttributes(UserRateLimit::class);
+			$attrs = $sync->getMethod($method)->getAttributes(UserRateLimit::class);
 			$this->assertNotEmpty($attrs, 'SyncController::' . $method . ' must declare #[UserRateLimit]');
+		}
+		$trip = new \ReflectionClass(TripController::class);
+		foreach (['importPhotos', 'refreshPhotos', 'nameStops', 'route', 'gpx'] as $method) {
+			$attrs = $trip->getMethod($method)->getAttributes(UserRateLimit::class);
+			$this->assertNotEmpty($attrs, 'TripController::' . $method . ' must declare #[UserRateLimit]');
 		}
 	}
 

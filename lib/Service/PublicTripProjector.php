@@ -16,7 +16,7 @@ use OCA\Tripbook\ResponseDefinitions;
 
 /**
  * Pure projection of a trip for a public share: enforces visibility toggles, excludes hidden
- * photos, omits internal identifiers, and strips coordinates within 1 km of the owner's home.
+ * photos, omits internal identifiers, and excludes stops and photos within 1 km of the owner's home.
  *
  * @psalm-import-type TripbookTripRoute from ResponseDefinitions
  *
@@ -68,8 +68,9 @@ final class PublicTripProjector {
 	private const int MAX_PLANNED_DAYS = 366;
 
 	/**
-	 * Strips coordinates near the owner's home from visible photos, stops and places so that
-	 * neither the public payload nor its route reveals where the owner lives.
+	 * Excludes hidden photos as well as stops and photos located within 1 km of the owner's home,
+	 * and strips coordinates from places near home, so that neither the public payload, its route,
+	 * nor its photo previews reveal where the owner lives.
 	 *
 	 * @param list<TripPhoto> $rawPhotos
 	 * @param list<Stop> $rawStops
@@ -78,27 +79,61 @@ final class PublicTripProjector {
 	 * @return array{photos: list<TripPhoto>, stops: list<Stop>, places: list<Place>}
 	 */
 	public static function sanitize(array $rawPhotos, array $rawStops, array $rawPlaces, ?array $home): array {
+		$placesById = [];
+		foreach ($rawPlaces as $place) {
+			$placesById[$place->id] = $place;
+		}
+
+		// Track per-stop located photo counts so a photo-backed stop whose located photos all lie
+		// within 1 km of home is excluded completely (no stop name, note, date or home photos).
+		/** @var array<string, array{located: int, nearHome: int}> $stopPhotoLocation */
+		$stopPhotoLocation = [];
+		foreach ($rawPhotos as $photo) {
+			if ($photo->hidden || $photo->stopId === null || $photo->latitude === null || $photo->longitude === null) {
+				continue;
+			}
+			$stopPhotoLocation[$photo->stopId] ??= ['located' => 0, 'nearHome' => 0];
+			$stopPhotoLocation[$photo->stopId]['located']++;
+			if (self::isNearHome($photo->latitude, $photo->longitude, $home)) {
+				$stopPhotoLocation[$photo->stopId]['nearHome']++;
+			}
+		}
+
+		/** @var array<string, true> $homeStopIds */
+		$homeStopIds = [];
+		$stops = [];
+		foreach ($rawStops as $stop) {
+			$confirmedPlace = ($stop->match === Stop::MATCH_CONFIRMED && $stop->placeId !== null)
+				? ($placesById[$stop->placeId] ?? null)
+				: null;
+			$photoCounts = $stopPhotoLocation[$stop->id] ?? null;
+			$allLocatedPhotosNearHome = $photoCounts !== null
+				&& $photoCounts['located'] > 0
+				&& $photoCounts['nearHome'] === $photoCounts['located'];
+			$stopNearHome = self::isNearHome($stop->latitude, $stop->longitude, $home)
+				|| ($confirmedPlace !== null && self::isNearHome($confirmedPlace->latitude, $confirmedPlace->longitude, $home))
+				|| $allLocatedPhotosNearHome;
+			if ($stopNearHome) {
+				$homeStopIds[$stop->id] = true;
+				continue;
+			}
+			$stops[] = clone $stop;
+		}
+
 		$photos = [];
 		foreach ($rawPhotos as $photo) {
 			if ($photo->hidden) {
 				continue;
 			}
-			$copy = clone $photo;
-			if (self::isNearHome($copy->latitude, $copy->longitude, $home)) {
-				$copy->latitude = null;
-				$copy->longitude = null;
+			if (self::isNearHome($photo->latitude, $photo->longitude, $home)) {
+				continue;
 			}
-			$photos[] = $copy;
-		}
-		$stops = [];
-		foreach ($rawStops as $stop) {
-			$copy = clone $stop;
-			if (self::isNearHome($copy->latitude, $copy->longitude, $home)) {
-				$copy->latitude = null;
-				$copy->longitude = null;
+			if ($photo->stopId !== null && isset($homeStopIds[$photo->stopId])) {
+				continue;
 			}
-			$stops[] = $copy;
+			$photos[] = clone $photo;
 		}
+
 		$places = [];
 		foreach ($rawPlaces as $place) {
 			$copy = clone $place;
@@ -231,7 +266,7 @@ final class PublicTripProjector {
 				}
 			}
 		}
-		[$visibleStopIds, $anyPhotoStopIds] = self::stopPhotoSets($allPhotos);
+		[$visibleStopIds, $anyPhotoStopIds] = self::stopPhotoSets($allPhotos, $visiblePhotos);
 
 		/** @var list<array{stop: Stop, place: ?Place, date: ?string, firstTaken: ?string, lat: ?float, lon: ?float}> $shown */
 		$shown = [];
@@ -313,7 +348,7 @@ final class PublicTripProjector {
 	 */
 	private static function figuresOf(Trip $trip, array $stops, array $visiblePhotos, array $allPhotos, array $positions, ?array $route): array {
 		$dates = self::plannedDates($trip->startDate, $trip->endDate);
-		[$visibleStopIds, $anyPhotoStopIds] = self::stopPhotoSets($allPhotos);
+		[$visibleStopIds, $anyPhotoStopIds] = self::stopPhotoSets($allPhotos, $visiblePhotos);
 		foreach ($visiblePhotos as $photo) {
 			if ($photo->takenAt !== null) {
 				$dates[substr($photo->takenAt, 0, 10)] = true;
@@ -339,17 +374,20 @@ final class PublicTripProjector {
 
 	/**
 	 * @param list<TripPhoto> $allPhotos
+	 * @param list<TripPhoto> $visiblePhotos
 	 * @return array{array<string, true>, array<string, true>}
 	 */
-	private static function stopPhotoSets(array $allPhotos): array {
+	private static function stopPhotoSets(array $allPhotos, array $visiblePhotos): array {
 		$visibleStopIds = [];
+		foreach ($visiblePhotos as $photo) {
+			if ($photo->stopId !== null) {
+				$visibleStopIds[$photo->stopId] = true;
+			}
+		}
 		$anyPhotoStopIds = [];
 		foreach ($allPhotos as $photo) {
 			if ($photo->stopId !== null) {
 				$anyPhotoStopIds[$photo->stopId] = true;
-				if (!$photo->hidden) {
-					$visibleStopIds[$photo->stopId] = true;
-				}
 			}
 		}
 		return [$visibleStopIds, $anyPhotoStopIds];

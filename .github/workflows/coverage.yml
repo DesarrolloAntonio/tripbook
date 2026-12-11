@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Tripbook contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# How much of the code the tests run, written to the summary of the run. It measures and
-# reports; it fails no build. What the integration tests reach only over HTTP runs in the
-# processes of a web server and is not counted: the PHP figures are a lower bound.
+# How much of the code the tests run, written to the summary of the run. JavaScript coverage
+# enforces the floor configured in vitest.config.ts; what the PHP integration tests reach only
+# over HTTP runs in the processes of a web server and is not counted (PHP figures are a lower bound).
 name: Coverage
 
 on:

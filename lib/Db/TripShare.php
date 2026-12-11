@@ -39,7 +39,7 @@ final class TripShare {
 	public bool $showDays = true;
 
 	#[Column(name: 'show_notes', type: ColumnType::Boolean, default: true)]
-	public bool $showNotes = true;
+	public bool $showNotes = false;
 
 	#[Column(name: 'show_photos', type: ColumnType::Boolean, default: true)]
 	public bool $showPhotos = true;

@@ -42,7 +42,7 @@ const draft = reactive<Required<TripShareOptions>>({
 	showMap: true,
 	showFigures: true,
 	showDays: true,
-	showNotes: true,
+	showNotes: false,
 	showPhotos: true,
 })
 
@@ -124,6 +124,11 @@ async function revokeLink(): Promise<void> {
 	try {
 		await deleteTripShare(props.tripId)
 		share.value = null
+		draft.showMap = true
+		draft.showFigures = true
+		draft.showDays = true
+		draft.showNotes = false
+		draft.showPhotos = true
 		confirmingRevoke.value = false
 		showSuccess(t('tripbook', 'Public link revoked'))
 	} catch (error) {
