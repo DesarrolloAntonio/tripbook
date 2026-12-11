@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-11
+
 ### Changed
 
 - Hardened the sync API contract: corrected `SyncMutation` and `SyncMutationResult` OpenAPI schemas
@@ -25,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added per-user rate limits on expensive trip endpoints (`importPhotos`, `refreshPhotos`, `route`,
   `gpx`), `beforeunload` tab-close protection on forms with unsaved changes, hostile Markdown XSS
   tests, and JavaScript test coverage floor thresholds in Vitest
+- Replaced the README and Nextcloud App Store showcase with 8 refreshed screenshots
 
 ## [0.6.0] - 2026-12-10
 
