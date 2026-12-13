@@ -46,7 +46,7 @@ describe('TripView', () => {
 		provideConfig()
 		vi.resetAllMocks()
 		vi.mocked(listTrips).mockResolvedValue([])
-		vi.mocked(getTripRoute).mockResolvedValue({ distanceM: 0, segments: [] })
+		vi.mocked(getTripRoute).mockResolvedValue({ distanceM: 0, segments: [], legs: [] })
 		vi.mocked(nameStops).mockResolvedValue({ stops: [], next: null })
 		vi.mocked(getTripPlaces).mockResolvedValue({ places: [], suggestions: [] })
 	})
@@ -91,7 +91,7 @@ describe('TripView', () => {
 	})
 
 	it('loads the road route for a chosen day when that day has at least two located stops', async () => {
-		const dayRoad = { distanceM: 9000, segments: [{ kind: 'road' as const, coordinates: [[-20.3, 64.31], [-20.1, 64.35]] as [number, number][] }] }
+		const dayRoad = { distanceM: 9000, segments: [{ kind: 'road' as const, coordinates: [[-20.3, 64.31], [-20.1, 64.35]] as [number, number][] }], legs: [] }
 		const stops = [aStop({ id: 's1', name: 'Geysir' }), aStop({ id: 's2', name: 'Gullfoss' }), aStop({ id: 's3', name: 'Vik' })]
 		const photos = [
 			aTripPhoto({ id: 'p1', stopId: 's1', takenAt: '2026-08-12T10:00:00', latitude: 64.31, longitude: -20.3 }),
@@ -99,7 +99,7 @@ describe('TripView', () => {
 			aTripPhoto({ id: 'p3', stopId: 's3', takenAt: '2026-08-14T15:00:00', latitude: 63.42, longitude: -19.01 }),
 		]
 		vi.mocked(getTrip).mockResolvedValue({ ...aTrip({ id: 'trip-1', name: 'Iceland' }), stops, photos })
-		vi.mocked(getTripRoute).mockImplementation(async (_id, day) => day === '2026-08-12' ? dayRoad : { distanceM: 0, segments: [] })
+		vi.mocked(getTripRoute).mockImplementation(async (_id, day) => day === '2026-08-12' ? dayRoad : { distanceM: 0, segments: [], legs: [] })
 		const { wrapper } = await mountTrip()
 
 		const bar = wrapper.findAll('.trip-day-bar button')

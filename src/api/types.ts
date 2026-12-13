@@ -275,7 +275,7 @@ export interface RouteLeg {
 export interface TripRoute {
 	distanceM: number
 	segments: RouteSegment[]
-	legs?: RouteLeg[]
+	legs: RouteLeg[]
 }
 
 export interface TripShareOptions {

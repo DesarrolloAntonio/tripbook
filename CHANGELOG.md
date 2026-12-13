@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Added an automated Vitest contract check verifying every REST schema in `openapi.json` against
+  its TypeScript type in `src/api/types.ts` (and aligned `TripRoute.legs` to be required)
+
 ## [0.6.1] - 2026-12-11
 
 ### Changed

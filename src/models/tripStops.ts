@@ -257,12 +257,13 @@ function positions(stops: TripStop[]): LatLon[] {
 export function straightRoute(stops: TripStop[]): TripRoute {
 	const points = positions(stops)
 	if (points.length < 2) {
-		return { distanceM: 0, segments: [] }
+		return { distanceM: 0, segments: [], legs: [] }
 	}
 	const distance = points.slice(1).reduce((sum, point, index) => sum + distanceInMeters(points[index]!, point), 0)
 	return {
 		distanceM: Math.round(distance),
 		segments: [{ kind: 'straight', coordinates: points.map((point) => [point.lon, point.lat]) }],
+		legs: [],
 	}
 }
 

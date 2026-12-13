@@ -17,6 +17,7 @@ describe('routeToGeoJson', () => {
 				{ kind: 'foot' as const, coordinates: [[-5.993, 37.386], [-5.99, 37.383]] as [number, number][] },
 				{ kind: 'straight' as const, coordinates: [[-20.1, 64.4], [2.3, 48.8]] as [number, number][] },
 			],
+			legs: [],
 		}
 
 		expect(routeToGeoJson(route).features).toEqual([
