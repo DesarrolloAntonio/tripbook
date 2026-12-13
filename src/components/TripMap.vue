@@ -11,11 +11,10 @@ import type { TripStop } from '../models/tripStops.ts'
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
+import { useMapLibreMap } from '../composables/useMapLibreMap.ts'
 import { n, t } from '../l10n.ts'
-import { logger } from '../logger.ts'
 import { photosWithoutPosition } from '../models/trip.ts'
 import { reportError } from '../reportError.ts'
-import { ignoreMissingStyleImages, loadMapLibre } from '../utils/loadMapLibre.ts'
 import { readMapColors } from '../utils/mapColors.ts'
 import { stopTitle } from '../utils/stopLabels.ts'
 import { PHOTO_CLUSTER_LAYER, PHOTO_CLUSTER_MAX_ZOOM, PHOTO_CLUSTER_OPTIONS, PHOTO_POINT_LAYER, photoLayers, PHOTOS_SOURCE, photosToGeoJson, tripMapBounds } from '../utils/tripMapData.ts'
@@ -60,30 +59,30 @@ const focusedStop = computed(() => props.stops.find((stop) => stop.stop.id === f
 const bounds = computed(() => tripMapBounds(props.photos, props.stops))
 const boundsKey = computed(() => bounds.value === null ? '' : bounds.value.flat().join(','))
 const unlocatedCount = computed(() => photosWithoutPosition(props.photos))
-let map: MapLibreMap | undefined
 let showStops: ((stops: TripStop[], activeStopId?: string | null) => void) | undefined
-let destroyed = false
 
 // The container appears once a photo has a position, and goes away on a day with none.
-watch(container, async (element) => {
-	if (element === null) {
-		map?.remove()
-		map = undefined
+const { map, setCursor } = useMapLibreMap({
+	container,
+	// Keep the WebGL drawing buffer so printing / Save as PDF renders the map instead of a blank box.
+	createOptions: () => ({
+		style: props.styleUrl,
+		attributionControl: { compact: true },
+		cooperativeGestures: true,
+		canvasContextAttributes: { preserveDrawingBuffer: true },
+	}),
+	navigation: 'top-right',
+	onLoad: (maplibre, instance) => addTrip(maplibre, instance),
+	onCleanup: () => {
 		showStops = undefined
-		return
-	}
-	if (map !== undefined) {
-		return
-	}
-	try {
-		await createMap(element)
-	} catch (error) {
+	},
+	onError: (error) => {
 		reportError(t('tripbook', 'Could not load the map'), error)
-	}
+	},
 })
 
-watch(() => props.photos, () => map?.getSource<GeoJSONSource>(PHOTOS_SOURCE)?.setData(photosToGeoJson(props.photos)))
-watch(() => props.route, () => map?.getSource<GeoJSONSource>(ROUTE_SOURCE)?.setData(routeToGeoJson(props.route)))
+watch(() => props.photos, () => map.value?.getSource<GeoJSONSource>(PHOTOS_SOURCE)?.setData(photosToGeoJson(props.photos)))
+watch(() => props.route, () => map.value?.getSource<GeoJSONSource>(ROUTE_SOURCE)?.setData(routeToGeoJson(props.route)))
 watch([() => props.stops, focusedStopId], () => {
 	if (focusedStopId.value !== null && !props.stops.some((stop) => stop.stop.id === focusedStopId.value)) {
 		focusedStopId.value = null
@@ -92,16 +91,16 @@ watch([() => props.stops, focusedStopId], () => {
 })
 watch([() => props.focusKey, boundsKey], () => {
 	focusedStopId.value = null
-	if (map !== undefined && bounds.value !== null) {
-		map.fitBounds(bounds.value, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM })
+	if (map.value !== undefined && bounds.value !== null) {
+		map.value.fitBounds(bounds.value, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM })
 	}
 })
 
 watch(() => props.printing, async (isPrinting, wasPrinting) => {
-	if (wasPrinting && !isPrinting && map !== undefined && bounds.value !== null) {
+	if (wasPrinting && !isPrinting && map.value !== undefined && bounds.value !== null) {
 		await nextTick()
-		map.resize()
-		map.fitBounds(bounds.value, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, animate: false })
+		map.value.resize()
+		map.value.fitBounds(bounds.value, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, animate: false })
 	}
 })
 
@@ -109,27 +108,27 @@ function refitForPrint(): void {
 	// Apply print dimensions synchronously so browser shortcuts (Ctrl+P / Cmd+P)
 	// measure and refit the map before the browser snapshots the page.
 	root.value?.classList.add('trip-map--printing')
-	if (map !== undefined && bounds.value !== null) {
-		map.resize()
-		map.fitBounds(bounds.value, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, animate: false })
+	if (map.value !== undefined && bounds.value !== null) {
+		map.value.resize()
+		map.value.fitBounds(bounds.value, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, animate: false })
 	}
 }
 
 function restoreAfterPrint(): void {
 	root.value?.classList.remove('trip-map--printing')
-	if (map !== undefined && bounds.value !== null) {
-		map.resize()
-		map.fitBounds(bounds.value, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, animate: false })
+	if (map.value !== undefined && bounds.value !== null) {
+		map.value.resize()
+		map.value.fitBounds(bounds.value, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, animate: false })
 	}
 }
 
 /** Resizes and refits the map at print dimensions, waiting briefly for one rendered frame. */
 async function prepareForPrint(): Promise<void> {
-	if (map === undefined || bounds.value === null) {
+	if (map.value === undefined || bounds.value === null) {
 		return
 	}
 	await nextTick()
-	const currentMap = map
+	const currentMap = map.value
 	const rendered = new Promise<void>((resolve) => {
 		const timer = window.setTimeout(resolve, PRINT_RENDER_TIMEOUT_MS)
 		currentMap.once('render', () => {
@@ -143,11 +142,11 @@ async function prepareForPrint(): Promise<void> {
 }
 
 function easeToPoint(lon: number, lat: number, minZoom: number): void {
-	if (map === undefined) {
+	if (map.value === undefined) {
 		return
 	}
-	const currentZoom = typeof map.getZoom === 'function' ? map.getZoom() : 0
-	map.easeTo({ center: [lon, lat], zoom: Math.max(currentZoom, minZoom) })
+	const currentZoom = typeof map.value.getZoom === 'function' ? map.value.getZoom() : 0
+	map.value.easeTo({ center: [lon, lat], zoom: Math.max(currentZoom, minZoom) })
 }
 
 function scrollMapIntoView(): void {
@@ -196,53 +195,29 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-	destroyed = true
 	window.removeEventListener('beforeprint', refitForPrint)
 	window.removeEventListener('afterprint', restoreAfterPrint)
-	map?.remove()
 })
 
-async function createMap(element: HTMLElement): Promise<void> {
-	const maplibre = await loadMapLibre()
-	if (destroyed || container.value !== element) {
-		return
-	}
-	// Keep the WebGL drawing buffer so printing / Save as PDF renders the map instead of a blank box.
-	map = new maplibre.Map({
-		container: element,
-		style: props.styleUrl,
-		attributionControl: { compact: true },
-		cooperativeGestures: true,
-		canvasContextAttributes: { preserveDrawingBuffer: true },
-	})
-	ignoreMissingStyleImages(map)
-	map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'top-right')
-	map.on('load', () => addTrip(maplibre))
-	map.on('error', ({ error }) => logger.error('Map error', { error }))
-}
-
 /** The route goes in first, so that the photos are drawn over it. */
-function addTrip(maplibre: typeof MapLibre): void {
-	if (map === undefined) {
-		return
-	}
+function addTrip(maplibre: typeof MapLibre, instance: MapLibreMap): void {
 	const colors = readMapColors(getComputedStyle(container.value ?? document.body))
-	map.addSource(ROUTE_SOURCE, { type: 'geojson', data: routeToGeoJson(props.route) })
-	map.addSource(PHOTOS_SOURCE, { type: 'geojson', data: photosToGeoJson(props.photos), ...PHOTO_CLUSTER_OPTIONS })
+	instance.addSource(ROUTE_SOURCE, { type: 'geojson', data: routeToGeoJson(props.route) })
+	instance.addSource(PHOTOS_SOURCE, { type: 'geojson', data: photosToGeoJson(props.photos), ...PHOTO_CLUSTER_OPTIONS })
 	for (const layer of [...routeLayers(colors), ...photoLayers()]) {
-		map.addLayer(layer)
+		instance.addLayer(layer)
 	}
-	showStops = createStopMarkers(maplibre, map, (stopId) => focusStop(stopId, false))
+	showStops = createStopMarkers(maplibre, instance, (stopId) => focusStop(stopId, false))
 	showStops(props.stops, focusedStopId.value)
-	map.on('click', PHOTO_POINT_LAYER, openPhoto)
-	map.on('click', PHOTO_CLUSTER_LAYER, openClusterUnder)
-	showThumbnails(maplibre, map)
+	instance.on('click', PHOTO_POINT_LAYER, openPhoto)
+	instance.on('click', PHOTO_CLUSTER_LAYER, openClusterUnder)
+	showThumbnails(maplibre, instance)
 	for (const layer of [PHOTO_CLUSTER_LAYER, PHOTO_POINT_LAYER]) {
-		map.on('mouseenter', layer, () => setCursor('pointer'))
-		map.on('mouseleave', layer, () => setCursor(''))
+		instance.on('mouseenter', layer, () => setCursor('pointer'))
+		instance.on('mouseleave', layer, () => setCursor(''))
 	}
 	if (bounds.value !== null) {
-		map.fitBounds(bounds.value, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, animate: false })
+		instance.fitBounds(bounds.value, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, animate: false })
 	}
 }
 
@@ -280,12 +255,12 @@ async function openClusterUnder(event: MapLayerMouseEvent): Promise<void> {
 
 /** Zooms until the cluster splits; photos taken in one spot never do, so all of them open in the lightbox. */
 async function openCluster(clusterId: number, center: [number, number]): Promise<void> {
-	const zoom = await map?.getSource<GeoJSONSource>(PHOTOS_SOURCE)?.getClusterExpansionZoom(clusterId)
+	const zoom = await map.value?.getSource<GeoJSONSource>(PHOTOS_SOURCE)?.getClusterExpansionZoom(clusterId)
 	if (zoom === undefined) {
 		return
 	}
 	if (zoom <= PHOTO_CLUSTER_MAX_ZOOM) {
-		map?.easeTo({ center, zoom })
+		map.value?.easeTo({ center, zoom })
 		return
 	}
 	const photoIds = await photosOfCluster(clusterId)
@@ -297,22 +272,16 @@ async function openCluster(clusterId: number, center: [number, number]): Promise
 }
 
 async function firstPhotoOf(clusterId: number): Promise<string | undefined> {
-	const [first] = await map?.getSource<GeoJSONSource>(PHOTOS_SOURCE)?.getClusterLeaves(clusterId, 1, 0) ?? []
+	const [first] = await map.value?.getSource<GeoJSONSource>(PHOTOS_SOURCE)?.getClusterLeaves(clusterId, 1, 0) ?? []
 	const id: unknown = first?.properties?.id
 	return typeof id === 'string' ? id : undefined
 }
 
 async function photosOfCluster(clusterId: number): Promise<string[]> {
-	const leaves = await map?.getSource<GeoJSONSource>(PHOTOS_SOURCE)?.getClusterLeaves(clusterId, Infinity, 0) ?? []
+	const leaves = await map.value?.getSource<GeoJSONSource>(PHOTOS_SOURCE)?.getClusterLeaves(clusterId, Infinity, 0) ?? []
 	return leaves
 		.map((leaf) => leaf.properties?.id)
 		.filter((id): id is string => typeof id === 'string')
-}
-
-function setCursor(cursor: string): void {
-	if (map !== undefined) {
-		map.getCanvas().style.cursor = cursor
-	}
 }
 </script>
 
