@@ -193,4 +193,18 @@ final class PlaceListTest extends OcsHttpTestCase {
 		$this->assertSame(['Mine'], $this->list('?sort=travel')['names']);
 		$this->assertSame([], $this->list('?maxDriveSeconds=3000')['names']);
 	}
+
+	public function testSqlPagedSortsReturnExactSlicesAndEmptyPastEnd(): void {
+		$this->createPlace('Mid', ['rating' => 3], 1800);
+		$this->createPlace('Best', ['rating' => 5], 3600);
+		$this->createPlace('Near', ['rating' => 4], 600);
+		$this->createPlace('Unknown');
+
+		$this->assertSame(['Best', 'Near'], $this->list('?sort=rating&limit=2&offset=0')['names']);
+		$this->assertSame(['Mid', 'Unknown'], $this->list('?sort=rating&limit=2&offset=2')['names']);
+		$this->assertSame([], $this->list('?sort=rating&limit=2&offset=4')['names']);
+
+		$this->assertSame(['Mid', 'Best'], $this->list('?sort=travel&limit=2&offset=1')['names']);
+		$this->assertSame(['Unknown'], $this->list('?sort=travel&limit=2&offset=3')['names']);
+	}
 }
