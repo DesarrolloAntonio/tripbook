@@ -39,7 +39,7 @@ describe('trip places store', () => {
 	beforeEach(() => {
 		setActivePinia(createPinia())
 		vi.resetAllMocks()
-		vi.mocked(getTripRoute).mockResolvedValue({ distanceM: 0, segments: [] })
+		vi.mocked(getTripRoute).mockResolvedValue({ distanceM: 0, segments: [], legs: [] })
 		vi.mocked(nameStops).mockResolvedValue({ stops: [], next: null })
 		vi.mocked(getTripPlaces).mockResolvedValue(SUGGESTED)
 	})

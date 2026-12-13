@@ -115,7 +115,7 @@ vi.mock('maplibre-gl', () => {
 
 const located = aTripPhoto({ id: 'a', latitude: 64.1355, longitude: -21.8954 })
 const unlocated = aTripPhoto({ id: 'b' })
-const NO_ROUTE = { distanceM: 0, segments: [] }
+const NO_ROUTE = { distanceM: 0, segments: [], legs: [] }
 
 function mountMap(photos = [located], stops: Parameters<typeof stopsOf>[0] = [], route = NO_ROUTE) {
 	return mount(TripMap, { props: { photos, stops: stopsOf(stops, photos), route, styleUrl: '/style.json' } })
@@ -272,7 +272,7 @@ describe('TripMap', () => {
 			aTripPhoto({ id: 'c', stopId: 's3', takenAt: '2026-08-12T14:00:00' }),
 		]
 		const stops = [aStop({ id: 's1', name: 'Geysir' }), aStop({ id: 's2' }), aStop({ id: 's3' })]
-		const road = { distanceM: 9000, segments: [{ kind: 'road' as const, coordinates: [[-20.3, 64.3], [-20.2, 64.35], [-20.1, 64.4]] as [number, number][] }] }
+		const road = { distanceM: 9000, segments: [{ kind: 'road' as const, coordinates: [[-20.3, 64.3], [-20.2, 64.35], [-20.1, 64.4]] as [number, number][] }], legs: [] }
 
 		async function loadedMap(route = NO_ROUTE) {
 			const wrapper = mountMap(photos, stops, route)

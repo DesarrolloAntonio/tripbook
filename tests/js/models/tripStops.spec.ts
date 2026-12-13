@@ -239,7 +239,7 @@ describe('straightRoute', () => {
 	it('is empty with fewer than two located stops', () => {
 		const photos = [photoAt('a', 'geysir', '2026-08-12T10:00:00', 64), photoAt('b', 'gullfoss', '2026-08-12T12:00:00')]
 
-		expect(straightRoute(stopsOf([geysir, gullfoss], photos))).toEqual({ distanceM: 0, segments: [] })
+		expect(straightRoute(stopsOf([geysir, gullfoss], photos))).toEqual({ distanceM: 0, segments: [], legs: [] })
 	})
 })
 
@@ -253,7 +253,7 @@ describe('tripFigures', () => {
 	const stops = stopsOf([geysir, gullfoss], photos)
 
 	it('counts the days, stops and visible photos, and takes the distance of the route', () => {
-		expect(tripFigures(stops, photos, { distanceM: 150_000, segments: [] })).toEqual({ days: 2, stops: 2, photos: 3, distanceM: 150_000 })
+		expect(tripFigures(stops, photos, { distanceM: 150_000, segments: [], legs: [] })).toEqual({ days: 2, stops: 2, photos: 3, distanceM: 150_000 })
 	})
 
 	it('measures straight legs while the route is not known', () => {
@@ -261,6 +261,6 @@ describe('tripFigures', () => {
 	})
 
 	it('has no distance with fewer than two located stops', () => {
-		expect(tripFigures(stops.slice(0, 1), photos, { distanceM: 0, segments: [] }).distanceM).toBeNull()
+		expect(tripFigures(stops.slice(0, 1), photos, { distanceM: 0, segments: [], legs: [] }).distanceM).toBeNull()
 	})
 })

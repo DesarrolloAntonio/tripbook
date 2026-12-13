@@ -15,7 +15,7 @@ import { aStop, aTrip, aTripPhoto, aTripSummary } from '../fixtures.ts'
 
 vi.mock('../../../src/api/trips.ts')
 
-const ROUTE = { distanceM: 1200, segments: [] }
+const ROUTE = { distanceM: 1200, segments: [], legs: [] }
 
 function details(overrides: Partial<TripDetails> = {}): TripDetails {
 	return { ...aTrip({ id: 't1', version: 4 }), stops: [aStop({ id: 's1', tripId: 't1', name: 'Geysir' })], photos: [aTripPhoto({ id: 'p1', tripId: 't1', stopId: 's1' })], ...overrides }
@@ -135,7 +135,7 @@ describe('trips store', () => {
 	})
 
 	it('loads and caches a day route, and clears it when stops change', async () => {
-		const dayRoute: TripRoute = { distanceM: 5000, segments: [{ kind: 'road', coordinates: [[10, 47], [11, 47.2]] }] }
+		const dayRoute: TripRoute = { distanceM: 5000, segments: [{ kind: 'road', coordinates: [[10, 47], [11, 47.2]] }], legs: [] }
 		vi.mocked(getTrip).mockResolvedValue(details())
 		vi.mocked(getTripRoute).mockImplementation(async (_id, day) => day === '2026-08-12' ? dayRoute : ROUTE)
 		vi.mocked(mergeStops).mockResolvedValue(details({ version: 5 }))
