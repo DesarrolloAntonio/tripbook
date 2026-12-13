@@ -24,10 +24,11 @@ import TripMap from '../components/TripMap.vue'
 import TripPhotoGrid from '../components/TripPhotoGrid.vue'
 import { getPublicTripRoute, publicTripGpxUrl, publicTripPhotoPreviewUrl } from '../api/trips.ts'
 import { usePrintMode } from '../composables/usePrintMode.ts'
+import { useTripViewState } from '../composables/useTripViewState.ts'
 import { n, t } from '../l10n.ts'
 import { adaptPublicTrip } from '../models/publicTrip.ts'
 import { tripRange } from '../models/trip.ts'
-import { daysWithStops, hasRoutablePoints, photosAsShown, routeLegBetween, stopsOf, straightRoute } from '../models/tripStops.ts'
+import { daysWithStops, hasRoutablePoints, routeLegBetween, stopsOf, straightRoute } from '../models/tripStops.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { formatTimeRange, formatTripRange } from '../utils/formatTripDates.ts'
 import { ALL_DAYS, dayAnchor, dayHeading, dayKey, stopAnchor, stopTitle } from '../utils/stopLabels.ts'
@@ -40,10 +41,7 @@ const props = defineProps<{
 const COVER_WIDTH = 1600
 const COVER_HEIGHT = 600
 
-const selectedDay = ref(ALL_DAYS)
 const folded = ref<Set<string>>(new Set())
-const lightboxPhotoId = ref<string | null>(null)
-const lightboxClusterIds = ref<string[] | null>(null)
 const coverMissing = ref(false)
 const dayRoutes = ref<Record<string, TripRoute>>({})
 const tripMap = ref<InstanceType<typeof TripMap> | null>(null)
@@ -53,39 +51,33 @@ const adapted = computed(() => props.trip === null ? null : adaptPublicTrip(prop
 const stops = computed(() => adapted.value === null ? [] : stopsOf(adapted.value.stops, adapted.value.photos))
 const days = computed(() => adapted.value === null ? [] : daysWithStops(stops.value, adapted.value.photos, adapted.value.trip))
 const range = computed(() => adapted.value === null ? null : formatTripRange(tripRange(adapted.value.trip, adapted.value.photos, adapted.value.stops)))
-const firstDate = computed(() => days.value[0]?.date ?? null)
-const activeDay = computed(() => days.value.some((day) => dayKey(day.date) === selectedDay.value) ? selectedDay.value : ALL_DAYS)
-const shownDays = computed(() => activeDay.value === ALL_DAYS ? days.value : days.value.filter((day) => dayKey(day.date) === activeDay.value))
-const shownStops = computed(() => shownDays.value.flatMap((day) => day.stops))
-const shownBrowsed = computed(() => photosAsShown(shownDays.value))
-const shownMapPhotos = computed(() => activeDay.value === ALL_DAYS ? (adapted.value?.photos ?? []) : shownBrowsed.value)
-const shownRoute = computed<TripRoute>(() => {
-	if (activeDay.value === ALL_DAYS) {
-		return props.trip?.route ?? straightRoute(stops.value)
-	}
-	return dayRoutes.value[activeDay.value] ?? straightRoute(shownStops.value)
-})
+const allPhotos = computed(() => adapted.value?.photos ?? [])
+const fullRoute = computed<TripRoute>(() => props.trip?.route ?? straightRoute(stops.value))
 
-const lightboxPhotos = computed(() => {
-	if (lightboxClusterIds.value === null) {
-		return shownBrowsed.value
-	}
-	const ids = new Set(lightboxClusterIds.value)
-	return shownBrowsed.value.filter((photo) => ids.has(photo.id))
-})
-
-const lightboxIndex = computed({
-	get: () => {
-		const index = lightboxPhotos.value.findIndex((photo) => photo.id === lightboxPhotoId.value)
-		return index === -1 ? null : index
-	},
-	set: (index) => {
-		if (index === null) {
-			lightboxPhotoId.value = null
-			lightboxClusterIds.value = null
-			return
+const {
+	activeDay,
+	firstDate,
+	shownDays,
+	shownStops,
+	shownMapPhotos,
+	shownRoute,
+	selectDay,
+	lightboxPhotos,
+	lightboxIndex,
+	openPhoto,
+	openCluster,
+} = useTripViewState({
+	days,
+	allPhotos,
+	fullRoute,
+	dayRouteFor: (day) => dayRoutes.value[day],
+	canOpenPhotos: () => Boolean(props.trip?.showPhotos),
+	onUnfoldDay: (key) => {
+		if (folded.value.has(key)) {
+			const next = new Set(folded.value)
+			next.delete(key)
+			folded.value = next
 		}
-		lightboxPhotoId.value = lightboxPhotos.value[index]?.id ?? null
 	},
 })
 
@@ -147,35 +139,6 @@ function foldedSummary(day: StopDay): string {
 	return photos > 0
 		? n('tripbook', '%n photo', '%n photos', photos)
 		: n('tripbook', '%n stop', '%n stops', day.stops.length)
-}
-
-function selectDay(key: string): void {
-	selectedDay.value = key
-	if (key !== ALL_DAYS && folded.value.has(key)) {
-		const next = new Set(folded.value)
-		next.delete(key)
-		folded.value = next
-	}
-}
-
-function openPhoto(photoId: string): void {
-	if (props.trip?.showPhotos) {
-		lightboxClusterIds.value = null
-		lightboxPhotoId.value = photoId
-	}
-}
-
-function openCluster(photoIds: string[]): void {
-	if (!props.trip?.showPhotos) {
-		return
-	}
-	const ids = new Set(photoIds)
-	const ordered = shownBrowsed.value.filter((photo) => ids.has(photo.id))
-	if (ordered.length === 0) {
-		return
-	}
-	lightboxClusterIds.value = ordered.map((photo) => photo.id)
-	lightboxPhotoId.value = ordered[0]!.id
 }
 
 function scrollToStop(stopId: string): void {

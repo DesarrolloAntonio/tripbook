@@ -4,12 +4,12 @@
 -->
 
 <script setup lang="ts">
-import type { GeoJSONSource, Map as MapLibreMap, Marker as MapLibreMarker } from 'maplibre-gl'
+import type { GeoJSONSource, Marker as MapLibreMarker } from 'maplibre-gl'
 import type { TripRoute } from '../api/types.ts'
 
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
+import { useMapLibreMap } from '../composables/useMapLibreMap.ts'
 import { logger } from '../logger.ts'
-import { ignoreMissingStyleImages, loadMapLibre } from '../utils/loadMapLibre.ts'
 import { readMapColors } from '../utils/mapColors.ts'
 import { ROUTE_SOURCE, routeLayers, routeToGeoJson } from '../utils/tripRouteLayers.ts'
 
@@ -23,9 +23,7 @@ const props = defineProps<{
 const INITIAL_ZOOM = 15
 
 const container = ref<HTMLElement | null>(null)
-let map: MapLibreMap | undefined
 let marker: MapLibreMarker | undefined
-let destroyed = false
 
 function collapseAttribution(): void {
 	const attribution = container.value?.querySelector('.maplibregl-ctrl-attrib')
@@ -35,61 +33,51 @@ function collapseAttribution(): void {
 	}
 }
 
-onMounted(async () => {
-	if (container.value === null) {
-		return
-	}
-	try {
-		const maplibre = await loadMapLibre()
-		if (destroyed || container.value === null) {
-			return
-		}
-		map = new maplibre.Map({
-			container: container.value,
-			style: props.styleUrl,
-			center: [props.longitude, props.latitude],
-			zoom: INITIAL_ZOOM,
-			attributionControl: { compact: true },
-		})
-		ignoreMissingStyleImages(map)
+const { map } = useMapLibreMap({
+	container,
+	createOptions: () => ({
+		style: props.styleUrl,
+		center: [props.longitude, props.latitude],
+		zoom: INITIAL_ZOOM,
+		attributionControl: { compact: true },
+	}),
+	navigation: false,
+	onCreated: (maplibre, instance) => {
 		const dot = document.createElement('div')
 		dot.className = 'lightbox-minimap__pin'
 		marker = new maplibre.Marker({ element: dot })
 			.setLngLat([props.longitude, props.latitude])
-			.addTo(map)
-		map.on('load', () => {
-			collapseAttribution()
-			if (map === undefined || props.route === undefined || props.route === null) {
-				return
-			}
-			const colors = readMapColors(getComputedStyle(container.value ?? document.body))
-			map.addSource(ROUTE_SOURCE, { type: 'geojson', data: routeToGeoJson(props.route) })
-			for (const layer of routeLayers(colors)) {
-				map.addLayer(layer)
-			}
-		})
-		map.once('idle', collapseAttribution)
-		map.on('error', ({ error }) => logger.error('Lightbox minimap error', { error }))
-	} catch (error) {
-		logger.error('Could not load lightbox minimap', { error })
-	}
+			.addTo(instance)
+		instance.once('idle', collapseAttribution)
+	},
+	onLoad: (_maplibre, instance) => {
+		collapseAttribution()
+		if (props.route === undefined || props.route === null) {
+			return
+		}
+		const colors = readMapColors(getComputedStyle(container.value ?? document.body))
+		instance.addSource(ROUTE_SOURCE, { type: 'geojson', data: routeToGeoJson(props.route) })
+		for (const layer of routeLayers(colors)) {
+			instance.addLayer(layer)
+		}
+	},
+	onCleanup: () => {
+		marker?.remove()
+		marker = undefined
+	},
+	onMapError: (error) => logger.error('Lightbox minimap error', { error }),
+	onError: (error) => logger.error('Could not load lightbox minimap', { error }),
 })
 
 watch([() => props.latitude, () => props.longitude], ([lat, lon]) => {
 	marker?.setLngLat([lon, lat])
-	map?.easeTo({ center: [lon, lat], duration: 350 })
+	map.value?.easeTo({ center: [lon, lat], duration: 350 })
 })
 
 watch(() => props.route, (route) => {
 	if (route !== undefined && route !== null) {
-		map?.getSource<GeoJSONSource>(ROUTE_SOURCE)?.setData(routeToGeoJson(route))
+		map.value?.getSource<GeoJSONSource>(ROUTE_SOURCE)?.setData(routeToGeoJson(route))
 	}
-})
-
-onBeforeUnmount(() => {
-	destroyed = true
-	marker?.remove()
-	map?.remove()
 })
 </script>
 

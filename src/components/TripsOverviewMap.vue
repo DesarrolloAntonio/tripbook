@@ -4,21 +4,20 @@
 -->
 
 <script setup lang="ts">
-import type * as MapLibre from 'maplibre-gl'
-import type { GeoJSONSource, MapLayerMouseEvent, Map as MapLibreMap, Popup } from 'maplibre-gl'
+import type { GeoJSONSource, MapLayerMouseEvent, Popup } from 'maplibre-gl'
 import type { TripsMapEntry, TripSummary } from '../api/types.ts'
 
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import MapIcon from 'vue-material-design-icons/MapOutline.vue'
 import { tripPhotoPreviewUrl } from '../api/trips.ts'
+import { useMapLibreMap } from '../composables/useMapLibreMap.ts'
 import { n, t } from '../l10n.ts'
 import { logger } from '../logger.ts'
 import { tripCoverCandidates, tripSummaryRange } from '../models/tripsFilter.ts'
 import { reportError } from '../reportError.ts'
 import { formatTripRange } from '../utils/formatTripDates.ts'
-import { ignoreMissingStyleImages, loadMapLibre } from '../utils/loadMapLibre.ts'
 import { buildPopupContent } from '../utils/mapPopup.ts'
 import { buildOverviewGeoJson } from '../utils/tripsOverviewMap.ts'
 
@@ -45,71 +44,29 @@ const container = ref<HTMLElement | null>(null)
 const data = computed(() => buildOverviewGeoJson(props.trips, props.entries))
 const tripsById = computed(() => new Map(props.trips.map((trip) => [trip.id, trip])))
 
-let map: MapLibreMap | undefined
 let popup: Popup | undefined
-let destroyed = false
 
-watch(container, async (element) => {
-	if (element === null) {
-		destroyMap()
-		return
-	}
-	if (map !== undefined) {
-		return
-	}
-	try {
-		await createMap(element)
-	} catch (error) {
-		reportError(t('tripbook', 'Could not load the map'), error)
-	}
-})
-
-watch(data, (next) => {
-	if (map === undefined) {
-		return
-	}
-	map.getSource<GeoJSONSource>(LINES_SOURCE)?.setData(next.lines)
-	map.getSource<GeoJSONSource>(POINTS_SOURCE)?.setData(next.points)
-	if (next.bounds !== null) {
-		map.fitBounds(next.bounds, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM })
-	}
-})
-
-onBeforeUnmount(() => {
-	destroyed = true
-	destroyMap()
-})
-
-function destroyMap(): void {
-	popup?.remove()
-	popup = undefined
-	map?.remove()
-	map = undefined
-}
-
-async function createMap(element: HTMLElement): Promise<void> {
-	const maplibre: typeof MapLibre = await loadMapLibre()
-	if (destroyed || container.value !== element) {
-		return
-	}
-	const instance = new maplibre.Map({
-		container: element,
+const { map, setCursor } = useMapLibreMap({
+	container,
+	createOptions: () => ({
 		style: props.styleUrl,
 		bounds: data.value.bounds ?? undefined,
 		fitBoundsOptions: { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM },
 		attributionControl: { compact: true },
 		cooperativeGestures: true,
-	})
-	ignoreMissingStyleImages(instance)
-	instance.addControl(new maplibre.NavigationControl({ showCompass: false }), 'bottom-right')
-	instance.on('error', (event) => logger.warn('Trips overview map error', { error: event.error }))
-
-	const hoverPopup = new maplibre.Popup({ className: 'map-popup', closeButton: false, closeOnClick: false, offset: 12 })
-
-	instance.on('load', () => {
-		if (destroyed || map !== instance) {
-			return
-		}
+	}),
+	navigation: 'bottom-right',
+	onMapError: (error) => logger.warn('Trips overview map error', { error }),
+	onError: (error) => reportError(t('tripbook', 'Could not load the map'), error),
+	onCleanup: () => {
+		popup?.remove()
+		popup = undefined
+	},
+	onCreated: (maplibre) => {
+		popup = new maplibre.Popup({ className: 'map-popup', closeButton: false, closeOnClick: false, offset: 12 })
+	},
+	onLoad: (_maplibre, instance) => {
+		const hoverPopup = popup
 		instance.addSource(LINES_SOURCE, { type: 'geojson', data: data.value.lines })
 		instance.addSource(POINTS_SOURCE, { type: 'geojson', data: data.value.points })
 
@@ -155,11 +112,11 @@ async function createMap(element: HTMLElement): Promise<void> {
 		const interactiveLayers = [POINTS_LAYER, SOLID_LINE_LAYER, DASHED_LINE_LAYER]
 		for (const layerId of interactiveLayers) {
 			instance.on('mouseenter', layerId, () => {
-				instance.getCanvas().style.cursor = 'pointer'
+				setCursor('pointer')
 			})
 			instance.on('mouseleave', layerId, () => {
-				instance.getCanvas().style.cursor = ''
-				hoverPopup.remove()
+				setCursor('')
+				hoverPopup?.remove()
 			})
 			instance.on('click', layerId, (event: MapLayerMouseEvent) => {
 				const tripId = event.features?.[0]?.properties?.tripId
@@ -172,7 +129,7 @@ async function createMap(element: HTMLElement): Promise<void> {
 		instance.on('mousemove', POINTS_LAYER, (event: MapLayerMouseEvent) => {
 			const feature = event.features?.[0]
 			const tripId = feature?.properties?.tripId
-			if (typeof tripId !== 'string') {
+			if (typeof tripId !== 'string' || hoverPopup === undefined) {
 				return
 			}
 			const trip = tripsById.value.get(tripId)
@@ -191,11 +148,19 @@ async function createMap(element: HTMLElement): Promise<void> {
 				.setDOMContent(buildPopupContent({ name: trip.name, detail, coverUrl }))
 				.addTo(instance)
 		})
-	})
+	},
+})
 
-	map = instance
-	popup = hoverPopup
-}
+watch(data, (next) => {
+	if (map.value === undefined) {
+		return
+	}
+	map.value.getSource<GeoJSONSource>(LINES_SOURCE)?.setData(next.lines)
+	map.value.getSource<GeoJSONSource>(POINTS_SOURCE)?.setData(next.points)
+	if (next.bounds !== null) {
+		map.value.fitBounds(next.bounds, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM })
+	}
+})
 </script>
 
 <template>

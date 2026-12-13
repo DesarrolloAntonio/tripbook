@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   non-text-filtered queries, and added a migration (`Version1000Date20261215000000`) indexing place
   filters/sorting (`category`, `status`, `updated_at`), daily tombstone purges across all syncable
   tables, and stale sync client cleanup (`last_seen`)
+- Extracted shared `useTripViewState` and `useMapLibreMap` composables across `TripView`,
+  `PublicTripView`, `MapCanvas`, `TripMap`, `TripsOverviewMap`, and `PhotoLightboxMinimap`
 
 ## [0.6.1] - 2026-12-11
 
