@@ -20,10 +20,11 @@ final class PlaceRepository extends SyncRepository {
 	/**
 	 * The user's live places matching the filter, in the filter's order (ties: by id), one page.
 	 *
-	 * The database does what every database does alike. Text is not that: how names sort and
-	 * whether "ávila" finds "Ávila" depend on the database and its collation, and `tags` is a
-	 * JSON column with no portable "contains". So the rows the other filters leave are read
-	 * with the columns those need, then matched, sorted by name and cut into the page in PHP,
+	 * The database does what every database does alike: when no text filter (`search`, `tag`) and
+	 * no locale-sensitive name sort are requested, paging (`LIMIT`/`OFFSET`) runs directly in SQL.
+	 * Text is not portable across databases: how names sort and whether "ávila" finds "Ávila"
+	 * depend on collation, and `tags` is a JSON column with no portable "contains". For those
+	 * queries the rows left by the SQL filters are read, matched, sorted by name and sliced in PHP,
 	 * which keeps pages full and offsets exact.
 	 *
 	 * @return list<PlaceListRow>
@@ -34,11 +35,16 @@ final class PlaceRepository extends SyncRepository {
 			$qb->andWhere($qb->expr()->lte('t.duration_s', $qb->createNamedParameter($filter->maxDriveSeconds, IQueryBuilder::PARAM_INT)));
 		}
 		$this->applyOrder($qb, $filter);
-		$rows = $this->fetchMatchingRows($qb, $filter);
-		if ($filter->sort === PlaceFilter::SORT_NAME) {
-			$rows = SearchText::sortedByName($rows, static fn (array $row): string => (string)$row['name'], $filter->order === PlaceFilter::DESC);
+		if (self::canPageInSql($filter)) {
+			$qb->setFirstResult($filter->offset)->setMaxResults($filter->limit);
+			$rows = $this->fetchRows($qb);
+		} else {
+			$rows = $this->fetchMatchingRows($qb, $filter);
+			if ($filter->sort === PlaceFilter::SORT_NAME) {
+				$rows = SearchText::sortedByName($rows, static fn (array $row): string => (string)$row['name'], $filter->order === PlaceFilter::DESC);
+			}
+			$rows = array_slice($rows, $filter->offset, $filter->limit);
 		}
-		$rows = array_slice($rows, $filter->offset, $filter->limit);
 
 		$placesById = $this->findOwnedByIds($userId, array_map(static fn (array $row): string => (string)$row['id'], $rows));
 		$listRows = [];
@@ -56,6 +62,15 @@ final class PlaceRepository extends SyncRepository {
 	 * places that a `maxDriveSeconds` limit hides only because their time is unknown.
 	 */
 	public function countWithoutDriveTime(string $userId, PlaceFilter $filter): int {
+		if (!self::hasTextFilter($filter)) {
+			$qb = $this->baseFilteredQuery($userId, $filter);
+			$qb->select($qb->func()->count('p.id'))
+				->andWhere($qb->expr()->isNull('t.duration_s'));
+			$result = $qb->executeQuery();
+			$count = (int)$result->fetchOne();
+			$result->closeCursor();
+			return $count;
+		}
 		$qb = $this->filteredQuery($userId, $filter);
 		$qb->andWhere($qb->expr()->isNull('t.duration_s'));
 		return count($this->fetchMatchingRows($qb, $filter));
@@ -101,16 +116,32 @@ final class PlaceRepository extends SyncRepository {
 		return $this->countGroupedBy($userId, 'category');
 	}
 
+	private static function hasTextFilter(PlaceFilter $filter): bool {
+		return ($filter->search !== null && $filter->search !== '') || $filter->tag !== null;
+	}
+
+	private static function canPageInSql(PlaceFilter $filter): bool {
+		return !self::hasTextFilter($filter) && $filter->sort !== PlaceFilter::SORT_NAME;
+	}
+
 	/**
 	 * Selects the id, name and travel columns of the user's live places that pass every filter
-	 * except those on text (search, tag), the drive limit and the paging. Joins the user's travel row as `t` (absent for places
-	 * never calculated).
+	 * except those on text (search, tag), the drive limit and the paging.
 	 */
 	private function filteredQuery(string $userId, PlaceFilter $filter): IQueryBuilder {
-		$qb = $this->connection->getQueryBuilder();
+		$qb = $this->baseFilteredQuery($userId, $filter);
 		$qb->select('p.id', 'p.name', 't.duration_s', 't.distance_m')
-			->selectAlias('t.status', 'travel_status')
-			->from($this->getTableName(), 'p')
+			->selectAlias('t.status', 'travel_status');
+		return $qb;
+	}
+
+	/**
+	 * Base FROM/JOIN/WHERE for the user's live places that pass every SQL filter except
+	 * `maxDriveSeconds`. Joins the user's travel row as `t` (absent for places never calculated).
+	 */
+	private function baseFilteredQuery(string $userId, PlaceFilter $filter): IQueryBuilder {
+		$qb = $this->connection->getQueryBuilder();
+		$qb->from($this->getTableName(), 'p')
 			->leftJoin('p', 'tripbook_travel', 't', $qb->expr()->andX(
 				$qb->expr()->eq('t.place_id', 'p.id'),
 				$qb->expr()->eq('t.user_id', 'p.user_id'),

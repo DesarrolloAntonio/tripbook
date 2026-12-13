@@ -106,5 +106,24 @@ final class MigrationUpgradeTest extends TestCase {
 		$this->assertSame(['p1'], array_column($this->rows('memberships'), 'place_id'));
 		$this->assertSame([7], array_map(intval(...), array_column($this->rows('photos'), 'file_id')));
 		$this->assertSame([3], array_map(intval(...), array_column($this->database->executeQuery('SELECT version FROM oc_tripbook_users')->fetchAllAssociative(), 'version')));
+
+		$schema = $this->database->createSchema();
+		$expectedIndexes = [
+			'tripbook_places' => ['tripbook_places_cat', 'tripbook_places_status', 'tripbook_places_upd', 'tripbook_places_purge'],
+			'tripbook_collections' => ['tripbook_colls_purge'],
+			'tripbook_memberships' => ['tripbook_membs_purge'],
+			'tripbook_photos' => ['tripbook_photos_purge'],
+			'tripbook_categories' => ['tripbook_cats_purge'],
+			'tripbook_trips' => ['tripbook_trips_purge'],
+			'tripbook_trip_photos' => ['tripbook_tphotos_purge'],
+			'tripbook_stops' => ['tripbook_stops_purge'],
+			'tripbook_clients' => ['tripbook_clients_seen'],
+		];
+		foreach ($expectedIndexes as $table => $indexes) {
+			$tableSchema = $schema->getTable('oc_' . $table);
+			foreach ($indexes as $index) {
+				$this->assertTrue($tableSchema->hasIndex($index), sprintf('Expected index %s on %s', $index, $table));
+			}
+		}
 	}
 }
