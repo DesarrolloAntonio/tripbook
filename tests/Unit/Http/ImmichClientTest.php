@@ -186,4 +186,19 @@ final class ImmichClientTest extends TestCase {
 		$assets = $client->searchAssetsByDate('k', '2026-08-10', '2026-08-15');
 		$this->assertSame([['id' => 'img-1', 'takenAt' => '2026-08-11T09:00:00', 'latitude' => 41.0, 'longitude' => -4.0]], $assets);
 	}
+
+	public function testServerVersionFormatsMajorMinorPatchAndRejectsMalformed(): void {
+		$fetcher = $this->createMock(JsonFetcher::class);
+		$fetcher->expects($this->exactly(2))
+			->method('getFromConfiguredService')
+			->with('http://nas:2283/api/server/version', ['x-api-key' => 'k', 'Accept' => 'application/json'], [200], false)
+			->willReturnOnConsecutiveCalls(
+				['major' => 3, 'minor' => 4, 'patch' => 2],
+				['major' => 'bad'],
+			);
+
+		$client = $this->makeClient('http://nas:2283', '', $fetcher);
+		$this->assertSame('3.4.2', $client->serverVersion('k'));
+		$this->assertNull($client->serverVersion('k'));
+	}
 }

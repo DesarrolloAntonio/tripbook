@@ -216,7 +216,7 @@ describe('NewTripDialog', () => {
 
 	it('creates a trip from an Immich album and from an Immich date range when connected', async () => {
 		config.immichConfigured = true
-		vi.mocked(getImmichStatus).mockResolvedValue({ configured: true, connected: true, publicUrl: null })
+		vi.mocked(getImmichStatus).mockResolvedValue({ configured: true, connected: true, publicUrl: null, serverVersion: '3.4.2' })
 		vi.mocked(listImmichAlbums).mockResolvedValue([
 			{ id: 'imm-alb-1', name: 'Japan 2026', assetCount: 42, startDate: '2026-04-01', endDate: '2026-04-12', thumbnailAssetId: null },
 		])

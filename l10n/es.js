@@ -536,6 +536,8 @@ OC.L10N.register(
     "Connect your personal Immich API key to import trip albums or date ranges without copying photos into Nextcloud Files." : "Conecta tu API key personal de Immich para importar álbumes o rangos de fechas sin copiar las fotos en Archivos de Nextcloud.",
     "Recommended read-only permissions in Immich: album.read, asset.read and asset.view." : "Permisos recomendados de solo lectura en Immich: album.read, asset.read y asset.view.",
     "Your Immich account is connected." : "Tu cuenta de Immich está conectada.",
+    "Your Immich account is connected (Immich {version})." : "Tu cuenta de Immich está conectada (Immich {version}).",
+    "Immich {version} is older than 1.106 and may not support all Tripbook import features." : "Immich {version} es anterior a 1.106 y puede no soportar todas las opciones de importación de Tripbook.",
     "Replace Immich API key" : "Reemplazar API key de Immich",
     "Immich API key" : "API key de Immich",
     "Update API key" : "Actualizar API key",

@@ -51,6 +51,28 @@ class ImmichClient {
 		return $url === null ? null : self::stripApiSuffix($url);
 	}
 
+	/**
+	 * Reads the Immich server version from `GET /server/version` (e.g. `3.4.2`), or null if
+	 * Immich is unreachable or did not return major/minor/patch integers.
+	 */
+	public function serverVersion(string $apiKey): ?string {
+		$base = $this->apiBase();
+		if ($base === null || trim($apiKey) === '') {
+			return null;
+		}
+		$raw = $this->fetcher->getFromConfiguredService($base . '/server/version', $this->headers($apiKey), [Http::STATUS_OK], false);
+		if ($raw === null) {
+			return null;
+		}
+		$major = $raw['major'] ?? null;
+		$minor = $raw['minor'] ?? null;
+		$patch = $raw['patch'] ?? null;
+		if (!is_int($major) || !is_int($minor) || !is_int($patch) || $major < 0 || $minor < 0 || $patch < 0) {
+			return null;
+		}
+		return $major . '.' . $minor . '.' . $patch;
+	}
+
 	/** Verifies that Immich is reachable and accepts the given API key. */
 	public function validateKey(string $apiKey): bool {
 		$base = $this->apiBase();
@@ -145,7 +167,7 @@ class ImmichClient {
 		}
 		$assets = $this->searchAssets($base, $apiKey, ['albumIds' => [$albumId]], TripPhotoImporter::MAX_FILES + 1);
 		if ($assets === null) {
-			return null;
+			throw new UpstreamFailed('Could not read Immich album assets');
 		}
 		return ['name' => $name, 'assets' => $assets];
 	}

@@ -18,9 +18,9 @@ describe('SettingsImmich', () => {
 	})
 
 	it('connects an API key and then allows disconnecting', async () => {
-		vi.mocked(getImmichStatus).mockResolvedValue({ configured: true, connected: false, publicUrl: null })
-		vi.mocked(saveImmichCredentials).mockResolvedValue({ configured: true, connected: true, publicUrl: null })
-		vi.mocked(deleteImmichCredentials).mockResolvedValue({ configured: true, connected: false, publicUrl: null })
+		vi.mocked(getImmichStatus).mockResolvedValue({ configured: true, connected: false, publicUrl: null, serverVersion: null })
+		vi.mocked(saveImmichCredentials).mockResolvedValue({ configured: true, connected: true, publicUrl: null, serverVersion: '3.4.2' })
+		vi.mocked(deleteImmichCredentials).mockResolvedValue({ configured: true, connected: false, publicUrl: null, serverVersion: null })
 
 		const wrapper = mount(SettingsImmich)
 		await flushPromises()
@@ -33,7 +33,7 @@ describe('SettingsImmich', () => {
 
 		expect(saveImmichCredentials).toHaveBeenCalledWith('my-immich-key')
 		expect(showSuccess).toHaveBeenCalledWith('Connected to Immich')
-		expect(wrapper.text()).toContain('Your Immich account is connected.')
+		expect(wrapper.text()).toContain('Your Immich account is connected (Immich 3.4.2).')
 
 		const disconnect = wrapper.findAll('button').find((button) => button.text().includes('Disconnect'))
 		expect(disconnect).toBeDefined()
@@ -42,7 +42,18 @@ describe('SettingsImmich', () => {
 
 		expect(deleteImmichCredentials).toHaveBeenCalledTimes(1)
 		expect(showSuccess).toHaveBeenCalledWith('Disconnected from Immich')
-		expect(wrapper.text()).not.toContain('Your Immich account is connected.')
+		expect(wrapper.text()).not.toContain('Your Immich account is connected')
+		wrapper.unmount()
+	})
+
+	it('warns when the connected Immich server is older than 1.106', async () => {
+		vi.mocked(getImmichStatus).mockResolvedValue({ configured: true, connected: true, publicUrl: null, serverVersion: '1.105.0' })
+
+		const wrapper = mount(SettingsImmich)
+		await flushPromises()
+
+		expect(wrapper.text()).toContain('Your Immich account is connected (Immich 1.105.0).')
+		expect(wrapper.text()).toContain('Immich 1.105.0 is older than 1.106')
 		wrapper.unmount()
 	})
 })

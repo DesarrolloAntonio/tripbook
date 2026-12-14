@@ -16,10 +16,26 @@ import { deleteImmichCredentials, getImmichStatus, saveImmichCredentials } from 
 import { t } from '../l10n.ts'
 import { reportError } from '../reportError.ts'
 
+const MIN_IMMICH_MAJOR = 1
+const MIN_IMMICH_MINOR = 106
+
 const loading = ref(true)
 const saving = ref(false)
 const status = ref<ImmichStatus | null>(null)
 const apiKey = ref('')
+
+function isOldVersion(version: string | null): boolean {
+	if (version === null) {
+		return false
+	}
+	const match = /^(\d+)\.(\d+)/.exec(version)
+	if (match === null) {
+		return false
+	}
+	const major = Number(match[1])
+	const minor = Number(match[2])
+	return major < MIN_IMMICH_MAJOR || (major === MIN_IMMICH_MAJOR && minor < MIN_IMMICH_MINOR)
+}
 
 async function load(): Promise<void> {
 	loading.value = true
@@ -78,7 +94,12 @@ onMounted(load)
 		</p>
 
 		<NcNoteCard v-if="status?.connected" type="success">
-			{{ t('tripbook', 'Your Immich account is connected.') }}
+			{{ status.serverVersion !== null
+				? t('tripbook', 'Your Immich account is connected (Immich {version}).', { version: status.serverVersion })
+				: t('tripbook', 'Your Immich account is connected.') }}
+		</NcNoteCard>
+		<NcNoteCard v-if="status?.connected && isOldVersion(status.serverVersion)" type="warning">
+			{{ t('tripbook', 'Immich {version} is older than 1.106 and may not support all Tripbook import features.', { version: status.serverVersion! }) }}
 		</NcNoteCard>
 
 		<form class="settings-immich__form" @submit.prevent="connect">
