@@ -148,6 +148,8 @@ export function aTripPhoto(overrides: Partial<TripPhoto> = {}): TripPhoto {
 		updatedAt: CREATED_AT,
 		tripId: 'trip-1',
 		fileId: 42,
+		externalSource: null,
+		externalId: null,
 		takenAt: '2026-08-12T10:00:00',
 		latitude: null,
 		longitude: null,

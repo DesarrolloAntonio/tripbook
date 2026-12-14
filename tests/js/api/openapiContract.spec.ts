@@ -40,6 +40,8 @@ const SCHEMA_TO_TS: Record<string, string> = {
 	Deleted: 'Deleted',
 	Error: 'ErrorBody',
 	GeocodeResult: 'GeocodeResult',
+	ImmichAlbum: 'ImmichAlbum',
+	ImmichStatus: 'ImmichStatus',
 	PhotoSuggestion: 'PhotoSuggestion',
 	PlaceListItem: 'PlaceSummary',
 	PlaceTravel: 'PlaceTravel',

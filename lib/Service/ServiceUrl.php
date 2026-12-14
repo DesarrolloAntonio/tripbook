@@ -24,6 +24,14 @@ final class ServiceUrl {
 		return self::isHttpUrl($configured) ? $configured : $default;
 	}
 
+	/**
+	 * Optional service URL: null when empty or not a valid http(s) URL.
+	 */
+	public static function optional(IAppConfig $config, string $key): ?string {
+		$configured = trim($config->getValueString(Application::APP_ID, $key, ''));
+		return self::isHttpUrl($configured) ? rtrim($configured, '/') : null;
+	}
+
 	private static function isHttpUrl(string $url): bool {
 		$parts = parse_url($url);
 		return is_array($parts)

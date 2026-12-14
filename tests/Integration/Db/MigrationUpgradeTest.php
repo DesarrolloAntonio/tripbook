@@ -125,5 +125,11 @@ final class MigrationUpgradeTest extends TestCase {
 				$this->assertTrue($tableSchema->hasIndex($index), sprintf('Expected index %s on %s', $index, $table));
 			}
 		}
+
+		$tripPhotos = $schema->getTable('oc_tripbook_trip_photos');
+		$this->assertFalse($tripPhotos->getColumn('file_id')->getNotnull());
+		$this->assertTrue($tripPhotos->hasColumn('external_source'));
+		$this->assertTrue($tripPhotos->hasColumn('external_id'));
+		$this->assertTrue($tripPhotos->hasIndex('tripbook_tphotos_ext'));
 	}
 }

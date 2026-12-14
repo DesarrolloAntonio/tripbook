@@ -12,6 +12,7 @@ use OCA\Tripbook\ConfigLexicon;
 use OCA\Tripbook\Db\AutofillRequest;
 use OCA\Tripbook\Db\AutofillRequestRepository;
 use OCA\Tripbook\Db\PushResultStore;
+use OCA\Tripbook\Service\ImmichPreviewCache;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\TimedJob;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -50,6 +51,7 @@ final class PurgeTombstones extends TimedJob {
 		private readonly IAppConfig $config,
 		private readonly PushResultStore $pushResults,
 		private readonly AutofillRequestRepository $autofillRequests,
+		private readonly ImmichPreviewCache $immichPreviews,
 	) {
 		parent::__construct($clock);
 		$this->setInterval(24 * 3600);
@@ -70,6 +72,7 @@ final class PurgeTombstones extends TimedJob {
 		$this->pushResults->deleteOlderThan(new \DateTimeImmutable('@' . ($now - PushResultStore::RETENTION_DAYS * self::DAY)));
 		$this->removeStaleClients(new \DateTimeImmutable('@' . ($now - self::STALE_CLIENT_DAYS * self::DAY)));
 		$this->autofillRequests->deleteCreatedBefore(new \DateTimeImmutable('@' . ($now - AutofillRequest::LIFETIME_SECONDS)));
+		$this->immichPreviews->purgeOlderThan($now - PushResultStore::RETENTION_DAYS * self::DAY);
 	}
 
 	/** @return list<string> */

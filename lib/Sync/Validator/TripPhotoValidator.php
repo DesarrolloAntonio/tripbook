@@ -18,7 +18,7 @@ use OCA\Tripbook\Sync\Uuid;
  * clients can only hide or delete them.
  */
 final class TripPhotoValidator implements EntityValidator {
-	private const array SERVER_MANAGED = ['tripId', 'fileId', 'takenAt', 'latitude', 'longitude'];
+	private const array SERVER_MANAGED = ['tripId', 'fileId', 'externalSource', 'externalId', 'takenAt', 'latitude', 'longitude'];
 
 	#[\Override]
 	public function validate(array $fields, ?SyncEntity $current): array {

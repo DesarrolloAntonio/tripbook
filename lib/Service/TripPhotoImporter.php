@@ -13,7 +13,9 @@ use OCA\Tripbook\Db\TripPhoto;
 use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Exception\NotFound;
+use OCA\Tripbook\Exception\UpstreamFailed;
 use OCA\Tripbook\Exception\ValidationFailed;
+use OCA\Tripbook\Http\ImmichClient;
 use OCA\Tripbook\Sync\RowStamper;
 use OCA\Tripbook\Sync\TripFollowsPhotos;
 use OCA\Tripbook\Sync\Uuid;
@@ -41,6 +43,7 @@ final class TripPhotoImporter {
 
 	public const string SOURCE_ALBUM = 'album';
 	public const string SOURCE_FOLDER = 'folder';
+	public const string SOURCE_IMMICH = 'immich';
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
@@ -55,6 +58,8 @@ final class TripPhotoImporter {
 		private readonly TripFollowsPhotos $tripFollowsPhotos,
 		private readonly TripStops $tripStops,
 		private readonly StopNameQueue $stopNameQueue,
+		private readonly ImmichClient $immich,
+		private readonly ImmichCredentials $immichCredentials,
 	) {
 	}
 
@@ -97,6 +102,96 @@ final class TripPhotoImporter {
 		$images = [];
 		self::collectImages($folder, $images);
 		return $this->store($userId, $tripId, $images, 0, ['kind' => self::SOURCE_FOLDER, 'ref' => (string)$folderId], $onlyNew);
+	}
+
+	/**
+	 * Imports image references from an Immich album without copying files into Nextcloud Files.
+	 *
+	 * @throws NotFound unknown trip or unknown Immich album
+	 * @throws ValidationFailed Immich is not configured/connected or the album holds too many images
+	 */
+	public function importImmichAlbum(string $userId, string $tripId, string $albumId, bool $onlyNew = false): ImportResult {
+		$this->liveTrip($userId, $tripId);
+		$apiKey = $this->requireImmichKey($userId);
+		$album = $this->immich->getAlbum($apiKey, $albumId);
+		if ($album === null) {
+			throw new NotFound('Immich album ' . $albumId . ' not found');
+		}
+		if (count($album['assets']) > self::MAX_FILES) {
+			throw new ValidationFailed(['immichAlbumId' => 'at most ' . self::MAX_FILES . ' images per import']);
+		}
+		return $this->storeExternal($userId, $tripId, TripPhoto::EXTERNAL_IMMICH, $album['assets'], ['kind' => self::SOURCE_IMMICH, 'ref' => $albumId], $onlyNew);
+	}
+
+	/**
+	 * Imports image references from Immich taken within the inclusive calendar date range.
+	 *
+	 * @throws NotFound unknown trip
+	 * @throws ValidationFailed invalid date range or Immich is not configured/connected
+	 * @throws UpstreamFailed Immich did not answer
+	 */
+	public function importImmichDateRange(string $userId, string $tripId, string $fromDate, string $toDate, bool $onlyNew = false): ImportResult {
+		$this->liveTrip($userId, $tripId);
+		if (!self::isIsoDate($fromDate) || !self::isIsoDate($toDate) || $fromDate > $toDate) {
+			throw new ValidationFailed(['immichFrom' => 'must be a valid YYYY-MM-DD range with immichFrom <= immichTo']);
+		}
+		$apiKey = $this->requireImmichKey($userId);
+		$assets = $this->immich->searchAssetsByDate($apiKey, $fromDate, $toDate);
+		if ($assets === null) {
+			throw new UpstreamFailed('Could not search Immich assets');
+		}
+		return $this->storeExternal($userId, $tripId, TripPhoto::EXTERNAL_IMMICH, $assets, null, $onlyNew);
+	}
+
+	/**
+	 * @param list<array{id: string, takenAt: ?string, latitude: ?float, longitude: ?float}> $assets
+	 * @param array{kind: string, ref: string}|null $source
+	 */
+	private function storeExternal(string $userId, string $tripId, string $externalSource, array $assets, ?array $source, bool $onlyNew): ImportResult {
+		/** @var array<string, array{takenAt: ?string, latitude: ?float, longitude: ?float}> $byId */
+		$byId = [];
+		foreach ($assets as $asset) {
+			$byId[$asset['id']] = [
+				'takenAt' => $asset['takenAt'],
+				'latitude' => $asset['latitude'],
+				'longitude' => $asset['longitude'],
+			];
+		}
+
+		$this->connection->beginTransaction();
+		try {
+			$version = $this->clock->next($userId);
+			$trip = $this->liveTrip($userId, $tripId);
+			$known = $this->photos->findLiveByTripAndExternal($userId, $tripId, $externalSource, array_keys($byId));
+			$added = 0;
+			$restored = 0;
+			foreach ($byId as $externalId => $facts) {
+				$photo = $known[$externalId] ?? null;
+				if ($photo === null) {
+					$this->insert(self::row(Uuid::v7(), $userId, $tripId, null, $facts, false, null, $externalSource, $externalId), $version);
+					$added++;
+				} elseif (!$onlyNew && $photo->hidden) {
+					$photo->hidden = false;
+					$this->stamper->stamp($photo, $version, ['hidden']);
+					$this->photos->update($photo);
+					$restored++;
+				}
+			}
+			if ($added + $restored === 0) {
+				$this->connection->rollBack();
+				return new ImportResult(0, 0, 0);
+			}
+			$stops = $this->tripStops->groupWithin($userId, $tripId, $version);
+			$this->tripFollowsPhotos->stamp($trip, $version, source: $source);
+		} catch (\Throwable $e) {
+			$this->connection->rollBack();
+			throw $e;
+		}
+		$this->connection->commit();
+		if ($stops->newStops !== []) {
+			$this->stopNameQueue->enqueue($userId, $tripId);
+		}
+		return new ImportResult($added, $restored, 0);
 	}
 
 	/**
@@ -157,17 +252,49 @@ final class TripPhotoImporter {
 	 * @throws NotFound the trip is not a live trip of the user
 	 */
 	public function refresh(string $userId, string $tripId): array {
-		$this->liveTrip($userId, $tripId);
+		$tripSnapshot = $this->liveTrip($userId, $tripId);
 		$existing = $this->photos->findLiveByTrip($userId, $tripId);
 		if ($existing === []) {
 			return ['updated' => 0, 'unchanged' => 0, 'missing' => 0];
 		}
-		$userFolder = $this->rootFolder->getUserFolder($userId);
+		$userFolder = null;
+		$immichApiKey = $this->immich->isConfigured() ? $this->immichCredentials->getKey($userId) : null;
+		/** @var array<string, array{takenAt: ?string, latitude: ?float, longitude: ?float}> $immichAlbumFacts */
+		$immichAlbumFacts = [];
+		if ($immichApiKey !== null && $tripSnapshot->source !== null && $tripSnapshot->source['kind'] === self::SOURCE_IMMICH) {
+			$album = $this->immich->getAlbum($immichApiKey, $tripSnapshot->source['ref']);
+			if ($album !== null) {
+				foreach ($album['assets'] as $asset) {
+					$immichAlbumFacts[$asset['id']] = [
+						'takenAt' => $asset['takenAt'],
+						'latitude' => $asset['latitude'],
+						'longitude' => $asset['longitude'],
+					];
+				}
+			}
+		}
+
 		/** @var array<string, array{takenAt: ?string, latitude: ?float, longitude: ?float}> $factsByPhoto */
 		$factsByPhoto = [];
 		$missing = 0;
 		foreach ($existing as $photo) {
-			$node = self::nodeById($userFolder, $photo->fileId);
+			if ($photo->externalSource === TripPhoto::EXTERNAL_IMMICH && $photo->externalId !== null) {
+				if (isset($immichAlbumFacts[$photo->externalId])) {
+					$factsByPhoto[$photo->id] = $immichAlbumFacts[$photo->externalId];
+				} elseif ($immichApiKey !== null) {
+					$fresh = $this->immich->getAssetFacts($immichApiKey, $photo->externalId);
+					if ($fresh !== null) {
+						$factsByPhoto[$photo->id] = $fresh;
+					} else {
+						$missing++;
+					}
+				} else {
+					$missing++;
+				}
+				continue;
+			}
+			$userFolder ??= $this->rootFolder->getUserFolder($userId);
+			$node = $photo->fileId === null ? null : self::nodeById($userFolder, $photo->fileId);
 			if ($node instanceof File && PhotoFiles::isImage($node)) {
 				$factsByPhoto[$photo->id] = $this->facts->of($node);
 			} else {
@@ -245,7 +372,7 @@ final class TripPhotoImporter {
 	 * live trips of the user, and ids that already exist, are left out; a stop that is not a
 	 * live stop of the photo's trip is forgotten. One version for all.
 	 *
-	 * @param list<array{id: string, tripId: string, fileId: int, takenAt: ?string, latitude: ?float, longitude: ?float, hidden: bool, stopId: ?string}> $photos
+	 * @param list<array{id: string, tripId: string, fileId: ?int, externalSource?: ?string, externalId?: ?string, takenAt: ?string, latitude: ?float, longitude: ?float, hidden: bool, stopId: ?string}> $photos
 	 */
 	public function restore(string $userId, array $photos): void {
 		$this->connection->beginTransaction();
@@ -267,7 +394,7 @@ final class TripPhotoImporter {
 				}
 				$facts = ['takenAt' => $photo['takenAt'], 'latitude' => $photo['latitude'], 'longitude' => $photo['longitude']];
 				$stopId = $this->stopIn($userId, $tripId, $photo['stopId']);
-				$this->insert(self::row($photo['id'], $userId, $tripId, $photo['fileId'], $facts, $photo['hidden'], $stopId), $version);
+				$this->insert(self::row($photo['id'], $userId, $tripId, $photo['fileId'], $facts, $photo['hidden'], $stopId, $photo['externalSource'] ?? null, $photo['externalId'] ?? null), $version);
 				$changed[$tripId] = $trip;
 			}
 			foreach ($changed as $trip) {
@@ -286,12 +413,14 @@ final class TripPhotoImporter {
 	}
 
 	/** @param array{takenAt: ?string, latitude: ?float, longitude: ?float} $facts */
-	private static function row(string $id, string $userId, string $tripId, int $fileId, array $facts, bool $hidden, ?string $stopId = null): TripPhoto {
+	private static function row(string $id, string $userId, string $tripId, ?int $fileId, array $facts, bool $hidden, ?string $stopId = null, ?string $externalSource = null, ?string $externalId = null): TripPhoto {
 		$photo = new TripPhoto();
 		$photo->id = $id;
 		$photo->userId = $userId;
 		$photo->tripId = $tripId;
 		$photo->fileId = $fileId;
+		$photo->externalSource = $externalSource;
+		$photo->externalId = $externalId;
 		$photo->takenAt = $facts['takenAt'];
 		$photo->latitude = $facts['latitude'];
 		$photo->longitude = $facts['longitude'];
@@ -301,8 +430,25 @@ final class TripPhotoImporter {
 	}
 
 	private function insert(TripPhoto $photo, int $version): void {
-		$this->stamper->stamp($photo, $version, ['tripId', 'fileId', 'takenAt', 'latitude', 'longitude', 'hidden', 'stopId']);
+		$this->stamper->stamp($photo, $version, ['tripId', 'fileId', 'externalSource', 'externalId', 'takenAt', 'latitude', 'longitude', 'hidden', 'stopId']);
 		$this->photos->insert($photo);
+	}
+
+	/** @throws ValidationFailed */
+	private function requireImmichKey(string $userId): string {
+		if (!$this->immich->isConfigured()) {
+			throw new ValidationFailed(['immich' => 'Immich is not configured on this server']);
+		}
+		$apiKey = $this->immichCredentials->getKey($userId);
+		if ($apiKey === null) {
+			throw new ValidationFailed(['immich' => 'Connect your Immich API key in settings first']);
+		}
+		return $apiKey;
+	}
+
+	private static function isIsoDate(string $value): bool {
+		$date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+		return $date !== false && $date->format('Y-m-d') === $value;
 	}
 
 	/** @return ?string the stop when it is a live stop of the trip */

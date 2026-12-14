@@ -87,6 +87,8 @@ final class PageControllerTest extends OcsHttpTestCase {
 			'version' => Server::get(IAppManager::class)->getAppVersion(Application::APP_ID),
 			'photosEnabled' => $this->appEnabled('photos'),
 			'heicPreviews' => Server::get(IPreview::class)->isMimeSupported('image/heic'),
+			'immichConfigured' => false,
+			'immichPublicUrl' => null,
 		], $config);
 	}
 

@@ -279,6 +279,8 @@ final class UserDataImporter {
 		$hidden = $record['hidden'] ?? false;
 		$stopId = $record['stopId'] ?? null;
 		$path = $record[ExportLayout::PHOTO_PATH] ?? null;
+		$externalSource = $record['externalSource'] ?? null;
+		$externalId = $record['externalId'] ?? null;
 		$valid = Uuid::isV7($id)
 			&& is_string($tripId)
 			&& ($takenAt === null || (is_string($takenAt) && self::isTakenAt($takenAt)))
@@ -286,11 +288,13 @@ final class UserDataImporter {
 			&& ($longitude === null || ((is_int($longitude) || is_float($longitude)) && abs($longitude) <= 180))
 			&& is_bool($hidden)
 			&& ($stopId === null || (is_string($stopId) && Uuid::isV7($stopId)))
-			&& ($path === null || is_string($path));
+			&& ($path === null || is_string($path))
+			&& ($externalSource === null || is_string($externalSource))
+			&& ($externalId === null || is_string($externalId));
 		if (!$valid) {
 			throw new UserMigrationException('The trip photo ' . $id . ' of the export is malformed');
 		}
-		if ($path === null) {
+		if ($path === null && ($externalSource === null || $externalId === null)) {
 			return null;
 		}
 		return [
@@ -302,6 +306,8 @@ final class UserDataImporter {
 			'hidden' => $hidden,
 			'stopId' => $stopId,
 			'path' => $path,
+			'externalSource' => $externalSource,
+			'externalId' => $externalId,
 		];
 	}
 

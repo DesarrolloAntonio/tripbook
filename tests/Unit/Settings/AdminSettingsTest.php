@@ -65,6 +65,8 @@ final class AdminSettingsTest extends TestCase {
 				ConfigLexicon::AUTOFILL_ENABLED,
 				ConfigLexicon::AUTOFILL_AI_ENABLED,
 				ConfigLexicon::WIKIPEDIA_FALLBACK_LANG,
+				ConfigLexicon::IMMICH_URL,
+				ConfigLexicon::IMMICH_PUBLIC_URL,
 			],
 			array_keys($this->fields()),
 		);

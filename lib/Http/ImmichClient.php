@@ -1,0 +1,337 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Tripbook\Http;
+
+use OCA\Tripbook\ConfigLexicon;
+use OCA\Tripbook\Exception\TooLarge;
+use OCA\Tripbook\Exception\UpstreamFailed;
+use OCA\Tripbook\Service\PhotoService;
+use OCA\Tripbook\Service\ServiceUrl;
+use OCA\Tripbook\Service\TripPhotoImporter;
+use OCP\AppFramework\Http;
+use OCP\IAppConfig;
+
+/**
+ * Client for an admin-configured Immich server (often on the local network).
+ *
+ * Accepts configured URLs with or without a trailing `/api` suffix and never follows redirects
+ * or logs API keys.
+ *
+ * @psalm-type ImmichAlbum = array{id: string, name: string, assetCount: int, startDate: ?string, endDate: ?string, thumbnailAssetId: ?string}
+ * @psalm-type ImmichAssetFacts = array{id: string, takenAt: ?string, latitude: ?float, longitude: ?float}
+ */
+class ImmichClient {
+	public const string SIZE_THUMBNAIL = 'thumbnail';
+	public const string SIZE_PREVIEW = 'preview';
+	public const string SIZE_FULLSIZE = 'fullsize';
+
+	/** Page size for Immich POST /api/search/metadata date-range queries. */
+	private const int SEARCH_PAGE_SIZE = 250;
+
+	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
+	public function __construct(
+		private readonly JsonFetcher $fetcher,
+		private readonly FileDownloader $downloader,
+		private readonly IAppConfig $config,
+	) {
+	}
+
+	public function isConfigured(): bool {
+		return $this->apiBase() !== null;
+	}
+
+	/** Optional browser-reachable Immich base URL (without trailing `/api` or `/`). */
+	public function publicUrl(): ?string {
+		$url = ServiceUrl::optional($this->config, ConfigLexicon::IMMICH_PUBLIC_URL);
+		return $url === null ? null : self::stripApiSuffix($url);
+	}
+
+	/** Verifies that Immich is reachable and accepts the given API key. */
+	public function validateKey(string $apiKey): bool {
+		$base = $this->apiBase();
+		if ($base === null || trim($apiKey) === '') {
+			return false;
+		}
+		// Try /users/me first (works when user.read is granted); fall back to /albums so keys
+		// scoped strictly to album.read + asset.read + asset.view still validate cleanly.
+		if ($this->fetcher->getFromConfiguredService($base . '/users/me', $this->headers($apiKey), [Http::STATUS_OK], false) !== null) {
+			return true;
+		}
+		return $this->fetcher->getFromConfiguredService($base . '/albums', $this->headers($apiKey), [Http::STATUS_OK], false) !== null;
+	}
+
+	/**
+	 * Lists the user's Immich albums, newest start date first (then name).
+	 *
+	 * @return list<ImmichAlbum>|null null when Immich is not configured, unreachable, or rejected the key
+	 */
+	public function listAlbums(string $apiKey): ?array {
+		$base = $this->apiBase();
+		if ($base === null) {
+			return null;
+		}
+		$raw = $this->fetcher->getFromConfiguredService($base . '/albums', $this->headers($apiKey), [Http::STATUS_OK], false);
+		if ($raw === null) {
+			return null;
+		}
+		$albums = [];
+		/** @var mixed $entry */
+		foreach ($raw as $entry) {
+			if (!is_array($entry)) {
+				continue;
+			}
+			/** @var mixed $rawId */
+			$rawId = $entry['id'] ?? null;
+			if (!is_string($rawId) || $rawId === '') {
+				continue;
+			}
+			/** @var mixed $rawName */
+			$rawName = $entry['albumName'] ?? null;
+			$name = is_string($rawName) && trim($rawName) !== '' ? trim($rawName) : $rawId;
+			/** @var mixed $rawThumb */
+			$rawThumb = $entry['albumThumbnailAssetId'] ?? null;
+			$albums[] = [
+				'id' => $rawId,
+				'name' => $name,
+				'assetCount' => is_numeric($entry['assetCount'] ?? null) ? max(0, (int)$entry['assetCount']) : 0,
+				'startDate' => self::isoDate($entry['startDate'] ?? null),
+				'endDate' => self::isoDate($entry['endDate'] ?? null),
+				'thumbnailAssetId' => is_string($rawThumb) && $rawThumb !== '' ? $rawThumb : null,
+			];
+		}
+		usort($albums, static fn (array $a, array $b): int => [$a['startDate'] === null, $b['startDate'] ?? '', $a['name']] <=> [$b['startDate'] === null, $a['startDate'] ?? '', $b['name']]);
+		return $albums;
+	}
+
+	/**
+	 * Reads image assets of an Immich album (videos and non-images are ignored).
+	 *
+	 * @return array{name: string, assets: list<ImmichAssetFacts>}|null null when Immich is unavailable or the album was not found
+	 */
+	public function getAlbum(string $apiKey, string $albumId): ?array {
+		$base = $this->apiBase();
+		if ($base === null || !self::isValidId($albumId)) {
+			return null;
+		}
+		$raw = $this->fetcher->getFromConfiguredService($base . '/albums/' . rawurlencode($albumId), $this->headers($apiKey), [Http::STATUS_OK], false);
+		if ($raw === null || !is_array($raw['assets'] ?? null)) {
+			return null;
+		}
+		/** @var mixed $rawAlbumName */
+		$rawAlbumName = $raw['albumName'] ?? null;
+		$name = is_string($rawAlbumName) && trim($rawAlbumName) !== '' ? trim($rawAlbumName) : $albumId;
+		$assets = [];
+		/** @var mixed $asset */
+		foreach ($raw['assets'] as $asset) {
+			$parsed = self::parseImageAsset($asset);
+			if ($parsed !== null) {
+				$assets[] = $parsed;
+			}
+		}
+		return ['name' => $name, 'assets' => $assets];
+	}
+
+	/**
+	 * Searches image assets taken between `$fromDate` and `$toDate` (inclusive YYYY-MM-DD calendar
+	 * dates), up to `TripPhotoImporter::MAX_FILES`.
+	 *
+	 * @return list<ImmichAssetFacts>|null null when Immich is unavailable or rejected the request
+	 */
+	public function searchAssetsByDate(string $apiKey, string $fromDate, string $toDate): ?array {
+		$base = $this->apiBase();
+		if ($base === null) {
+			return null;
+		}
+		$assets = [];
+		$seen = [];
+		$page = 1;
+		while (count($assets) < TripPhotoImporter::MAX_FILES) {
+			$response = $this->fetcher->postToConfiguredService(
+				$base . '/search/metadata',
+				[
+					'type' => 'IMAGE',
+					'withExif' => true,
+					'takenAfter' => $fromDate . 'T00:00:00.000Z',
+					'takenBefore' => $toDate . 'T23:59:59.999Z',
+					'page' => $page,
+					'size' => self::SEARCH_PAGE_SIZE,
+				],
+				$this->headers($apiKey),
+			);
+			if ($response === null) {
+				return $page === 1 ? null : $assets;
+			}
+			/** @var mixed $assetsBlock */
+			$assetsBlock = $response['assets'] ?? null;
+			if (!is_array($assetsBlock)) {
+				break;
+			}
+			/** @var mixed $rawItems */
+			$rawItems = $assetsBlock['items'] ?? null;
+			if (!is_array($rawItems) || $rawItems === []) {
+				break;
+			}
+			/** @var mixed $item */
+			foreach ($rawItems as $item) {
+				$parsed = self::parseImageAsset($item);
+				if ($parsed !== null && !isset($seen[$parsed['id']])) {
+					$seen[$parsed['id']] = true;
+					$assets[] = $parsed;
+					if (count($assets) >= TripPhotoImporter::MAX_FILES) {
+						break 2;
+					}
+				}
+			}
+			/** @var mixed $nextPage */
+			$nextPage = $assetsBlock['nextPage'] ?? null;
+			if ($nextPage === null || $nextPage === '' || count($rawItems) < self::SEARCH_PAGE_SIZE) {
+				break;
+			}
+			$page++;
+		}
+		return $assets;
+	}
+
+	/**
+	 * Reads fresh capture date and GPS coordinates for a single Immich asset.
+	 *
+	 * @return array{takenAt: ?string, latitude: ?float, longitude: ?float}|null
+	 */
+	public function getAssetFacts(string $apiKey, string $assetId): ?array {
+		$base = $this->apiBase();
+		if ($base === null || !self::isValidId($assetId)) {
+			return null;
+		}
+		$raw = $this->fetcher->getFromConfiguredService($base . '/assets/' . rawurlencode($assetId), $this->headers($apiKey), [Http::STATUS_OK], false);
+		$parsed = self::parseImageAsset($raw);
+		if ($parsed === null) {
+			return null;
+		}
+		return [
+			'takenAt' => $parsed['takenAt'],
+			'latitude' => $parsed['latitude'],
+			'longitude' => $parsed['longitude'],
+		];
+	}
+
+	/**
+	 * Downloads a rendered thumbnail/preview of an Immich asset (JPEG or WebP).
+	 *
+	 * @param self::SIZE_* $size
+	 * @return array{stream: resource, mime: string}
+	 * @throws TooLarge
+	 * @throws UpstreamFailed
+	 */
+	public function downloadThumbnail(string $apiKey, string $assetId, string $size = self::SIZE_PREVIEW): array {
+		$base = $this->apiBase();
+		if ($base === null || !self::isValidId($assetId)) {
+			throw new UpstreamFailed('Immich is not configured or asset id is invalid');
+		}
+		$url = $base . '/assets/' . rawurlencode($assetId) . '/thumbnail?size=' . rawurlencode($size);
+		return $this->downloader->downloadFromConfiguredService($url, PhotoService::MAX_BYTES, ['x-api-key' => $apiKey]);
+	}
+
+	/** Normalized Immich API root ending in `/api`, or null when unconfigured. */
+	private function apiBase(): ?string {
+		$url = ServiceUrl::optional($this->config, ConfigLexicon::IMMICH_URL);
+		if ($url === null) {
+			return null;
+		}
+		return self::stripApiSuffix($url) . '/api';
+	}
+
+	private static function stripApiSuffix(string $url): string {
+		$trimmed = rtrim($url, '/');
+		return str_ends_with(strtolower($trimmed), '/api')
+			? substr($trimmed, 0, -4)
+			: $trimmed;
+	}
+
+	/** @return array<string, string> */
+	private function headers(string $apiKey): array {
+		return ['x-api-key' => $apiKey, 'Accept' => 'application/json'];
+	}
+
+	private static function isValidId(string $id): bool {
+		return $id !== '' && strlen($id) <= 128 && preg_match('/^[a-zA-Z0-9_-]+$/', $id) === 1;
+	}
+
+	/** @return ImmichAssetFacts|null */
+	private static function parseImageAsset(mixed $asset): ?array {
+		if (!is_array($asset)) {
+			return null;
+		}
+		/** @var mixed $rawId */
+		$rawId = $asset['id'] ?? null;
+		if (!is_string($rawId) || !self::isValidId($rawId)) {
+			return null;
+		}
+		/** @var mixed $type */
+		$type = $asset['type'] ?? 'IMAGE';
+		if (is_string($type) && strtoupper($type) !== 'IMAGE') {
+			return null;
+		}
+		/** @var array<string, mixed> $exif */
+		$exif = is_array($asset['exifInfo'] ?? null) ? $asset['exifInfo'] : [];
+		/** @var mixed $rawTime */
+		$rawTime = $exif['dateTimeOriginal'] ?? $asset['localDateTime'] ?? null;
+		/** @var mixed $rawZone */
+		$rawZone = $exif['timeZone'] ?? null;
+		$timeZone = is_string($rawZone) ? $rawZone : null;
+		$lat = self::coordinate($exif['latitude'] ?? null, 90.0);
+		$lon = self::coordinate($exif['longitude'] ?? null, 180.0);
+		if ($lat === null || $lon === null) {
+			$lat = null;
+			$lon = null;
+		}
+		return [
+			'id' => $rawId,
+			'takenAt' => self::normalizeTakenAt($rawTime, $timeZone),
+			'latitude' => $lat,
+			'longitude' => $lon,
+		];
+	}
+
+	private static function coordinate(mixed $value, float $max): ?float {
+		if (!is_int($value) && !is_float($value)) {
+			return null;
+		}
+		$coord = (float)$value;
+		return is_finite($coord) && abs($coord) <= $max ? $coord : null;
+	}
+
+	private static function isoDate(mixed $value): ?string {
+		if (!is_string($value) || preg_match('/^(\d{4}-\d{2}-\d{2})/', $value, $m) !== 1) {
+			return null;
+		}
+		return $m[1];
+	}
+
+	/**
+	 * Converts an Immich ISO timestamp (e.g. `2026-08-12T14:35:22+02:00` or `...Z` + IANA zone)
+	 * to Tripbook's camera local wall-clock format `YYYY-MM-DDTHH:MM:SS`.
+	 */
+	public static function normalizeTakenAt(mixed $raw, ?string $timeZone = null): ?string {
+		if (!is_string($raw) || $raw === '') {
+			return null;
+		}
+		// UTC timestamp with an explicit IANA time zone: convert to local camera time.
+		if (str_ends_with($raw, 'Z') && $timeZone !== null && $timeZone !== '') {
+			try {
+				$dt = new \DateTimeImmutable($raw);
+				return $dt->setTimezone(new \DateTimeZone($timeZone))->format('Y-m-d\TH:i:s');
+			} catch (\Throwable) {
+				// Fall through to wall-clock extraction.
+			}
+		}
+		if (preg_match('/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})/', $raw, $m) === 1) {
+			return $m[1] . 'T' . $m[2];
+		}
+		return null;
+	}
+}
