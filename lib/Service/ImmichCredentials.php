@@ -25,10 +25,6 @@ class ImmichCredentials {
 	) {
 	}
 
-	public function hasKey(string $userId): bool {
-		return $this->getKey($userId) !== null;
-	}
-
 	public function getKey(string $userId): ?string {
 		$stored = trim($this->config->getValueString($userId, Application::APP_ID, ConfigLexicon::IMMICH_API_KEY, ''));
 		if ($stored === '') {

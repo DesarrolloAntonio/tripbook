@@ -298,7 +298,8 @@
                 "required": [
                     "configured",
                     "connected",
-                    "publicUrl"
+                    "publicUrl",
+                    "serverVersion"
                 ],
                 "properties": {
                     "configured": {
@@ -308,6 +309,10 @@
                         "type": "boolean"
                     },
                     "publicUrl": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "serverVersion": {
                         "type": "string",
                         "nullable": true
                     }

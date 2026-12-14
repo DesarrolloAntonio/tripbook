@@ -75,13 +75,11 @@ final class ImmichTripImportTest extends TestCase {
 	}
 
 	public function testCredentialsEncryptDecryptAndDelete(): void {
-		$this->assertFalse($this->credentials->hasKey($this->userId));
+		$this->assertNull($this->credentials->getKey($this->userId));
 		$this->credentials->setKey($this->userId, 'immich-secret-token');
-		$this->assertTrue($this->credentials->hasKey($this->userId));
 		$this->assertSame('immich-secret-token', $this->credentials->getKey($this->userId));
 
 		$this->credentials->deleteKey($this->userId);
-		$this->assertFalse($this->credentials->hasKey($this->userId));
 		$this->assertNull($this->credentials->getKey($this->userId));
 	}
 

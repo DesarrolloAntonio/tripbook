@@ -109,6 +109,7 @@ final class TripPhotoImporter {
 	 *
 	 * @throws NotFound unknown trip or unknown Immich album
 	 * @throws ValidationFailed Immich is not configured/connected or the album holds too many images
+	 * @throws UpstreamFailed Immich did not answer while reading album assets
 	 */
 	public function importImmichAlbum(string $userId, string $tripId, string $albumId, bool $onlyNew = false): ImportResult {
 		$this->liveTrip($userId, $tripId);

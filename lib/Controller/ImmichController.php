@@ -140,10 +140,13 @@ final class ImmichController extends OCSController {
 	/** @return TripbookImmichStatus */
 	private function statusPayload(string $userId): array {
 		$configured = $this->immich->isConfigured();
+		$apiKey = $configured ? $this->credentials->getKey($userId) : null;
+		$connected = $apiKey !== null;
 		return [
 			'configured' => $configured,
-			'connected' => $configured && $this->credentials->hasKey($userId),
+			'connected' => $connected,
 			'publicUrl' => $this->immich->publicUrl(),
+			'serverVersion' => $connected ? $this->immich->serverVersion($apiKey) : null,
 		];
 	}
 }

@@ -256,6 +256,7 @@ namespace OCA\Tripbook;
  *     configured: bool,
  *     connected: bool,
  *     publicUrl: ?string,
+ *     serverVersion: ?string,
  * }
  *
  * @psalm-type TripbookImmichAlbum = array{

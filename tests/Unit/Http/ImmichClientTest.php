@@ -115,6 +115,48 @@ final class ImmichClientTest extends TestCase {
 		], $album['assets']);
 	}
 
+	public function testGetAlbumFallsBackToMetadataSearchOnImmichV3(): void {
+		$fetcher = $this->createMock(JsonFetcher::class);
+		$fetcher->expects($this->once())
+			->method('getFromConfiguredService')
+			->with('http://nas:2283/api/albums/album-v3', ['x-api-key' => 'k', 'Accept' => 'application/json'], [200], false)
+			->willReturn([
+				'id' => 'album-v3',
+				'albumName' => 'Japan 2026',
+				'assetCount' => 2,
+			]);
+		$fetcher->expects($this->once())
+			->method('postToConfiguredService')
+			->with(
+				'http://nas:2283/api/search/metadata',
+				[
+					'type' => 'IMAGE',
+					'withExif' => true,
+					'albumIds' => ['album-v3'],
+					'page' => 1,
+					'size' => 250,
+				],
+				['x-api-key' => 'k', 'Accept' => 'application/json'],
+			)
+			->willReturn([
+				'assets' => [
+					'nextPage' => null,
+					'items' => [
+						['id' => 'img-a', 'type' => 'IMAGE', 'exifInfo' => ['dateTimeOriginal' => '2026-04-02T10:15:00+09:00', 'latitude' => 35.6762, 'longitude' => 139.6503]],
+					],
+				],
+			]);
+
+		$client = $this->makeClient('http://nas:2283', '', $fetcher);
+		$album = $client->getAlbum('k', 'album-v3');
+
+		$this->assertNotNull($album);
+		$this->assertSame('Japan 2026', $album['name']);
+		$this->assertSame([
+			['id' => 'img-a', 'takenAt' => '2026-04-02T10:15:00', 'latitude' => 35.6762, 'longitude' => 139.6503],
+		], $album['assets']);
+	}
+
 	public function testSearchAssetsByDateUsesPostMetadataSearch(): void {
 		$fetcher = $this->createMock(JsonFetcher::class);
 		$fetcher->expects($this->once())
@@ -143,5 +185,20 @@ final class ImmichClientTest extends TestCase {
 		$client = $this->makeClient('http://nas:2283', '', $fetcher);
 		$assets = $client->searchAssetsByDate('k', '2026-08-10', '2026-08-15');
 		$this->assertSame([['id' => 'img-1', 'takenAt' => '2026-08-11T09:00:00', 'latitude' => 41.0, 'longitude' => -4.0]], $assets);
+	}
+
+	public function testServerVersionFormatsMajorMinorPatchAndRejectsMalformed(): void {
+		$fetcher = $this->createMock(JsonFetcher::class);
+		$fetcher->expects($this->exactly(2))
+			->method('getFromConfiguredService')
+			->with('http://nas:2283/api/server/version', ['x-api-key' => 'k', 'Accept' => 'application/json'], [200], false)
+			->willReturnOnConsecutiveCalls(
+				['major' => 3, 'minor' => 4, 'patch' => 2],
+				['major' => 'bad'],
+			);
+
+		$client = $this->makeClient('http://nas:2283', '', $fetcher);
+		$this->assertSame('3.4.2', $client->serverVersion('k'));
+		$this->assertNull($client->serverVersion('k'));
 	}
 }

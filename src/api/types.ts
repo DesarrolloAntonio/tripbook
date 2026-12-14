@@ -364,6 +364,7 @@ export interface ImmichStatus {
 	configured: boolean
 	connected: boolean
 	publicUrl: string | null
+	serverVersion: string | null
 }
 
 export interface ImmichAlbum {

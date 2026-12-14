@@ -51,6 +51,28 @@ class ImmichClient {
 		return $url === null ? null : self::stripApiSuffix($url);
 	}
 
+	/**
+	 * Reads the Immich server version from `GET /server/version` (e.g. `3.4.2`), or null if
+	 * Immich is unreachable or did not return major/minor/patch integers.
+	 */
+	public function serverVersion(string $apiKey): ?string {
+		$base = $this->apiBase();
+		if ($base === null || trim($apiKey) === '') {
+			return null;
+		}
+		$raw = $this->fetcher->getFromConfiguredService($base . '/server/version', $this->headers($apiKey), [Http::STATUS_OK], false);
+		if ($raw === null) {
+			return null;
+		}
+		$major = $raw['major'] ?? null;
+		$minor = $raw['minor'] ?? null;
+		$patch = $raw['patch'] ?? null;
+		if (!is_int($major) || !is_int($minor) || !is_int($patch) || $major < 0 || $minor < 0 || $patch < 0) {
+			return null;
+		}
+		return $major . '.' . $minor . '.' . $patch;
+	}
+
 	/** Verifies that Immich is reachable and accepts the given API key. */
 	public function validateKey(string $apiKey): bool {
 		$base = $this->apiBase();
@@ -111,6 +133,10 @@ class ImmichClient {
 	/**
 	 * Reads image assets of an Immich album (videos and non-images are ignored).
 	 *
+	 * Immich v1/v2 embeds `assets` directly in `GET /albums/{id}`, whereas Immich v3 omits
+	 * `assets` from the album endpoint and serves them via `POST /search/metadata` with `albumIds`.
+	 * Both shapes are supported.
+	 *
 	 * @return array{name: string, assets: list<ImmichAssetFacts>}|null null when Immich is unavailable or the album was not found
 	 */
 	public function getAlbum(string $apiKey, string $albumId): ?array {
@@ -119,19 +145,29 @@ class ImmichClient {
 			return null;
 		}
 		$raw = $this->fetcher->getFromConfiguredService($base . '/albums/' . rawurlencode($albumId), $this->headers($apiKey), [Http::STATUS_OK], false);
-		if ($raw === null || !is_array($raw['assets'] ?? null)) {
+		if ($raw === null) {
 			return null;
 		}
 		/** @var mixed $rawAlbumName */
 		$rawAlbumName = $raw['albumName'] ?? null;
 		$name = is_string($rawAlbumName) && trim($rawAlbumName) !== '' ? trim($rawAlbumName) : $albumId;
-		$assets = [];
-		/** @var mixed $asset */
-		foreach ($raw['assets'] as $asset) {
-			$parsed = self::parseImageAsset($asset);
-			if ($parsed !== null) {
-				$assets[] = $parsed;
+		if (is_array($raw['assets'] ?? null)) {
+			$assets = [];
+			/** @var mixed $asset */
+			foreach ($raw['assets'] as $asset) {
+				$parsed = self::parseImageAsset($asset);
+				if ($parsed !== null) {
+					$assets[] = $parsed;
+				}
 			}
+			return ['name' => $name, 'assets' => $assets];
+		}
+		if (!is_string($raw['id'] ?? null) && !is_string($rawAlbumName)) {
+			return null;
+		}
+		$assets = $this->searchAssets($base, $apiKey, ['albumIds' => [$albumId]], TripPhotoImporter::MAX_FILES + 1);
+		if ($assets === null) {
+			throw new UpstreamFailed('Could not read Immich album assets');
 		}
 		return ['name' => $name, 'assets' => $assets];
 	}
@@ -147,17 +183,29 @@ class ImmichClient {
 		if ($base === null) {
 			return null;
 		}
+		return $this->searchAssets($base, $apiKey, [
+			'takenAfter' => $fromDate . 'T00:00:00.000Z',
+			'takenBefore' => $toDate . 'T23:59:59.999Z',
+		], TripPhotoImporter::MAX_FILES);
+	}
+
+	/**
+	 * Paginates `POST /search/metadata` for images matching `$filter`, up to `$maxItems`.
+	 *
+	 * @param array<string, mixed> $filter
+	 * @return list<ImmichAssetFacts>|null
+	 */
+	private function searchAssets(string $base, string $apiKey, array $filter, int $maxItems): ?array {
 		$assets = [];
 		$seen = [];
 		$page = 1;
-		while (count($assets) < TripPhotoImporter::MAX_FILES) {
+		while (count($assets) < $maxItems) {
 			$response = $this->fetcher->postToConfiguredService(
 				$base . '/search/metadata',
 				[
 					'type' => 'IMAGE',
 					'withExif' => true,
-					'takenAfter' => $fromDate . 'T00:00:00.000Z',
-					'takenBefore' => $toDate . 'T23:59:59.999Z',
+					...$filter,
 					'page' => $page,
 					'size' => self::SEARCH_PAGE_SIZE,
 				],
@@ -182,7 +230,7 @@ class ImmichClient {
 				if ($parsed !== null && !isset($seen[$parsed['id']])) {
 					$seen[$parsed['id']] = true;
 					$assets[] = $parsed;
-					if (count($assets) >= TripPhotoImporter::MAX_FILES) {
+					if (count($assets) >= $maxItems) {
 						break 2;
 					}
 				}
