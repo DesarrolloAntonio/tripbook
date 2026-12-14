@@ -145,4 +145,25 @@ describe('PhotoLightbox', () => {
 		expect(wrapper.emitted('update:index')).toBeUndefined()
 		wrapper.unmount()
 	})
+
+	it('hides the file link for Immich photos without a public URL and links to Immich when configured', async () => {
+		const immichPhoto = aTripPhoto({ id: 'imm-1', fileId: null, externalSource: 'immich', externalId: 'asset-uuid-9' })
+		const withoutPublic = mount(PhotoLightbox, {
+			props: { photos: [immichPhoto], index: 0 },
+			attachTo: document.body,
+		})
+		await flushPromises()
+		expect(document.querySelector('.photo-lightbox__file')).toBeNull()
+		withoutPublic.unmount()
+
+		const withPublic = mount(PhotoLightbox, {
+			props: { photos: [immichPhoto], index: 0, immichPublicUrl: 'https://immich.example.org' },
+			attachTo: document.body,
+		})
+		await flushPromises()
+		const link = document.querySelector<HTMLAnchorElement>('.photo-lightbox__file')
+		expect(link?.href).toBe('https://immich.example.org/photos/asset-uuid-9')
+		expect(link?.getAttribute('aria-label')).toBe('Open in Immich')
+		withPublic.unmount()
+	})
 })

@@ -5,7 +5,7 @@
 
 <script setup lang="ts">
 import type { Album } from '../api/albums.ts'
-import type { TripPhotoSource } from '../api/types.ts'
+import type { ImmichAlbum, TripPhotoSource } from '../api/types.ts'
 import type { PickedFolder } from '../utils/pickFolder.ts'
 
 import { showInfo, showSuccess } from '@nextcloud/dialogs'
@@ -18,6 +18,7 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import FolderIcon from 'vue-material-design-icons/FolderOutline.vue'
 import { albumFileIds, listAlbums } from '../api/albums.ts'
+import { getImmichStatus, listImmichAlbums } from '../api/immich.ts'
 import { MAX_IMPORT_FILES } from '../api/trips.ts'
 import { useEscapeToClose } from '../composables/useEscapeToClose.ts'
 import { n, t } from '../l10n.ts'
@@ -28,7 +29,7 @@ import { useSettingsStore } from '../stores/settings.ts'
 import { useTripsStore } from '../stores/trips.ts'
 import { pickFolder } from '../utils/pickFolder.ts'
 
-type SourceKind = 'album' | 'folder' | 'manual'
+type SourceKind = 'album' | 'folder' | 'immich-album' | 'immich-dates' | 'manual'
 
 const open = defineModel<boolean>('open', { required: true })
 useEscapeToClose(open)
@@ -37,7 +38,7 @@ const MAX_NAME_LENGTH = 255
 
 const router = useRouter()
 const trips = useTripsStore()
-const { photosEnabled } = useSettingsStore().config
+const { photosEnabled, immichConfigured } = useSettingsStore().config
 
 const name = ref('')
 const lastSuggestedName = ref('')
@@ -47,6 +48,11 @@ const kind = ref<SourceKind>(photosEnabled ? 'album' : 'folder')
 const albums = ref<Album[]>([])
 const album = ref<Album | null>(null)
 const folder = ref<PickedFolder | null>(null)
+const immichConnected = ref(false)
+const immichAlbums = ref<ImmichAlbum[]>([])
+const immichAlbum = ref<ImmichAlbum | null>(null)
+const immichFrom = ref('')
+const immichTo = ref('')
 const creating = ref(false)
 
 /** NcSelect shows the `label` of an option. */
@@ -55,13 +61,29 @@ const albumOptions = computed(() => albums.value.map((option) => ({
 	label: n('tripbook', '{name} ({count} photo)', '{name} ({count} photos)', option.count, { name: option.name, count: option.count }),
 })))
 
+const immichAlbumOptions = computed(() => immichAlbums.value.map((option) => ({
+	...option,
+	label: n('tripbook', '{name} ({count} photo)', '{name} ({count} photos)', option.assetCount, { name: option.name, count: option.assetCount }),
+})))
+
 const albumTooLarge = computed(() => kind.value === 'album' && (album.value?.count ?? 0) > MAX_IMPORT_FILES)
+const immichAlbumTooLarge = computed(() => kind.value === 'immich-album' && (immichAlbum.value?.assetCount ?? 0) > MAX_IMPORT_FILES)
 const invalidDates = computed(() => startDate.value !== '' && endDate.value !== '' && endDate.value < startDate.value)
+const invalidImmichDates = computed(() => immichFrom.value !== '' && immichTo.value !== '' && immichTo.value < immichFrom.value)
 const hasSource = computed(() => {
 	if (kind.value === 'manual') {
 		return true
 	}
-	return kind.value === 'album' ? album.value !== null && !albumTooLarge.value : folder.value !== null
+	if (kind.value === 'album') {
+		return album.value !== null && !albumTooLarge.value
+	}
+	if (kind.value === 'folder') {
+		return folder.value !== null
+	}
+	if (kind.value === 'immich-album') {
+		return immichAlbum.value !== null && !immichAlbumTooLarge.value
+	}
+	return immichFrom.value !== '' && immichTo.value !== '' && !invalidImmichDates.value
 })
 
 const buttons = computed(() => [
@@ -101,22 +123,47 @@ watch(folder, (chosen) => {
 	}
 })
 
+watch(immichAlbum, (chosen) => {
+	if (chosen !== null) {
+		applySuggestedName(chosen.name)
+	}
+})
+
 watch(kind, (nextKind) => {
 	if (nextKind === 'album' && album.value !== null) {
 		applySuggestedName(album.value.name)
 	} else if (nextKind === 'folder' && folder.value !== null) {
 		applySuggestedName(folderName(folder.value.path))
+	} else if (nextKind === 'immich-album' && immichAlbum.value !== null) {
+		applySuggestedName(immichAlbum.value.name)
+	} else if (nextKind === 'immich-dates') {
+		if (immichFrom.value === '' && startDate.value !== '') {
+			immichFrom.value = startDate.value
+		}
+		if (immichTo.value === '' && endDate.value !== '') {
+			immichTo.value = endDate.value
+		}
 	}
 })
 
 onMounted(async () => {
-	if (!photosEnabled) {
-		return
+	if (photosEnabled) {
+		try {
+			albums.value = await listAlbums()
+		} catch (error) {
+			reportError(t('tripbook', 'Could not load your albums'), error)
+		}
 	}
-	try {
-		albums.value = await listAlbums()
-	} catch (error) {
-		reportError(t('tripbook', 'Could not load your albums'), error)
+	if (immichConfigured) {
+		try {
+			const status = await getImmichStatus()
+			immichConnected.value = status.connected
+			if (status.connected) {
+				immichAlbums.value = await listImmichAlbums()
+			}
+		} catch (error) {
+			reportError(t('tripbook', 'Could not load Immich albums'), error)
+		}
 	}
 })
 
@@ -131,6 +178,12 @@ async function chooseFolder(): Promise<void> {
 async function photoSource(): Promise<TripPhotoSource> {
 	if (kind.value === 'folder') {
 		return { folderId: folder.value!.id }
+	}
+	if (kind.value === 'immich-album') {
+		return { immichAlbumId: immichAlbum.value!.id }
+	}
+	if (kind.value === 'immich-dates') {
+		return { immichFrom: immichFrom.value, immichTo: immichTo.value }
 	}
 	return { fileIds: await albumFileIds(album.value!.name), album: album.value!.name }
 }
@@ -236,6 +289,45 @@ async function create(): Promise<void> {
 					</NcButton>
 					<span v-if="folder" class="new-trip__folder-path">{{ folder.path }}</span>
 				</div>
+				<NcCheckboxRadioSwitch
+					v-if="immichConnected"
+					v-model="kind"
+					type="radio"
+					name="trip-source"
+					value="immich-album">
+					{{ t('tripbook', 'Immich album') }}
+				</NcCheckboxRadioSwitch>
+				<NcSelect
+					v-if="kind === 'immich-album'"
+					v-model="immichAlbum"
+					:options="immichAlbumOptions"
+					:inputLabel="t('tripbook', 'Immich album')"
+					:placeholder="immichAlbums.length === 0 ? t('tripbook', 'You have no albums in Immich') : t('tripbook', 'Choose an Immich album')"
+					:clearable="false" />
+				<p v-if="immichAlbumTooLarge" class="new-trip__error">
+					{{ t('tripbook', 'A trip takes at most {max} photos: choose a smaller album.', { max: MAX_IMPORT_FILES }) }}
+				</p>
+				<NcCheckboxRadioSwitch
+					v-if="immichConnected"
+					v-model="kind"
+					type="radio"
+					name="trip-source"
+					value="immich-dates">
+					{{ t('tripbook', 'Immich date range') }}
+				</NcCheckboxRadioSwitch>
+				<div v-if="kind === 'immich-dates'" class="new-trip__dates">
+					<label class="new-trip__date">
+						<span>{{ t('tripbook', 'From date') }}</span>
+						<input v-model="immichFrom" type="date">
+					</label>
+					<label class="new-trip__date">
+						<span>{{ t('tripbook', 'To date') }}</span>
+						<input v-model="immichTo" type="date" :min="immichFrom || undefined">
+					</label>
+				</div>
+				<p v-if="kind === 'immich-dates' && invalidImmichDates" class="new-trip__error" role="alert">
+					{{ t('tripbook', 'End date cannot be before start date.') }}
+				</p>
 				<NcCheckboxRadioSwitch
 					v-model="kind"
 					type="radio"

@@ -13,11 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Zero-copy Immich integration backend: admin-configured `immich_url` (supporting LAN/self-hosted
-  servers safely) and optional `immich_public_url`, encrypted per-user Immich API keys
-  (`GET /immich/status`, `PUT/DELETE /immich/credentials`, `GET /immich/albums`), instant album and
-  date-range trip imports without copying files into Nextcloud Files, AppData-cached preview proxy
-  (supporting both private views and public trip links), and EXIF refresh from Immich
+- Zero-copy Immich integration: admin-configured `immich_url` (supporting LAN/self-hosted
+  servers safely) and optional `immich_public_url`, encrypted per-user Immich API keys in Tripbook
+  settings, instant Immich album and date-range trip imports without copying files into Nextcloud
+  Files, AppData-cached preview proxy (supporting both private views and public trip links),
+  "Open in Immich" lightbox link, and EXIF refresh from Immich
 
 ### Changed
 

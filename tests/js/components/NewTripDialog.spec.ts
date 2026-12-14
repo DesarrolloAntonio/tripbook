@@ -12,16 +12,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import NewTripDialog from '../../../src/components/NewTripDialog.vue'
 import { albumFileIds, listAlbums } from '../../../src/api/albums.ts'
+import { getImmichStatus, listImmichAlbums } from '../../../src/api/immich.ts'
 import { createTrip, importPhotos, listTrips, MAX_IMPORT_FILES } from '../../../src/api/trips.ts'
 import { routes } from '../../../src/router.ts'
 import { pickFolder } from '../../../src/utils/pickFolder.ts'
 import { aTrip } from '../fixtures.ts'
 
-const config = vi.hoisted(() => ({ photosEnabled: true }))
+const config = vi.hoisted(() => ({ photosEnabled: true, immichConfigured: false }))
 
 vi.mock('@nextcloud/initial-state', () => ({ loadState: () => config satisfies Partial<PageConfig> }))
 vi.mock('@nextcloud/dialogs')
 vi.mock('../../../src/api/albums.ts')
+vi.mock('../../../src/api/immich.ts')
 vi.mock('../../../src/api/trips.ts', async (importOriginal) => ({
 	...await importOriginal<object>(),
 	createTrip: vi.fn(),
@@ -210,5 +212,28 @@ describe('NewTripDialog', () => {
 		expect(createTrip).toHaveBeenCalledWith({ name: 'Summer Plan' })
 		expect(importPhotos).not.toHaveBeenCalled()
 		await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/trip/trip-9'), { timeout: 10_000 })
+	})
+
+	it('creates a trip from an Immich album and from an Immich date range when connected', async () => {
+		config.immichConfigured = true
+		vi.mocked(getImmichStatus).mockResolvedValue({ configured: true, connected: true, publicUrl: null })
+		vi.mocked(listImmichAlbums).mockResolvedValue([
+			{ id: 'imm-alb-1', name: 'Japan 2026', assetCount: 42, startDate: '2026-04-01', endDate: '2026-04-12', thumbnailAssetId: null },
+		])
+		try {
+			const { wrapper } = await mountDialog()
+			await chooseRadio('Immich album')
+			await wrapper.findComponent({ name: 'NcSelect' }).vm.$emit('update:modelValue', { id: 'imm-alb-1', name: 'Japan 2026', assetCount: 42, startDate: '2026-04-01', endDate: '2026-04-12', thumbnailAssetId: null })
+			await flushPromises()
+
+			const input = document.querySelector<HTMLInputElement>('input[type="text"]')!
+			expect(input.value).toBe('Japan 2026')
+			buttonNamed('Create trip').click()
+			await flushPromises()
+
+			expect(importPhotos).toHaveBeenCalledWith('trip-9', { immichAlbumId: 'imm-alb-1' })
+		} finally {
+			config.immichConfigured = false
+		}
 	})
 })
