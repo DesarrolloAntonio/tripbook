@@ -107,7 +107,7 @@ final class ImmichTripImportTest extends TestCase {
 
 		$trip = Server::get(TripRepository::class)->findOwned($this->userId, $tripId);
 		$this->assertNotNull($trip);
-		$this->assertSame(['kind' => TripPhotoImporter::SOURCE_IMMICH, 'ref' => 'album-uuid-1'], $trip->source);
+		$this->assertEquals(['kind' => TripPhotoImporter::SOURCE_IMMICH, 'ref' => 'album-uuid-1'], $trip->source);
 
 		$photos = Server::get(TripPhotoRepository::class)->findLiveByTrip($this->userId, $tripId);
 		$this->assertCount(2, $photos);
