@@ -11,13 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-14
+
 ### Added
 
 - Zero-copy Immich integration: admin-configured `immich_url` (supporting LAN/self-hosted
   servers safely) and optional `immich_public_url`, encrypted per-user Immich API keys in Tripbook
-  settings, instant Immich album and date-range trip imports without copying files into Nextcloud
-  Files, AppData-cached preview proxy (supporting both private views and public trip links),
-  "Open in Immich" lightbox link, and EXIF refresh from Immich
+  settings with live server version detection (warning on Immich older than `1.106`), instant
+  Immich album (supporting Immich v1/v2 and v3) and date-range trip imports without copying files
+  into Nextcloud Files, AppData-cached preview proxy (supporting both private views and public
+  trip links), "Open in Immich" lightbox link, and EXIF refresh from Immich
+- Visible activity indicator and status message while creating trips and importing photos
 
 ### Changed
 
