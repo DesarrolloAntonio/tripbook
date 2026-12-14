@@ -236,4 +236,26 @@ describe('NewTripDialog', () => {
 			config.immichConfigured = false
 		}
 	})
+
+	it('shows an activity indicator and importing label while importing photos', async () => {
+		let finishImport!: (value: { added: number, restored: number, skipped: number, trip: ReturnType<typeof aTrip> }) => void
+		vi.mocked(importPhotos).mockImplementationOnce(() => new Promise((resolve) => {
+			finishImport = resolve
+		}))
+		vi.mocked(listAlbums).mockResolvedValue([{ name: 'Lisbon', count: 5 }])
+
+		const { wrapper } = await mountDialog()
+		await wrapper.findComponent({ name: 'NcSelect' }).vm.$emit('update:modelValue', { name: 'Lisbon', count: 5 })
+		await flushPromises()
+
+		buttonNamed('Create trip').click()
+		await flushPromises()
+
+		expect(document.querySelector('[role="status"]')?.textContent).toContain('Importing photos…')
+		expect(buttonNamed('Importing photos…').disabled).toBe(true)
+		expect(buttonNamed('Cancel').disabled).toBe(true)
+
+		finishImport({ added: 5, restored: 0, skipped: 0, trip: aTrip({ id: 'trip-9' }) })
+		await flushPromises()
+	})
 })

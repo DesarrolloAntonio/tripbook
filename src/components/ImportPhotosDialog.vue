@@ -12,6 +12,7 @@ import { computed, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
+import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import FolderIcon from 'vue-material-design-icons/FolderOutline.vue'
 import { albumFileIds, listAlbums } from '../api/albums.ts'
@@ -78,13 +79,15 @@ const valid = computed(() => {
 	return immichFrom.value !== '' && immichTo.value !== '' && !invalidImmichDates.value
 })
 
+const busy = computed(() => Boolean(props.importing) || preparing.value)
+
 const buttons = computed(() => [
-	{ label: t('tripbook', 'Cancel') },
+	{ label: t('tripbook', 'Cancel'), disabled: busy.value },
 	{
-		label: t('tripbook', 'Add photos'),
+		label: busy.value ? t('tripbook', 'Importing photos…') : t('tripbook', 'Add photos'),
 		type: 'submit' as const,
 		variant: 'primary' as const,
-		disabled: !valid.value || props.importing || preparing.value,
+		disabled: !valid.value || busy.value,
 	},
 ])
 
@@ -155,6 +158,8 @@ async function submit(): Promise<void> {
 		v-model:open="open"
 		:name="t('tripbook', 'Add photos')"
 		isForm
+		:noClose="busy"
+		:closeOnClickOutside="!busy"
 		:buttons="buttons"
 		@submit="submit">
 		<div class="import-photos">
@@ -231,6 +236,14 @@ async function submit(): Promise<void> {
 			<p v-if="kind === 'immich-dates' && invalidImmichDates" class="import-photos__error" role="alert">
 				{{ t('tripbook', 'End date cannot be before start date.') }}
 			</p>
+			<div
+				v-if="busy"
+				class="import-photos__progress"
+				role="status"
+				aria-live="polite">
+				<NcLoadingIcon :size="ICON_SIZE" />
+				<span>{{ t('tripbook', 'Importing photos…') }}</span>
+			</div>
 		</div>
 	</NcDialog>
 </template>
@@ -279,6 +292,13 @@ async function submit(): Promise<void> {
 	&__error {
 		margin: 0;
 		color: var(--color-error-text);
+	}
+
+	&__progress {
+		display: flex;
+		align-items: center;
+		gap: calc(var(--default-grid-baseline) * 2);
+		color: var(--color-text-maxcontrast);
 	}
 }
 </style>

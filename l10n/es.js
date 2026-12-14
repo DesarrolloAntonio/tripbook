@@ -313,6 +313,8 @@ OC.L10N.register(
     "Large" : "Grande",
     "Shorten the description to at most {max} characters" : "Acorta la descripción a {max} caracteres como mucho",
     "Create trip" : "Crear viaje",
+    "Creating trip…" : "Creando viaje…",
+    "Importing photos…" : "Importando fotos…",
     "Could not load your albums" : "No se pudieron cargar tus álbumes",
     "Choose the folder of the trip" : "Elige la carpeta del viaje",
     "Could not open the folder picker" : "No se pudo abrir el selector de carpetas",

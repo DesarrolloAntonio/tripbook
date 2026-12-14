@@ -14,6 +14,7 @@ import { useRouter } from 'vue-router'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
+import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import FolderIcon from 'vue-material-design-icons/FolderOutline.vue'
@@ -86,10 +87,14 @@ const hasSource = computed(() => {
 	return immichFrom.value !== '' && immichTo.value !== '' && !invalidImmichDates.value
 })
 
+const progressLabel = computed(() => kind.value === 'manual'
+	? t('tripbook', 'Creating trip…')
+	: t('tripbook', 'Importing photos…'))
+
 const buttons = computed(() => [
-	{ label: t('tripbook', 'Cancel') },
+	{ label: t('tripbook', 'Cancel'), disabled: creating.value },
 	{
-		label: t('tripbook', 'Create trip'),
+		label: creating.value ? progressLabel.value : t('tripbook', 'Create trip'),
 		type: 'submit' as const,
 		variant: 'primary' as const,
 		disabled: name.value.trim() === '' || !hasSource.value || invalidDates.value || creating.value,
@@ -232,6 +237,8 @@ async function create(): Promise<void> {
 		v-model:open="open"
 		:name="t('tripbook', 'New trip')"
 		isForm
+		:noClose="creating"
+		:closeOnClickOutside="!creating"
 		:buttons="buttons"
 		@submit="create">
 		<div class="new-trip">
@@ -336,6 +343,14 @@ async function create(): Promise<void> {
 					{{ t('tripbook', 'Without photos (build from places)') }}
 				</NcCheckboxRadioSwitch>
 			</fieldset>
+			<div
+				v-if="creating"
+				class="new-trip__progress"
+				role="status"
+				aria-live="polite">
+				<NcLoadingIcon :size="ICON_SIZE" />
+				<span>{{ progressLabel }}</span>
+			</div>
 		</div>
 	</NcDialog>
 </template>
@@ -387,6 +402,13 @@ async function create(): Promise<void> {
 
 	&__folder-path {
 		overflow-wrap: anywhere;
+		color: var(--color-text-maxcontrast);
+	}
+
+	&__progress {
+		display: flex;
+		align-items: center;
+		gap: calc(var(--default-grid-baseline) * 2);
 		color: var(--color-text-maxcontrast);
 	}
 }
