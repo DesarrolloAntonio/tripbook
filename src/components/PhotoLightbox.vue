@@ -42,6 +42,8 @@ const props = defineProps<{
 	mapStyleUrl?: string
 	previewUrl?: (id: string, width: number, height: number) => string
 	hideFileLink?: boolean
+	/** Optional browser-reachable Immich base URL for "Open in Immich" links on Immich photos. */
+	immichPublicUrl?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -103,6 +105,21 @@ const previewDimensions = computed(() => {
 
 const makeUrl = computed(() => props.previewUrl ?? tripPhotoPreviewUrl)
 const photo = computed(() => index.value === null ? undefined : props.photos[index.value])
+const sourceLink = computed<{ href: string, label: string } | null>(() => {
+	if (props.hideFileLink || photo.value === undefined) {
+		return null
+	}
+	if (photo.value.fileId !== null) {
+		return { href: generateUrl(`/f/${photo.value.fileId}`), label: t('tripbook', 'Open in Files') }
+	}
+	if (photo.value.externalSource === 'immich' && photo.value.externalId !== null && props.immichPublicUrl) {
+		return {
+			href: `${props.immichPublicUrl.replace(/\/+$/, '')}/photos/${encodeURIComponent(photo.value.externalId)}`,
+			label: t('tripbook', 'Open in Immich'),
+		}
+	}
+	return null
+})
 const hasPrevious = computed(() => index.value !== null && index.value > 0)
 const hasNext = computed(() => index.value !== null && index.value < props.photos.length - 1)
 const hasMultiple = computed(() => props.photos.length > 1)
@@ -436,13 +453,13 @@ onBeforeUnmount(() => {
 							<InfoIcon :size="ICON_SIZE" title="" aria-hidden="true" />
 						</button>
 						<a
-							v-if="!props.hideFileLink"
+							v-if="sourceLink"
 							class="photo-lightbox__tool photo-lightbox__file"
-							:href="generateUrl(`/f/${photo.fileId}`)"
+							:href="sourceLink.href"
 							target="_blank"
 							rel="noopener"
-							:title="t('tripbook', 'Open in Files')"
-							:aria-label="t('tripbook', 'Open in Files')">
+							:title="sourceLink.label"
+							:aria-label="sourceLink.label">
 							<OpenInNewIcon :size="ICON_SIZE" title="" aria-hidden="true" />
 						</a>
 					</div>
@@ -606,13 +623,13 @@ onBeforeUnmount(() => {
 					</dl>
 
 					<a
-						v-if="!props.hideFileLink"
+						v-if="sourceLink"
 						class="photo-lightbox__info-file"
-						:href="generateUrl(`/f/${photo.fileId}`)"
+						:href="sourceLink.href"
 						target="_blank"
 						rel="noopener">
 						<OpenInNewIcon :size="16" title="" aria-hidden="true" />
-						{{ t('tripbook', 'Open in Files') }}
+						{{ sourceLink.label }}
 					</a>
 				</div>
 			</aside>

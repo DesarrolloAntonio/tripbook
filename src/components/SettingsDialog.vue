@@ -12,6 +12,7 @@ import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import LocationPicker from './LocationPicker.vue'
 import SettingsAbout from './SettingsAbout.vue'
+import SettingsImmich from './SettingsImmich.vue'
 import SettingsTags from './SettingsTags.vue'
 import { useSettingsForm } from '../composables/useSettingsForm.ts'
 import { t } from '../l10n.ts'
@@ -92,6 +93,10 @@ onMounted(load)
 					{{ t('tripbook', 'Save distance') }}
 				</NcButton>
 			</form>
+		</NcAppSettingsSection>
+
+		<NcAppSettingsSection v-if="config.immichConfigured" id="immich" name="Immich">
+			<SettingsImmich />
 		</NcAppSettingsSection>
 
 		<NcAppSettingsSection id="tags" :name="t('tripbook', 'Tags')">

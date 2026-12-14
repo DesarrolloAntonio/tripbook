@@ -49,7 +49,7 @@ import { ALL_DAYS } from '../utils/stopLabels.ts'
 const route = useRoute()
 const router = useRouter()
 const trips = useTripsStore()
-const { mapStyleUrl, heicPreviews } = useSettingsStore().config
+const { mapStyleUrl, heicPreviews, immichPublicUrl } = useSettingsStore().config
 
 const loading = ref(true)
 const notFound = ref(false)
@@ -333,6 +333,7 @@ async function remove(): Promise<void> {
 				:stops="stops"
 				:route="shownRoute"
 				:mapStyleUrl="mapStyleUrl"
+				:immichPublicUrl="immichPublicUrl"
 				@focusOnMap="focusPointOnMap">
 				<template #actions="{ photo }">
 					<TripPhotoMoves
@@ -361,6 +362,8 @@ async function remove(): Promise<void> {
 				v-if="showImportPhotos"
 				v-model:open="showImportPhotos"
 				:importing="importing"
+				:defaultStartDate="trip.startDate"
+				:defaultEndDate="trip.endDate"
 				@import="attachPhotos" />
 			<AddStopDialog
 				v-if="showAddStop"

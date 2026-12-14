@@ -57,9 +57,14 @@ export function useTripActions() {
 		}
 		importing.value = true
 		try {
-			const payload = source.kind === 'folder'
-				? { folderId: Number(source.ref), onlyNew: true }
-				: { fileIds: await albumFileIds(source.ref), album: source.ref, onlyNew: true }
+			let payload: TripPhotoSource
+			if (source.kind === 'folder') {
+				payload = { folderId: Number(source.ref), onlyNew: true }
+			} else if (source.kind === 'immich') {
+				payload = { immichAlbumId: source.ref, onlyNew: true }
+			} else {
+				payload = { fileIds: await albumFileIds(source.ref), album: source.ref, onlyNew: true }
+			}
 			const result = await trips.importIntoCurrent(payload)
 			if (result.added > 0) {
 				showSuccess(n('tripbook', 'Added %n photo', 'Added %n photos', result.added))
