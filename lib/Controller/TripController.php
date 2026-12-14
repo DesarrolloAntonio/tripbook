@@ -225,38 +225,65 @@ final class TripController extends OCSController {
 	/**
 	 * Add photos to a trip
 	 *
-	 * Either the files of a Photos album (`fileIds`, with the album's name in `album`) or every
-	 * image under a folder (`folderId`). The files are referenced, not copied. Files that are not
-	 * images the user can read are skipped; files the trip already has are left alone, and
-	 * hidden ones are shown again. At most 30 requests per minute and user (more gives 429).
+	 * Choose one source: Nextcloud Photos album files (`fileIds`, with optional `album`), a
+	 * Nextcloud Files folder (`folderId`), an Immich album (`immichAlbumId`), or an Immich
+	 * calendar date range (`immichFrom` and `immichTo`, YYYY-MM-DD). Files and Immich assets are
+	 * referenced, never copied. Items the trip already has are left alone, and hidden ones are
+	 * shown again unless `onlyNew` is true. At most 30 requests per minute and user (more gives 429).
 	 *
 	 * @param string $id Trip id
 	 * @param ?list<int> $fileIds Files to add, at most 2000
 	 * @param ?string $album Name of the Photos album the files come from
 	 * @param ?int $folderId Folder whose images (subfolders included) to add
+	 * @param ?string $immichAlbumId Immich album UUID whose images to reference
+	 * @param ?string $immichFrom Inclusive start date YYYY-MM-DD for an Immich date-range import
+	 * @param ?string $immichTo Inclusive end date YYYY-MM-DD for an Immich date-range import
 	 * @param bool $onlyNew When true, hidden photos already in the trip stay hidden
-	 * @return DataResponse<Http::STATUS_OK, TripbookTripImport, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TripbookTripImport, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_BAD_GATEWAY, TripbookError, array{}>
 	 *
 	 * 200: Imported; the counts and the trip after the import
-	 * 400: Neither or both of `fileIds` and `folderId`, or too many files
-	 * 404: Unknown, deleted or other user's trip, or a folder the user does not have
+	 * 400: Missing or ambiguous photo source, invalid date range, Immich not connected, or too many files
+	 * 404: Unknown, deleted or other user's trip, folder, or Immich album
+	 * 502: Immich did not answer
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 30, period: 60)]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/trips/{id}/photos')]
-	public function importPhotos(string $id, ?array $fileIds = null, ?string $album = null, ?int $folderId = null, bool $onlyNew = false): DataResponse {
-		if (($fileIds === null) === ($folderId === null)) {
-			return RestEntities::error(Http::STATUS_BAD_REQUEST, ['fileIds' => 'send either fileIds or folderId']);
+	public function importPhotos(
+		string $id,
+		?array $fileIds = null,
+		?string $album = null,
+		?int $folderId = null,
+		?string $immichAlbumId = null,
+		?string $immichFrom = null,
+		?string $immichTo = null,
+		bool $onlyNew = false,
+	): DataResponse {
+		$hasImmichRange = $immichFrom !== null || $immichTo !== null;
+		$sources = (int)($fileIds !== null) + (int)($folderId !== null) + (int)($immichAlbumId !== null) + (int)$hasImmichRange;
+		if ($sources !== 1) {
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, ['fileIds' => 'send exactly one of fileIds, folderId, immichAlbumId, or immichFrom+immichTo']);
+		}
+		if ($hasImmichRange && ($immichFrom === null || $immichTo === null)) {
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, ['immichFrom' => 'send both immichFrom and immichTo']);
 		}
 		$userId = $this->currentUser->id();
 		try {
-			$result = $fileIds !== null
-				? $this->importer->importFiles($userId, $id, array_map(intval(...), $fileIds), $album, $onlyNew)
-				: $this->importer->importFolder($userId, $id, (int)$folderId, $onlyNew);
+			if ($fileIds !== null) {
+				$result = $this->importer->importFiles($userId, $id, array_map(intval(...), $fileIds), $album, $onlyNew);
+			} elseif ($folderId !== null) {
+				$result = $this->importer->importFolder($userId, $id, $folderId, $onlyNew);
+			} elseif ($immichAlbumId !== null) {
+				$result = $this->importer->importImmichAlbum($userId, $id, $immichAlbumId, $onlyNew);
+			} else {
+				$result = $this->importer->importImmichDateRange($userId, $id, (string)$immichFrom, (string)$immichTo, $onlyNew);
+			}
 		} catch (ValidationFailed $e) {
 			return RestEntities::error(Http::STATUS_BAD_REQUEST, $e->errors);
 		} catch (NotFound) {
 			return RestEntities::notFound();
+		} catch (UpstreamFailed) {
+			return RestEntities::error(Http::STATUS_BAD_GATEWAY, ['immich' => 'Could not reach Immich']);
 		}
 		$trip = $this->trips->findOwned($userId, $id);
 		if ($trip === null) {

@@ -9,9 +9,12 @@ namespace OCA\Tripbook\Service;
 
 use OCA\Tripbook\Db\Photo;
 use OCA\Tripbook\Db\PlaceRepository;
+use OCA\Tripbook\Db\TripPhoto;
 use OCA\Tripbook\Exception\NotFound;
 use OCA\Tripbook\Exception\TooLarge;
+use OCA\Tripbook\Exception\UpstreamFailed;
 use OCA\Tripbook\Exception\ValidationFailed;
+use OCA\Tripbook\Http\ImmichClient;
 use OCA\Tripbook\Sync\Validator\PhotoValidator;
 use OCP\Files\File;
 use OCP\Files\NotFoundException;
@@ -29,6 +32,8 @@ final class TripPhotoCopier {
 		private readonly TripPhotos $tripPhotos,
 		private readonly PhotoValidator $validator,
 		private readonly PlacePhotoAdder $adder,
+		private readonly ImmichClient $immich,
+		private readonly ImmichCredentials $immichCredentials,
 	) {
 	}
 
@@ -42,10 +47,60 @@ final class TripPhotoCopier {
 		if ($place === null || $place->deleted) {
 			throw new NotFound('Place ' . $placeId . ' not found');
 		}
+		$tripPhoto = $this->tripPhotos->findLiveOwned($userId, $tripPhotoId);
+		$fields = $this->validator->validate(['placeId' => $placeId], null);
+		if ($tripPhoto->externalSource === TripPhoto::EXTERNAL_IMMICH && $tripPhoto->externalId !== null) {
+			return $this->copyFromImmich($userId, $placeId, $fields, $tripPhoto->externalId);
+		}
 		$file = $this->tripPhotos->file($userId, $tripPhotoId);
 		$mime = self::imageType($file);
-		$fields = $this->validator->validate(['placeId' => $placeId], null);
 		return $this->adder->add($userId, $placeId, $fields, $mime, self::open($file, $tripPhotoId));
+	}
+
+	/**
+	 * @param array<string, mixed> $fields
+	 * @throws NotFound
+	 * @throws ValidationFailed
+	 * @throws TooLarge
+	 */
+	private function copyFromImmich(string $userId, string $placeId, array $fields, string $assetId): Photo {
+		$apiKey = $this->immichCredentials->getKey($userId);
+		if ($apiKey === null || !$this->immich->isConfigured()) {
+			throw new NotFound('Immich is not connected for this user');
+		}
+		try {
+			$downloaded = $this->immich->downloadThumbnail($apiKey, $assetId, ImmichClient::SIZE_PREVIEW);
+		} catch (UpstreamFailed $e) {
+			throw new NotFound('Could not fetch photo from Immich', 0, $e);
+		}
+		$stream = $downloaded['stream'];
+		try {
+			$mime = self::detectStreamMime($downloaded['mime'], $stream);
+			if (!isset(PhotoFiles::EXTENSIONS[$mime])) {
+				throw new ValidationFailed(['tripPhotoId' => 'must be an image of type ' . implode(', ', array_keys(PhotoFiles::EXTENSIONS))]);
+			}
+			return $this->adder->add($userId, $placeId, $fields, $mime, $stream);
+		} finally {
+			/** @psalm-suppress RedundantCondition stream may already be closed by storeContent() */
+			if (is_resource($stream)) {
+				fclose($stream);
+			}
+		}
+	}
+
+	/** @param resource $stream */
+	private static function detectStreamMime(string $declaredMime, $stream): string {
+		if (isset(PhotoFiles::EXTENSIONS[$declaredMime])) {
+			return $declaredMime;
+		}
+		$sample = fread($stream, 4096);
+		rewind($stream);
+		if (!is_string($sample) || $sample === '') {
+			return '';
+		}
+		$finfo = new \finfo(FILEINFO_MIME_TYPE);
+		$detected = $finfo->buffer($sample);
+		return is_string($detected) ? strtolower($detected) : '';
 	}
 
 	/**

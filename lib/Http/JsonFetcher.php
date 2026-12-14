@@ -32,16 +32,28 @@ class JsonFetcher {
 	}
 
 	/**
-	 * For the OSRM and Nominatim base URLs, which only an admin can configure and which are
-	 * often self-hosted on the local network. Users never choose the host, so allowing local
-	 * addresses opens no SSRF path.
+	 * For admin-configured base URLs (OSRM, Nominatim, Immich), which are often self-hosted on
+	 * the local network. Users never choose the host, so allowing local addresses opens no SSRF path.
 	 *
 	 * @param array<string, string> $headers
 	 * @param list<int> $answers HTTP statuses whose body is an answer; any other gives null
 	 * @return array<array-key, mixed>|null
 	 */
-	public function getFromConfiguredService(string $url, array $headers = [], array $answers = [Http::STATUS_OK]): ?array {
-		return $this->fetch($url, $headers, true, $answers);
+	public function getFromConfiguredService(string $url, array $headers = [], array $answers = [Http::STATUS_OK], bool $allowRedirects = true): ?array {
+		return $this->request('GET', $url, null, $headers, true, $answers, $allowRedirects);
+	}
+
+	/**
+	 * JSON POST to an admin-configured service (e.g. Immich metadata search). Redirects are
+	 * disabled so credentials in headers can never be forwarded to another host.
+	 *
+	 * @param array<string, mixed> $body
+	 * @param array<string, string> $headers
+	 * @param list<int> $answers
+	 * @return array<array-key, mixed>|null
+	 */
+	public function postToConfiguredService(string $url, array $body, array $headers = [], array $answers = [Http::STATUS_OK]): ?array {
+		return $this->request('POST', $url, $body, $headers, true, $answers, false);
 	}
 
 	/**
@@ -51,23 +63,33 @@ class JsonFetcher {
 	 * @return array<array-key, mixed>|null
 	 */
 	public function getFromPublicService(string $url, array $headers = []): ?array {
-		return $this->fetch($url, $headers, false, [Http::STATUS_OK]);
+		return $this->request('GET', $url, null, $headers, false, [Http::STATUS_OK], true);
 	}
 
 	/**
+	 * @param 'GET'|'POST' $method
+	 * @param array<string, mixed>|null $body
 	 * @param array<string, string> $headers
 	 * @param list<int> $answers
 	 * @return array<array-key, mixed>|null
 	 */
-	private function fetch(string $url, array $headers, bool $allowLocalAddress, array $answers): ?array {
+	private function request(string $method, string $url, ?array $body, array $headers, bool $allowLocalAddress, array $answers, bool $allowRedirects): ?array {
 		try {
-			$response = $this->clients->newClient()->get($url, [
+			$options = [
 				'timeout' => self::TIMEOUT_SECONDS,
+				'allow_redirects' => $allowRedirects,
 				'nextcloud' => ['allow_local_address' => $allowLocalAddress],
 				'headers' => ['User-Agent' => UserAgent::of($this->apps), ...$headers],
 				// The status is read here: some services answer in the body of an error.
 				'http_errors' => false,
-			]);
+			];
+			if ($body !== null) {
+				$options['json'] = $body;
+			}
+			$client = $this->clients->newClient();
+			$response = $method === 'POST'
+				? $client->post($url, $options)
+				: $client->get($url, $options);
 			if (!in_array($response->getStatusCode(), $answers, true)) {
 				$this->logFailure('HTTP ' . $response->getStatusCode());
 				return null;

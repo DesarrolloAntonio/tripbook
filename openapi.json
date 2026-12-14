@@ -258,6 +258,61 @@
                     }
                 }
             },
+            "ImmichAlbum": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "name",
+                    "assetCount",
+                    "startDate",
+                    "endDate",
+                    "thumbnailAssetId"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "assetCount": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "startDate": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "endDate": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "thumbnailAssetId": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                }
+            },
+            "ImmichStatus": {
+                "type": "object",
+                "required": [
+                    "configured",
+                    "connected",
+                    "publicUrl"
+                ],
+                "properties": {
+                    "configured": {
+                        "type": "boolean"
+                    },
+                    "connected": {
+                        "type": "boolean"
+                    },
+                    "publicUrl": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                }
+            },
             "OCSMeta": {
                 "type": "object",
                 "required": [
@@ -1428,6 +1483,8 @@
                     "updatedAt",
                     "tripId",
                     "fileId",
+                    "externalSource",
+                    "externalId",
                     "takenAt",
                     "latitude",
                     "longitude",
@@ -1456,7 +1513,16 @@
                     },
                     "fileId": {
                         "type": "integer",
-                        "format": "int64"
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "externalSource": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "externalId": {
+                        "type": "string",
+                        "nullable": true
                     },
                     "takenAt": {
                         "type": "string",
@@ -3904,6 +3970,476 @@
                     },
                     "502": {
                         "description": "The geocoding service did not answer",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Error"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/tripbook/api/v1/immich/status": {
+            "get": {
+                "operationId": "immich-status",
+                "summary": "Get Immich connection status for the current user",
+                "description": "Never returns the stored API key; reports whether the admin configured an Immich server URL and whether the user has a connected API key.",
+                "tags": [
+                    "immich"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Connection status",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/ImmichStatus"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/tripbook/api/v1/immich/credentials": {
+            "put": {
+                "operationId": "immich-save-credentials",
+                "summary": "Connect or replace the user's Immich API key",
+                "description": "Verifies the key against the admin-configured Immich server before storing it encrypted. At most 15 requests per minute and user (more gives 429).",
+                "tags": [
+                    "immich"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "apiKey"
+                                ],
+                                "properties": {
+                                    "apiKey": {
+                                        "type": "string",
+                                        "description": "Personal Immich API key (read permissions: album.read, asset.read, asset.view)"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Verified and saved; returns updated connection status",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/ImmichStatus"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Immich is not configured, key is empty, or Immich rejected the key",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Error"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "immich-delete-credentials",
+                "summary": "Disconnect Immich for the current user",
+                "description": "Deletes the user's stored Immich API key. Existing trip photo rows remain untouched.",
+                "tags": [
+                    "immich"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Disconnected; returns updated connection status",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/ImmichStatus"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/tripbook/api/v1/immich/albums": {
+            "get": {
+                "operationId": "immich-albums",
+                "summary": "List the user's Immich albums",
+                "description": "Fetches album metadata from Immich using the user's stored API key. At most 30 requests per minute and user (more gives 429).",
+                "tags": [
+                    "immich"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The user's Immich albums",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/ImmichAlbum"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Immich is not configured or the user has no connected API key",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Error"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Immich did not answer or rejected the stored API key",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -10137,7 +10673,7 @@
             "post": {
                 "operationId": "trip-import-photos",
                 "summary": "Add photos to a trip",
-                "description": "Either the files of a Photos album (`fileIds`, with the album's name in `album`) or every image under a folder (`folderId`). The files are referenced, not copied. Files that are not images the user can read are skipped; files the trip already has are left alone, and hidden ones are shown again. At most 30 requests per minute and user (more gives 429).",
+                "description": "Choose one source: Nextcloud Photos album files (`fileIds`, with optional `album`), a Nextcloud Files folder (`folderId`), an Immich album (`immichAlbumId`), or an Immich calendar date range (`immichFrom` and `immichTo`, YYYY-MM-DD). Files and Immich assets are referenced, never copied. Items the trip already has are left alone, and hidden ones are shown again unless `onlyNew` is true. At most 30 requests per minute and user (more gives 429).",
                 "tags": [
                     "trip"
                 ],
@@ -10178,6 +10714,24 @@
                                         "nullable": true,
                                         "default": null,
                                         "description": "Folder whose images (subfolders included) to add"
+                                    },
+                                    "immichAlbumId": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Immich album UUID whose images to reference"
+                                    },
+                                    "immichFrom": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Inclusive start date YYYY-MM-DD for an Immich date-range import"
+                                    },
+                                    "immichTo": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Inclusive end date YYYY-MM-DD for an Immich date-range import"
                                     },
                                     "onlyNew": {
                                         "type": "boolean",
@@ -10242,7 +10796,7 @@
                         }
                     },
                     "400": {
-                        "description": "Neither or both of `fileIds` and `folderId`, or too many files",
+                        "description": "Missing or ambiguous photo source, invalid date range, Immich not connected, or too many files",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -10272,7 +10826,37 @@
                         }
                     },
                     "404": {
-                        "description": "Unknown, deleted or other user's trip, or a folder the user does not have",
+                        "description": "Unknown, deleted or other user's trip, folder, or Immich album",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Error"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Immich did not answer",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -12707,6 +13291,10 @@
         {
             "name": "geocode",
             "description": "Place search (geocoding) for clients, through the server so that the cache is shared and the external service sees one User-Agent."
+        },
+        {
+            "name": "immich",
+            "description": "Per-user Immich connection settings and album browsing. The server base URL is configured by the Nextcloud administrator; each user supplies their own read-only Immich API key."
         },
         {
             "name": "membership",

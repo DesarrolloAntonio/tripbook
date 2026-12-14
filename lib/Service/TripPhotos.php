@@ -27,6 +27,7 @@ final class TripPhotos {
 		private readonly TripPhotoRepository $photos,
 		private readonly IRootFolder $rootFolder,
 		private readonly IPreview $preview,
+		private readonly ImmichPreviewCache $immichPreviews,
 	) {
 	}
 
@@ -46,7 +47,11 @@ final class TripPhotos {
 
 	/** @throws NotFound unknown, deleted or other user's photo, file gone, or no preview */
 	public function preview(string $userId, string $photoId, int $width, int $height, bool $crop = false): ISimpleFile {
-		$file = $this->file($userId, $photoId);
+		$photo = $this->findLiveOwned($userId, $photoId);
+		if ($photo->externalSource === TripPhoto::EXTERNAL_IMMICH && $photo->externalId !== null) {
+			return $this->immichPreviews->getOrFetch($userId, $photo->externalId, $width, $height);
+		}
+		$file = $this->fileOf($userId, $photo);
 		try {
 			if (!$this->preview->isAvailable($file)) {
 				throw new NotFound('Trip photo ' . $photoId . ' has no file to preview');
@@ -60,18 +65,31 @@ final class TripPhotos {
 	/**
 	 * The file in the user's Files that the photo shows.
 	 *
-	 * @throws NotFound unknown, deleted or other user's photo, or its file is gone
+	 * @throws NotFound unknown, deleted or other user's photo, external photo, or its file is gone
 	 */
 	public function file(string $userId, string $photoId): File {
+		return $this->fileOf($userId, $this->findLiveOwned($userId, $photoId));
+	}
+
+	/** @throws NotFound unknown, deleted or other user's photo */
+	public function findLiveOwned(string $userId, string $photoId): TripPhoto {
 		$photo = $this->photos->findOwned($userId, $photoId);
 		if ($photo === null || $photo->deleted) {
 			throw new NotFound('Trip photo ' . $photoId . ' not found');
 		}
+		return $photo;
+	}
+
+	/** @throws NotFound */
+	private function fileOf(string $userId, TripPhoto $photo): File {
+		if ($photo->fileId === null) {
+			throw new NotFound('Trip photo ' . $photo->id . ' has no file in Files');
+		}
 		try {
 			$file = $this->rootFolder->getUserFolder($userId)->getFirstNodeById($photo->fileId);
 		} catch (NotFoundException|NotPermittedException $e) {
-			throw new NotFound('The file of trip photo ' . $photoId . ' cannot be reached', 0, $e);
+			throw new NotFound('The file of trip photo ' . $photo->id . ' cannot be reached', 0, $e);
 		}
-		return $file instanceof File ? $file : throw new NotFound('Trip photo ' . $photoId . ' has no file');
+		return $file instanceof File ? $file : throw new NotFound('Trip photo ' . $photo->id . ' has no file');
 	}
 }

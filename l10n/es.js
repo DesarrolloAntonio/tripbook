@@ -513,6 +513,10 @@ OC.L10N.register(
     "No location" : "Sin ubicación",
     "Go to stop" : "Ir a la parada",
     "Show stop {number} on map" : "Mostrar la parada {number} en el mapa",
-    "Close photo details" : "Cerrar información de la foto"
+    "Close photo details" : "Cerrar información de la foto",
+    "Immich server URL" : "URL del servidor Immich",
+    "Optional base URL of your Immich instance reachable from Nextcloud (for example http://192.168.1.50:2283 or https://immich.example.com). Users can then connect their own API key to import trips without copying photos." : "URL base opcional de tu instancia de Immich accesible desde Nextcloud (por ejemplo http://192.168.1.50:2283 o https://immich.example.com). Así cada usuario podrá conectar su API key para importar viajes sin copiar fotos.",
+    "Immich public URL" : "URL pública de Immich",
+    "Optional browser-reachable Immich URL used for \"Open in Immich\" links in the photo viewer. Leave empty to hide the link." : "URL opcional de Immich accesible desde el navegador para el enlace «Abrir en Immich» en el visor de fotos. Déjala vacía para ocultarlo."
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

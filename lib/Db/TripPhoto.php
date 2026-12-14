@@ -12,18 +12,29 @@ use OCP\AppFramework\ORM\Attribute\Entity;
 use OCP\DB\Schema\ColumnType;
 
 /**
- * A photo of a trip: a reference to an image in the user's Files (never copied, moved or
- * deleted by the app) with the moment and the position it was taken, read by the server.
+ * A photo of a trip: either a reference to an image in the user's Files (`fileId`, never copied,
+ * moved or deleted by the app) or a reference to an external server such as Immich
+ * (`externalSource` + `externalId`, `fileId = null`), with the moment and position it was taken.
  *
  * @psalm-suppress MissingConstructor, PossiblyUnusedProperty hydrated by the ORM
  */
 #[Entity(name: 'tripbook_trip_photos')]
 final class TripPhoto extends SyncEntity {
+	public const string EXTERNAL_IMMICH = 'immich';
+
 	#[Column(name: 'trip_id', type: ColumnType::String, length: 36)]
 	public string $tripId;
 
-	#[Column(name: 'file_id', type: ColumnType::Bigint)]
-	public int $fileId;
+	#[Column(name: 'file_id', type: ColumnType::Bigint, nullable: true)]
+	public ?int $fileId = null;
+
+	/** External photo source (e.g. `immich`), or null for a photo stored in Nextcloud Files. */
+	#[Column(name: 'external_source', type: ColumnType::String, length: 32, nullable: true)]
+	public ?string $externalSource = null;
+
+	/** Asset identifier on the external source; null for a photo stored in Nextcloud Files. */
+	#[Column(name: 'external_id', type: ColumnType::String, length: 128, nullable: true)]
+	public ?string $externalId = null;
 
 	/** Local time of the camera, Y-m-d\TH:i:s (photos carry no time zone). */
 	#[Column(name: 'taken_at', type: ColumnType::String, length: 19, nullable: true)]

@@ -11,6 +11,7 @@ use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\Autofill\AutofillAvailability;
 use OCA\Tripbook\ConfigLexicon;
 use OCA\Tripbook\Db\UserStateRepository;
+use OCA\Tripbook\Http\ImmichClient;
 use OCA\Tripbook\Http\NominatimClient;
 use OCP\App\IAppManager;
 use OCP\IAppConfig;
@@ -31,11 +32,12 @@ final class PageConfig {
 		private readonly IUserManager $users,
 		private readonly IPreview $previews,
 		private readonly NominatimClient $nominatim,
+		private readonly ImmichClient $immich,
 	) {
 	}
 
 	/**
-	 * @return array{mapStyleUrl: string, autofillEnabled: bool, aiAvailable: bool, homeSet: bool, searchAsYouType: bool, donationUrl: ?string, repositoryUrl: string, documentationUrl: string, version: string, photosEnabled: bool, heicPreviews: bool}
+	 * @return array{mapStyleUrl: string, autofillEnabled: bool, aiAvailable: bool, homeSet: bool, searchAsYouType: bool, donationUrl: ?string, repositoryUrl: string, documentationUrl: string, version: string, photosEnabled: bool, heicPreviews: bool, immichConfigured: bool, immichPublicUrl: ?string}
 	 */
 	public function forUser(string $userId): array {
 		return [
@@ -53,6 +55,8 @@ final class PageConfig {
 			'photosEnabled' => $this->apps->isEnabledForUser('photos', $this->users->get($userId)),
 			// Nextcloud makes none unless an administrator enables its HEIC provider; the page says so.
 			'heicPreviews' => $this->previews->isMimeSupported('image/heic'),
+			'immichConfigured' => $this->immich->isConfigured(),
+			'immichPublicUrl' => $this->immich->publicUrl(),
 		];
 	}
 }

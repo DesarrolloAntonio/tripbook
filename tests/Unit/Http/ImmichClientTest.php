@@ -1,0 +1,147 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Tripbook\Tests\Unit\Http;
+
+use OCA\Tripbook\AppInfo\Application;
+use OCA\Tripbook\ConfigLexicon;
+use OCA\Tripbook\Http\FileDownloader;
+use OCA\Tripbook\Http\ImmichClient;
+use OCA\Tripbook\Http\JsonFetcher;
+use OCP\App\IAppManager;
+use OCP\Http\Client\IClientService;
+use OCP\IAppConfig;
+use PHPUnit\Framework\TestCase;
+
+final class ImmichClientTest extends TestCase {
+	private function makeClient(
+		string $immichUrl,
+		string $publicUrl = '',
+		?JsonFetcher $fetcher = null,
+		?FileDownloader $downloader = null,
+	): ImmichClient {
+		$config = $this->createMock(IAppConfig::class);
+		$config->method('getValueString')->willReturnCallback(
+			static fn (string $app, string $key, string $default): string => match ([$app, $key]) {
+				[Application::APP_ID, ConfigLexicon::IMMICH_URL] => $immichUrl,
+				[Application::APP_ID, ConfigLexicon::IMMICH_PUBLIC_URL] => $publicUrl,
+				default => $default,
+			},
+		);
+		return new ImmichClient(
+			$fetcher ?? $this->createMock(JsonFetcher::class),
+			$downloader ?? new FileDownloader($this->createMock(IClientService::class), $this->createMock(IAppManager::class)),
+			$config,
+		);
+	}
+
+	public function testNormalizesBaseAndPublicUrlsWithOrWithoutApiSuffix(): void {
+		$fetcher = $this->createMock(JsonFetcher::class);
+		$fetcher->expects($this->once())
+			->method('getFromConfiguredService')
+			->with('http://192.168.1.50:2283/api/albums', ['x-api-key' => 'secret', 'Accept' => 'application/json'], [200], false)
+			->willReturn([
+				['id' => 'a1', 'albumName' => 'Old Trip', 'assetCount' => 12, 'startDate' => '2025-05-01T10:00:00.000Z', 'endDate' => '2025-05-04T18:00:00.000Z', 'albumThumbnailAssetId' => 't1'],
+				['id' => 'a2', 'albumName' => 'New Trip', 'assetCount' => 40, 'startDate' => '2026-08-12T08:00:00.000Z', 'endDate' => '2026-08-20T22:00:00.000Z', 'albumThumbnailAssetId' => null],
+			]);
+
+		$client = $this->makeClient('http://192.168.1.50:2283/api/', 'https://photos.example.org/api/', $fetcher);
+		$this->assertTrue($client->isConfigured());
+		$this->assertSame('https://photos.example.org', $client->publicUrl());
+
+		$albums = $client->listAlbums('secret');
+		$this->assertSame(['a2', 'a1'], array_column($albums ?? [], 'id'));
+		$this->assertSame('2026-08-12', $albums[0]['startDate']);
+		$this->assertSame(40, $albums[0]['assetCount']);
+	}
+
+	public function testValidateKeyFallsBackToAlbumsWhenUsersMeIsNotPermitted(): void {
+		$fetcher = $this->createMock(JsonFetcher::class);
+		$fetcher->expects($this->exactly(2))
+			->method('getFromConfiguredService')
+			->willReturnMap([
+				['http://nas:2283/api/users/me', ['x-api-key' => 'k', 'Accept' => 'application/json'], [200], false, null],
+				['http://nas:2283/api/albums', ['x-api-key' => 'k', 'Accept' => 'application/json'], [200], false, []],
+			]);
+
+		$client = $this->makeClient('http://nas:2283', '', $fetcher);
+		$this->assertTrue($client->validateKey('k'));
+	}
+
+	public function testGetAlbumKeepsOnlyImagesAndNormalizesTimestampsAndCoordinates(): void {
+		$fetcher = $this->createMock(JsonFetcher::class);
+		$fetcher->method('getFromConfiguredService')->willReturn([
+			'albumName' => 'Iceland 2026',
+			'assets' => [
+				[
+					'id' => 'img-1',
+					'type' => 'IMAGE',
+					'exifInfo' => [
+						'dateTimeOriginal' => '2026-08-12T14:35:22+02:00',
+						'latitude' => 64.3104,
+						'longitude' => -20.3024,
+					],
+				],
+				[
+					'id' => 'img-2',
+					'type' => 'IMAGE',
+					'exifInfo' => [
+						'dateTimeOriginal' => '2026-08-12T10:00:00.000Z',
+						'timeZone' => 'Europe/Madrid',
+						'latitude' => 40.4168,
+						'longitude' => null,
+					],
+				],
+				[
+					'id' => 'vid-1',
+					'type' => 'VIDEO',
+					'exifInfo' => ['dateTimeOriginal' => '2026-08-12T15:00:00Z'],
+				],
+			],
+		]);
+
+		$client = $this->makeClient('http://nas:2283', '', $fetcher);
+		$album = $client->getAlbum('k', 'album-1');
+
+		$this->assertNotNull($album);
+		$this->assertSame('Iceland 2026', $album['name']);
+		$this->assertSame([
+			['id' => 'img-1', 'takenAt' => '2026-08-12T14:35:22', 'latitude' => 64.3104, 'longitude' => -20.3024],
+			['id' => 'img-2', 'takenAt' => '2026-08-12T12:00:00', 'latitude' => null, 'longitude' => null],
+		], $album['assets']);
+	}
+
+	public function testSearchAssetsByDateUsesPostMetadataSearch(): void {
+		$fetcher = $this->createMock(JsonFetcher::class);
+		$fetcher->expects($this->once())
+			->method('postToConfiguredService')
+			->with(
+				'http://nas:2283/api/search/metadata',
+				[
+					'type' => 'IMAGE',
+					'withExif' => true,
+					'takenAfter' => '2026-08-10T00:00:00.000Z',
+					'takenBefore' => '2026-08-15T23:59:59.999Z',
+					'page' => 1,
+					'size' => 250,
+				],
+				['x-api-key' => 'k', 'Accept' => 'application/json'],
+			)
+			->willReturn([
+				'assets' => [
+					'nextPage' => null,
+					'items' => [
+						['id' => 'img-1', 'type' => 'IMAGE', 'exifInfo' => ['dateTimeOriginal' => '2026-08-11T09:00:00+00:00', 'latitude' => 41.0, 'longitude' => -4.0]],
+					],
+				],
+			]);
+
+		$client = $this->makeClient('http://nas:2283', '', $fetcher);
+		$assets = $client->searchAssetsByDate('k', '2026-08-10', '2026-08-15');
+		$this->assertSame([['id' => 'img-1', 'takenAt' => '2026-08-11T09:00:00', 'latitude' => 41.0, 'longitude' => -4.0]], $assets);
+	}
+}

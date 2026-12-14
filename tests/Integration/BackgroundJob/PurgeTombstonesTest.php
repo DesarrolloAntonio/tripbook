@@ -12,6 +12,7 @@ use OCA\Tripbook\Db\AutofillRequest;
 use OCA\Tripbook\Db\AutofillRequestRepository;
 use OCA\Tripbook\Db\PushResultStore;
 use OCA\Tripbook\Db\UserStateRepository;
+use OCA\Tripbook\Service\ImmichPreviewCache;
 use OCA\Tripbook\Sync\ApplyResult;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\Mutation;
@@ -106,6 +107,7 @@ final class PurgeTombstonesTest extends TestCase {
 			Server::get(IAppConfig::class),
 			Server::get(PushResultStore::class),
 			Server::get(AutofillRequestRepository::class),
+			Server::get(ImmichPreviewCache::class),
 		);
 		$job->start(Server::get(IJobList::class));
 	}

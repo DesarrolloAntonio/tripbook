@@ -24,7 +24,7 @@ use Psr\Log\LoggerInterface;
  * the file does. A photo whose file is not at its exported path is left out (and logged), and
  * so is a trip's cover that was one of them.
  *
- * @psalm-type TripPhotoRecord = array{id: string, tripId: string, takenAt: ?string, latitude: ?float, longitude: ?float, hidden: bool, stopId: ?string, path: string}
+ * @psalm-type TripPhotoRecord = array{id: string, tripId: string, takenAt: ?string, latitude: ?float, longitude: ?float, hidden: bool, stopId: ?string, path: ?string, externalSource?: ?string, externalId?: ?string}
  */
 final class TripPhotoFileLinker {
 	/** Photos per job, so that the job's arguments stay small. */
@@ -60,6 +60,26 @@ final class TripPhotoFileLinker {
 	public function link(string $userId, array $photos, array $covers): void {
 		$found = [];
 		foreach ($photos as $photo) {
+			$externalSource = $photo['externalSource'] ?? null;
+			$externalId = $photo['externalId'] ?? null;
+			if ($photo['path'] === null) {
+				if ($externalSource === null || $externalId === null) {
+					continue;
+				}
+				$found[] = [
+					'id' => $photo['id'],
+					'tripId' => $photo['tripId'],
+					'fileId' => null,
+					'externalSource' => $externalSource,
+					'externalId' => $externalId,
+					'takenAt' => $photo['takenAt'],
+					'latitude' => $photo['latitude'],
+					'longitude' => $photo['longitude'],
+					'hidden' => $photo['hidden'],
+					'stopId' => $photo['stopId'],
+				];
+				continue;
+			}
 			$file = $this->photoFiles->findByPath($userId, $photo['path']);
 			if ($file === null || !PhotoFiles::isImage($file)) {
 				$this->logger->warning('Imported trip photo {photoId} of {userId} is left out: {path} is not an image in Files', [
@@ -74,6 +94,8 @@ final class TripPhotoFileLinker {
 				'id' => $photo['id'],
 				'tripId' => $photo['tripId'],
 				'fileId' => $file->getId(),
+				'externalSource' => null,
+				'externalId' => null,
 				'takenAt' => $photo['takenAt'],
 				'latitude' => $photo['latitude'],
 				'longitude' => $photo['longitude'],

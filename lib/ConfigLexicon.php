@@ -11,6 +11,7 @@ use OCP\Config\Lexicon\Entry;
 use OCP\Config\Lexicon\ILexicon;
 use OCP\Config\Lexicon\Strictness;
 use OCP\Config\ValueType;
+use OCP\IAppConfig;
 
 /**
  * App config keys (admin settings, `occ config:app:set tripbook <key> --value=...`).
@@ -42,6 +43,12 @@ final class ConfigLexicon implements ILexicon {
 	/** Days a deleted row stays as a tombstone before it is purged. */
 	public const string TOMBSTONE_DAYS = 'tombstone_days';
 	public const int TOMBSTONE_DAYS_DEFAULT = 90;
+	/** Base URL of an Immich server reachable from Nextcloud (admin-configured, may be on LAN). */
+	public const string IMMICH_URL = 'immich_url';
+	/** Optional browser-reachable Immich URL for "Open in Immich" links in the lightbox. */
+	public const string IMMICH_PUBLIC_URL = 'immich_public_url';
+	/** Per-user encrypted Immich API key. */
+	public const string IMMICH_API_KEY = 'immich_api_key';
 
 	#[\Override]
 	public function getStrictness(): Strictness {
@@ -60,11 +67,15 @@ final class ConfigLexicon implements ILexicon {
 			new Entry(self::AUTOFILL_AI_ENABLED, ValueType::BOOL, true, 'Whether the autofill may draft a description with the instance text generation'),
 			new Entry(self::WIKIPEDIA_FALLBACK_LANG, ValueType::STRING, self::WIKIPEDIA_FALLBACK_LANG_DEFAULT, 'Wikipedia language used when the user language has no article'),
 			new Entry(self::TOMBSTONE_DAYS, ValueType::INT, self::TOMBSTONE_DAYS_DEFAULT, 'Days a deleted row is kept so that clients learn about the deletion'),
+			new Entry(self::IMMICH_URL, ValueType::STRING, '', 'Base URL of the Immich server used to import trip albums and proxy photo previews'),
+			new Entry(self::IMMICH_PUBLIC_URL, ValueType::STRING, '', 'Optional browser-reachable Immich URL used for Open in Immich links'),
 		];
 	}
 
 	#[\Override]
 	public function getUserConfigs(): array {
-		return [];
+		return [
+			new Entry(self::IMMICH_API_KEY, ValueType::STRING, '', 'Encrypted personal Immich API key of the user', flags: IAppConfig::FLAG_SENSITIVE),
+		];
 	}
 }

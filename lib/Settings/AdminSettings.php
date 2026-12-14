@@ -92,6 +92,18 @@ final class AdminSettings implements IDeclarativeSettingsFormWithHandlers {
 					$this->l10n->t('Language code (for example "en") of the Wikipedia edition used when there is no article in the user\'s language.'),
 					ConfigLexicon::WIKIPEDIA_FALLBACK_LANG_DEFAULT,
 				),
+				$this->urlField(
+					ConfigLexicon::IMMICH_URL,
+					$this->l10n->t('Immich server URL'),
+					$this->l10n->t('Optional base URL of your Immich instance reachable from Nextcloud (for example http://192.168.1.50:2283 or https://immich.example.com). Users can then connect their own API key to import trips without copying photos.'),
+					'',
+				),
+				$this->urlField(
+					ConfigLexicon::IMMICH_PUBLIC_URL,
+					$this->l10n->t('Immich public URL'),
+					$this->l10n->t('Optional browser-reachable Immich URL used for "Open in Immich" links in the photo viewer. Leave empty to hide the link.'),
+					'',
+				),
 			],
 		];
 	}

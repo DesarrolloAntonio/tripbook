@@ -104,9 +104,9 @@ export interface Photo extends SyncedRow, PhotoFields {
 	mime: string | null
 }
 
-/** Where the photos of a trip came from: a Photos album by name, or a folder by file id. */
+/** Where the photos of a trip came from: a Photos album by name, a folder by file id, or an Immich album by UUID. */
 export interface TripSource {
-	kind: 'album' | 'folder'
+	kind: 'album' | 'folder' | 'immich'
 	ref: string
 }
 
@@ -212,10 +212,12 @@ export interface PlaceVisit {
 	date: string | null
 }
 
-/** A file of the user's Files in a trip; everything but `hidden` and `stopId` is set by the server. */
+/** A photo in a trip: either a Nextcloud Files reference (`fileId`) or an external Immich asset (`externalSource` + `externalId`). */
 export interface TripPhoto extends SyncedRow {
 	tripId: string
-	fileId: number
+	fileId: number | null
+	externalSource: string | null
+	externalId: string | null
 	/** Camera local time, `YYYY-MM-DDTHH:MM:SS`, null when unknown. */
 	takenAt: string | null
 	latitude: number | null
@@ -350,8 +352,28 @@ export interface StopNaming {
 	next: string | null
 }
 
-/** Files to add to a trip: picked files (of an album, named) or every image in a folder. */
-export type TripPhotoSource = ({ fileIds: number[], album?: string } | { folderId: number }) & { onlyNew?: boolean }
+/** Files or Immich assets to add to a trip. */
+export type TripPhotoSource = (
+	| { fileIds: number[], album?: string }
+	| { folderId: number }
+	| { immichAlbumId: string }
+	| { immichFrom: string, immichTo: string }
+) & { onlyNew?: boolean }
+
+export interface ImmichStatus {
+	configured: boolean
+	connected: boolean
+	publicUrl: string | null
+}
+
+export interface ImmichAlbum {
+	id: string
+	name: string
+	assetCount: number
+	startDate: string | null
+	endDate: string | null
+	thumbnailAssetId: string | null
+}
 
 export interface TripPhotoImport {
 	added: number
@@ -470,4 +492,8 @@ export interface PageConfig {
 	photosEnabled: boolean
 	/** Whether the server makes previews of HEIC photos: Nextcloud leaves that off unless an administrator enables it. */
 	heicPreviews: boolean
+	/** Whether an administrator configured an Immich server URL. */
+	immichConfigured?: boolean
+	/** Optional browser-reachable Immich URL for "Open in Immich" links. */
+	immichPublicUrl?: string | null
 }

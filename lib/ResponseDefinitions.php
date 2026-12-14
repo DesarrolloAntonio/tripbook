@@ -145,7 +145,9 @@ namespace OCA\Tripbook;
  *     createdAt: string,
  *     updatedAt: string,
  *     tripId: string,
- *     fileId: int,
+ *     fileId: ?int,
+ *     externalSource: ?string,
+ *     externalId: ?string,
  *     takenAt: ?string,
  *     latitude: ?float,
  *     longitude: ?float,
@@ -248,6 +250,21 @@ namespace OCA\Tripbook;
  *     restored: int,
  *     skipped: int,
  *     trip: TripbookSyncTrip,
+ * }
+ *
+ * @psalm-type TripbookImmichStatus = array{
+ *     configured: bool,
+ *     connected: bool,
+ *     publicUrl: ?string,
+ * }
+ *
+ * @psalm-type TripbookImmichAlbum = array{
+ *     id: string,
+ *     name: string,
+ *     assetCount: int,
+ *     startDate: ?string,
+ *     endDate: ?string,
+ *     thumbnailAssetId: ?string,
  * }
  *
  * @psalm-type TripbookTripPhotoRefresh = array{

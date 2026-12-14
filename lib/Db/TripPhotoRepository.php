@@ -43,12 +43,30 @@ final class TripPhotoRepository extends SyncRepository {
 		$byFile = [];
 		foreach (array_chunk($fileIds, self::MAX_BATCH) as $chunk) {
 			foreach ($this->findBy(['userId' => $userId, 'tripId' => $tripId, 'fileId' => $chunk]) as $photo) {
-				if (!$photo->deleted) {
+				if (!$photo->deleted && $photo->fileId !== null) {
 					$byFile[$photo->fileId] = $photo;
 				}
 			}
 		}
 		return $byFile;
+	}
+
+	/**
+	 * The trip's live photos (hidden ones included) referencing these external asset ids, keyed by external id.
+	 *
+	 * @param list<string> $externalIds
+	 * @return array<string, TripPhoto>
+	 */
+	public function findLiveByTripAndExternal(string $userId, string $tripId, string $externalSource, array $externalIds): array {
+		$byExternal = [];
+		foreach (array_chunk($externalIds, self::MAX_BATCH) as $chunk) {
+			foreach ($this->findBy(['userId' => $userId, 'tripId' => $tripId, 'externalSource' => $externalSource, 'externalId' => $chunk]) as $photo) {
+				if (!$photo->deleted && $photo->externalId !== null) {
+					$byExternal[$photo->externalId] = $photo;
+				}
+			}
+		}
+		return $byExternal;
 	}
 
 	/**
