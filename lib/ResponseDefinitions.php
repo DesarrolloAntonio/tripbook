@@ -299,6 +299,7 @@ namespace OCA\Tripbook;
  *     year: ?int,
  *     month: ?int,
  *     days: int,
+ *     daysByMonth: array<string, int>,
  *     distanceM: ?int,
  *     stops: int,
  *     photos: int,

@@ -18,7 +18,7 @@ import TrophyIcon from 'vue-material-design-icons/TrophyOutline.vue'
 import TripsOverviewMap from './TripsOverviewMap.vue'
 import { tripPhotoPreviewUrl } from '../api/trips.ts'
 import { n, t } from '../l10n.ts'
-import { availableYears, computeTravelStats, filterStatsByYear } from '../models/tripStats.ts'
+import { availableYears, computeTravelStats, filterStatsByYear, tripYears } from '../models/tripStats.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { formatDistance } from '../utils/formatTravel.ts'
 import { formatTripRange } from '../utils/formatTripDates.ts'
@@ -43,15 +43,15 @@ const years = computed(() => availableYears(allItems.value))
 const yearCounts = computed(() => {
 	const counts = new Map<number, number>()
 	for (const trip of allItems.value) {
-		if (trip.year !== null) {
-			counts.set(trip.year, (counts.get(trip.year) ?? 0) + 1)
+		for (const year of tripYears(trip)) {
+			counts.set(year, (counts.get(year) ?? 0) + 1)
 		}
 	}
 	return counts
 })
 
 const activeItems = computed(() => filterStatsByYear(allItems.value, selectedYear.value))
-const summary = computed(() => computeTravelStats(activeItems.value))
+const summary = computed(() => computeTravelStats(activeItems.value, selectedYear.value))
 const activeTripIds = computed(() => new Set(activeItems.value.map((trip) => trip.id)))
 const filteredMapTrips = computed(() => props.trips.filter((trip) => activeTripIds.value.has(trip.id)))
 const filteredMapEntries = computed(() => props.mapEntries.filter((entry) => activeTripIds.value.has(entry.tripId)))

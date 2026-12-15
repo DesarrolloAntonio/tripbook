@@ -10,6 +10,7 @@ namespace OCA\Tripbook\Http;
 use OCA\Tripbook\ConfigLexicon;
 use OCA\Tripbook\Exception\TooLarge;
 use OCA\Tripbook\Exception\UpstreamFailed;
+use OCA\Tripbook\Service\PhotoFacts;
 use OCA\Tripbook\Service\PhotoService;
 use OCA\Tripbook\Service\ServiceUrl;
 use OCA\Tripbook\Service\TripPhotoImporter;
@@ -326,11 +327,23 @@ class ImmichClient {
 		}
 		/** @var array<string, mixed> $exif */
 		$exif = is_array($asset['exifInfo'] ?? null) ? $asset['exifInfo'] : [];
-		/** @var mixed $rawTime */
-		$rawTime = $exif['dateTimeOriginal'] ?? $asset['localDateTime'] ?? null;
 		/** @var mixed $rawZone */
 		$rawZone = $exif['timeZone'] ?? null;
 		$timeZone = is_string($rawZone) ? $rawZone : null;
+		$takenAt = self::normalizeTakenAt($exif['dateTimeOriginal'] ?? null, $timeZone);
+		if ($takenAt === null) {
+			// When EXIF DateTimeOriginal is missing, Immich fills localDateTime with fileCreatedAt/createdAt
+			// (upload/copy timestamp). Only accept localDateTime when it does not look like a file-time fallback.
+			$local = self::normalizeTakenAt($asset['localDateTime'] ?? null, $timeZone);
+			if ($local !== null && !self::matchesFileTimestamp($local, $asset)) {
+				$takenAt = $local;
+			}
+		}
+		/** @var mixed $rawFileName */
+		$rawFileName = $asset['originalFileName'] ?? null;
+		if ($takenAt === null && is_string($rawFileName)) {
+			$takenAt = PhotoFacts::timeFromFilename($rawFileName);
+		}
 		$lat = self::coordinate($exif['latitude'] ?? null, 90.0);
 		$lon = self::coordinate($exif['longitude'] ?? null, 180.0);
 		if ($lat === null || $lon === null) {
@@ -339,10 +352,30 @@ class ImmichClient {
 		}
 		return [
 			'id' => $rawId,
-			'takenAt' => self::normalizeTakenAt($rawTime, $timeZone),
+			'takenAt' => $takenAt,
 			'latitude' => $lat,
 			'longitude' => $lon,
 		];
+	}
+
+	/**
+	 * Whether a candidate `YYYY-MM-DDTHH:MM:SS` timestamp matches Immich's file/upload timestamps
+	 * (within the same minute on the same day, ignoring timezone offset differences).
+	 *
+	 * @param array<array-key, mixed> $asset
+	 */
+	private static function matchesFileTimestamp(string $candidate, array $asset): bool {
+		$candidateDate = substr($candidate, 0, 10);
+		$candidateMinute = substr($candidate, 14, 2);
+		foreach (['fileCreatedAt', 'fileModifiedAt', 'createdAt'] as $key) {
+			/** @var mixed $raw */
+			$raw = $asset[$key] ?? null;
+			$normalized = self::normalizeTakenAt($raw, null);
+			if ($normalized !== null && substr($normalized, 0, 10) === $candidateDate && substr($normalized, 14, 2) === $candidateMinute) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static function coordinate(mixed $value, float $max): ?float {

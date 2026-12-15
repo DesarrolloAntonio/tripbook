@@ -105,12 +105,12 @@ final class TripStatsTest extends TestCase {
 		$insertPhoto($stop2, 'imm-2', '2026-08-12T15:30:00', 64.3104, -20.3024);
 		$insertPhoto($stop2, 'imm-3', '2026-08-13T09:00:00', null, null, true);
 
-		// Trip 2: planned trip with explicit 3-day date range and no photos.
+		// Trip 2: planned trip crossing a month boundary (Sep 29..Oct 2 = 2 days in Sep, 2 in Oct).
 		$plannedTripId = Uuid::v7();
 		$writer->apply($this->userId, new Mutation(EntityType::Trip->value, $plannedTripId, Mutation::UPSERT, null, [
 			'name' => 'Japan 2027',
-			'startDate' => '2027-04-01',
-			'endDate' => '2027-04-03',
+			'startDate' => '2027-09-29',
+			'endDate' => '2027-10-02',
 		]));
 
 		$stats = Server::get(TripStats::class)->of($this->userId);
@@ -128,6 +128,7 @@ final class TripStatsTest extends TestCase {
 		$this->assertSame('2026-08-10', $iceland['startDate']);
 		$this->assertSame('2026-08-12', $iceland['endDate']);
 		$this->assertSame(2, $iceland['days']);
+		$this->assertSame(['2026-08' => 2], $iceland['daysByMonth']);
 		$this->assertSame(2, $iceland['stops']);
 		$this->assertSame(2, $iceland['photos']);
 		$this->assertFalse($iceland['planned']);
@@ -138,8 +139,9 @@ final class TripStatsTest extends TestCase {
 
 		$japan = $byId[$plannedTripId];
 		$this->assertSame(2027, $japan['year']);
-		$this->assertSame(4, $japan['month']);
-		$this->assertSame(3, $japan['days']);
+		$this->assertSame(9, $japan['month']);
+		$this->assertSame(4, $japan['days']);
+		$this->assertSame(['2027-09' => 2, '2027-10' => 2], $japan['daysByMonth']);
 		$this->assertNull($japan['distanceM']);
 		$this->assertSame(0, $japan['photos']);
 		$this->assertTrue($japan['planned']);

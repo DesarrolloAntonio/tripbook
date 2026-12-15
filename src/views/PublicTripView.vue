@@ -81,6 +81,29 @@ const {
 	},
 })
 
+const shownFigures = computed(() => {
+	if (props.trip === null || props.trip.figures === null) {
+		return null
+	}
+	if (activeDay.value === ALL_DAYS) {
+		return props.trip.figures
+	}
+	const dayRoute = dayRoutes.value[activeDay.value]
+	const dayDistance = dayRoute !== undefined && dayRoute.distanceM > 0
+		? dayRoute.distanceM
+		: (hasRoutablePoints(shownStops.value) ? shownRoute.value.distanceM : null)
+	return {
+		days: 0,
+		stops: shownStops.value.length,
+		photos: props.trip.showPhotos ? shownMapPhotos.value.length : 0,
+		distanceM: dayDistance,
+	}
+})
+
+const distanceEstimated = computed(() => activeDay.value === ALL_DAYS
+	? props.trip?.route === null
+	: dayRoutes.value[activeDay.value] === undefined)
+
 onMounted(() => {
 	if (props.trip !== null) {
 		document.title = props.trip.name
@@ -200,7 +223,10 @@ function focusPointOnMap(lat: number, lon: number): void {
 				</div>
 			</header>
 
-			<TripFigures v-if="props.trip.showFigures && props.trip.figures" :figures="props.trip.figures" />
+			<TripFigures
+				v-if="props.trip.showFigures && shownFigures !== null"
+				:figures="shownFigures"
+				:estimatedDistance="distanceEstimated" />
 
 			<div v-if="props.trip.showNotes && props.trip.notes" class="public-trip__note">
 				<NcRichText :text="props.trip.notes" :useMarkdown="true" />

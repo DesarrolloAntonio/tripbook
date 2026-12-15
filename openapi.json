@@ -1849,6 +1849,7 @@
                     "year",
                     "month",
                     "days",
+                    "daysByMonth",
                     "distanceM",
                     "stops",
                     "photos",
@@ -1886,6 +1887,13 @@
                     "days": {
                         "type": "integer",
                         "format": "int64"
+                    },
+                    "daysByMonth": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
                     },
                     "distanceM": {
                         "type": "integer",

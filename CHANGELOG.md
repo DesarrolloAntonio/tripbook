@@ -19,6 +19,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   activity bar charts, travel highlights (longest trip, furthest route, most photographed, busiest
   month), top trips list, and a period-filtered overview map
 
+### Fixed
+
+- Discarded Immich file-upload timestamp fallbacks when EXIF `DateTimeOriginal` is missing (falling
+  back to camera filename timestamps when unambiguous, otherwise leaving photos undated) and widened
+  file mtime fallback detection in `PhotoFacts`
+- Split multi-month and cross-year trips accurately across calendar months (`daysByMonth`) in
+  `GET /api/v1/trips/stats` and the Travel Summary charts
+- Hardened `StopGrouper` and `StopPositions` to collapse short `A → B → A` ping-pong bounces and
+  discard impossible-speed GPS spikes (> 200 km/h) from routes and distances
+- Marked straight-line trip distances with `≈` while OSRM routes load, and updated trip figures to
+  reflect the selected day when filtering a trip by day
+
 ## [0.7.0] - 2026-12-14
 
 ### Added

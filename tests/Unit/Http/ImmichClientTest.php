@@ -201,4 +201,38 @@ final class ImmichClientTest extends TestCase {
 		$this->assertSame('3.4.2', $client->serverVersion('k'));
 		$this->assertNull($client->serverVersion('k'));
 	}
+
+	public function testParseDiscardsUploadTimestampFallbackAndUsesFilenameWhenAvailable(): void {
+		$fetcher = $this->createMock(JsonFetcher::class);
+		$fetcher->method('getFromConfiguredService')->willReturn([
+			'albumName' => 'Mixed',
+			'assets' => [
+				[
+					'id' => 'no-exif-no-name',
+					'type' => 'IMAGE',
+					'localDateTime' => '2026-11-16T00:43:50.000Z',
+					'fileCreatedAt' => '2026-11-16T00:43:50.000Z',
+					'originalFileName' => 'IMG_9984.HEIC',
+					'exifInfo' => [],
+				],
+				[
+					'id' => 'no-exif-with-pxl-name',
+					'type' => 'IMAGE',
+					'localDateTime' => '2026-11-16T00:43:50.000Z',
+					'fileCreatedAt' => '2026-11-16T00:43:50.000Z',
+					'originalFileName' => 'PXL_20261010_082457985.jpg',
+					'exifInfo' => [],
+				],
+			],
+		]);
+
+		$client = $this->makeClient('http://nas:2283', '', $fetcher);
+		$album = $client->getAlbum('k', 'album-mixed');
+
+		$this->assertNotNull($album);
+		$this->assertSame([
+			['id' => 'no-exif-no-name', 'takenAt' => null, 'latitude' => null, 'longitude' => null],
+			['id' => 'no-exif-with-pxl-name', 'takenAt' => '2026-10-10T08:24:57', 'latitude' => null, 'longitude' => null],
+		], $album['assets']);
+	}
 }

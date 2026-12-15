@@ -104,6 +104,26 @@ const {
 	onUnfoldDay: (key) => tripDays.value?.unfold(key),
 })
 
+const shownFigures = computed(() => {
+	if (activeDay.value === ALL_DAYS) {
+		return figures.value
+	}
+	const dayRoute = trips.dayRoutes[activeDay.value]
+	const dayDistance = dayRoute !== undefined && dayRoute.distanceM > 0
+		? dayRoute.distanceM
+		: (hasRoutablePoints(shownStops.value) ? shownRoute.value.distanceM : null)
+	return {
+		days: 0,
+		stops: shownStops.value.length,
+		photos: shownMapPhotos.value.length,
+		distanceM: dayDistance,
+	}
+})
+
+const distanceEstimated = computed(() => activeDay.value === ALL_DAYS
+	? trips.route === null
+	: trips.dayRoutes[activeDay.value] === undefined)
+
 watch([activeDay, shownStops], ([day, dayStops]) => {
 	if (day !== ALL_DAYS && hasRoutablePoints(dayStops)) {
 		void trips.loadDayRoute(day)
@@ -259,7 +279,7 @@ async function remove(): Promise<void> {
 				tabindex="-1"
 				aria-hidden="true"
 				@change="onGpxSelected">
-			<TripFigures :figures="figures" />
+			<TripFigures :figures="shownFigures" :estimatedDistance="distanceEstimated" />
 			<MarkdownNote
 				class="trip-view__notes"
 				:value="trip.notes"

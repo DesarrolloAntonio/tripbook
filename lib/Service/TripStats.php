@@ -83,6 +83,12 @@ final class TripStats {
 			$dates = self::collectDates($trip, $tripStops, $visiblePhotos);
 			$sortedDates = array_keys($dates);
 			sort($sortedDates);
+			/** @var array<string, int> $daysByMonth */
+			$daysByMonth = [];
+			foreach ($sortedDates as $calendarDate) {
+				$ym = substr($calendarDate, 0, 7);
+				$daysByMonth[$ym] = ($daysByMonth[$ym] ?? 0) + 1;
+			}
 			$startDate = $trip->startDate
 				?? ($summary['firstTakenAt'] !== null ? substr($summary['firstTakenAt'], 0, 10) : ($sortedDates[0] ?? null));
 			$endDate = $trip->endDate
@@ -112,6 +118,7 @@ final class TripStats {
 				'year' => $year,
 				'month' => $month,
 				'days' => count($dates),
+				'daysByMonth' => $daysByMonth,
 				'distanceM' => $distanceM,
 				'stops' => count($tripStops),
 				'photos' => count($visiblePhotos),
