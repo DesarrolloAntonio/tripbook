@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { CreatedStop, CreateStopFields, Deleted, Stop, StopNaming, StopPlace, Trip, TripDetails, TripFields, TripGpxImport, TripPhoto, TripPhotoImport, TripPhotoRefresh, TripPhotoSource, TripPlaces, TripRoute, TripShare, TripShareOptions, TripsMapEntry, TripSummary, UpdateStopFields } from './types.ts'
+import type { CreatedStop, CreateStopFields, Deleted, Stop, StopNaming, StopPlace, Trip, TripDetails, TripFields, TripGpxImport, TripPhoto, TripPhotoImport, TripPhotoRefresh, TripPhotoSource, TripPlaces, TripRoute, TripShare, TripShareOptions, TripsMapEntry, TripsStats, TripSummary, UpdateStopFields } from './types.ts'
 
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
@@ -20,6 +20,11 @@ export function listTrips(): Promise<TripSummary[]> {
 /** Ordered located stop coordinates of every live trip of the user. */
 export function getTripsMap(): Promise<TripsMapEntry[]> {
 	return ocsData('GET', '/trips/map')
+}
+
+/** Travel statistics across all live trips of the user. */
+export function getTripsStats(): Promise<TripsStats> {
+	return ocsData('GET', '/trips/stats')
 }
 
 export function getTrip(id: string): Promise<TripDetails> {

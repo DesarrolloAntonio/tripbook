@@ -291,6 +291,29 @@ namespace OCA\Tripbook;
  *     points: list<TripbookTripsMapPoint>,
  * }
  *
+ * @psalm-type TripbookTripStatItem = array{
+ *     id: string,
+ *     name: string,
+ *     startDate: ?string,
+ *     endDate: ?string,
+ *     year: ?int,
+ *     month: ?int,
+ *     days: int,
+ *     distanceM: ?int,
+ *     stops: int,
+ *     photos: int,
+ *     planned: bool,
+ *     shared: bool,
+ *     coverPhotoId: ?string,
+ *     firstPhotoId: ?string,
+ *     linkedPlaceIds: list<string>,
+ * }
+ *
+ * @psalm-type TripbookTripsStats = array{
+ *     trips: list<TripbookTripStatItem>,
+ *     visitedPlacesTotal: int,
+ * }
+ *
  * @psalm-type TripbookSyncTravel = array{
  *     placeId: string,
  *     durationS: ?int,

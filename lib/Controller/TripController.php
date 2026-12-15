@@ -29,6 +29,7 @@ use OCA\Tripbook\Service\TripPhotoImporter;
 use OCA\Tripbook\Service\TripPlaces;
 use OCA\Tripbook\Service\TripRoute;
 use OCA\Tripbook\Service\TripsOverviewMap;
+use OCA\Tripbook\Service\TripStats;
 use OCA\Tripbook\Service\TripStops;
 use OCA\Tripbook\Sync\EntityType;
 use OCA\Tripbook\Sync\Serializer;
@@ -65,6 +66,7 @@ use OCP\L10N\IFactory;
  * @psalm-import-type TripbookTripPhotoRefresh from ResponseDefinitions
  * @psalm-import-type TripbookTripGpxImport from ResponseDefinitions
  * @psalm-import-type TripbookTripsMapEntry from ResponseDefinitions
+ * @psalm-import-type TripbookTripsStats from ResponseDefinitions
  * @psalm-import-type TripbookDeleted from ResponseDefinitions
  * @psalm-import-type TripbookError from ResponseDefinitions
  *
@@ -90,6 +92,7 @@ final class TripController extends OCSController {
 		private readonly StopNames $stopNames,
 		private readonly TripRoute $tripRoute,
 		private readonly TripsOverviewMap $overviewMap,
+		private readonly TripStats $tripStats,
 		private readonly TripPlaces $tripPlaces,
 		private readonly IFactory $l10nFactory,
 		private readonly TripPhotoImporter $importer,
@@ -140,6 +143,22 @@ final class TripController extends OCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/v1/trips/map')]
 	public function overviewMap(): DataResponse {
 		return new DataResponse($this->overviewMap->of($this->currentUser->id()));
+	}
+
+	/**
+	 * Travel statistics across all live trips of the user
+	 *
+	 * Per-trip duration, route distance (cached road distance or great-circle fallback), stops,
+	 * visible photos, linked places, and total visited places in the user's library.
+	 *
+	 * @return DataResponse<Http::STATUS_OK, TripbookTripsStats, array{}>
+	 *
+	 * 200: Travel statistics
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/trips/stats')]
+	public function stats(): DataResponse {
+		return new DataResponse($this->tripStats->of($this->currentUser->id()));
 	}
 
 	/**

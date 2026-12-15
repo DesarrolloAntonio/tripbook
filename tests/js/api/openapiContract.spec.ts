@@ -69,8 +69,10 @@ const SCHEMA_TO_TS: Record<string, string> = {
 	TripPlaces: 'TripPlaces',
 	TripRoute: 'TripRoute',
 	TripShare: 'TripShare',
+	TripStatItem: 'TripStatItem',
 	TripsMapEntry: 'TripsMapEntry',
 	TripsMapPoint: 'TripsMapPoint',
+	TripsStats: 'TripsStats',
 }
 
 /** OpenAPI schemas that are not mirrored as named types in `src/api/types.ts`. */

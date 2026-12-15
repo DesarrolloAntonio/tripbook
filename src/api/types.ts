@@ -258,6 +258,31 @@ export interface TripsMapEntry {
 	points: TripsMapPoint[]
 }
 
+/** Per-trip statistics item returned by `GET /trips/stats`. */
+export interface TripStatItem {
+	id: string
+	name: string
+	startDate: string | null
+	endDate: string | null
+	year: number | null
+	month: number | null
+	days: number
+	distanceM: number | null
+	stops: number
+	photos: number
+	planned: boolean
+	shared: boolean
+	coverPhotoId: string | null
+	firstPhotoId: string | null
+	linkedPlaceIds: string[]
+}
+
+/** Travel statistics summary across all live trips of the user. */
+export interface TripsStats {
+	trips: TripStatItem[]
+	visitedPlacesTotal: number
+}
+
 /** A stretch of the way between stops: on foot, along the road, or straight where no path is known. */
 export interface RouteSegment {
 	kind: 'road' | 'foot' | 'straight'
