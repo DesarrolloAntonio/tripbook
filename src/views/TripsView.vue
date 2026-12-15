@@ -4,7 +4,7 @@
 -->
 
 <script setup lang="ts">
-import type { TripsMapEntry } from '../api/types.ts'
+import type { TripsMapEntry, TripsStats } from '../api/types.ts'
 import type { TripFilter } from '../models/tripsFilter.ts'
 
 import { computed, onMounted, ref } from 'vue'
@@ -14,13 +14,15 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import TripIcon from 'vue-material-design-icons/BagSuitcaseOutline.vue'
+import StatsIcon from 'vue-material-design-icons/ChartBar.vue'
 import MapIcon from 'vue-material-design-icons/MapOutline.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import GridIcon from 'vue-material-design-icons/ViewGridOutline.vue'
 import NewTripDialog from '../components/NewTripDialog.vue'
 import TripCard from '../components/TripCard.vue'
 import TripsOverviewMap from '../components/TripsOverviewMap.vue'
-import { getTripsMap } from '../api/trips.ts'
+import TripsStatsPanel from '../components/TripsStatsPanel.vue'
+import { getTripsMap, getTripsStats } from '../api/trips.ts'
 import { n, t } from '../l10n.ts'
 import { countByTripFilter, filterTrips, sortTripsForDisplay } from '../models/tripsFilter.ts'
 import { ICON_SIZE } from '../models/ui.ts'
@@ -34,13 +36,25 @@ const router = useRouter()
 const trips = useTripsStore()
 const { mapStyleUrl } = useSettingsStore().config
 
+type TripsViewMode = 'grid' | 'map' | 'stats'
+
+function initialViewMode(queryView: unknown): TripsViewMode {
+	if (queryView === 'map' || queryView === 'stats') {
+		return queryView
+	}
+	return 'grid'
+}
+
 const activeFilter = ref<TripFilter>('all')
 const search = ref('')
 const creating = ref(false)
-const viewMode = ref<'grid' | 'map'>(route.query.view === 'map' ? 'map' : 'grid')
+const viewMode = ref<TripsViewMode>(initialViewMode(route.query.view))
 const mapEntries = ref<TripsMapEntry[]>([])
 const mapLoaded = ref(false)
 const loadingMap = ref(false)
+const tripStats = ref<TripsStats | null>(null)
+const statsLoaded = ref(false)
+const loadingStats = ref(false)
 
 const orderedTrips = computed(() => sortTripsForDisplay(trips.items))
 const counts = computed(() => countByTripFilter(orderedTrips.value))
@@ -66,6 +80,8 @@ onMounted(async () => {
 		await trips.load()
 		if (viewMode.value === 'map') {
 			await loadOverviewMap()
+		} else if (viewMode.value === 'stats') {
+			await Promise.all([loadStats(), loadOverviewMap()])
 		}
 	} catch (error) {
 		reportError(t('tripbook', 'Could not load the trips'), error)
@@ -92,17 +108,34 @@ async function loadOverviewMap(): Promise<void> {
 	}
 }
 
-async function setViewMode(mode: 'grid' | 'map'): Promise<void> {
+async function loadStats(): Promise<void> {
+	if (statsLoaded.value || loadingStats.value) {
+		return
+	}
+	loadingStats.value = true
+	try {
+		tripStats.value = await getTripsStats()
+		statsLoaded.value = true
+	} catch (error) {
+		reportError(t('tripbook', 'Could not load travel statistics'), error)
+	} finally {
+		loadingStats.value = false
+	}
+}
+
+async function setViewMode(mode: TripsViewMode): Promise<void> {
 	viewMode.value = mode
 	const nextQuery = { ...route.query }
-	if (mode === 'map') {
-		nextQuery.view = 'map'
-	} else {
+	if (mode === 'grid') {
 		delete nextQuery.view
+	} else {
+		nextQuery.view = mode
 	}
 	void router.replace({ query: nextQuery })
 	if (mode === 'map') {
 		await loadOverviewMap()
+	} else if (mode === 'stats') {
+		await Promise.all([loadStats(), loadOverviewMap()])
 	}
 }
 
@@ -145,6 +178,15 @@ function openTrip(tripId: string): void {
 							<MapIcon :size="ICON_SIZE" />
 							<span>{{ t('tripbook', 'Map') }}</span>
 						</button>
+						<button
+							type="button"
+							class="trips-view__mode-btn"
+							:class="{ 'trips-view__mode-btn--active': viewMode === 'stats' }"
+							:aria-pressed="viewMode === 'stats'"
+							@click="setViewMode('stats')">
+							<StatsIcon :size="ICON_SIZE" />
+							<span>{{ t('tripbook', 'Summary') }}</span>
+						</button>
 					</div>
 					<NcButton variant="primary" @click="creating = true">
 						<template #icon>
@@ -155,7 +197,7 @@ function openTrip(tripId: string): void {
 				</div>
 			</header>
 
-			<div v-if="trips.items.length > 0" class="trips-view__controls">
+			<div v-if="trips.items.length > 0 && viewMode !== 'stats'" class="trips-view__controls">
 				<div class="trips-view__filters" role="group" :aria-label="t('tripbook', 'Filter trips')">
 					<button
 						v-for="pill in filterPills"
@@ -212,6 +254,16 @@ function openTrip(tripId: string): void {
 					</NcButton>
 				</template>
 			</NcEmptyContent>
+
+			<TripsStatsPanel
+				v-else-if="viewMode === 'stats' && trips.items.length > 0"
+				:stats="tripStats"
+				:trips="orderedTrips"
+				:mapEntries="mapEntries"
+				:loading="loadingStats"
+				:loadingMap="loadingMap"
+				:styleUrl="mapStyleUrl"
+				@openTrip="openTrip" />
 
 			<TripsOverviewMap
 				v-else-if="viewMode === 'map' && visibleTrips.length > 0"

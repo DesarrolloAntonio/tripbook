@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Travel summary view (**Trips > Summary**, `/trips?view=stats`) powered by `GET /api/v1/trips/stats`:
+  all-time and per-year filtering, KPI totals (trips, days travelled, distance using cached road
+  routes or great-circle fallback, stops, photos, visited places), interactive year and month
+  activity bar charts, travel highlights (longest trip, furthest route, most photographed, busiest
+  month), top trips list, and a period-filtered overview map
+
 ## [0.7.0] - 2026-12-14
 
 ### Added

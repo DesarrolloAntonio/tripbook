@@ -1839,6 +1839,89 @@
                     }
                 }
             },
+            "TripStatItem": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "name",
+                    "startDate",
+                    "endDate",
+                    "year",
+                    "month",
+                    "days",
+                    "distanceM",
+                    "stops",
+                    "photos",
+                    "planned",
+                    "shared",
+                    "coverPhotoId",
+                    "firstPhotoId",
+                    "linkedPlaceIds"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "startDate": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "endDate": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "year": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "month": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "days": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "distanceM": {
+                        "type": "integer",
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "stops": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "photos": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "planned": {
+                        "type": "boolean"
+                    },
+                    "shared": {
+                        "type": "boolean"
+                    },
+                    "coverPhotoId": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "firstPhotoId": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "linkedPlaceIds": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
             "TripsMapEntry": {
                 "type": "object",
                 "required": [
@@ -1876,6 +1959,25 @@
                     "name": {
                         "type": "string",
                         "nullable": true
+                    }
+                }
+            },
+            "TripsStats": {
+                "type": "object",
+                "required": [
+                    "trips",
+                    "visitedPlacesTotal"
+                ],
+                "properties": {
+                    "trips": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TripStatItem"
+                        }
+                    },
+                    "visitedPlacesTotal": {
+                        "type": "integer",
+                        "format": "int64"
                     }
                 }
             }
@@ -10133,6 +10235,96 @@
                                                     "items": {
                                                         "$ref": "#/components/schemas/TripsMapEntry"
                                                     }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/tripbook/api/v1/trips/stats": {
+            "get": {
+                "operationId": "trip-stats",
+                "summary": "Travel statistics across all live trips of the user",
+                "description": "Per-trip duration, route distance (cached road distance or great-circle fallback), stops, visible photos, linked places, and total visited places in the user's library.",
+                "tags": [
+                    "trip"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Travel statistics",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/TripsStats"
                                                 }
                                             }
                                         }
