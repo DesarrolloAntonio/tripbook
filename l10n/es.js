@@ -411,7 +411,7 @@ OC.L10N.register(
     "Could not delete the stop" : "No se pudo borrar la parada",
     "Add stop" : "Añadir parada",
     "Delete stop" : "Borrar parada",
-    "Without photos (build from places)" : "Sin fotos (crear desde lugares)",
+    "Empty itinerary (add stops and places next)" : "Itinerario vacío (añade paradas y lugares después)",
     "Choose a place (optional)" : "Elige un lugar (opcional)",
     "Date (optional)" : "Fecha (opcional)",
     "No stops or photos yet" : "Aún no hay paradas ni fotos",
@@ -553,7 +553,7 @@ OC.L10N.register(
     "Distance travelled" : "Distancia recorrida",
     "Stops" : "Paradas",
     "Visited places" : "Lugares visitados",
-    "in your library" : "en tu biblioteca",
+    "{count} visited in library" : "{count} visitados en tu biblioteca",
     "linked to trips" : "enlazados a viajes",
     "{count} with photos" : "{count} con fotos",
     "{count} planned" : "{count} planificados",
@@ -570,6 +570,12 @@ OC.L10N.register(
     "Top trips" : "Viajes destacados",
     "Where you have been" : "Dónde has estado",
     "Travels in {year}" : "Viajes en {year}",
-    "Estimated straight-line distance while the route is calculated" : "Distancia estimada en línea recta mientras se calcula la ruta"
+    "Estimated straight-line distance while the route is calculated" : "Distancia estimada en línea recta mientras se calcula la ruta",
+    "Your travel library" : "Tu biblioteca de viajes",
+    "{count} to visit" : "{count} pendientes",
+    "{duration} later" : "{duration} después",
+    "Distance" : "Distancia",
+    "Days" : "Días",
+    "Sort top trips" : "Ordenar viajes destacados"
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

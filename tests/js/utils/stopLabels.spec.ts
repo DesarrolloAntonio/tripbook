@@ -28,17 +28,17 @@ describe('day labels', () => {
 
 describe('legText', () => {
 	it('tells how long and how far the way was', () => {
-		expect(legText({ seconds: 2400, distanceM: 12_300 })).toBe('40 min · 12 km')
+		expect(legText({ seconds: 2400, distanceM: 12_300 })).toBe('40 min later · 12 km')
 	})
 
 	it('tells only what is known', () => {
 		expect(legText({ seconds: null, distanceM: 12_300 })).toBe('12 km')
-		expect(legText({ seconds: 5400, distanceM: null })).toBe('1 h 30 min')
+		expect(legText({ seconds: 5400, distanceM: null })).toBe('1 h 30 min later')
 	})
 
 	it('leaves out what is too short to tell', () => {
 		expect(legText({ seconds: 59, distanceM: 499 })).toBeNull()
-		expect(legText({ seconds: 60, distanceM: 500 })).toBe('1 min · 1 km')
+		expect(legText({ seconds: 60, distanceM: 500 })).toBe('1 min later · 1 km')
 	})
 
 	it('formats estimated driving and walking legs with their mode', () => {

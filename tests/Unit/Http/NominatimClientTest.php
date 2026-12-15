@@ -98,6 +98,10 @@ final class NominatimClientTest extends TestCase {
 		yield 'the county when nothing smaller is known' => [['category' => 'highway', 'address' => ['county' => 'Skaftárhreppur', 'country' => 'Ísland']], 'Skaftárhreppur'];
 		yield 'nothing with a name' => [['category' => 'highway', 'address' => ['country' => 'Ísland']], ''];
 		yield 'the open sea' => [['error' => 'Unable to geocode'], ''];
+		yield 'a landmark in the address' => [['category' => 'building', 'name' => '', 'address' => ['tourism' => 'Real Alcázar', 'city' => 'Sevilla']], 'Real Alcázar'];
+		yield 'a neighbourhood disambiguates a city' => [['category' => 'highway', 'name' => 'Calle Mateos Gago', 'address' => ['neighbourhood' => 'Santa Cruz', 'city' => 'Sevilla']], 'Santa Cruz, Sevilla'];
+		yield 'a hamlet comes before its municipality' => [['category' => 'highway', 'name' => 'ZA-104', 'address' => ['hamlet' => 'Ribadelago', 'municipality' => 'Galende']], 'Ribadelago'];
+		yield 'a waterway has its own name' => [['category' => 'waterway', 'name' => 'Río Sil', 'address' => ['municipality' => 'Sober']], 'Río Sil'];
 	}
 
 	/** @param array<string, mixed> $place */

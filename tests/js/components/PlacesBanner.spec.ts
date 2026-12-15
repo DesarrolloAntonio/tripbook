@@ -104,4 +104,21 @@ describe('PlacesBanner', () => {
 
 		expect(wrapper.find('.places-banner__dots').exists()).toBe(false)
 	})
+
+	it('shows planned count when some places are already visited and switches heading when all are visited', () => {
+		const router = createRouter({ history: createMemoryHistory(), routes })
+		const partial = mount(PlacesBanner, {
+			props: { places: PLACES, placeCount: 12, plannedCount: 4, collectionCount: 3 },
+			global: { plugins: [router] },
+		})
+		expect(partial.text()).toContain('Your next adventures')
+		expect(partial.text()).toContain('4 to visit · 12 places in 3 collections')
+
+		const allVisited = mount(PlacesBanner, {
+			props: { places: PLACES, placeCount: 12, plannedCount: 0, collectionCount: 3 },
+			global: { plugins: [router] },
+		})
+		expect(allVisited.text()).toContain('Your travel library')
+		expect(allVisited.text()).toContain('12 places in 3 collections')
+	})
 })

@@ -22,6 +22,8 @@ const props = defineProps<{
 	places: BannerPlace[]
 	placeCount: number
 	collectionCount: number
+	/** Planned (not yet visited) places count; when 0, the heading switches from "Your next adventures" to "Your travel library". */
+	plannedCount?: number
 }>()
 
 const { placeLocation } = usePlaceNavigation()
@@ -29,10 +31,19 @@ const { index, rotating, show, hold, release } = useSlideshow(computed(() => pro
 
 const previewSize = coverPreviewSize(BANNER_PREVIEW_WIDTH)
 const current = computed(() => props.places[index.value] ?? props.places[0])
-const summary = computed(() => t('tripbook', '{places} in {collections}', {
-	places: n('tripbook', '%n place', '%n places', props.placeCount),
-	collections: n('tripbook', '%n collection', '%n collections', props.collectionCount),
-}))
+const heading = computed(() => props.plannedCount === 0
+	? t('tripbook', 'Your travel library')
+	: t('tripbook', 'Your next adventures'))
+const summary = computed(() => {
+	const base = t('tripbook', '{places} in {collections}', {
+		places: n('tripbook', '%n place', '%n places', props.placeCount),
+		collections: n('tripbook', '%n collection', '%n collections', props.collectionCount),
+	})
+	if (props.plannedCount !== undefined && props.plannedCount > 0 && props.plannedCount < props.placeCount) {
+		return `${t('tripbook', '{count} to visit', { count: props.plannedCount })} · ${base}`
+	}
+	return base
+})
 
 // Only the covers shown so far and the next one are loaded, not every slide up front.
 const loaded = ref(new Set<string>())
@@ -52,7 +63,7 @@ function imageUrl(place: BannerPlace): string {
 <template>
 	<section
 		class="places-banner"
-		:aria-label="t('tripbook', 'Your next adventures')"
+		:aria-label="heading"
 		aria-roledescription="carousel"
 		@mouseenter="hold"
 		@mouseleave="release"
@@ -73,7 +84,7 @@ function imageUrl(place: BannerPlace): string {
 				<div class="places-banner__text">
 					<div>
 						<h2 class="places-banner__title">
-							{{ t('tripbook', 'Your next adventures') }}
+							{{ heading }}
 						</h2>
 						<p class="places-banner__summary">
 							{{ summary }}
