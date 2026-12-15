@@ -121,9 +121,10 @@ final class PhotoFiles {
 	 * @throws QuotaExceeded
 	 */
 	private static function assertFits(Folder $folder, int|float $growth): void {
+		/** @var int|float|false $free */
 		$free = $folder->getFreeSpace();
-		// Negative: unlimited or not known (FileInfo::SPACE_*).
-		if ($free >= 0 && $growth > $free) {
+		// Negative or false: unlimited or not known (FileInfo::SPACE_*).
+		if ($free !== false && $free >= 0 && $growth > $free) {
 			throw new QuotaExceeded('Needs ' . $growth . ' bytes, ' . $free . ' are free');
 		}
 	}

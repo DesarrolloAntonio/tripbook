@@ -140,6 +140,16 @@ $dot-size: 8px;
 	border-radius: var(--border-radius-container-large);
 	overflow: hidden;
 
+	// Above the fading covers: composited opacity images otherwise paint over the shade and text
+	// during crossfades. Grid items honor z-index unpositioned.
+	:deep(.cover-overlay__shade) {
+		z-index: 1;
+	}
+
+	:deep(.cover-overlay__bottom) {
+		z-index: 2;
+	}
+
 	&__slides {
 		display: grid;
 		height: $banner-height;
