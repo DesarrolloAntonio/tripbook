@@ -8,8 +8,20 @@ import type { ControlPosition, Map as MapLibreMap, MapOptions } from 'maplibre-g
 import type { Ref } from 'vue'
 
 import { onScopeDispose, ref, shallowRef, watch } from 'vue'
+import { t } from '../l10n.ts'
 import { logger } from '../logger.ts'
 import { ignoreMissingStyleImages, loadMapLibre } from '../utils/loadMapLibre.ts'
+
+function mapLocale(): Record<string, string> {
+	return {
+		'ScrollZoomBlocker.CtrlMessage': t('tripbook', 'Use ctrl + scroll to zoom the map'),
+		'ScrollZoomBlocker.CmdMessage': t('tripbook', 'Use ⌘ + scroll to zoom the map'),
+		'TouchPanBlocker.Message': t('tripbook', 'Use two fingers to move the map'),
+		'NavigationControl.ZoomIn': t('tripbook', 'Zoom in'),
+		'NavigationControl.ZoomOut': t('tripbook', 'Zoom out'),
+		'NavigationControl.ResetBearing': t('tripbook', 'Reset bearing to north'),
+	}
+}
 
 export interface UseMapLibreMapOptions {
 	container: Ref<HTMLElement | null>
@@ -47,6 +59,7 @@ export function useMapLibreMap(options: UseMapLibreMapOptions) {
 		}
 		const instance = new maplibre.Map({
 			container: element,
+			locale: mapLocale(),
 			...options.createOptions(element),
 		})
 		map.value = instance

@@ -61,7 +61,7 @@ function start(): void {
 				:label="t('tripbook', 'Fill in from the web')"
 				:helperText="t('tripbook', 'Type the name of a place; blank fields are filled in.')"
 				@keydown.enter.prevent="start" />
-			<NcButton :disabled="!canStart" @click="start">
+			<NcButton class="autofill-panel__submit" :disabled="!canStart" @click="start">
 				{{ t('tripbook', 'Fill in') }}
 			</NcButton>
 		</div>
@@ -95,6 +95,10 @@ function start(): void {
 		display: flex;
 		align-items: flex-start;
 		gap: calc(var(--default-grid-baseline) * 2);
+	}
+
+	&__submit {
+		flex-shrink: 0;
 	}
 
 	&__keep-waiting {

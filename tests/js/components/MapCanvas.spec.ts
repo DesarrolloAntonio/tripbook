@@ -338,7 +338,7 @@ describe('MapCanvas', () => {
 	it('fits the places with padding when there is no position', async () => {
 		await mountCanvas()
 
-		expect(currentMap().fitBounds).toHaveBeenCalledWith([-3, 40, -3, 40], expect.objectContaining({ padding: 40 }))
+		expect(currentMap().fitBounds).toHaveBeenCalledWith([-3, 40, -3, 40], expect.objectContaining({ padding: 64 }))
 	})
 
 	it('fits the places that arrive after the style loaded, once', async () => {

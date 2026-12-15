@@ -4,7 +4,7 @@
 -->
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, useId } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, useId } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcModal from '@nextcloud/vue/components/NcModal'
@@ -42,8 +42,21 @@ const submitLabel = computed(() => {
 })
 const duplicateNames = computed(() => duplicates.value.map((place) => place.name).join(', '))
 
+function onKeydown(event: KeyboardEvent): void {
+	if (event.key !== 'Escape' || conflict.value !== null || unsaved.asking) {
+		return
+	}
+	event.preventDefault()
+	form.close()
+}
+
 onMounted(async () => {
+	window.addEventListener('keydown', onKeydown)
 	await Promise.all([form.load(), tags.reload()])
+})
+
+onBeforeUnmount(() => {
+	window.removeEventListener('keydown', onKeydown)
 })
 </script>
 

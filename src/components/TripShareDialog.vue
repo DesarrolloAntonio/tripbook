@@ -4,7 +4,9 @@
 -->
 
 <script setup lang="ts">
-import type { TripShare, TripShareOptions } from '../api/types.ts'
+import type { TripPhoto, TripShare, TripShareOptions } from '../api/types.ts'
+import type { TripStop } from '../models/tripStops.ts'
+import type { LatLon } from '../utils/geo.ts'
 
 import { showInfo, showSuccess } from '@nextcloud/dialogs'
 import { computed, onMounted, reactive, ref } from 'vue'
@@ -12,22 +14,30 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
+import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import CopyIcon from 'vue-material-design-icons/ContentCopy.vue'
 import OpenIcon from 'vue-material-design-icons/OpenInNew.vue'
 import RefreshIcon from 'vue-material-design-icons/Refresh.vue'
 import RevokeIcon from 'vue-material-design-icons/TrashCanOutline.vue'
 import { createTripShare, deleteTripShare, getTripShare, updateTripShare } from '../api/trips.ts'
 import { useEscapeToClose } from '../composables/useEscapeToClose.ts'
-import { t } from '../l10n.ts'
+import { n, t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { reportError } from '../reportError.ts'
 import { copyToClipboard, isApplePlatform } from '../utils/copyText.ts'
+import { distanceInMeters } from '../utils/geo.ts'
 
 const open = defineModel<boolean>('open', { required: true })
 
 const props = defineProps<{
 	tripId: string
+	home?: LatLon | null
+	homeSet?: boolean
+	stops?: TripStop[]
+	photos?: TripPhoto[]
 }>()
+
+const HOME_PRIVACY_RADIUS_METERS = 1000
 
 useEscapeToClose(open)
 
@@ -55,6 +65,60 @@ const toggleLabels = computed<Array<{ key: ToggleKey, label: string }>>(() => [
 ])
 
 const buttons = computed(() => [{ label: t('tripbook', 'Close') }])
+
+const homePrivacy = computed<{ type: 'info' | 'warning', text: string } | null>(() => {
+	if (props.homeSet === undefined) {
+		return null
+	}
+	if (!props.homeSet) {
+		return {
+			type: 'warning',
+			text: t('tripbook', 'No home location is set in Settings. Locations near your home will not be hidden from public links.'),
+		}
+	}
+	const home = props.home ?? null
+	if (home === null) {
+		return {
+			type: 'info',
+			text: t('tripbook', 'Home privacy (1 km radius): stops and photos within 1 km of your configured home are excluded automatically.'),
+		}
+	}
+	const stopPositions = new Map<string, LatLon>()
+	let hiddenStops = 0
+	for (const stop of props.stops ?? []) {
+		if (stop.position !== null) {
+			stopPositions.set(stop.stop.id, stop.position)
+			if (distanceInMeters(home, stop.position) <= HOME_PRIVACY_RADIUS_METERS) {
+				hiddenStops++
+			}
+		}
+	}
+	let hiddenPhotos = 0
+	for (const photo of props.photos ?? []) {
+		if (photo.hidden) {
+			continue
+		}
+		const point: LatLon | null = photo.latitude !== null && photo.longitude !== null
+			? { lat: photo.latitude, lon: photo.longitude }
+			: (photo.stopId === null ? null : (stopPositions.get(photo.stopId) ?? null))
+		if (point !== null && distanceInMeters(home, point) <= HOME_PRIVACY_RADIUS_METERS) {
+			hiddenPhotos++
+		}
+	}
+	if (hiddenStops === 0 && hiddenPhotos === 0) {
+		return {
+			type: 'info',
+			text: t('tripbook', 'Home privacy (1 km radius): no stops or photos in this trip fall within 1 km of your configured home.'),
+		}
+	}
+	return {
+		type: 'info',
+		text: t('tripbook', 'Home privacy (1 km radius): {stops} and {photos} near your home will be excluded from this link.', {
+			stops: n('tripbook', '%n stop', '%n stops', hiddenStops),
+			photos: n('tripbook', '%n photo', '%n photos', hiddenPhotos),
+		}),
+	}
+})
 
 onMounted(async () => {
 	try {
@@ -164,6 +228,9 @@ async function copyLink(): Promise<void> {
 				<p class="trip-share__hint">
 					{{ t('tripbook', 'Anyone with the link can view a read-only copy of this trip. Hidden photos and locations near your home are never shared.') }}
 				</p>
+				<NcNoteCard v-if="homePrivacy !== null" :type="homePrivacy.type">
+					{{ homePrivacy.text }}
+				</NcNoteCard>
 				<div v-if="share" class="trip-share__url-row">
 					<input
 						ref="urlInput"

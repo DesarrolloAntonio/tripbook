@@ -121,4 +121,18 @@ describe('PlacesBanner', () => {
 		expect(allVisited.text()).toContain('Your travel library')
 		expect(allVisited.text()).toContain('12 places in 3 collections')
 	})
+
+	it('pauses and resumes automatic rotation from the pause button', async () => {
+		const wrapper = mountBanner()
+
+		const pauseBtn = wrapper.get('button[aria-label="Pause slideshow"]')
+		await pauseBtn.trigger('click')
+		await vi.advanceTimersByTimeAsync(SLIDE_INTERVAL_MS * 2)
+		expect(creditOf(wrapper)).toBe('Hallstatt')
+
+		const resumeBtn = wrapper.get('button[aria-label="Resume slideshow"]')
+		await resumeBtn.trigger('click')
+		await vi.advanceTimersByTimeAsync(SLIDE_INTERVAL_MS)
+		expect(creditOf(wrapper)).toBe('Lake Bled')
+	})
 })

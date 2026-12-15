@@ -7,7 +7,7 @@
 import type { PlaceFilter } from '../api/places.ts'
 
 import { computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import ActiveFilterChips from '../components/ActiveFilterChips.vue'
@@ -24,6 +24,7 @@ import { MAX_MAP_PLACES, usePlacesStore } from '../stores/places.ts'
 import { useSettingsStore } from '../stores/settings.ts'
 import { hasCoordinates } from '../utils/placeGeoJson.ts'
 
+const route = useRoute()
 const router = useRouter()
 const places = usePlacesStore()
 const settings = useSettingsStore()
@@ -32,6 +33,7 @@ const { initial, requested, remember, withPosition } = useMapPosition()
 useRoutePlaceQuery('map')
 
 const home = computed(() => settings.settings?.home ?? undefined)
+const selectedPlaceId = computed(() => typeof route.params.id === 'string' ? route.params.id : null)
 const nothingToShow = computed(() => places.isMapLoadedFor(filter.value) && !places.mapItems.some(hasCoordinates))
 
 onMounted(async () => {
@@ -77,6 +79,7 @@ function openPlace(id: string): Promise<unknown> {
 				:styleUrl="settings.config.mapStyleUrl"
 				:initialPosition="initial"
 				:lookAt="requested"
+				:selectedId="selectedPlaceId"
 				@select="openPlace"
 				@move="remember" />
 		</div>

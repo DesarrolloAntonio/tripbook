@@ -8,6 +8,8 @@ import type { PlaceSummary } from '../api/types.ts'
 import type { WithCover } from '../utils/bannerPlace.ts'
 
 import { computed, ref, watchEffect } from 'vue'
+import PauseIcon from 'vue-material-design-icons/Pause.vue'
+import PlayIcon from 'vue-material-design-icons/Play.vue'
 import CoverOverlay from './CoverOverlay.vue'
 import { photoPreviewUrl } from '../api/photos.ts'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
@@ -27,7 +29,7 @@ const props = defineProps<{
 }>()
 
 const { placeLocation } = usePlaceNavigation()
-const { index, rotating, show, hold, release } = useSlideshow(computed(() => props.places.length))
+const { index, paused, rotating, show, togglePause, hold, release } = useSlideshow(computed(() => props.places.length))
 
 const previewSize = coverPreviewSize(BANNER_PREVIEW_WIDTH)
 const current = computed(() => props.places[index.value] ?? props.places[0])
@@ -95,15 +97,26 @@ function imageUrl(place: BannerPlace): string {
 						<RouterLink class="places-banner__credit" :to="placeLocation(current.id)" :aria-live="rotating ? 'off' : 'polite'">
 							{{ current.name }}
 						</RouterLink>
-						<div v-if="places.length > 1" class="places-banner__dots">
+						<div v-if="places.length > 1" class="places-banner__controls">
 							<button
-								v-for="(place, slide) in places"
-								:key="place.id"
 								type="button"
-								class="places-banner__dot"
-								:aria-label="t('tripbook', 'Show {name}', { name: place.name })"
-								:aria-current="slide === index"
-								@click="show(slide)" />
+								class="places-banner__pause"
+								:aria-label="paused ? t('tripbook', 'Resume slideshow') : t('tripbook', 'Pause slideshow')"
+								:aria-pressed="paused"
+								@click="togglePause">
+								<PlayIcon v-if="paused" :size="16" />
+								<PauseIcon v-else :size="16" />
+							</button>
+							<div class="places-banner__dots">
+								<button
+									v-for="(place, slide) in places"
+									:key="place.id"
+									type="button"
+									class="places-banner__dot"
+									:aria-label="t('tripbook', 'Show {name}', { name: place.name })"
+									:aria-current="slide === index"
+									@click="show(slide)" />
+							</div>
 						</div>
 					</div>
 				</div>
@@ -193,6 +206,34 @@ $dot-size: 8px;
 		&:focus-visible {
 			opacity: 1;
 			text-decoration: underline;
+		}
+	}
+
+	&__controls {
+		display: flex;
+		align-items: center;
+		gap: var(--default-grid-baseline);
+	}
+
+	&__pause {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: calc(var(--default-grid-baseline) * 6);
+		height: calc(var(--default-grid-baseline) * 6);
+		min-height: 0;
+		margin: 0;
+		padding: 0;
+		border: none;
+		border-radius: 50%;
+		background: none;
+		color: $dot-color;
+		opacity: 0.75;
+		cursor: pointer;
+
+		&:hover,
+		&:focus-visible {
+			opacity: 1;
 		}
 	}
 

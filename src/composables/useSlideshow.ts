@@ -20,6 +20,7 @@ const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
 export function useSlideshow(count: Ref<number>, intervalMs = SLIDE_INTERVAL_MS) {
 	const index = ref(0)
 	const held = ref(false)
+	const paused = ref(false)
 	const timed = ref(false)
 	let timer: ReturnType<typeof setInterval> | undefined
 
@@ -28,7 +29,7 @@ export function useSlideshow(count: Ref<number>, intervalMs = SLIDE_INTERVAL_MS)
 	}
 
 	function advance(): void {
-		if (!held.value && !document.hidden) {
+		if (!held.value && !paused.value && !document.hidden) {
 			show(index.value + 1)
 		}
 	}
@@ -46,9 +47,11 @@ export function useSlideshow(count: Ref<number>, intervalMs = SLIDE_INTERVAL_MS)
 
 	return {
 		index,
+		paused,
 		/** The slides change by themselves right now, not at the user's hand. */
-		rotating: computed(() => timed.value && !held.value),
+		rotating: computed(() => timed.value && !held.value && !paused.value),
 		show,
+		togglePause: () => { paused.value = !paused.value },
 		hold: () => { held.value = true },
 		release: () => { held.value = false },
 	}
