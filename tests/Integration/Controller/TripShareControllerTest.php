@@ -64,9 +64,10 @@ final class TripShareControllerTest extends OcsHttpTestCase {
 		$this->assertTrue($created['data']['showPhotos']);
 		$this->assertStringContainsString('/s/' . $token, (string)$created['data']['url']);
 
-		// Public page works unauthenticated, hides notes by default, omits the home-near stop/photo, and emits Open Graph metadata.
+		// Public page works unauthenticated, hides notes by default, omits the home-near stop/photo, sets Referrer-Policy, and emits Open Graph metadata.
 		$page = $this->anonymous('/apps/tripbook/s/' . $token, ['Accept: text/html']);
 		$this->assertSame(200, $page['status']);
+		$this->assertSame('no-referrer', $page['headers']['referrer-policy'] ?? null);
 		$this->assertStringContainsString('tripbook-public', $page['body']);
 		$this->assertStringContainsString('og:title', $page['body']);
 		$this->assertStringContainsString('Iceland', $page['body']);

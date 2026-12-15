@@ -48,17 +48,18 @@ A place link pasted in Talk or Text shows as a card:
   optionally written up by the instance's AI through Nextcloud's text
   generation. Suggested photos are imported by the server with their credit.
 - **Trips from your photos (or planned day by day)**: pick a Photos album, a folder
-  of Files, or start an itinerary with optional start and end dates to get the page
+  of Files, an **Immich album or date range** (zero-copy — without duplicating files into
+  Nextcloud Files), or start an itinerary with optional start and end dates to get the page
   of the trip: planned days appear ready for stops and notes, and you can add stops
   from your saved places, by searching a location or by picking a point on the map,
-  reorder stops within a day, edit dates and locations, and see the road route with
-  estimated driving time and distance between stops. When your trip has photos (or
-  when you add photos later from an album or folder), they appear day by day with a
+  reorder stops within a day, edit dates and locations, and see the road and walking routes with
+  estimated travel time and distance between stops. When your trip has photos (or
+  when you add photos later from an album, folder or Immich), they appear day by day with a
   day filter above the map, grouped into stops (named after what is there, and yours
   to rename, merge, split, add and delete), with figures (days, distance, stops,
   photos). Write Markdown notes for the trip, each day and each stop, choose the
-  cover photo, hide unwanted photos without touching Files, and pull newly added
-  files from the same source. A stop near one of your places asks whether you were
+  cover photo, hide unwanted photos without touching Files or Immich, and pull newly added
+  photos from the same source. A stop near one of your places asks whether you were
   there — saying yes links the stop and marks the place visited, and a place lists
   the trips it was visited in — or you can save any stop as a new place with its
   photo. Browse all your trips in the Trips overview gallery (`/trips`) with cover
@@ -103,11 +104,34 @@ Admin settings (app config, e.g. `occ config:app:set tripbook osrm_url --value=.
 | `autofill_enabled` | `true` | Let users fill in a new place from its name. |
 | `autofill_ai_enabled` | `true` | Let the autofill draft descriptions with the server's text generation provider, when one is installed. |
 | `wikipedia_fallback_lang` | `en` | Wikipedia language used when the user's language has no article. |
+| `immich_url` | empty | Base URL of the Immich server used by Nextcloud for server-to-server requests (e.g. `http://192.168.1.50:2283` or `https://photos.example.com`; an optional `/api` suffix is stripped automatically). Local network addresses are allowed. Leave empty to disable Immich integration. |
+| `immich_public_url` | empty | Optional browser-facing Immich URL used only for the **Open in Immich** link in the photo lightbox (e.g. `https://photos.example.com`). Leave empty to hide the external link and avoid exposing internal LAN addresses to browsers. |
 
 All of them except `tombstone_days` are also in the **Tripbook** section of the
 administration settings (**Administration settings > Tripbook**). The page's content security policy lets the browser
 connect to the style host and `map_extra_domains` (and load images and fonts from
 them), and load Wikimedia Commons images; nothing else.
+
+### Immich integration (zero-copy)
+
+Tripbook can import trip photos directly from a self-hosted [Immich](https://immich.app/)
+instance (v1.106+, v2.x and v3.x) **without copying image files into Nextcloud Files**:
+
+1. **Administrator setup** (**Administration settings > Tripbook**): set **Immich server URL**
+   (`immich_url`) to the address reachable from the Nextcloud server (a LAN IP or Docker hostname
+   such as `http://192.168.1.50:2283` works out of the box). Optionally set **Immich public URL**
+   (`immich_public_url`) if you want an **Open in Immich** button in the photo lightbox pointing to
+   the browser-accessible address.
+2. **User setup** (**Tripbook > Settings > Immich**): each user creates a personal API key in
+   Immich with read-only permissions (`album.read`, `asset.read`, `asset.view`) and saves it in
+   Tripbook. The key is validated before saving, stored encrypted at rest with Nextcloud's instance
+   secret (`ICrypto`), and never sent back to the browser. Connected accounts display the detected
+   Immich server version and warn if it is older than `1.106`.
+3. **Zero-copy imports & previews**: importing an **Immich album** or **Immich date range** stores
+   only the Immich asset ID, capture timestamp and GPS coordinates in Tripbook's database.
+   Thumbnails and lightbox previews are fetched server-side from Immich and cached in Nextcloud's
+   `IAppData` (pruned after 30 days by the daily cleanup job), so both private trips and public
+   shared links display photos without exposing Immich credentials or internal LAN URLs to visitors.
 
 ### HEIC photos
 
@@ -163,6 +187,11 @@ The server sends data to these external services:
   details (website, coordinates, types, Commons names) and the geocoding result.
   Where that data goes depends on the provider the admin chose (a local model,
   or a hosted service such as OpenAI). No user data beyond the search is sent.
+- **Immich** (only when `immich_url` is configured by the admin and the user has
+  connected a personal API key) receives authenticated read-only requests from the
+  Nextcloud server to list albums, query asset metadata/EXIF and download thumbnails.
+  HTTP redirects are disabled so API keys are never forwarded to another host, and
+  browsers never talk to `immich_url` directly.
 
 The user's browser contacts two kinds of hosts directly, which the page's
 content security policy allows and nothing else: the **map style host**
@@ -178,7 +207,7 @@ log what they receive. The defaults are the public OpenStreetMap community
 instances, which have their own usage policies and are not meant for heavy
 use. Both URLs are admin-configurable, and **self-hosting OSRM and Nominatim is
 recommended** for privacy (and required for large instances); local network
-addresses are allowed for these two settings (never for Wikimedia). The server
+addresses are allowed for admin-configured services (OSRM, Nominatim and Immich; never for Wikimedia). The server
 logs failed requests without the URL, so coordinates and search texts do not end
 up in the Nextcloud log. Autofill drafts are kept for a day (to answer the same
 search again) and then deleted; `autofill_enabled` turns the whole feature off.

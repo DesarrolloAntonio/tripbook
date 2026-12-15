@@ -37,6 +37,25 @@ abstract class OcsHttpTestCase extends TestCase {
 	protected string $password;
 
 	public static function setUpBeforeClass(): void {
+		self::startServer();
+		$suffix = bin2hex(random_bytes(6));
+		self::$staticUserId = 'rest-http-' . $suffix;
+		self::$staticOtherUserId = 'rest-http-other-' . $suffix;
+		self::$staticPassword = 'Pw-' . bin2hex(random_bytes(16));
+		$users = Server::get(IUserManager::class);
+		$users->createUser(self::$staticUserId, self::$staticPassword);
+		$users->createUser(self::$staticOtherUserId, self::$staticPassword);
+	}
+
+	public static function tearDownAfterClass(): void {
+		$users = Server::get(IUserManager::class);
+		foreach ([self::$staticUserId, self::$staticOtherUserId] as $uid) {
+			$users->get($uid)?->delete();
+		}
+		self::stopServer();
+	}
+
+	private static function startServer(): void {
 		$root = \nextcloudRoot();
 		$socket = stream_socket_server('tcp://127.0.0.1:0');
 		if ($socket === false) {
@@ -56,13 +75,6 @@ abstract class OcsHttpTestCase extends TestCase {
 			self::fail('could not start the PHP built-in web server');
 		}
 		self::$server = $process;
-		$suffix = bin2hex(random_bytes(6));
-		self::$staticUserId = 'rest-http-' . $suffix;
-		self::$staticOtherUserId = 'rest-http-other-' . $suffix;
-		self::$staticPassword = 'Pw-' . bin2hex(random_bytes(16));
-		$users = Server::get(IUserManager::class);
-		$users->createUser(self::$staticUserId, self::$staticPassword);
-		$users->createUser(self::$staticOtherUserId, self::$staticPassword);
 		// "localhost" is the install's trusted domain.
 		self::$origin = 'http://localhost:' . $port;
 
@@ -75,19 +87,28 @@ abstract class OcsHttpTestCase extends TestCase {
 			}
 			usleep(100_000);
 		}
+		self::stopServer();
 		self::fail('the PHP built-in web server did not start');
 	}
 
-	public static function tearDownAfterClass(): void {
-		$users = Server::get(IUserManager::class);
-		foreach ([self::$staticUserId, self::$staticOtherUserId] as $uid) {
-			$users->get($uid)?->delete();
-		}
+	private static function stopServer(): void {
 		if (self::$server !== null) {
 			proc_terminate(self::$server);
 			proc_close(self::$server);
 			self::$server = null;
 		}
+	}
+
+	private static function isServerRunning(): bool {
+		if (self::$server === null) {
+			return false;
+		}
+		return proc_get_status(self::$server)['running'];
+	}
+
+	private static function restartServer(): void {
+		self::stopServer();
+		self::startServer();
 	}
 
 	protected function setUp(): void {
@@ -118,8 +139,8 @@ abstract class OcsHttpTestCase extends TestCase {
 			$headers[] = 'Content-Type: application/json';
 			$body = json_encode($body, JSON_THROW_ON_ERROR);
 		}
-		$url = self::$origin . (str_starts_with($path, '/ocs/') ? '' : self::BASE) . $path;
-		['status' => $status, 'headers' => $responseHeaders, 'body' => $raw] = $this->send($method, $url, $headers, $body, $user);
+		$targetPath = (str_starts_with($path, '/ocs/') ? '' : self::BASE) . $path;
+		['status' => $status, 'headers' => $responseHeaders, 'body' => $raw] = $this->send($method, $targetPath, $headers, $body, $user);
 		// The framework rejects parameters outside their documented range with an empty body.
 		if ($raw === '') {
 			return ['status' => $status, 'headers' => $responseHeaders, 'data' => null, 'body' => ''];
@@ -135,7 +156,7 @@ abstract class OcsHttpTestCase extends TestCase {
 	 * @return array{status: int, headers: array<string, string>, body: string}
 	 */
 	protected function binary(string $path, ?string $user = null): array {
-		return $this->send('GET', self::$origin . self::BASE . $path, ['OCS-APIRequest: true'], null, $user);
+		return $this->send('GET', self::BASE . $path, ['OCS-APIRequest: true'], null, $user);
 	}
 
 	/**
@@ -146,7 +167,7 @@ abstract class OcsHttpTestCase extends TestCase {
 	 */
 	protected function page(string $path): array {
 		// Without the web server's rewrite rules, PHP's built-in server needs index.php in the URL.
-		return $this->send('GET', self::$origin . '/index.php' . $path, ['Accept: text/html'], null, null);
+		return $this->send('GET', '/index.php' . $path, ['Accept: text/html'], null, null);
 	}
 
 	/**
@@ -157,7 +178,7 @@ abstract class OcsHttpTestCase extends TestCase {
 	 * @return array{status: int, headers: array<string, string>, body: string}
 	 */
 	protected function anonymous(string $path, array $headers = []): array {
-		return $this->send('GET', self::$origin . '/index.php' . $path, $headers, null, '');
+		return $this->send('GET', '/index.php' . $path, $headers, null, '');
 	}
 
 	/**
@@ -165,31 +186,51 @@ abstract class OcsHttpTestCase extends TestCase {
 	 * @param ?string $user null for default test user, '' for unauthenticated request
 	 * @return array{status: int, headers: array<string, string>, body: string} header names are lower case
 	 */
-	private function send(string $method, string $url, array $headers, ?string $body, ?string $user): array {
-		$curl = curl_init($url);
-		if ($body !== null) {
-			curl_setopt($curl, CURLOPT_POSTFIELDS, $body);
+	private function send(string $method, string $path, array $headers, ?string $body, ?string $user): array {
+		if (!self::isServerRunning()) {
+			self::restartServer();
 		}
-		$responseHeaders = [];
-		$options = [
-			CURLOPT_CUSTOMREQUEST => $method,
-			CURLOPT_HTTPHEADER => $headers,
-			CURLOPT_RETURNTRANSFER => true,
-			CURLOPT_TIMEOUT => 60,
-			CURLOPT_HEADERFUNCTION => static function ($curl, string $line) use (&$responseHeaders): int {
-				$parts = explode(':', $line, 2);
-				if (count($parts) === 2) {
-					$responseHeaders[strtolower(trim($parts[0]))] = trim($parts[1]);
+		for ($attempt = 0; $attempt < 2; $attempt++) {
+			$curl = curl_init(self::$origin . $path);
+			if ($body !== null) {
+				curl_setopt($curl, CURLOPT_POSTFIELDS, $body);
+			}
+			$responseHeaders = [];
+			$options = [
+				CURLOPT_CUSTOMREQUEST => $method,
+				CURLOPT_HTTPHEADER => $headers,
+				CURLOPT_RETURNTRANSFER => true,
+				CURLOPT_TIMEOUT => 60,
+				CURLOPT_HEADERFUNCTION => static function ($curl, string $line) use (&$responseHeaders): int {
+					$parts = explode(':', $line, 2);
+					if (count($parts) === 2) {
+						$responseHeaders[strtolower(trim($parts[0]))] = trim($parts[1]);
+					}
+					return strlen($line);
+				},
+			];
+			if ($user !== '') {
+				$options[CURLOPT_USERPWD] = ($user ?? $this->userId) . ':' . $this->password;
+			}
+			curl_setopt_array($curl, $options);
+			$raw = curl_exec($curl);
+			if (is_string($raw)) {
+				return ['status' => curl_getinfo($curl, CURLINFO_RESPONSE_CODE), 'headers' => $responseHeaders, 'body' => $raw];
+			}
+			$errno = curl_errno($curl);
+			$error = curl_error($curl);
+			// PHP 8.3's built-in CLI server occasionally exits mid-suite; restart it once for
+			// connection failures (request never arrived) or empty replies on safe read methods.
+			if ($attempt === 0 && !self::isServerRunning()) {
+				self::restartServer();
+				$canRetry = $errno === CURLE_COULDNT_CONNECT
+					|| ($errno === CURLE_GOT_NOTHING && in_array($method, ['GET', 'HEAD', 'OPTIONS'], true));
+				if ($canRetry) {
+					continue;
 				}
-				return strlen($line);
-			},
-		];
-		if ($user !== '') {
-			$options[CURLOPT_USERPWD] = ($user ?? $this->userId) . ':' . $this->password;
+			}
+			self::fail($error);
 		}
-		curl_setopt_array($curl, $options);
-		$raw = curl_exec($curl);
-		$this->assertIsString($raw, curl_error($curl));
-		return ['status' => curl_getinfo($curl, CURLINFO_RESPONSE_CODE), 'headers' => $responseHeaders, 'body' => $raw];
+		self::fail('unreachable');
 	}
 }
