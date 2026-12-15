@@ -49,7 +49,8 @@ import { ALL_DAYS } from '../utils/stopLabels.ts'
 const route = useRoute()
 const router = useRouter()
 const trips = useTripsStore()
-const { mapStyleUrl, heicPreviews, immichPublicUrl } = useSettingsStore().config
+const settingsStore = useSettingsStore()
+const { mapStyleUrl, heicPreviews, immichPublicUrl } = settingsStore.config
 
 const loading = ref(true)
 const notFound = ref(false)
@@ -127,6 +128,12 @@ const distanceEstimated = computed(() => activeDay.value === ALL_DAYS
 watch([activeDay, shownStops], ([day, dayStops]) => {
 	if (day !== ALL_DAYS && hasRoutablePoints(dayStops)) {
 		void trips.loadDayRoute(day)
+	}
+})
+
+watch(showShare, (isOpen) => {
+	if (isOpen && settingsStore.homeSet && settingsStore.settings === null) {
+		void settingsStore.load().catch(() => {})
 	}
 })
 
@@ -401,7 +408,11 @@ async function remove(): Promise<void> {
 			<TripShareDialog
 				v-if="showShare"
 				v-model:open="showShare"
-				:tripId="trip.id" />
+				:tripId="trip.id"
+				:home="settingsStore.settings?.home ?? null"
+				:homeSet="settingsStore.homeSet"
+				:stops="stops"
+				:photos="allTripPhotos" />
 		</div>
 	</NcAppContent>
 </template>

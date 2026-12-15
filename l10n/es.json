@@ -574,6 +574,16 @@
     "{duration} later" : "{duration} después",
     "Distance" : "Distancia",
     "Days" : "Días",
-    "Sort top trips" : "Ordenar viajes destacados"
+    "Sort top trips" : "Ordenar viajes destacados",
+    "Use ctrl + scroll to zoom the map" : "Usa Ctrl + rueda para hacer zoom en el mapa",
+    "Use ⌘ + scroll to zoom the map" : "Usa ⌘ + rueda para hacer zoom en el mapa",
+    "Use two fingers to move the map" : "Usa dos dedos para mover el mapa",
+    "Reset bearing to north" : "Restablecer orientación al norte",
+    "Pause slideshow" : "Pausar presentación",
+    "Resume slideshow" : "Reanudar presentación",
+    "No home location is set in Settings. Locations near your home will not be hidden from public links." : "No has configurado tu casa en Ajustes. Las ubicaciones cercanas a casa no se ocultarán en los enlaces públicos.",
+    "Home privacy (1 km radius): stops and photos within 1 km of your configured home are excluded automatically." : "Privacidad de casa (radio de 1 km): las paradas y fotos a menos de 1 km de tu casa configurada se excluyen automáticamente.",
+    "Home privacy (1 km radius): no stops or photos in this trip fall within 1 km of your configured home." : "Privacidad de casa (radio de 1 km): ninguna parada ni foto de este viaje está a menos de 1 km de tu casa configurada.",
+    "Home privacy (1 km radius): {stops} and {photos} near your home will be excluded from this link." : "Privacidad de casa (radio de 1 km): se excluirán {stops} y {photos} cercanas a tu casa en este enlace."
 },"pluralForm" :"nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

@@ -49,7 +49,7 @@ onMounted(() => tags.reload())
 <template>
 	<NcPopover popupRole="dialog" placement="bottom-start">
 		<template #trigger="{ attrs }">
-			<NcButton v-bind="attrs" :aria-label="buttonLabel">
+			<NcButton v-bind="attrs" class="filters-popover__trigger" :aria-label="buttonLabel">
 				<template #icon>
 					<NcIconSvgWrapper :path="mdiFilterVariant" />
 				</template>
@@ -103,7 +103,18 @@ onMounted(() => tags.reload())
 	min-width: calc(var(--default-grid-baseline) * 70);
 }
 
+.filters-popover__trigger {
+	flex-shrink: 0;
+	white-space: nowrap;
+
+	:deep(.button-vue__wrapper) {
+		flex-wrap: nowrap;
+		white-space: nowrap;
+	}
+}
+
 .filters-popover__count {
+	flex-shrink: 0;
 	margin-inline-start: calc(var(--default-grid-baseline) * 2);
 }
 </style>

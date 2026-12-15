@@ -30,8 +30,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Made the "Visited places" KPI in Travel Summary consistently count trip-linked places (with library
   total shown as context on All time), added a `Distance` / `Days` / `Photos` sort toggle to Top
   trips, and clarified the empty-itinerary option in the New trip dialog
+- Localized MapLibre gesture & navigation prompts (`Use ⌘ + scroll…`, `Use two fingers…`), added a
+  pause/resume control to the places banner slideshow, showed home-proximity privacy counts (1 km
+  radius or missing-home warning) inside the Share trip dialog, and reduced trip card cover preview
+  requests to 400×300
 
 ### Fixed
+
+- Prevented the navigation toggle from overlapping collection headings, stopped the Autofill and
+  Filters trigger buttons from truncating or wrapping, closed the New/Edit place modal on `Escape`,
+  adjusted `TripPhotoGrid` tile min-width so the `+N Show all` tile stays aligned, and padded
+  `MapCanvas` fitting & selected-place panning around the open sidebar
 
 - Discarded Immich file-upload timestamp fallbacks when EXIF `DateTimeOriginal` is missing (falling
   back to camera filename timestamps when unambiguous, otherwise leaving photos undated) and widened

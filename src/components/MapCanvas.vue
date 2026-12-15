@@ -38,6 +38,8 @@ const props = defineProps<{
 	pickable?: boolean
 	/** The chosen location, shown as a draggable marker when pickable. */
 	pin?: LatLon | null
+	/** Currently selected place ID (e.g. open in the sidebar): pans it into the visible half of the map. */
+	selectedId?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -46,10 +48,12 @@ const emit = defineEmits<{
 	pick: [point: LatLon]
 }>()
 
-const FIT_PADDING = 40
+const FIT_PADDING = 64
 
 /** A lone place would otherwise be fitted at the highest zoom. */
 const FIT_MAX_ZOOM = 14
+const SIDEBAR_MIN_CONTAINER_PX = 760
+const SIDEBAR_MAX_PADDING_PX = 460
 
 const WORLD_VIEW: MapPosition = { lat: 20, lon: 0, zoom: 1 }
 
@@ -95,6 +99,7 @@ const { map, unavailable, setCursor } = useMapLibreMap({
 watch(() => [props.places, props.home, categories.items], showData)
 watch(() => props.pin, (pin) => pinMarker?.show(pin))
 watch(() => props.lookAt, goTo)
+watch(() => props.selectedId, focusSelected)
 
 function onStyleLoaded(instance: MapLibreMap): void {
 	instance.addSource(PLACES_SOURCE, { type: 'geojson', data: placesToGeoJson(props.places, categories.lookOf), ...CLUSTER_OPTIONS })
@@ -111,6 +116,7 @@ function onStyleLoaded(instance: MapLibreMap): void {
 	}
 	styleLoaded = true
 	fitPlacesOnce()
+	focusSelected(props.selectedId)
 }
 
 function showData(): void {
@@ -160,6 +166,25 @@ function selectPlace(event: MapLayerMouseEvent): void {
 	if (typeof id === 'string') {
 		emit('select', id)
 	}
+}
+
+/** Keeps a selected place visible to the left of the open sidebar instead of hidden behind it. */
+function focusSelected(id: string | null | undefined): void {
+	if (map.value === undefined || !styleLoaded || id === null || id === undefined) {
+		return
+	}
+	const place = props.places.find((candidate) => candidate.id === id)
+	if (place === undefined || place.latitude === null || place.longitude === null) {
+		return
+	}
+	const width = container.value?.clientWidth ?? 0
+	const rightPadding = width >= SIDEBAR_MIN_CONTAINER_PX
+		? Math.min(SIDEBAR_MAX_PADDING_PX, Math.round(width * 0.45))
+		: FIT_PADDING
+	map.value.easeTo({
+		center: [place.longitude, place.latitude],
+		padding: { top: FIT_PADDING, bottom: FIT_PADDING, left: FIT_PADDING, right: rightPadding },
+	})
 }
 
 async function zoomIntoCluster(event: MapLayerMouseEvent): Promise<void> {

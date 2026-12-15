@@ -23,8 +23,8 @@ const props = defineProps<{
 	trip: TripSummary
 }>()
 
-const COVER_WIDTH = 640
-const COVER_HEIGHT = 480
+const COVER_WIDTH = 400
+const COVER_HEIGHT = 300
 const PLACEHOLDER_ICON_SIZE = 44
 
 const candidateIndex = ref(0)

@@ -46,6 +46,8 @@ const { rename, describe } = useCollectionEditing()
 	flex-direction: column;
 	gap: var(--default-grid-baseline);
 	padding: calc(var(--default-grid-baseline) * 4) calc(var(--default-grid-baseline) * 4) 0;
+	// Leaves room for the toggle of the navigation, which floats over the start of the content.
+	padding-inline-start: calc(var(--default-clickable-area) + var(--default-grid-baseline) * 2);
 
 	&__name {
 		margin: 0;

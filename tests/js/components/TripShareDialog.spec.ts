@@ -4,11 +4,13 @@
  */
 
 import type { TripShare } from '../../../src/api/types.ts'
+import type { TripStop } from '../../../src/models/tripStops.ts'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import TripShareDialog from '../../../src/components/TripShareDialog.vue'
 import { createTripShare, deleteTripShare, getTripShare, updateTripShare } from '../../../src/api/trips.ts'
+import { aStop, aTripPhoto } from '../fixtures.ts'
 
 vi.mock('@nextcloud/dialogs')
 vi.mock('../../../src/api/trips.ts')
@@ -72,5 +74,33 @@ describe('TripShareDialog', () => {
 		expect(deleteTripShare).toHaveBeenCalledWith('t1')
 		expect(buttonNamed('Create public link')).toBeDefined()
 		wrapper.unmount()
+	})
+
+	it('warns when home is not configured and reports how many stops/photos are hidden when home is set', async () => {
+		vi.mocked(getTripShare).mockResolvedValue(null)
+		const noHome = mount(TripShareDialog, {
+			props: { open: true, tripId: 't1', homeSet: false },
+			attachTo: document.body,
+		})
+		await flushPromises()
+		expect(document.body.textContent).toContain('No home location is set in Settings')
+		noHome.unmount()
+
+		const home = { lat: 40.4168, lon: -3.7038 }
+		const nearStop: TripStop = {
+			stop: aStop({ id: 's-near', tripId: 't1' }),
+			number: 1,
+			photos: [],
+			position: { lat: 40.417, lon: -3.704 },
+		}
+		const nearPhoto = aTripPhoto({ id: 'p-near', tripId: 't1', stopId: 's-near', latitude: 40.417, longitude: -3.704 })
+		const farPhoto = aTripPhoto({ id: 'p-far', tripId: 't1', stopId: null, latitude: 41.3874, longitude: 2.1686 })
+		const withHome = mount(TripShareDialog, {
+			props: { open: true, tripId: 't1', homeSet: true, home, stops: [nearStop], photos: [nearPhoto, farPhoto] },
+			attachTo: document.body,
+		})
+		await flushPromises()
+		expect(document.body.textContent).toContain('1 stop and 1 photo near your home will be excluded')
+		withHome.unmount()
 	})
 })
