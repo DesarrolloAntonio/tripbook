@@ -26,7 +26,7 @@ final class StopPositions {
 	 * @return list<StopPosition> the stops with a position, in their visit/planned order (undated ones last)
 	 */
 	public static function of(array $photos, ?string $day = null, array $stops = [], array $places = []): array {
-		/** @var array<string, array{waypoints: list<array{float, float}>, first: ?string, day: ?string, position: ?int}> $byStop */
+		/** @var array<string, array{waypoints: list<array{float, float, ?int}>, first: ?string, day: ?string, position: ?int}> $byStop */
 		$byStop = [];
 		foreach (TripPhotos::inTheOrderTaken($photos) as $photo) {
 			if ($photo->stopId === null || $photo->hidden) {
@@ -34,7 +34,8 @@ final class StopPositions {
 			}
 			$stop = $byStop[$photo->stopId] ?? ['waypoints' => [], 'first' => null, 'day' => null, 'position' => null];
 			if ($photo->latitude !== null && $photo->longitude !== null) {
-				$stop['waypoints'][] = [$photo->latitude, $photo->longitude];
+				$ts = $photo->takenAt === null ? null : self::timestampOf($photo->takenAt);
+				$stop['waypoints'][] = [$photo->latitude, $photo->longitude, $ts];
 			}
 			if ($photo->takenAt !== null && ($stop['first'] === null || $photo->takenAt < $stop['first'])) {
 				$stop['first'] = $photo->takenAt;
@@ -63,15 +64,62 @@ final class StopPositions {
 		]);
 		$positions = [];
 		foreach ($located as $stopId => $stop) {
-			[$lat, $lon] = $stop['waypoints'][0];
-			$waypoints = count($stop['waypoints']) > 1 ? $stop['waypoints'] : [];
+			$cleaned = self::dropGpsSpikes($stop['waypoints']);
+			[$lat, $lon] = $cleaned[0];
+			$waypoints = count($cleaned) > 1 ? $cleaned : [];
 			$positions[] = new StopPosition($stopId, $lat, $lon, $waypoints);
 		}
 		return $positions;
 	}
 
+	private static function timestampOf(string $takenAt): ?int {
+		$dt = \DateTimeImmutable::createFromFormat('!' . PhotoFacts::TIME_FORMAT, $takenAt, new \DateTimeZone('UTC'));
+		return $dt === false ? null : $dt->getTimestamp();
+	}
+
 	/**
-	 * @param array<string, array{waypoints: list<array{float, float}>, first: ?string, day: ?string, position: ?int}> $byStop
+	 * Drops transient GPS spikes (jumps > 500 m at > 200 km/h that return within JOIN_RADIUS_METRES)
+	 * so impossible single-photo coordinates do not distort routes or distances.
+	 *
+	 * @param list<array{float, float, ?int}> $waypoints
+	 * @return list<array{float, float}>
+	 */
+	private static function dropGpsSpikes(array $waypoints): array {
+		$count = count($waypoints);
+		if ($count < 3) {
+			return array_map(static fn (array $wp): array => [$wp[0], $wp[1]], $waypoints);
+		}
+		/** @var list<array{float, float}> $kept */
+		$kept = [[$waypoints[0][0], $waypoints[0][1]]];
+		$prevLat = $waypoints[0][0];
+		$prevLon = $waypoints[0][1];
+		$prevTs = $waypoints[0][2];
+		for ($i = 1; $i < $count - 1; $i++) {
+			[$lat, $lon, $ts] = $waypoints[$i];
+			[$nextLat, $nextLon, $nextTs] = $waypoints[$i + 1];
+			$distIn = Distance::metres($prevLat, $prevLon, $lat, $lon);
+			$distBack = Distance::metres($prevLat, $prevLon, $nextLat, $nextLon);
+			$isSpike = false;
+			if ($distIn > 500.0 && $distBack <= StopGrouper::JOIN_RADIUS_METRES && $prevTs !== null && $ts !== null && $nextTs !== null) {
+				$dtIn = max(1, $ts - $prevTs);
+				$distOut = Distance::metres($lat, $lon, $nextLat, $nextLon);
+				$dtOut = max(1, $nextTs - $ts);
+				$isSpike = ($distIn / $dtIn) > StopGrouper::MAX_PLAUSIBLE_SPEED_MPS
+					|| ($distOut / $dtOut) > StopGrouper::MAX_PLAUSIBLE_SPEED_MPS;
+			}
+			if (!$isSpike) {
+				$kept[] = [$lat, $lon];
+				$prevLat = $lat;
+				$prevLon = $lon;
+				$prevTs = $ts;
+			}
+		}
+		$kept[] = [$waypoints[$count - 1][0], $waypoints[$count - 1][1]];
+		return $kept;
+	}
+
+	/**
+	 * @param array<string, array{waypoints: list<array{float, float, ?int}>, first: ?string, day: ?string, position: ?int}> $byStop
 	 * @param list<Stop> $stops
 	 * @param list<Place> $places
 	 */
@@ -100,7 +148,7 @@ final class StopPositions {
 				continue;
 			}
 			$entry = $byStop[$stop->id] ?? ['waypoints' => [], 'first' => null, 'day' => $stop->date, 'position' => $stop->position];
-			$entry['waypoints'] = [[$coords[0], $coords[1]]];
+			$entry['waypoints'] = [[$coords[0], $coords[1], null]];
 			$byStop[$stop->id] = $entry;
 		}
 	}

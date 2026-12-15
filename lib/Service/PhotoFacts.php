@@ -49,7 +49,7 @@ final class PhotoFacts {
 			$hasGps = $stored->hasKey(self::GPS_KEY);
 			if ($hasDate) {
 				$storedTime = $stored->getInt(self::DATE_KEY);
-				$suspectMtimeFallback = $storedTime === $file->getMTime();
+				$suspectMtimeFallback = abs($storedTime - $file->getMTime()) <= 2;
 				$takenAt = gmdate(self::TIME_FORMAT, $storedTime);
 			}
 			$position = $hasGps ? self::position($stored->getArray(self::GPS_KEY)) : null;
@@ -59,7 +59,7 @@ final class PhotoFacts {
 			$exif = self::exif($file);
 			$exifTime = self::exifTime($exif);
 			if (!$hasDate || $suspectMtimeFallback) {
-				$takenAt = $exifTime;
+				$takenAt = $exifTime ?? self::timeFromFilename($file->getName());
 			}
 			$position = $hasGps ? $position : self::exifPosition($exif);
 		}
@@ -145,6 +145,39 @@ final class PhotoFacts {
 		$tags = self::readExif($block);
 		fclose($block);
 		return $tags;
+	}
+
+	/**
+	 * Extracts a capture timestamp from common camera filenames (e.g. `IMG_20261010_143022.jpg`,
+	 * `PXL_20261010_143022123.jpg`, `2026-10-10 14.30.22.jpg`) when EXIF lacks DateTimeOriginal.
+	 */
+	public static function timeFromFilename(?string $filename): ?string {
+		if ($filename === null || $filename === '') {
+			return null;
+		}
+		$patterns = [
+			'/(?:^|[^0-9])(\d{4})(\d{2})(\d{2})[_-](\d{2})(\d{2})(\d{2})(?:\d{3})?(?:[^0-9]|$)/',
+			'/(?:^|[^0-9])(\d{4})-(\d{2})-(\d{2})[ T_](\d{2})[.:-](\d{2})[.:-](\d{2})(?:[^0-9]|$)/',
+		];
+		foreach ($patterns as $pattern) {
+			if (preg_match($pattern, $filename, $m) !== 1) {
+				continue;
+			}
+			$year = (int)$m[1];
+			$month = (int)$m[2];
+			$day = (int)$m[3];
+			$hour = (int)$m[4];
+			$minute = (int)$m[5];
+			$second = (int)$m[6];
+			if (
+				$year >= 1990 && $year <= 2100
+				&& checkdate($month, $day, $year)
+				&& $hour <= 23 && $minute <= 59 && $second <= 59
+			) {
+				return sprintf('%04d-%02d-%02dT%02d:%02d:%02d', $year, $month, $day, $hour, $minute, $second);
+			}
+		}
+		return null;
 	}
 
 	/** @param array<array-key, mixed> $exif */

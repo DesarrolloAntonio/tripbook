@@ -47,27 +47,45 @@ export interface TravelStatsSummary {
 
 const TOP_TRIPS_LIMIT = 5
 
+/** Calendar years touched by a trip (all months in `daysByMonth`, falling back to `trip.year`). */
+export function tripYears(trip: TripStatItem): number[] {
+	const years = new Set<number>()
+	for (const ym of Object.keys(trip.daysByMonth)) {
+		const parsed = Number(ym.slice(0, 4))
+		if (Number.isInteger(parsed) && parsed > 0) {
+			years.add(parsed)
+		}
+	}
+	if (years.size === 0 && trip.year !== null) {
+		years.add(trip.year)
+	}
+	return [...years].sort((a, b) => a - b)
+}
+
 /** Distinct trip years sorted newest first. */
 export function availableYears(trips: readonly TripStatItem[]): number[] {
 	const years = new Set<number>()
 	for (const trip of trips) {
-		if (trip.year !== null) {
-			years.add(trip.year)
+		for (const year of tripYears(trip)) {
+			years.add(year)
 		}
 	}
 	return [...years].sort((a, b) => b - a)
 }
 
-/** Trips belonging to `year`, or all trips when `year` is null. */
+/** Trips touching `year`, or all trips when `year` is null. */
 export function filterStatsByYear(trips: readonly TripStatItem[], year: number | null): TripStatItem[] {
 	if (year === null) {
 		return [...trips]
 	}
-	return trips.filter((trip) => trip.year === year)
+	return trips.filter((trip) => tripYears(trip).includes(year))
 }
 
-/** Aggregates totals, year/month distributions, records, and top trips for the given trip stats. */
-export function computeTravelStats(trips: readonly TripStatItem[]): TravelStatsSummary {
+/**
+ * Aggregates totals, year/month distributions, records, and top trips for the given trip stats.
+ * When `selectedYear` is given, per-month and total day counts include only days falling in that year.
+ */
+export function computeTravelStats(trips: readonly TripStatItem[], selectedYear: number | null = null): TravelStatsSummary {
 	let withPhotosCount = 0
 	let plannedCount = 0
 	let sharedCount = 0
@@ -98,7 +116,6 @@ export function computeTravelStats(trips: readonly TripStatItem[]): TravelStatsS
 		if (trip.shared) {
 			sharedCount++
 		}
-		totalDays += trip.days
 		const distance = trip.distanceM ?? 0
 		totalDistanceM += distance
 		totalStops += trip.stops
@@ -107,20 +124,56 @@ export function computeTravelStats(trips: readonly TripStatItem[]): TravelStatsS
 			linkedPlaces.add(placeId)
 		}
 
-		if (trip.year !== null) {
-			const bucket = yearMap.get(trip.year) ?? { year: trip.year, trips: 0, days: 0, distanceM: 0, photos: 0 }
-			bucket.trips++
-			bucket.days += trip.days
-			bucket.distanceM += distance
-			bucket.photos += trip.photos
-			yearMap.set(trip.year, bucket)
-		}
-		if (trip.month !== null && trip.month >= 1 && trip.month <= 12) {
-			const monthBucket = byMonth[trip.month - 1]!
-			monthBucket.trips++
-			monthBucket.days += trip.days
-			monthBucket.distanceM += distance
-			monthBucket.photos += trip.photos
+		const monthEntries = Object.entries(trip.daysByMonth)
+		if (monthEntries.length > 0) {
+			const seenYears = new Set<number>()
+			const seenMonths = new Set<number>()
+			for (const [ym, count] of monthEntries) {
+				const entryYear = Number(ym.slice(0, 4))
+				const entryMonth = Number(ym.slice(5, 7))
+				if (!Number.isInteger(entryYear) || !Number.isInteger(entryMonth) || entryMonth < 1 || entryMonth > 12 || count <= 0) {
+					continue
+				}
+				if (selectedYear !== null && entryYear !== selectedYear) {
+					continue
+				}
+				totalDays += count
+				const yearBucket = yearMap.get(entryYear) ?? { year: entryYear, trips: 0, days: 0, distanceM: 0, photos: 0 }
+				yearBucket.days += count
+				if (!seenYears.has(entryYear)) {
+					seenYears.add(entryYear)
+					yearBucket.trips++
+					yearBucket.distanceM += distance
+					yearBucket.photos += trip.photos
+				}
+				yearMap.set(entryYear, yearBucket)
+
+				const monthBucket = byMonth[entryMonth - 1]!
+				monthBucket.days += count
+				if (!seenMonths.has(entryMonth)) {
+					seenMonths.add(entryMonth)
+					monthBucket.trips++
+					monthBucket.distanceM += distance
+					monthBucket.photos += trip.photos
+				}
+			}
+		} else {
+			totalDays += trip.days
+			if (trip.year !== null && (selectedYear === null || trip.year === selectedYear)) {
+				const bucket = yearMap.get(trip.year) ?? { year: trip.year, trips: 0, days: 0, distanceM: 0, photos: 0 }
+				bucket.trips++
+				bucket.days += trip.days
+				bucket.distanceM += distance
+				bucket.photos += trip.photos
+				yearMap.set(trip.year, bucket)
+			}
+			if (trip.month !== null && trip.month >= 1 && trip.month <= 12 && (selectedYear === null || trip.year === selectedYear)) {
+				const monthBucket = byMonth[trip.month - 1]!
+				monthBucket.trips++
+				monthBucket.days += trip.days
+				monthBucket.distanceM += distance
+				monthBucket.photos += trip.photos
+			}
 		}
 
 		if (trip.days > 0 && (

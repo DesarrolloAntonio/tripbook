@@ -21,6 +21,12 @@ use OCA\Tripbook\Db\TripPhoto;
 final class StopGrouper {
 	public const int JOIN_RADIUS_METRES = 400;
 	public const int MAX_GAP_SECONDS = 6 * 3600;
+	/** Maximum span between returning stops for an A→B→A bounce to collapse into A. */
+	public const int BOUNCE_MAX_GAP_SECONDS = 30 * 60;
+	/** Nearby bounce distance (e.g. GPS drift or two phones at the edge of JOIN_RADIUS_METRES). */
+	public const int BOUNCE_MAX_RADIUS_METRES = 1_000;
+	/** ~200 km/h: jumps faster than this that immediately bounce back are treated as GPS glitches. */
+	public const float MAX_PLAUSIBLE_SPEED_MPS = 55.5;
 
 	/** @param list<TripPhoto> $photos the live photos of one trip */
 	public function plan(array $photos): StopPlan {
@@ -40,7 +46,68 @@ final class StopGrouper {
 			}
 			$stop->reach($photo, $takenAt);
 		}
-		return self::planOf($stops);
+		return self::planOf(self::collapseBounces($stops));
+	}
+
+	/**
+	 * Collapses short A→B→A ping-pong sequences (two phones slightly offset, walking along the edge
+	 * of JOIN_RADIUS_METRES, or an impossible-speed GPS spike that immediately returns to A) into A.
+	 *
+	 * @param list<OpenStop> $stops
+	 * @return list<OpenStop>
+	 */
+	private static function collapseBounces(array $stops): array {
+		/** @var list<OpenStop> $result */
+		$result = [];
+		foreach ($stops as $stop) {
+			$result[] = $stop;
+			while (count($result) >= 3) {
+				$count = count($result);
+				$a = $result[$count - 3];
+				$b = $result[$count - 2];
+				$c = $result[$count - 1];
+				if (!self::isBounce($a, $b, $c)) {
+					break;
+				}
+				$a->absorb($b);
+				$a->absorb($c);
+				array_splice($result, $count - 2, 2);
+			}
+		}
+		return $result;
+	}
+
+	private static function isBounce(OpenStop $a, OpenStop $b, OpenStop $c): bool {
+		if ($a->stopId !== null || $b->stopId !== null || $c->stopId !== null) {
+			return false;
+		}
+		if ($a->date() !== $b->date() || $b->date() !== $c->date()) {
+			return false;
+		}
+		if ($c->firstTakenAt() - $a->lastTakenAt() > self::BOUNCE_MAX_GAP_SECONDS) {
+			return false;
+		}
+		$aLat = $a->latitude();
+		$aLon = $a->longitude();
+		$bLat = $b->latitude();
+		$bLon = $b->longitude();
+		$cLat = $c->latitude();
+		$cLon = $c->longitude();
+		if ($aLat === null || $aLon === null || $bLat === null || $bLon === null || $cLat === null || $cLon === null) {
+			return false;
+		}
+		if (Distance::metres($aLat, $aLon, $cLat, $cLon) > self::JOIN_RADIUS_METRES) {
+			return false;
+		}
+		$distAB = Distance::metres($aLat, $aLon, $bLat, $bLon);
+		if ($distAB <= self::BOUNCE_MAX_RADIUS_METRES) {
+			return true;
+		}
+		$dtAB = max(1, $b->firstTakenAt() - $a->lastTakenAt());
+		$distBC = Distance::metres($bLat, $bLon, $cLat, $cLon);
+		$dtBC = max(1, $c->firstTakenAt() - $b->lastTakenAt());
+		return ($distAB / $dtAB) > self::MAX_PLAUSIBLE_SPEED_MPS
+			|| ($distBC / $dtBC) > self::MAX_PLAUSIBLE_SPEED_MPS;
 	}
 
 	/** The stop the photo belongs to: the one going on, another one, or none. */

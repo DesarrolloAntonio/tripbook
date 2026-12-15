@@ -7,26 +7,48 @@
 import type { TripFigures } from '../models/tripStops.ts'
 
 import { computed } from 'vue'
-import { n } from '../l10n.ts'
+import { n, t } from '../l10n.ts'
 import { formatDistance } from '../utils/formatTravel.ts'
 
 const props = defineProps<{
 	figures: TripFigures
+	estimatedDistance?: boolean
 }>()
 
+interface ShownFigure {
+	text: string
+	title?: string
+}
+
 /** Only what there is to tell: no days without dated photos, no distance without two located stops. */
-const shown = computed(() => [
-	props.figures.days > 0 ? n('tripbook', '%n day', '%n days', props.figures.days) : null,
-	props.figures.distanceM !== null ? formatDistance(props.figures.distanceM) : null,
-	props.figures.stops > 0 ? n('tripbook', '%n stop', '%n stops', props.figures.stops) : null,
-	props.figures.photos > 0 ? n('tripbook', '%n photo', '%n photos', props.figures.photos) : null,
-].filter((figure) => figure !== null))
+const shown = computed<ShownFigure[]>(() => {
+	const list: ShownFigure[] = []
+	if (props.figures.days > 0) {
+		list.push({ text: n('tripbook', '%n day', '%n days', props.figures.days) })
+	}
+	if (props.figures.distanceM !== null) {
+		const formatted = formatDistance(props.figures.distanceM)
+		list.push(props.estimatedDistance
+			? {
+					text: `≈ ${formatted}`,
+					title: t('tripbook', 'Estimated straight-line distance while the route is calculated'),
+				}
+			: { text: formatted })
+	}
+	if (props.figures.stops > 0) {
+		list.push({ text: n('tripbook', '%n stop', '%n stops', props.figures.stops) })
+	}
+	if (props.figures.photos > 0) {
+		list.push({ text: n('tripbook', '%n photo', '%n photos', props.figures.photos) })
+	}
+	return list
+})
 </script>
 
 <template>
 	<ul v-if="shown.length > 0" class="trip-figures">
-		<li v-for="figure in shown" :key="figure">
-			{{ figure }}
+		<li v-for="figure in shown" :key="figure.text" :title="figure.title">
+			{{ figure.text }}
 		</li>
 	</ul>
 </template>

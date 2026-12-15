@@ -112,4 +112,30 @@ final class StopGrouperTest extends TestCase {
 		$this->assertTrue((new StopGrouper())->plan([$placed])->isEmpty());
 		$this->assertFalse((new StopGrouper())->plan([$this->photo('2026-08-12T10:00:00')])->isEmpty());
 	}
+
+	public function testShortPingPongBetweenNearbyPointsCollapsesIntoOneStop(): void {
+		// 445 m apart (just over JOIN_RADIUS_METRES = 400 m) alternating within a few minutes.
+		$a1 = $this->photo('2026-08-12T18:10:00', 0.0);
+		$b1 = $this->photo('2026-08-12T18:12:00', self::FAR);
+		$a2 = $this->photo('2026-08-12T18:14:00', 0.0);
+		$b2 = $this->photo('2026-08-12T18:15:00', self::FAR);
+		$a3 = $this->photo('2026-08-12T18:16:00', 0.0);
+
+		$this->assertSame(
+			[[$a1->id, $b1->id, $a2->id, $b2->id, $a3->id]],
+			$this->newStops([$a1, $b1, $a2, $b2, $a3]),
+		);
+	}
+
+	public function testImpossibleSpeedGpsSpikeCollapsesIntoSurroundingStop(): void {
+		// ~4.45 km jump in 30 seconds (> 500 km/h) and immediate return.
+		$a1 = $this->photo('2026-08-12T10:00:00', 0.0);
+		$spike = $this->photo('2026-08-12T10:00:30', 0.04);
+		$a2 = $this->photo('2026-08-12T10:01:00', 0.0);
+
+		$this->assertSame(
+			[[$a1->id, $spike->id, $a2->id]],
+			$this->newStops([$a1, $spike, $a2]),
+		);
+	}
 }

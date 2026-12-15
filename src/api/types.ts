@@ -267,6 +267,7 @@ export interface TripStatItem {
 	year: number | null
 	month: number | null
 	days: number
+	daysByMonth: Record<string, number>
 	distanceM: number | null
 	stops: number
 	photos: number

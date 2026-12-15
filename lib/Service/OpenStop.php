@@ -16,6 +16,7 @@ final class OpenStop {
 	/** @var list<TripPhoto> the photos this grouping added, in the order they were taken */
 	public array $added = [];
 
+	private int $firstTakenAt;
 	private int $lastTakenAt;
 	private ?float $latitude;
 	private ?float $longitude;
@@ -27,6 +28,7 @@ final class OpenStop {
 		int $takenAt,
 		private readonly string $date,
 	) {
+		$this->firstTakenAt = $takenAt;
 		$this->lastTakenAt = $takenAt;
 		$this->latitude = $first->latitude;
 		$this->longitude = $first->longitude;
@@ -45,8 +47,36 @@ final class OpenStop {
 
 	/** Moves the stop on to a photo of it; the first located photo fixes where the stop is. */
 	public function reach(TripPhoto $photo, int $takenAt): void {
-		$this->lastTakenAt = $takenAt;
+		$this->lastTakenAt = max($this->lastTakenAt, $takenAt);
 		$this->latitude ??= $photo->latitude;
 		$this->longitude ??= $photo->longitude;
+	}
+
+	/** Merges a bouncing or GPS-spike stop into this stop. */
+	public function absorb(self $other): void {
+		$this->added = [...$this->added, ...$other->added];
+		$this->lastTakenAt = max($this->lastTakenAt, $other->lastTakenAt);
+		$this->latitude ??= $other->latitude;
+		$this->longitude ??= $other->longitude;
+	}
+
+	public function date(): string {
+		return $this->date;
+	}
+
+	public function firstTakenAt(): int {
+		return $this->firstTakenAt;
+	}
+
+	public function lastTakenAt(): int {
+		return $this->lastTakenAt;
+	}
+
+	public function latitude(): ?float {
+		return $this->latitude;
+	}
+
+	public function longitude(): ?float {
+		return $this->longitude;
 	}
 }

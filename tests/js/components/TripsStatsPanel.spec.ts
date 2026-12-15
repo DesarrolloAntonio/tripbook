@@ -19,6 +19,7 @@ function statItem(overrides: Partial<TripStatItem> = {}): TripStatItem {
 		year: 2026,
 		month: 8,
 		days: 5,
+		daysByMonth: { '2026-08': 5 },
 		distanceM: 420_000,
 		stops: 7,
 		photos: 95,
@@ -33,8 +34,8 @@ function statItem(overrides: Partial<TripStatItem> = {}): TripStatItem {
 
 const SAMPLE_STATS: TripsStats = {
 	trips: [
-		statItem({ id: 't1', name: 'Iceland', year: 2026, month: 8, days: 5, distanceM: 420_000, photos: 95, linkedPlaceIds: ['p1'] }),
-		statItem({ id: 't2', name: 'Lisbon', startDate: '2025-05-01', endDate: '2025-05-03', year: 2025, month: 5, days: 3, distanceM: 80_000, photos: 150, linkedPlaceIds: ['p2'] }),
+		statItem({ id: 't1', name: 'Iceland', year: 2026, month: 8, days: 5, daysByMonth: { '2026-08': 5 }, distanceM: 420_000, photos: 95, linkedPlaceIds: ['p1'] }),
+		statItem({ id: 't2', name: 'Lisbon', startDate: '2025-05-01', endDate: '2025-05-03', year: 2025, month: 5, days: 3, daysByMonth: { '2025-05': 3 }, distanceM: 80_000, photos: 150, linkedPlaceIds: ['p2'] }),
 	],
 	visitedPlacesTotal: 14,
 }

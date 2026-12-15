@@ -17,6 +17,7 @@ function statTrip(overrides: Partial<TripStatItem> = {}): TripStatItem {
 		year: 2026,
 		month: 8,
 		days: 5,
+		daysByMonth: { '2026-08': 5 },
 		distanceM: 450_000,
 		stops: 8,
 		photos: 120,
@@ -32,15 +33,49 @@ function statTrip(overrides: Partial<TripStatItem> = {}): TripStatItem {
 describe('tripStats model', () => {
 	it('lists distinct years newest first and filters by year', () => {
 		const trips = [
-			statTrip({ id: 'a', year: 2024 }),
-			statTrip({ id: 'b', year: 2026 }),
-			statTrip({ id: 'c', year: null }),
-			statTrip({ id: 'd', year: 2026 }),
+			statTrip({ id: 'a', year: 2024, daysByMonth: { '2024-07': 4 } }),
+			statTrip({ id: 'b', year: 2026, daysByMonth: { '2026-08': 5 } }),
+			statTrip({ id: 'c', year: null, days: 0, daysByMonth: {} }),
+			statTrip({ id: 'd', year: 2026, daysByMonth: { '2026-09': 3 } }),
 		]
 
 		expect(availableYears(trips)).toEqual([2026, 2024])
 		expect(filterStatsByYear(trips, null).map((t) => t.id)).toEqual(['a', 'b', 'c', 'd'])
 		expect(filterStatsByYear(trips, 2026).map((t) => t.id)).toEqual(['b', 'd'])
+	})
+
+	it('splits cross-month and cross-year trips accurately across months and years', () => {
+		const crossMonth = statTrip({
+			id: 'sevilla',
+			name: 'Sevilla',
+			startDate: '2022-09-26',
+			endDate: '2022-10-03',
+			year: 2022,
+			month: 9,
+			days: 8,
+			daysByMonth: { '2022-09': 5, '2022-10': 3 },
+		})
+		const crossYear = statTrip({
+			id: 'nye',
+			name: 'New Year',
+			startDate: '2025-12-30',
+			endDate: '2026-01-02',
+			year: 2025,
+			month: 12,
+			days: 4,
+			daysByMonth: { '2025-12': 2, '2026-01': 2 },
+		})
+
+		const all = computeTravelStats([crossMonth])
+		expect(all.totalDays).toBe(8)
+		expect(all.byMonth[8]?.days).toBe(5)
+		expect(all.byMonth[9]?.days).toBe(3)
+
+		expect(availableYears([crossYear])).toEqual([2026, 2025])
+		const only2026 = computeTravelStats(filterStatsByYear([crossYear], 2026), 2026)
+		expect(only2026.totalDays).toBe(2)
+		expect(only2026.byMonth[0]?.days).toBe(2)
+		expect(only2026.byMonth[11]?.days).toBe(0)
 	})
 
 	it('aggregates totals, unique linked places, year/month buckets, highlights and top trips', () => {
@@ -63,6 +98,7 @@ describe('tripStats model', () => {
 				year: 2025,
 				month: 5,
 				days: 3,
+				daysByMonth: { '2025-05': 3 },
 				distanceM: 60_000,
 				stops: 4,
 				photos: 240,
@@ -74,6 +110,7 @@ describe('tripStats model', () => {
 				year: 2026,
 				month: 8,
 				days: 12,
+				daysByMonth: { '2026-08': 12 },
 				distanceM: null,
 				stops: 6,
 				photos: 0,
