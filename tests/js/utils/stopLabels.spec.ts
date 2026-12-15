@@ -46,6 +46,10 @@ describe('legText', () => {
 		expect(legText({ seconds: 600, distanceM: 750, estimated: true, mode: 'foot' })).toBe('~10 min walk · 1 km')
 	})
 
+	it('prefixes straight-line fallback leg distances with ≈', () => {
+		expect(legText({ seconds: 2400, distanceM: 12_300, distanceEstimated: true })).toBe('40 min later · ≈ 12 km')
+	})
+
 	it('tells nothing when nothing is known', () => {
 		expect(legText({ seconds: null, distanceM: null })).toBeNull()
 	})

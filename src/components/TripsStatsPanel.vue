@@ -75,8 +75,17 @@ function monthShortName(month: number): string {
 	return new Intl.DateTimeFormat(locale.value, { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, month - 1, 15)))
 }
 
+function monthNarrowName(month: number): string {
+	return new Intl.DateTimeFormat(locale.value, { month: 'narrow', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, month - 1, 15)))
+}
+
 function monthLongName(month: number): string {
 	return new Intl.DateTimeFormat(locale.value, { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, month - 1, 15)))
+}
+
+function formatSummaryDistance(distanceM: number, estimated: boolean): string {
+	const formatted = formatDistance(distanceM)
+	return estimated ? `≈ ${formatted}` : formatted
 }
 
 function coverUrl(trip: TripStatItem): string | null {
@@ -85,21 +94,20 @@ function coverUrl(trip: TripStatItem): string | null {
 }
 
 function tripMeta(trip: TripStatItem): string {
-	const parts: string[] = []
+	const distance = trip.distanceM !== null && trip.distanceM > 0
+		? formatSummaryDistance(trip.distanceM, trip.distanceEstimated)
+		: null
+	const days = trip.days > 0 ? n('tripbook', '%n day', '%n days', trip.days) : null
+	const photos = trip.photos > 0 ? n('tripbook', '%n photo', '%n photos', trip.photos) : null
 	const range = formatTripRange({ start: trip.startDate, end: trip.endDate })
-	if (range !== null) {
-		parts.push(range)
-	}
-	if (trip.days > 0) {
-		parts.push(n('tripbook', '%n day', '%n days', trip.days))
-	}
-	if (trip.distanceM !== null && trip.distanceM > 0) {
-		parts.push(formatDistance(trip.distanceM))
-	}
-	if (trip.photos > 0) {
-		parts.push(n('tripbook', '%n photo', '%n photos', trip.photos))
-	}
-	return parts.join(' · ')
+
+	const ordered = topSort.value === 'photos'
+		? [photos, days, distance, range]
+		: topSort.value === 'days'
+			? [days, distance, photos, range]
+			: [distance, days, photos, range]
+
+	return ordered.filter((part): part is string => part !== null).join(' · ')
 }
 
 function barHeightPercent(value: number, max: number): string {
@@ -183,7 +191,15 @@ const hasHighlights = computed(() => summary.value.highlights.longestByDays !== 
 			</li>
 			<li class="trips-stats__kpi">
 				<span class="trips-stats__kpi-icon" aria-hidden="true"><RouteIcon :size="ICON_SIZE" /></span>
-				<span class="trips-stats__kpi-value">{{ summary.totalDistanceM > 0 ? formatDistance(summary.totalDistanceM) : '—' }}</span>
+				<span
+					class="trips-stats__kpi-value"
+					:title="summary.distanceEstimated
+						? t('tripbook', 'Includes straight-line estimates for trips whose route has not been loaded yet')
+						: undefined">
+					{{ summary.totalDistanceM > 0
+						? formatSummaryDistance(summary.totalDistanceM, summary.distanceEstimated)
+						: '—' }}
+				</span>
 				<span class="trips-stats__kpi-label">{{ t('tripbook', 'Distance travelled') }}</span>
 			</li>
 			<li class="trips-stats__kpi">
@@ -199,7 +215,7 @@ const hasHighlights = computed(() => summary.value.highlights.longestByDays !== 
 			<li class="trips-stats__kpi">
 				<span class="trips-stats__kpi-icon" aria-hidden="true"><VisitedPlaceIcon :size="ICON_SIZE" /></span>
 				<span class="trips-stats__kpi-value">{{ visitedPlacesCount }}</span>
-				<span class="trips-stats__kpi-label">{{ t('tripbook', 'Visited places') }}</span>
+				<span class="trips-stats__kpi-label">{{ t('tripbook', 'Places in trips') }}</span>
 				<span class="trips-stats__kpi-sub">{{ visitedPlacesHint }}</span>
 			</li>
 		</ul>
@@ -250,7 +266,8 @@ const hasHighlights = computed(() => summary.value.highlights.longestByDays !== 
 										class="trips-stats__bar-fill"
 										:style="{ height: barHeightPercent(monthUsesDays ? bucket.days : bucket.trips, maxMonthDays) }" />
 								</span>
-								<span class="trips-stats__bar-label">{{ monthShortName(bucket.month) }}</span>
+								<span class="trips-stats__bar-label trips-stats__bar-label--short">{{ monthShortName(bucket.month) }}</span>
+								<span class="trips-stats__bar-label trips-stats__bar-label--narrow" aria-hidden="true">{{ monthNarrowName(bucket.month) }}</span>
 							</div>
 						</li>
 					</ul>
@@ -281,7 +298,12 @@ const hasHighlights = computed(() => summary.value.highlights.longestByDays !== 
 								@click="emit('openTrip', summary.highlights.furthestByDistance.id)">
 								<span class="trips-stats__highlight-label">{{ t('tripbook', 'Furthest route') }}</span>
 								<span class="trips-stats__highlight-name">{{ summary.highlights.furthestByDistance.name }}</span>
-								<span class="trips-stats__highlight-stat">{{ formatDistance(summary.highlights.furthestByDistance.distanceM!) }}</span>
+								<span class="trips-stats__highlight-stat">
+									{{ formatSummaryDistance(
+										summary.highlights.furthestByDistance.distanceM!,
+										summary.highlights.furthestByDistance.distanceEstimated,
+									) }}
+								</span>
 							</button>
 						</li>
 						<li v-if="summary.highlights.mostPhotos !== null">
@@ -358,6 +380,7 @@ const hasHighlights = computed(() => summary.value.highlights.longestByDays !== 
 			</h3>
 			<div class="trips-stats__map">
 				<TripsOverviewMap
+					compact
 					:trips="filteredMapTrips"
 					:entries="filteredMapEntries"
 					:loading="loadingMap"
@@ -603,6 +626,20 @@ const hasHighlights = computed(() => summary.value.highlights.longestByDays !== 
 		white-space: nowrap;
 		color: var(--color-text-maxcontrast);
 		font-size: 0.75rem;
+
+		&--narrow {
+			display: none;
+		}
+	}
+
+	@media (max-width: 600px) {
+		&__bar-label--short {
+			display: none;
+		}
+
+		&__bar-label--narrow {
+			display: inline;
+		}
 	}
 
 	&__highlights {
@@ -612,15 +649,22 @@ const hasHighlights = computed(() => summary.value.highlights.longestByDays !== 
 		margin: 0;
 		padding: 0;
 		list-style: none;
+
+		> li {
+			display: flex;
+		}
 	}
 
 	&__highlight-btn,
 	&__highlight-static {
+		box-sizing: border-box;
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
 		gap: 2px;
 		width: 100%;
+		height: 100%;
+		margin: 0;
 		padding: calc(var(--default-grid-baseline) * 3);
 		border: 1px solid var(--color-border);
 		border-radius: var(--border-radius-element);
@@ -715,16 +759,12 @@ const hasHighlights = computed(() => summary.value.highlights.longestByDays !== 
 	}
 
 	&__top-meta {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 		color: var(--color-text-maxcontrast);
 		font-size: var(--font-size-small);
+		line-height: 1.35;
 	}
 
 	&__map {
-		height: 380px;
-		overflow: hidden;
 		border-radius: var(--border-radius-element);
 	}
 }

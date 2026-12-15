@@ -36,6 +36,7 @@ export interface TravelStatsSummary {
 	sharedCount: number
 	totalDays: number
 	totalDistanceM: number
+	distanceEstimated: boolean
 	totalStops: number
 	totalPhotos: number
 	linkedPlacesCount: number
@@ -108,6 +109,7 @@ export function computeTravelStats(trips: readonly TripStatItem[], selectedYear:
 	let sharedCount = 0
 	let totalDays = 0
 	let totalDistanceM = 0
+	let distanceEstimated = false
 	let totalStops = 0
 	let totalPhotos = 0
 	const linkedPlaces = new Set<string>()
@@ -135,6 +137,9 @@ export function computeTravelStats(trips: readonly TripStatItem[], selectedYear:
 		}
 		const distance = trip.distanceM ?? 0
 		totalDistanceM += distance
+		if (distance > 0 && trip.distanceEstimated) {
+			distanceEstimated = true
+		}
 		totalStops += trip.stops
 		totalPhotos += trip.photos
 		for (const placeId of trip.linkedPlaceIds) {
@@ -232,6 +237,7 @@ export function computeTravelStats(trips: readonly TripStatItem[], selectedYear:
 		sharedCount,
 		totalDays,
 		totalDistanceM,
+		distanceEstimated,
 		totalStops,
 		totalPhotos,
 		linkedPlacesCount: linkedPlaces.size,

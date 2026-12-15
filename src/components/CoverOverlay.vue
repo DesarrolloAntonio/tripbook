@@ -54,13 +54,17 @@ $padding: calc(var(--default-grid-baseline) * 3);
 		width: 100%;
 	}
 
+	// Grid items honor z-index without positioning, keeping stretched links intact while
+	// preventing fading/composited media from painting over the gradient shade or text.
 	&__shade {
+		z-index: 1;
 		background: $shade;
 		pointer-events: none;
 	}
 
 	&__top,
 	&__bottom {
+		z-index: 2;
 		padding: $padding;
 		pointer-events: none;
 

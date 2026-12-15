@@ -21,6 +21,7 @@ function statItem(overrides: Partial<TripStatItem> = {}): TripStatItem {
 		days: 5,
 		daysByMonth: { '2026-08': 5 },
 		distanceM: 420_000,
+		distanceEstimated: false,
 		stops: 7,
 		photos: 95,
 		planned: false,
@@ -88,5 +89,29 @@ describe('TripsStatsPanel', () => {
 		const topBtn = wrapper.find('.trips-stats__top-item')
 		await topBtn.trigger('click')
 		expect(wrapper.emitted('openTrip')).toEqual([['t2'], ['t2']])
+	})
+
+	it('prefixes total and trip distances with ≈ when any trip uses a straight-line estimate', () => {
+		const wrapper = mount(TripsStatsPanel, {
+			props: {
+				stats: {
+					trips: [
+						statItem({ id: 't1', name: 'Padron', distanceM: 265_000, distanceEstimated: true }),
+					],
+					visitedPlacesTotal: 3,
+				},
+				trips: [aTripSummary({ id: 't1', name: 'Padron' })],
+				mapEntries: [],
+				loading: false,
+				loadingMap: false,
+				styleUrl: 'https://tiles.openfreemap.org/styles/liberty',
+			},
+			global: {
+				stubs: { TripsOverviewMap: true },
+			},
+		})
+
+		expect(wrapper.text()).toContain('≈ 265 km')
+		expect(wrapper.text()).toContain('Places in trips')
 	})
 })

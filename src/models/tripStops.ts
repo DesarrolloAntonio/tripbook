@@ -213,6 +213,8 @@ export function photoMoves(stops: TripStop[], photo: TripPhoto): PhotoMoves {
 export interface StopLeg {
 	/** Routed distance when the route gave a leg, else straight line; null when a position is missing. */
 	distanceM: number | null
+	/** True when `distanceM` is a straight-line fallback rather than a routed OSRM leg. */
+	distanceEstimated?: boolean
 	/** Lived time between photos, or estimated travel time from OSRM when photo times are absent. */
 	seconds: number | null
 	/** True when `seconds` is an OSRM estimate rather than photo timestamps. */
@@ -240,13 +242,14 @@ export function legBetween(from: TripStop, to: TripStop, routeLeg?: RouteLeg | n
 	const distanceM = matchedLeg !== null
 		? matchedLeg.distanceM
 		: (from.position === null || to.position === null ? null : Math.round(distanceInMeters(from.position, to.position)))
+	const distanceEstimated = matchedLeg === null && distanceM !== null ? true : undefined
 	if (livedSeconds !== null) {
-		return { distanceM, seconds: livedSeconds }
+		return distanceEstimated ? { distanceM, distanceEstimated, seconds: livedSeconds } : { distanceM, seconds: livedSeconds }
 	}
 	if (matchedLeg !== null && matchedLeg.durationS !== null) {
 		return { distanceM, seconds: matchedLeg.durationS, estimated: true, mode: matchedLeg.kind === 'foot' ? 'foot' : 'road' }
 	}
-	return { distanceM, seconds: null }
+	return distanceEstimated ? { distanceM, distanceEstimated, seconds: null } : { distanceM, seconds: null }
 }
 
 function positions(stops: TripStop[]): LatLon[] {

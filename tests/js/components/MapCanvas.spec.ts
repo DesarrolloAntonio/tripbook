@@ -341,6 +341,15 @@ describe('MapCanvas', () => {
 		expect(currentMap().fitBounds).toHaveBeenCalledWith([-3, 40, -3, 40], expect.objectContaining({ padding: 64 }))
 	})
 
+	it('re-fits all places on demand when clicking the Show all button', async () => {
+		const wrapper = await mountCanvas({ initialPosition: { lat: 41, lon: -4, zoom: 7 } })
+		expect(currentMap().fitBounds).not.toHaveBeenCalled()
+
+		await wrapper.get('.map-canvas__fit').trigger('click')
+
+		expect(currentMap().fitBounds).toHaveBeenCalledWith([-3, 40, -3, 40], expect.objectContaining({ padding: 64 }))
+	})
+
 	it('fits the places that arrive after the style loaded, once', async () => {
 		const wrapper = await mountCanvas({ places: [] })
 		expect(currentMap().fitBounds).not.toHaveBeenCalled()

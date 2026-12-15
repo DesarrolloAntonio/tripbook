@@ -61,9 +61,9 @@ export function legText(leg: StopLeg): string | null {
 			duration = t('tripbook', '~{duration} drive', { duration: formatDuration(leg.seconds) })
 		}
 	}
-	const parts = [
-		duration,
-		leg.distanceM !== null && leg.distanceM >= SHORTEST_TOLD.meters ? formatDistance(leg.distanceM) : null,
-	].filter((part) => part !== null)
+	const distance = leg.distanceM !== null && leg.distanceM >= SHORTEST_TOLD.meters
+		? (leg.distanceEstimated ? `≈ ${formatDistance(leg.distanceM)}` : formatDistance(leg.distanceM))
+		: null
+	const parts = [duration, distance].filter((part) => part !== null)
 	return parts.length === 0 ? null : parts.join(' · ')
 }

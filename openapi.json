@@ -1851,6 +1851,7 @@
                     "days",
                     "daysByMonth",
                     "distanceM",
+                    "distanceEstimated",
                     "stops",
                     "photos",
                     "planned",
@@ -1899,6 +1900,9 @@
                         "type": "integer",
                         "format": "int64",
                         "nullable": true
+                    },
+                    "distanceEstimated": {
+                        "type": "boolean"
                     },
                     "stops": {
                         "type": "integer",

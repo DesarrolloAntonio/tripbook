@@ -269,6 +269,7 @@ export interface TripStatItem {
 	days: number
 	daysByMonth: Record<string, number>
 	distanceM: number | null
+	distanceEstimated: boolean
 	stops: number
 	photos: number
 	planned: boolean

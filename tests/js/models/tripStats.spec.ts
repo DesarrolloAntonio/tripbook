@@ -19,6 +19,7 @@ function statTrip(overrides: Partial<TripStatItem> = {}): TripStatItem {
 		days: 5,
 		daysByMonth: { '2026-08': 5 },
 		distanceM: 450_000,
+		distanceEstimated: false,
 		stops: 8,
 		photos: 120,
 		planned: false,
@@ -127,6 +128,7 @@ describe('tripStats model', () => {
 		expect(summary.sharedCount).toBe(1)
 		expect(summary.totalDays).toBe(20)
 		expect(summary.totalDistanceM).toBe(510_000)
+		expect(summary.distanceEstimated).toBe(false)
 		expect(summary.totalStops).toBe(18)
 		expect(summary.totalPhotos).toBe(360)
 		expect(summary.linkedPlacesCount).toBe(3)

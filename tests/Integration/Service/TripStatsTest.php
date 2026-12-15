@@ -134,6 +134,7 @@ final class TripStatsTest extends TestCase {
 		$this->assertFalse($iceland['planned']);
 		$this->assertSame([$placeId], $iceland['linkedPlaceIds']);
 		$this->assertNotNull($iceland['distanceM']);
+		$this->assertTrue($iceland['distanceEstimated']);
 		$this->assertGreaterThan(70_000, $iceland['distanceM']);
 		$this->assertLessThan(100_000, $iceland['distanceM']);
 
@@ -143,6 +144,7 @@ final class TripStatsTest extends TestCase {
 		$this->assertSame(4, $japan['days']);
 		$this->assertSame(['2027-09' => 2, '2027-10' => 2], $japan['daysByMonth']);
 		$this->assertNull($japan['distanceM']);
+		$this->assertFalse($japan['distanceEstimated']);
 		$this->assertSame(0, $japan['photos']);
 		$this->assertTrue($japan['planned']);
 	}

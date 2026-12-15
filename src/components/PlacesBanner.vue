@@ -140,12 +140,6 @@ $dot-size: 8px;
 	border-radius: var(--border-radius-container-large);
 	overflow: hidden;
 
-	// Above the fading covers: Chromium otherwise hit-tests a composited (fading) image above
-	// the text now and then, and a hovered dot flickers. A grid item takes z-index unpositioned.
-	:deep(.cover-overlay__bottom) {
-		z-index: 1;
-	}
-
 	&__slides {
 		display: grid;
 		height: $banner-height;
@@ -182,7 +176,19 @@ $dot-size: 8px;
 	&__title {
 		margin: 0;
 		font-size: cover.$title-size-banner;
+		line-height: 1.2;
 		color: inherit;
+	}
+
+	@media (max-width: 600px) {
+		&__text {
+			flex-wrap: wrap;
+			padding: var(--default-grid-baseline);
+		}
+
+		&__title {
+			font-size: 1.25rem;
+		}
 	}
 
 	&__summary {
