@@ -65,12 +65,14 @@ final class TripRoute {
 
 	/**
 	 * Total distance in metres for `$stops` without making any external OSRM requests: returns the
-	 * cached routed distance when available, otherwise the great-circle sum across consecutive points,
-	 * or null when fewer than two distinct points are located.
+	 * cached routed distance when available (`estimated: false`), otherwise the great-circle sum
+	 * across consecutive points (`estimated: true`), or null when fewer than two distinct points
+	 * are located.
 	 *
 	 * @param list<StopPosition> $stops in the order they were visited
+	 * @return array{distanceM: int, estimated: bool}|null
 	 */
-	public function cachedOrStraightDistanceM(array $stops): ?int {
+	public function cachedOrStraightDistanceM(array $stops): ?array {
 		$points = self::deduplicate($stops)['points'];
 		if (count($points) < 2) {
 			return null;
@@ -84,10 +86,10 @@ final class TripRoute {
 			/** @var mixed $distance */
 			$distance = $route['distanceM'] ?? null;
 			if (is_int($distance)) {
-				return $distance;
+				return ['distanceM' => $distance, 'estimated' => false];
 			}
 		}
-		return self::length($points);
+		return ['distanceM' => self::length($points), 'estimated' => true];
 	}
 
 	/**

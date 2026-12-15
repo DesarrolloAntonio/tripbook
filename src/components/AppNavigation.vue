@@ -5,6 +5,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
 import NcAppNavigationCaption from '@nextcloud/vue/components/NcAppNavigationCaption'
 import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
@@ -36,6 +37,7 @@ import { usePlacesStore } from '../stores/places.ts'
 import { useStatsStore } from '../stores/stats.ts'
 import { useUiStore } from '../stores/ui.ts'
 
+const route = useRoute()
 const { createPlace } = usePlaceNavigation()
 const { create: createCollection } = useCollectionEditing()
 const creatingCategory = ref(false)
@@ -46,6 +48,7 @@ const places = usePlacesStore()
 const ui = useUiStore()
 
 const stats = computed(() => statsStore.stats)
+const mapActive = computed(() => route.name === RouteName.Map || route.name === RouteName.MapPlace)
 
 onMounted(async () => {
 	try {
@@ -80,7 +83,7 @@ onMounted(async () => {
 					<VisitedIcon :size="ICON_SIZE" />
 				</template>
 			</FilterNavigationItem>
-			<NcAppNavigationItem :name="t('tripbook', 'Map')" :to="{ name: RouteName.Map, query: places.routeQuery }">
+			<NcAppNavigationItem :name="t('tripbook', 'Map')" :active="mapActive" :to="{ name: RouteName.Map, query: places.routeQuery }">
 				<template #icon>
 					<MapIcon :size="ICON_SIZE" />
 				</template>

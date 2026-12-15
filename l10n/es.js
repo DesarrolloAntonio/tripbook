@@ -384,7 +384,7 @@ OC.L10N.register(
     "All days" : "Todos los días",
     "Day {number}" : "Día {number}",
     "Days of the trip" : "Días del viaje",
-    "Show all" : "Ver todas",
+    "Show all" : "Ver todos",
     "Show fewer" : "Ver menos",
     "_Show %n more photo_::_Show %n more photos_" : ["Mostrar %n foto más","Mostrar %n fotos más","Mostrar %n fotos más"],
     "Trip cover" : "Portada del viaje",
@@ -552,7 +552,6 @@ OC.L10N.register(
     "Days travelled" : "Días viajados",
     "Distance travelled" : "Distancia recorrida",
     "Stops" : "Paradas",
-    "Visited places" : "Lugares visitados",
     "{count} visited in library" : "{count} visitados en tu biblioteca",
     "linked to trips" : "enlazados a viajes",
     "{count} with photos" : "{count} con fotos",
@@ -586,6 +585,11 @@ OC.L10N.register(
     "No home location is set in Settings. Locations near your home will not be hidden from public links." : "No has configurado tu casa en Ajustes. Las ubicaciones cercanas a casa no se ocultarán en los enlaces públicos.",
     "Home privacy (1 km radius): stops and photos within 1 km of your configured home are excluded automatically." : "Privacidad de casa (radio de 1 km): las paradas y fotos a menos de 1 km de tu casa configurada se excluyen automáticamente.",
     "Home privacy (1 km radius): no stops or photos in this trip fall within 1 km of your configured home." : "Privacidad de casa (radio de 1 km): ninguna parada ni foto de este viaje está a menos de 1 km de tu casa configurada.",
-    "Home privacy (1 km radius): {stops} and {photos} near your home will be excluded from this link." : "Privacidad de casa (radio de 1 km): se excluirán {stops} y {photos} cercanas a tu casa en este enlace."
+    "Home privacy (1 km radius): {stops} and {photos} near your home will be excluded from this link." : "Privacidad de casa (radio de 1 km): se excluirán {stops} y {photos} cercanas a tu casa en este enlace.",
+    "Places in trips" : "Lugares en viajes",
+    "Includes straight-line estimates for trips whose route has not been loaded yet" : "Incluye estimaciones en línea recta para los viajes cuya ruta aún no se ha calculado",
+    "Toggle attribution" : "Mostrar u ocultar atribución",
+    "Map feedback" : "Comentarios del mapa",
+    "Show all places on map" : "Mostrar todos los lugares en el mapa"
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

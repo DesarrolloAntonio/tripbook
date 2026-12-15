@@ -14,12 +14,16 @@ import { ignoreMissingStyleImages, loadMapLibre } from '../utils/loadMapLibre.ts
 
 function mapLocale(): Record<string, string> {
 	return {
-		'ScrollZoomBlocker.CtrlMessage': t('tripbook', 'Use ctrl + scroll to zoom the map'),
-		'ScrollZoomBlocker.CmdMessage': t('tripbook', 'Use ⌘ + scroll to zoom the map'),
-		'TouchPanBlocker.Message': t('tripbook', 'Use two fingers to move the map'),
+		'CooperativeGesturesHandler.WindowsHelpText': t('tripbook', 'Use ctrl + scroll to zoom the map'),
+		'CooperativeGesturesHandler.MacHelpText': t('tripbook', 'Use ⌘ + scroll to zoom the map'),
+		'CooperativeGesturesHandler.MobileHelpText': t('tripbook', 'Use two fingers to move the map'),
+		'AttributionControl.ToggleAttribution': t('tripbook', 'Toggle attribution'),
+		'AttributionControl.MapFeedback': t('tripbook', 'Map feedback'),
 		'NavigationControl.ZoomIn': t('tripbook', 'Zoom in'),
 		'NavigationControl.ZoomOut': t('tripbook', 'Zoom out'),
 		'NavigationControl.ResetBearing': t('tripbook', 'Reset bearing to north'),
+		'Map.Title': t('tripbook', 'Map'),
+		'Popup.Close': t('tripbook', 'Close'),
 	}
 }
 

@@ -222,6 +222,7 @@ function rename(name: string): void {
 
 	&__title {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: flex-start;
 		justify-content: space-between;
 		gap: calc(var(--default-grid-baseline) * 2);
@@ -236,7 +237,7 @@ function rename(name: string): void {
 
 	// Takes the row, so that the name field and its buttons have room while editing.
 	&__text {
-		flex: 1;
+		flex: 1 1 min(220px, 100%);
 		min-width: 0;
 	}
 

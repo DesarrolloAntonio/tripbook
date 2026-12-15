@@ -111,6 +111,13 @@ onMounted(() => tags.reload())
 		flex-wrap: nowrap;
 		white-space: nowrap;
 	}
+
+	:deep(.button-vue__text) {
+		display: inline-flex;
+		align-items: center;
+		flex-wrap: nowrap;
+		white-space: nowrap;
+	}
 }
 
 .filters-popover__count {

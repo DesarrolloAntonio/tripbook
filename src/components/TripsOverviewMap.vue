@@ -26,6 +26,8 @@ const props = defineProps<{
 	entries: TripsMapEntry[]
 	loading: boolean
 	styleUrl: string
+	/** Uses a shorter height suited for embedded panels like Travel Summary. */
+	compact?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -164,7 +166,7 @@ watch(data, (next) => {
 </script>
 
 <template>
-	<div class="trips-overview-map">
+	<div class="trips-overview-map" :class="{ 'trips-overview-map--compact': compact }">
 		<div v-if="loading" class="trips-overview-map__loading">
 			<NcLoadingIcon :size="32" />
 		</div>
@@ -218,6 +220,10 @@ watch(data, (next) => {
 		border: 1px solid var(--color-border);
 		border-radius: var(--border-radius-large);
 		background-color: var(--color-background-dark);
+	}
+
+	&--compact &__canvas {
+		height: clamp(320px, 46vh, 420px);
 	}
 
 	&__legend {

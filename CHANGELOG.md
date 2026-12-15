@@ -41,6 +41,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Filters trigger buttons from truncating or wrapping, closed the New/Edit place modal on `Escape`,
   adjusted `TripPhotoGrid` tile min-width so the `+N Show all` tile stays aligned, and padded
   `MapCanvas` fitting & selected-place panning around the open sidebar
+- Unclipped the Travel Summary overview map (`compact` mode), exposed `distanceEstimated` in
+  `GET /api/v1/trips/stats` to prefix straight-line distances with `≈` until routed, updated
+  MapLibre v5 locale keys (`CooperativeGesturesHandler.*`, `AttributionControl.*`, `Map.Title`),
+  added a **Show all** button to re-frame places on the map, fixed `CoverOverlay` gradient stacking
+  during banner crossfades, kept the Map nav item active on `/map/place/:id`, marked unrouted trip
+  legs with `≈`, renamed the Summary KPI to **Places in trips**, and improved mobile layout in
+  `TripHeader`, `PlacesBanner`, and `TripsStatsPanel`
 
 - Discarded Immich file-upload timestamp fallbacks when EXIF `DateTimeOriginal` is missing (falling
   back to camera filename timestamps when unambiguous, otherwise leaving photos undated) and widened

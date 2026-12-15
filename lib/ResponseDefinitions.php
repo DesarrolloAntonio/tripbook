@@ -301,6 +301,7 @@ namespace OCA\Tripbook;
  *     days: int,
  *     daysByMonth: array<string, int>,
  *     distanceM: ?int,
+ *     distanceEstimated: bool,
  *     stops: int,
  *     photos: int,
  *     planned: bool,

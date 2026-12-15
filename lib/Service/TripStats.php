@@ -98,7 +98,7 @@ final class TripStats {
 			$month = $anchor !== null ? (int)substr($anchor, 5, 2) : null;
 
 			$positions = StopPositions::of($allPhotos, null, $tripStops, $places);
-			$distanceM = $this->tripRoute->cachedOrStraightDistanceM($positions);
+			$distance = $this->tripRoute->cachedOrStraightDistanceM($positions);
 
 			/** @var array<string, true> $linkedPlaces */
 			$linkedPlaces = [];
@@ -119,7 +119,8 @@ final class TripStats {
 				'month' => $month,
 				'days' => count($dates),
 				'daysByMonth' => $daysByMonth,
-				'distanceM' => $distanceM,
+				'distanceM' => $distance !== null ? $distance['distanceM'] : null,
+				'distanceEstimated' => $distance !== null && $distance['estimated'],
 				'stops' => count($tripStops),
 				'photos' => count($visiblePhotos),
 				'planned' => count($visiblePhotos) === 0,

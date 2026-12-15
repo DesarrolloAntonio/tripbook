@@ -9,8 +9,9 @@ import type { MapPosition } from '../models/mapPosition.ts'
 import type { LatLon } from '../utils/geo.ts'
 import type { MappablePlace } from '../utils/mapPlacePopup.ts'
 
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
+import FitAllIcon from 'vue-material-design-icons/MapMarkerMultipleOutline.vue'
 import MapOffIcon from 'vue-material-design-icons/MapMarkerOffOutline.vue'
 import { useMapLibreMap } from '../composables/useMapLibreMap.ts'
 import { t } from '../l10n.ts'
@@ -59,6 +60,7 @@ const WORLD_VIEW: MapPosition = { lat: 20, lon: 0, zoom: 1 }
 
 const categories = useCategoriesStore()
 const container = ref<HTMLElement | null>(null)
+const hasMappedPlaces = computed(() => placesBounds(props.places) !== null)
 let styleLoaded = false
 let fitPending = props.initialPosition === null
 let pinMarker: ReturnType<typeof createPinMarker> | undefined
@@ -94,6 +96,8 @@ const { map, unavailable, setCursor } = useMapLibreMap({
 		reportError(t('tripbook', 'Could not load the map'), error)
 	},
 })
+
+const showFitAll = computed(() => !props.staticView && !props.pickable && !unavailable.value && hasMappedPlaces.value)
 
 // A category recolored or deleted changes the markers of its places.
 watch(() => [props.places, props.home, categories.items], showData)
@@ -138,6 +142,16 @@ function fitPlacesOnce(): void {
 	}
 	fitPending = false
 	map.value?.fitBounds(bounds, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, animate: false })
+}
+
+/** Re-frames all currently shown places on demand, even when a saved map position was restored. */
+function fitAllPlaces(): void {
+	const bounds = placesBounds(props.places)
+	if (bounds === null) {
+		return
+	}
+	fitPending = false
+	map.value?.fitBounds(bounds, { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM })
 }
 
 function currentPosition(view: MapLibreMap): MapPosition {
@@ -201,19 +215,62 @@ async function zoomIntoCluster(event: MapLayerMouseEvent): Promise<void> {
 </script>
 
 <template>
-	<div ref="container" class="map-canvas">
-		<NcEmptyContent v-if="unavailable" :name="t('tripbook', 'The map is not available')">
-			<template #icon>
-				<MapOffIcon />
-			</template>
-		</NcEmptyContent>
+	<div class="map-canvas">
+		<div ref="container" class="map-canvas__surface">
+			<NcEmptyContent v-if="unavailable" :name="t('tripbook', 'The map is not available')">
+				<template #icon>
+					<MapOffIcon />
+				</template>
+			</NcEmptyContent>
+		</div>
+		<button
+			v-if="showFitAll"
+			type="button"
+			class="map-canvas__fit"
+			:aria-label="t('tripbook', 'Show all places on map')"
+			@click="fitAllPlaces">
+			<FitAllIcon :size="18" aria-hidden="true" />
+			<span>{{ t('tripbook', 'Show all') }}</span>
+		</button>
 	</div>
 </template>
 
 <style scoped lang="scss">
 .map-canvas {
+	position: relative;
 	width: 100%;
 	height: 100%;
+
+	&__surface {
+		width: 100%;
+		height: 100%;
+	}
+
+	&__fit {
+		position: absolute;
+		top: calc(var(--default-grid-baseline) * 2.5);
+		inset-inline-start: calc(var(--default-grid-baseline) * 2.5);
+		z-index: 2;
+		display: inline-flex;
+		align-items: center;
+		gap: var(--default-grid-baseline);
+		min-height: 32px;
+		margin: 0;
+		padding: 0 calc(var(--default-grid-baseline) * 2.5);
+		border: 1px solid var(--color-border-dark);
+		border-radius: var(--border-radius-pill);
+		background-color: var(--color-main-background);
+		color: var(--color-main-text);
+		box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
+		font: inherit;
+		font-size: var(--font-size-small);
+		font-weight: 600;
+		cursor: pointer;
+
+		&:hover {
+			background-color: var(--color-background-hover);
+		}
+	}
 }
 </style>
 
