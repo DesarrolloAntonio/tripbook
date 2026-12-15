@@ -82,6 +82,7 @@ final class PublicTripController extends Controller {
 			$this->addOpenGraphHeaders($trip);
 		}
 		$response->setContentSecurityPolicy($this->mapCsp->build());
+		$response->addHeader('Referrer-Policy', 'no-referrer');
 		return $response;
 	}
 
