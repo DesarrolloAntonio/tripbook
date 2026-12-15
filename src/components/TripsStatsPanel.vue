@@ -5,6 +5,7 @@
 
 <script setup lang="ts">
 import type { TripsMapEntry, TripsStats, TripStatItem, TripSummary } from '../api/types.ts'
+import type { TopTripSort } from '../models/tripStats.ts'
 
 import { computed, ref } from 'vue'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
@@ -18,7 +19,7 @@ import TrophyIcon from 'vue-material-design-icons/TrophyOutline.vue'
 import TripsOverviewMap from './TripsOverviewMap.vue'
 import { tripPhotoPreviewUrl } from '../api/trips.ts'
 import { n, t } from '../l10n.ts'
-import { availableYears, computeTravelStats, filterStatsByYear, tripYears } from '../models/tripStats.ts'
+import { availableYears, computeTravelStats, filterStatsByYear, sortTopTrips, tripYears } from '../models/tripStats.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { formatDistance } from '../utils/formatTravel.ts'
 import { formatTripRange } from '../utils/formatTripDates.ts'
@@ -37,6 +38,7 @@ const emit = defineEmits<{
 }>()
 
 const selectedYear = ref<number | null>(null)
+const topSort = ref<TopTripSort>('distance')
 
 const allItems = computed(() => props.stats?.trips ?? [])
 const years = computed(() => availableYears(allItems.value))
@@ -52,6 +54,12 @@ const yearCounts = computed(() => {
 
 const activeItems = computed(() => filterStatsByYear(allItems.value, selectedYear.value))
 const summary = computed(() => computeTravelStats(activeItems.value, selectedYear.value))
+const rankedTopTrips = computed(() => sortTopTrips(activeItems.value, topSort.value))
+const topSortOptions = computed<Array<{ id: TopTripSort, label: string }>>(() => [
+	{ id: 'distance', label: t('tripbook', 'Distance') },
+	{ id: 'days', label: t('tripbook', 'Days') },
+	{ id: 'photos', label: t('tripbook', 'Photos') },
+])
 const activeTripIds = computed(() => new Set(activeItems.value.map((trip) => trip.id)))
 const filteredMapTrips = computed(() => props.trips.filter((trip) => activeTripIds.value.has(trip.id)))
 const filteredMapEntries = computed(() => props.mapEntries.filter((entry) => activeTripIds.value.has(entry.tripId)))
@@ -112,13 +120,15 @@ const tripsBreakdown = computed(() => {
 	return parts.join(' · ')
 })
 
-const visitedPlacesCount = computed(() => selectedYear.value === null
-	? (props.stats?.visitedPlacesTotal ?? summary.value.linkedPlacesCount)
-	: summary.value.linkedPlacesCount)
+const visitedPlacesCount = computed(() => summary.value.linkedPlacesCount)
 
-const visitedPlacesHint = computed(() => selectedYear.value === null
-	? t('tripbook', 'in your library')
-	: t('tripbook', 'linked to trips'))
+const visitedPlacesHint = computed(() => {
+	const libraryTotal = props.stats?.visitedPlacesTotal ?? 0
+	if (selectedYear.value === null && libraryTotal > 0) {
+		return t('tripbook', '{count} visited in library', { count: libraryTotal })
+	}
+	return t('tripbook', 'linked to trips')
+})
 
 const hasHighlights = computed(() => summary.value.highlights.longestByDays !== null
 	|| summary.value.highlights.furthestByDistance !== null
@@ -296,12 +306,29 @@ const hasHighlights = computed(() => summary.value.highlights.longestByDays !== 
 					</ul>
 				</div>
 
-				<div v-if="summary.topTrips.length > 0" class="trips-stats__card">
-					<h3 class="trips-stats__card-title">
-						{{ t('tripbook', 'Top trips') }}
-					</h3>
+				<div v-if="rankedTopTrips.length > 0" class="trips-stats__card">
+					<div class="trips-stats__card-header">
+						<h3 class="trips-stats__card-title">
+							{{ t('tripbook', 'Top trips') }}
+						</h3>
+						<div
+							class="trips-stats__sort"
+							role="group"
+							:aria-label="t('tripbook', 'Sort top trips')">
+							<button
+								v-for="option in topSortOptions"
+								:key="option.id"
+								type="button"
+								class="trips-stats__sort-btn"
+								:class="{ 'trips-stats__sort-btn--active': topSort === option.id }"
+								:aria-pressed="topSort === option.id"
+								@click="topSort = option.id">
+								{{ option.label }}
+							</button>
+						</div>
+					</div>
 					<ul class="trips-stats__top-list">
-						<li v-for="trip in summary.topTrips" :key="trip.id">
+						<li v-for="trip in rankedTopTrips" :key="trip.id">
 							<button type="button" class="trips-stats__top-item" @click="emit('openTrip', trip.id)">
 								<img
 									v-if="coverUrl(trip) !== null"
@@ -458,6 +485,39 @@ const hasHighlights = computed(() => summary.value.highlights.longestByDays !== 
 		border: 1px solid var(--color-border);
 		border-radius: var(--border-radius-large);
 		background-color: var(--color-main-background);
+	}
+
+	&__card-header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: calc(var(--default-grid-baseline) * 2);
+	}
+
+	&__sort {
+		display: inline-flex;
+		padding: 2px;
+		border: 1px solid var(--color-border-dark);
+		border-radius: var(--border-radius-pill);
+		background-color: var(--color-background-dark);
+	}
+
+	&__sort-btn {
+		min-height: 26px;
+		padding: 0 calc(var(--default-grid-baseline) * 2);
+		border: 0;
+		border-radius: var(--border-radius-pill);
+		background-color: transparent;
+		color: var(--color-main-text);
+		font: inherit;
+		font-size: 0.75rem;
+		cursor: pointer;
+
+		&--active {
+			background-color: var(--color-main-background);
+			font-weight: 600;
+		}
 	}
 
 	&__card-title {

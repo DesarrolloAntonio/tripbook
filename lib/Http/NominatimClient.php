@@ -23,9 +23,13 @@ class NominatimClient {
 	/** The most detail the service gives: buildings and what stands on its own. */
 	private const int REVERSE_ZOOM = 18;
 	/** What a traveller would say they stopped at; anything else is named after its locality. */
-	private const array NAMED_CATEGORIES = ['tourism', 'historic', 'natural', 'leisure', 'place'];
+	private const array NAMED_CATEGORIES = ['tourism', 'historic', 'natural', 'leisure', 'place', 'waterway'];
+	/** Address keys that name a specific sight or landmark at the point. */
+	private const array POI_ADDRESS_KEYS = ['tourism', 'historic', 'leisure', 'natural', 'square'];
+	/** Urban area keys used to disambiguate multiple stops inside the same city. */
+	private const array AREA_KEYS = ['neighbourhood', 'quarter', 'suburb', 'city_district'];
 	/** Keys of an address that name the locality, the smallest first. */
-	private const array LOCALITY_KEYS = ['village', 'town', 'city', 'hamlet', 'suburb', 'municipality', 'county'];
+	private const array LOCALITY_KEYS = ['hamlet', 'village', 'town', 'city', 'suburb', 'municipality', 'county'];
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
@@ -81,11 +85,29 @@ class NominatimClient {
 		}
 		/** @var mixed $address */
 		$address = $body['address'] ?? null;
-		foreach (self::LOCALITY_KEYS as $key) {
-			$locality = self::text(is_array($address) ? $address[$key] ?? null : null);
-			if ($locality !== '') {
-				return $locality;
+		if (!is_array($address)) {
+			return '';
+		}
+		foreach (self::POI_ADDRESS_KEYS as $key) {
+			$poi = self::text($address[$key] ?? null);
+			if ($poi !== '') {
+				return $poi;
 			}
+		}
+		foreach (self::LOCALITY_KEYS as $key) {
+			$locality = self::text($address[$key] ?? null);
+			if ($locality === '') {
+				continue;
+			}
+			if ($key === 'city') {
+				foreach (self::AREA_KEYS as $areaKey) {
+					$area = self::text($address[$areaKey] ?? null);
+					if ($area !== '' && mb_strtolower($area) !== mb_strtolower($locality)) {
+						return $area . ', ' . $locality;
+					}
+				}
+			}
+			return $locality;
 		}
 		return '';
 	}

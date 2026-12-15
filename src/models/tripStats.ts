@@ -45,7 +45,24 @@ export interface TravelStatsSummary {
 	topTrips: TripStatItem[]
 }
 
+export type TopTripSort = 'distance' | 'days' | 'photos'
+
 const TOP_TRIPS_LIMIT = 5
+
+/** Ranks trips by the chosen metric (`distance`, `days`, or `photos`), capped at `limit`. */
+export function sortTopTrips(trips: readonly TripStatItem[], by: TopTripSort = 'distance', limit: number = TOP_TRIPS_LIMIT): TripStatItem[] {
+	return [...trips]
+		.sort((a, b) => {
+			if (by === 'days') {
+				return b.days - a.days || (b.distanceM ?? -1) - (a.distanceM ?? -1) || b.photos - a.photos || a.name.localeCompare(b.name)
+			}
+			if (by === 'photos') {
+				return b.photos - a.photos || b.days - a.days || (b.distanceM ?? -1) - (a.distanceM ?? -1) || a.name.localeCompare(b.name)
+			}
+			return (b.distanceM ?? -1) - (a.distanceM ?? -1) || b.days - a.days || b.photos - a.photos || a.name.localeCompare(b.name)
+		})
+		.slice(0, limit)
+}
 
 /** Calendar years touched by a trip (all months in `daysByMonth`, falling back to `trip.year`). */
 export function tripYears(trip: TripStatItem): number[] {
@@ -206,12 +223,7 @@ export function computeTravelStats(trips: readonly TripStatItem[], selectedYear:
 		}
 	}
 
-	const topTrips = [...trips]
-		.sort((a, b) => (b.distanceM ?? -1) - (a.distanceM ?? -1)
-			|| b.days - a.days
-			|| b.photos - a.photos
-			|| a.name.localeCompare(b.name))
-		.slice(0, TOP_TRIPS_LIMIT)
+	const topTrips = sortTopTrips(trips, 'distance')
 
 	return {
 		tripCount: trips.length,

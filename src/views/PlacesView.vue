@@ -36,7 +36,11 @@ const isEmpty = computed(() => places.loaded && places.items.length === 0)
 const isFiltered = computed(() => activeFilterKeys(filter.value).length > 0)
 
 const bannerPlaceIds = ref<string[]>([])
-const bannerPlaces = computed(() => pickBannerPlaces(places.items, bannerPlaceIds.value))
+const bannerPlaces = computed(() => {
+	const planned = places.items.filter((place) => place.status === 'planned')
+	const preferred = pickBannerPlaces(planned, bannerPlaceIds.value)
+	return preferred.length > 0 ? preferred : pickBannerPlaces(places.items, bannerPlaceIds.value)
+})
 watchEffect(() => {
 	const ids = bannerPlaces.value.map((place) => place.id)
 	// Only a real change: a new but equal array would pick again, endlessly.
@@ -73,6 +77,7 @@ async function loadMore(): Promise<void> {
 			v-if="showBanner && bannerPlaces.length > 0"
 			:places="bannerPlaces"
 			:placeCount="stats.stats?.all ?? 0"
+			:plannedCount="stats.stats?.planned"
 			:collectionCount="collections.items.length" />
 		<ActiveFilterChips :filter="filter" @remove="apply(withoutFilter(filter, $event))" />
 		<EmptyState v-if="isEmpty" :filtered="isFiltered" @clearFilters="clear" />

@@ -340,7 +340,7 @@ async function create(): Promise<void> {
 					type="radio"
 					name="trip-source"
 					value="manual">
-					{{ t('tripbook', 'Without photos (build from places)') }}
+					{{ t('tripbook', 'Empty itinerary (add stops and places next)') }}
 				</NcCheckboxRadioSwitch>
 			</fieldset>
 			<div

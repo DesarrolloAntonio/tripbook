@@ -59,9 +59,16 @@ describe('TripsStatsPanel', () => {
 		expect(wrapper.text()).toContain('All time')
 		expect(wrapper.text()).toContain('2026')
 		expect(wrapper.text()).toContain('2025')
-		expect(wrapper.text()).toContain('14')
+		expect(wrapper.text()).toContain('14 visited in library')
 		expect(wrapper.text()).toContain('500 km')
 		expect(wrapper.text()).toContain('Trips by year')
+
+		// Default top trips sort is distance (Iceland 420 km first); switching to Photos puts Lisbon (150 photos) first.
+		expect(wrapper.find('.trips-stats__top-name').text()).toBe('Iceland')
+		const photosSortBtn = wrapper.findAll('.trips-stats__sort-btn').find((btn) => btn.text().trim() === 'Photos')
+		expect(photosSortBtn).toBeDefined()
+		await photosSortBtn!.trigger('click')
+		expect(wrapper.find('.trips-stats__top-name').text()).toBe('Lisbon')
 
 		// Filter to 2025 using the year pill.
 		const pill2025 = wrapper.findAll('.trips-stats__pill').find((btn) => btn.text().includes('2025'))

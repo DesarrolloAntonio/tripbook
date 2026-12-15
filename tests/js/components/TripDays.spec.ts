@@ -55,7 +55,7 @@ describe('TripDays', () => {
 			aTripPhoto({ id: 'd', stopId: 's3', takenAt: '2026-08-13T09:00:00', latitude: 64.15, longitude: -21.94 }),
 		])
 
-		expect(wrapper.findAll('.trip-leg').map((leg) => leg.text())).toEqual(['40 min · 9 km'])
+		expect(wrapper.findAll('.trip-leg').map((leg) => leg.text())).toEqual(['40 min later · 9 km'])
 	})
 
 	it('gives each stop the place it was at or probably was at, and passes on what the user decides', () => {

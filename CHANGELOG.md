@@ -19,6 +19,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   activity bar charts, travel highlights (longest trip, furthest route, most photographed, busiest
   month), top trips list, and a period-filtered overview map
 
+### Changed
+
+- Improved Nominatim stop naming specificity: checks landmark address keys (`tourism`, `historic`,
+  `leisure`, `natural`, `square`) and waterways, prefers `hamlet` before `municipality`, and
+  qualifies city stops with their neighbourhood/suburb (e.g. `Santa Cruz, Sevilla`)
+- Focused the places banner ("Your next adventures") on planned places (showing `{count} to visit`
+  and switching to "Your travel library" when every place is visited)
+- Distinguished elapsed photo gaps on trip legs (`{duration} later`) from estimated drive/walk times
+- Made the "Visited places" KPI in Travel Summary consistently count trip-linked places (with library
+  total shown as context on All time), added a `Distance` / `Days` / `Photos` sort toggle to Top
+  trips, and clarified the empty-itinerary option in the New trip dialog
+
 ### Fixed
 
 - Discarded Immich file-upload timestamp fallbacks when EXIF `DateTimeOriginal` is missing (falling

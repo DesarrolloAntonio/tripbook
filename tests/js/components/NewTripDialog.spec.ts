@@ -203,7 +203,7 @@ describe('NewTripDialog', () => {
 	it('creates a trip without photos to build by hand from places', async () => {
 		const { router } = await mountDialog()
 		await typeName('Summer Plan')
-		await chooseRadio('Without photos (build from places)')
+		await chooseRadio('Empty itinerary (add stops and places next)')
 
 		expect(buttonNamed('Create trip').disabled).toBe(false)
 		buttonNamed('Create trip').click()

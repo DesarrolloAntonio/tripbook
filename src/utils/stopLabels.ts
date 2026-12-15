@@ -49,12 +49,12 @@ export function dayShortLabel(firstDate: string | null, day: StopDay): string {
 	return t('tripbook', 'Day {number}', { number: dayNumber(firstDate, day.date) })
 }
 
-/** "40 min · 12 km" (or "~40 min drive · 12 km" / "~10 min walk · 1 km" for planned stops); null when neither is known. */
+/** "40 min later · 12 km" (or "~40 min drive · 12 km" / "~10 min walk · 1 km" for planned stops); null when neither is known. */
 export function legText(leg: StopLeg): string | null {
 	let duration: string | null = null
 	if (leg.seconds !== null && leg.seconds >= SHORTEST_TOLD.seconds) {
 		if (!leg.estimated) {
-			duration = formatDuration(leg.seconds)
+			duration = t('tripbook', '{duration} later', { duration: formatDuration(leg.seconds) })
 		} else if (leg.mode === 'foot') {
 			duration = t('tripbook', '~{duration} walk', { duration: formatDuration(leg.seconds) })
 		} else {
