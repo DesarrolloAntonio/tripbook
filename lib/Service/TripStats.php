@@ -118,6 +118,7 @@ final class TripStats {
 				'year' => $year,
 				'month' => $month,
 				'days' => count($dates),
+				'dates' => $sortedDates,
 				'daysByMonth' => $daysByMonth,
 				'distanceM' => $distance !== null ? $distance['distanceM'] : null,
 				'distanceEstimated' => $distance !== null && $distance['estimated'],

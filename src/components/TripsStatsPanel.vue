@@ -5,22 +5,25 @@
 
 <script setup lang="ts">
 import type { TripsMapEntry, TripsStats, TripStatItem, TripSummary } from '../api/types.ts'
-import type { TopTripSort } from '../models/tripStats.ts'
+import type { CalendarCell, TopTripSort } from '../models/tripStats.ts'
 
 import { computed, ref } from 'vue'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import TripIcon from 'vue-material-design-icons/BagSuitcaseOutline.vue'
-import CalendarIcon from 'vue-material-design-icons/CalendarRangeOutline.vue'
-import CameraIcon from 'vue-material-design-icons/CameraOutline.vue'
-import CompassIcon from 'vue-material-design-icons/CompassOutline.vue'
-import VisitedPlaceIcon from 'vue-material-design-icons/MapMarkerCheckOutline.vue'
-import RouteIcon from 'vue-material-design-icons/MapMarkerPath.vue'
-import TrophyIcon from 'vue-material-design-icons/TrophyOutline.vue'
 import TripsOverviewMap from './TripsOverviewMap.vue'
 import { tripPhotoPreviewUrl } from '../api/trips.ts'
 import { n, t } from '../l10n.ts'
-import { availableYears, computeTravelStats, filterStatsByYear, sortTopTrips, tripYears } from '../models/tripStats.ts'
+import {
+	availableYears,
+	buildCalendarRows,
+	computeTravelStats,
+	filterStatsByYear,
+	sortTripsByMetric,
+	tripDaysInYearMonth,
+	tripYears,
+} from '../models/tripStats.ts'
 import { ICON_SIZE } from '../models/ui.ts'
+import { RouteName } from '../routeNames.ts'
 import { formatDistance } from '../utils/formatTravel.ts'
 import { formatTripRange } from '../utils/formatTripDates.ts'
 
@@ -33,12 +36,16 @@ const props = defineProps<{
 	styleUrl: string
 }>()
 
-const emit = defineEmits<{
-	openTrip: [tripId: string]
-}>()
+const INITIAL_CARDS_LIMIT = 6
+const COVER_WIDTH = 480
+const COVER_HEIGHT = 320
 
 const selectedYear = ref<number | null>(null)
-const topSort = ref<TopTripSort>('distance')
+const selectedTripId = ref<string | null>(null)
+const metric = ref<TopTripSort>('distance')
+const showAllTrips = ref(false)
+const heroEl = ref<HTMLElement | null>(null)
+const panelEl = ref<HTMLElement | null>(null)
 
 const allItems = computed(() => props.stats?.trips ?? [])
 const years = computed(() => availableYears(allItems.value))
@@ -53,23 +60,108 @@ const yearCounts = computed(() => {
 })
 
 const activeItems = computed(() => filterStatsByYear(allItems.value, selectedYear.value))
-const summary = computed(() => computeTravelStats(activeItems.value, selectedYear.value))
-const rankedTopTrips = computed(() => sortTopTrips(activeItems.value, topSort.value))
-const topSortOptions = computed<Array<{ id: TopTripSort, label: string }>>(() => [
+const selectedTrip = computed(() => selectedTripId.value === null
+	? null
+	: (activeItems.value.find((trip) => trip.id === selectedTripId.value) ?? null))
+
+const panelItems = computed(() => selectedTrip.value !== null ? [selectedTrip.value] : activeItems.value)
+const panelYearScope = computed(() => selectedTrip.value !== null ? null : selectedYear.value)
+const panelStats = computed(() => computeTravelStats(panelItems.value, panelYearScope.value))
+const filteredSummary = computed(() => computeTravelStats(activeItems.value, selectedYear.value))
+
+const highlightedTripIds = computed(() => new Set(panelItems.value.map((trip) => trip.id)))
+const hasMapPoints = computed(() => props.mapEntries.some((entry) => entry.points.length > 0))
+
+const calendarRows = computed(() => buildCalendarRows(allItems.value))
+const maxCalendarDays = computed(() => {
+	let max = 0
+	for (const row of calendarRows.value) {
+		for (const cell of row.months) {
+			if (cell.days > max) {
+				max = cell.days
+			}
+		}
+	}
+	return Math.max(1, max)
+})
+
+const sortedTrips = computed(() => sortTripsByMetric(activeItems.value, metric.value))
+const visibleTrips = computed(() => showAllTrips.value ? sortedTrips.value : sortedTrips.value.slice(0, INITIAL_CARDS_LIMIT))
+const hasMoreTrips = computed(() => !showAllTrips.value && sortedTrips.value.length > INITIAL_CARDS_LIMIT)
+
+const metricOptions = computed<Array<{ id: TopTripSort, label: string }>>(() => [
 	{ id: 'distance', label: t('tripbook', 'Distance') },
 	{ id: 'days', label: t('tripbook', 'Days') },
 	{ id: 'photos', label: t('tripbook', 'Photos') },
 ])
-const activeTripIds = computed(() => new Set(activeItems.value.map((trip) => trip.id)))
-const filteredMapTrips = computed(() => props.trips.filter((trip) => activeTripIds.value.has(trip.id)))
-const filteredMapEntries = computed(() => props.mapEntries.filter((entry) => activeTripIds.value.has(entry.tripId)))
-const hasMapPoints = computed(() => filteredMapEntries.value.some((entry) => entry.points.length > 0))
 
-const maxYearTrips = computed(() => Math.max(1, ...summary.value.byYear.map((bucket) => bucket.trips)))
-const maxMonthDays = computed(() => Math.max(1, ...summary.value.byMonth.map((bucket) => bucket.days > 0 ? bucket.days : bucket.trips)))
-const monthUsesDays = computed(() => summary.value.byMonth.some((bucket) => bucket.days > 0))
+const maxMetricValue = computed(() => {
+	let max = 0
+	for (const trip of activeItems.value) {
+		const value = metricValue(trip)
+		if (value > max) {
+			max = value
+		}
+	}
+	return max
+})
 
 const locale = computed(() => (typeof document !== 'undefined' && document.documentElement.lang) || undefined)
+const estimatedDistanceTitle = computed(() => t('tripbook', 'Includes straight-line estimates for trips whose route has not been loaded yet'))
+
+function selectYear(year: number | null): void {
+	selectedYear.value = year
+	selectedTripId.value = null
+	showAllTrips.value = false
+}
+
+function prefersReducedMotion(): boolean {
+	return typeof window !== 'undefined'
+		&& typeof window.matchMedia === 'function'
+		&& window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+const HERO_SCROLL_GAP_PX = 12
+
+function findStickyHeader(): HTMLElement | null {
+	for (const selector of ['.trips-view__header', '.trips-view__title']) {
+		const el = document.querySelector<HTMLElement>(selector)
+		if (el !== null && getComputedStyle(el).position === 'sticky') {
+			return el
+		}
+	}
+	return null
+}
+
+function scrollHeroIntoViewIfHidden(): void {
+	const hero = heroEl.value
+	if (hero === null || typeof window === 'undefined') {
+		return
+	}
+	const target = panelEl.value ?? hero
+	const rect = target.getBoundingClientRect()
+	const sticky = findStickyHeader()
+	const stickyRect = sticky?.getBoundingClientRect()
+	const topEdge = stickyRect?.bottom ?? 0
+	const visible = rect.top >= topEdge && rect.bottom <= window.innerHeight
+	if (!visible && typeof hero.scrollIntoView === 'function') {
+		if (stickyRect !== undefined && stickyRect.height > 0) {
+			hero.style.scrollMarginTop = `${Math.ceil(stickyRect.height) + HERO_SCROLL_GAP_PX}px`
+		}
+		hero.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' })
+	}
+}
+
+function toggleTrip(tripId: string): void {
+	if (!activeItems.value.some((trip) => trip.id === tripId)) {
+		return
+	}
+	const selecting = selectedTripId.value !== tripId
+	selectedTripId.value = selecting ? tripId : null
+	if (selecting) {
+		scrollHeroIntoViewIfHidden()
+	}
+}
 
 function monthShortName(month: number): string {
 	return new Intl.DateTimeFormat(locale.value, { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, month - 1, 15)))
@@ -83,65 +175,212 @@ function monthLongName(month: number): string {
 	return new Intl.DateTimeFormat(locale.value, { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, month - 1, 15)))
 }
 
-function formatSummaryDistance(distanceM: number, estimated: boolean): string {
-	const formatted = formatDistance(distanceM)
-	return estimated ? `≈ ${formatted}` : formatted
+function formatList(items: string[]): string {
+	if (items.length <= 1) {
+		return items[0] ?? ''
+	}
+	if (typeof Intl !== 'undefined' && 'ListFormat' in Intl) {
+		return new Intl.ListFormat(locale.value, { style: 'long', type: 'conjunction' }).format(items)
+	}
+	return items.join(', ')
+}
+
+interface SummaryPart {
+	text: string
+	title?: string
+}
+
+/** Formats the panel summary line as a natural localized list while preserving the `≈` tooltip on distance. */
+const panelSummaryParts = computed<SummaryPart[]>(() => {
+	const s = panelStats.value
+	const elements: Array<{ text: string, title?: string }> = []
+	if (selectedTrip.value === null) {
+		elements.push({ text: n('tripbook', '%n trip', '%n trips', s.tripCount) })
+	}
+	if (s.totalDistanceM > 0) {
+		const formatted = formatDistance(s.totalDistanceM)
+		elements.push({
+			text: s.distanceEstimated ? `≈ ${formatted}` : formatted,
+			title: s.distanceEstimated ? estimatedDistanceTitle.value : undefined,
+		})
+	}
+	if (s.totalStops > 0) {
+		elements.push({ text: n('tripbook', '%n stop', '%n stops', s.totalStops) })
+	}
+	if (s.totalPhotos > 0) {
+		elements.push({ text: n('tripbook', '%n photo', '%n photos', s.totalPhotos) })
+	}
+	if (s.linkedPlacesCount > 0) {
+		elements.push({ text: n('tripbook', '%n linked place', '%n linked places', s.linkedPlacesCount) })
+	}
+	if (elements.length === 0) {
+		return []
+	}
+	const strings = elements.map((el) => el.text)
+	if (typeof Intl !== 'undefined' && 'ListFormat' in Intl) {
+		const formatter = new Intl.ListFormat(locale.value, { style: 'long', type: 'conjunction' })
+		if (typeof formatter.formatToParts === 'function') {
+			let elementIndex = 0
+			return formatter.formatToParts(strings).map((part) => {
+				if (part.type === 'element') {
+					const meta = elements[elementIndex++]
+					return { text: part.value, title: meta?.title }
+				}
+				return { text: part.value }
+			})
+		}
+	}
+	const result: SummaryPart[] = []
+	elements.forEach((el, index) => {
+		if (index > 0) {
+			result.push({ text: ', ' })
+		}
+		result.push(el)
+	})
+	return result
+})
+
+const panelDaysHeading = computed(() => panelStats.value.totalDays === 1
+	? t('tripbook', 'travel day')
+	: t('tripbook', 'travel days'))
+
+const busiestMonthsText = computed<string | null>(() => {
+	const { months, days } = panelStats.value.busiestMonths
+	if (months.length === 0 || days <= 0) {
+		return null
+	}
+	const names = formatList(months.map(monthLongName))
+	const daysText = n('tripbook', '%n day', '%n days', days)
+	return months.length === 1
+		? t('tripbook', 'Most travelled month: {months} ({days})', { months: names, days: daysText })
+		: t('tripbook', 'Most travelled months: {months} ({days})', { months: names, days: daysText })
+})
+
+function isRowDimmed(year: number): boolean {
+	if (selectedTrip.value !== null) {
+		return !tripYears(selectedTrip.value).includes(year)
+	}
+	return selectedYear.value !== null && selectedYear.value !== year
+}
+
+function cellDays(cell: CalendarCell): number {
+	if (selectedTrip.value !== null) {
+		const own = tripDaysInYearMonth(selectedTrip.value, cell.year, cell.month)
+		return own > 0 ? own : cell.days
+	}
+	return cell.days
+}
+
+function isCellHighlighted(cell: CalendarCell): boolean {
+	if (selectedTrip.value !== null) {
+		return tripDaysInYearMonth(selectedTrip.value, cell.year, cell.month) > 0
+	}
+	if (selectedYear.value !== null) {
+		return cell.year === selectedYear.value && cell.days > 0
+	}
+	return cell.days > 0
+}
+
+function isCellDimmed(cell: CalendarCell): boolean {
+	if (selectedTrip.value !== null) {
+		return tripDaysInYearMonth(selectedTrip.value, cell.year, cell.month) === 0
+	}
+	return selectedYear.value !== null && cell.year !== selectedYear.value
+}
+
+function cellTooltip(cell: CalendarCell): string | undefined {
+	if (selectedTrip.value !== null) {
+		const own = tripDaysInYearMonth(selectedTrip.value, cell.year, cell.month)
+		if (own > 0) {
+			return `${selectedTrip.value.name} (${n('tripbook', '%n day', '%n days', own)})`
+		}
+	}
+	if (cell.trips.length === 0) {
+		return undefined
+	}
+	return cell.trips.map((entry) => `${entry.name} (${n('tripbook', '%n day', '%n days', entry.days)})`).join(', ')
+}
+
+function cellIntensityLevel(cell: CalendarCell): number {
+	const value = cellDays(cell)
+	if (value <= 0) {
+		return 0
+	}
+	const ratio = value / maxCalendarDays.value
+	if (ratio >= 0.75) {
+		return 3
+	}
+	if (ratio >= 0.4) {
+		return 2
+	}
+	return 1
 }
 
 function coverUrl(trip: TripStatItem): string | null {
 	const photoId = trip.coverPhotoId ?? trip.firstPhotoId
-	return photoId === null ? null : tripPhotoPreviewUrl(photoId, 160, 120)
+	return photoId === null ? null : tripPhotoPreviewUrl(photoId, COVER_WIDTH, COVER_HEIGHT)
 }
 
-function tripMeta(trip: TripStatItem): string {
-	const distance = trip.distanceM !== null && trip.distanceM > 0
-		? formatSummaryDistance(trip.distanceM, trip.distanceEstimated)
-		: null
-	const days = trip.days > 0 ? n('tripbook', '%n day', '%n days', trip.days) : null
-	const photos = trip.photos > 0 ? n('tripbook', '%n photo', '%n photos', trip.photos) : null
-	const range = formatTripRange({ start: trip.startDate, end: trip.endDate })
-
-	const ordered = topSort.value === 'photos'
-		? [photos, days, distance, range]
-		: topSort.value === 'days'
-			? [days, distance, photos, range]
-			: [distance, days, photos, range]
-
-	return ordered.filter((part): part is string => part !== null).join(' · ')
+function tripDateLabel(trip: TripStatItem): string {
+	return formatTripRange({ start: trip.startDate, end: trip.endDate }) ?? t('tripbook', 'No dates yet')
 }
 
-function barHeightPercent(value: number, max: number): string {
-	if (value <= 0) {
+function metricValue(trip: TripStatItem): number {
+	if (metric.value === 'days') {
+		return trip.days
+	}
+	if (metric.value === 'photos') {
+		return trip.photos
+	}
+	return trip.distanceM ?? 0
+}
+
+function metricBarPercent(trip: TripStatItem): string {
+	const value = metricValue(trip)
+	if (value <= 0 || maxMetricValue.value <= 0) {
 		return '0%'
 	}
-	return `${Math.max(10, Math.round((value / max) * 100))}%`
+	return `${Math.max(4, Math.round((value / maxMetricValue.value) * 100))}%`
 }
 
-const tripsBreakdown = computed(() => {
-	const parts: string[] = []
-	if (summary.value.withPhotosCount > 0) {
-		parts.push(t('tripbook', '{count} with photos', { count: summary.value.withPhotosCount }))
+function metricLabel(trip: TripStatItem): string {
+	if (metric.value === 'days') {
+		return trip.days > 0 ? n('tripbook', '%n day', '%n days', trip.days) : '—'
 	}
-	if (summary.value.plannedCount > 0) {
-		parts.push(t('tripbook', '{count} planned', { count: summary.value.plannedCount }))
+	if (metric.value === 'photos') {
+		return trip.photos > 0 ? n('tripbook', '%n photo', '%n photos', trip.photos) : '—'
 	}
-	return parts.join(' · ')
-})
-
-const visitedPlacesCount = computed(() => summary.value.linkedPlacesCount)
-
-const visitedPlacesHint = computed(() => {
-	const libraryTotal = props.stats?.visitedPlacesTotal ?? 0
-	if (selectedYear.value === null && libraryTotal > 0) {
-		return t('tripbook', '{count} visited in library', { count: libraryTotal })
+	if (trip.distanceM === null || trip.distanceM <= 0) {
+		return '—'
 	}
-	return t('tripbook', 'linked to trips')
-})
+	const formatted = formatDistance(trip.distanceM)
+	return trip.distanceEstimated ? `≈ ${formatted}` : formatted
+}
 
-const hasHighlights = computed(() => summary.value.highlights.longestByDays !== null
-	|| summary.value.highlights.furthestByDistance !== null
-	|| summary.value.highlights.mostPhotos !== null
-	|| summary.value.highlights.busiestMonth !== null)
+function metricTooltip(trip: TripStatItem): string | undefined {
+	if (metric.value === 'distance' && trip.distanceM !== null && trip.distanceM > 0 && trip.distanceEstimated) {
+		return estimatedDistanceTitle.value
+	}
+	return undefined
+}
+
+function tripRecordLabels(trip: TripStatItem): string[] {
+	if (activeItems.value.length < 2) {
+		return []
+	}
+	const { records } = filteredSummary.value
+	const labels: string[] = []
+	if (records.longestByDays.has(trip.id)) {
+		labels.push(t('tripbook', 'Longest'))
+	}
+	if (records.furthestByDistance.has(trip.id)) {
+		labels.push(t('tripbook', 'Furthest route'))
+	}
+	if (records.mostPhotos.has(trip.id)) {
+		labels.push(t('tripbook', 'Most photographed'))
+	}
+	return labels
+}
 </script>
 
 <template>
@@ -160,7 +399,7 @@ const hasHighlights = computed(() => summary.value.highlights.longestByDays !== 
 				class="trips-stats__pill"
 				:class="{ 'trips-stats__pill--active': selectedYear === null }"
 				:aria-pressed="selectedYear === null"
-				@click="selectedYear = null">
+				@click="selectYear(null)">
 				<span>{{ t('tripbook', 'All time') }}</span>
 				<span class="trips-stats__pill-count">{{ allItems.length }}</span>
 			</button>
@@ -171,223 +410,211 @@ const hasHighlights = computed(() => summary.value.highlights.longestByDays !== 
 				class="trips-stats__pill"
 				:class="{ 'trips-stats__pill--active': selectedYear === year }"
 				:aria-pressed="selectedYear === year"
-				@click="selectedYear = year">
+				@click="selectYear(year)">
 				<span>{{ year }}</span>
 				<span class="trips-stats__pill-count">{{ yearCounts.get(year) ?? 0 }}</span>
 			</button>
 		</div>
 
-		<ul class="trips-stats__kpis" :aria-label="t('tripbook', 'Key figures')">
-			<li class="trips-stats__kpi">
-				<span class="trips-stats__kpi-icon" aria-hidden="true"><TripIcon :size="ICON_SIZE" /></span>
-				<span class="trips-stats__kpi-value">{{ summary.tripCount }}</span>
-				<span class="trips-stats__kpi-label">{{ t('tripbook', 'Trips') }}</span>
-				<span v-if="tripsBreakdown !== ''" class="trips-stats__kpi-sub">{{ tripsBreakdown }}</span>
-			</li>
-			<li class="trips-stats__kpi">
-				<span class="trips-stats__kpi-icon" aria-hidden="true"><CalendarIcon :size="ICON_SIZE" /></span>
-				<span class="trips-stats__kpi-value">{{ summary.totalDays }}</span>
-				<span class="trips-stats__kpi-label">{{ t('tripbook', 'Days travelled') }}</span>
-			</li>
-			<li class="trips-stats__kpi">
-				<span class="trips-stats__kpi-icon" aria-hidden="true"><RouteIcon :size="ICON_SIZE" /></span>
-				<span
-					class="trips-stats__kpi-value"
-					:title="summary.distanceEstimated
-						? t('tripbook', 'Includes straight-line estimates for trips whose route has not been loaded yet')
-						: undefined">
-					{{ summary.totalDistanceM > 0
-						? formatSummaryDistance(summary.totalDistanceM, summary.distanceEstimated)
-						: '—' }}
-				</span>
-				<span class="trips-stats__kpi-label">{{ t('tripbook', 'Distance travelled') }}</span>
-			</li>
-			<li class="trips-stats__kpi">
-				<span class="trips-stats__kpi-icon" aria-hidden="true"><CompassIcon :size="ICON_SIZE" /></span>
-				<span class="trips-stats__kpi-value">{{ summary.totalStops }}</span>
-				<span class="trips-stats__kpi-label">{{ t('tripbook', 'Stops') }}</span>
-			</li>
-			<li class="trips-stats__kpi">
-				<span class="trips-stats__kpi-icon" aria-hidden="true"><CameraIcon :size="ICON_SIZE" /></span>
-				<span class="trips-stats__kpi-value">{{ summary.totalPhotos }}</span>
-				<span class="trips-stats__kpi-label">{{ t('tripbook', 'Photos') }}</span>
-			</li>
-			<li class="trips-stats__kpi">
-				<span class="trips-stats__kpi-icon" aria-hidden="true"><VisitedPlaceIcon :size="ICON_SIZE" /></span>
-				<span class="trips-stats__kpi-value">{{ visitedPlacesCount }}</span>
-				<span class="trips-stats__kpi-label">{{ t('tripbook', 'Places in trips') }}</span>
-				<span class="trips-stats__kpi-sub">{{ visitedPlacesHint }}</span>
-			</li>
-		</ul>
+		<div ref="heroEl" class="trips-stats__hero">
+			<TripsOverviewMap
+				v-if="hasMapPoints || loadingMap"
+				summary
+				overlayInset
+				:trips="trips"
+				:entries="mapEntries"
+				:activeTripIds="highlightedTripIds"
+				:loading="loadingMap"
+				:styleUrl="styleUrl"
+				@openTrip="toggleTrip">
+				<template #overlay>
+					<div ref="panelEl" class="trips-stats__panel" aria-live="polite">
+						<p v-if="selectedTrip !== null" class="trips-stats__panel-trip">
+							{{ selectedTrip.name }}
+						</p>
+						<p class="trips-stats__panel-figure">
+							<span class="trips-stats__panel-number">{{ panelStats.totalDays }}</span>
+							<span class="trips-stats__panel-unit">{{ panelDaysHeading }}</span>
+						</p>
+						<p v-if="panelSummaryParts.length > 0" class="trips-stats__panel-line">
+							<template v-for="(part, index) in panelSummaryParts" :key="index">
+								<span v-if="part.title" :title="part.title">{{ part.text }}</span>
+								<template v-else>
+									{{ part.text }}
+								</template>
+							</template>
+						</p>
+						<RouterLink
+							v-if="selectedTrip !== null"
+							class="trips-stats__panel-action"
+							:to="{ name: RouteName.Trip, params: { tripId: selectedTrip.id } }">
+							{{ t('tripbook', 'Open trip') }}
+						</RouterLink>
+					</div>
+				</template>
+			</TripsOverviewMap>
+			<div
+				v-else
+				ref="panelEl"
+				class="trips-stats__panel trips-stats__panel--standalone"
+				aria-live="polite">
+				<p v-if="selectedTrip !== null" class="trips-stats__panel-trip">
+					{{ selectedTrip.name }}
+				</p>
+				<p class="trips-stats__panel-figure">
+					<span class="trips-stats__panel-number">{{ panelStats.totalDays }}</span>
+					<span class="trips-stats__panel-unit">{{ panelDaysHeading }}</span>
+				</p>
+				<p v-if="panelSummaryParts.length > 0" class="trips-stats__panel-line">
+					<template v-for="(part, index) in panelSummaryParts" :key="index">
+						<span v-if="part.title" :title="part.title">{{ part.text }}</span>
+						<template v-else>
+							{{ part.text }}
+						</template>
+					</template>
+				</p>
+				<RouterLink
+					v-if="selectedTrip !== null"
+					class="trips-stats__panel-action"
+					:to="{ name: RouteName.Trip, params: { tripId: selectedTrip.id } }">
+					{{ t('tripbook', 'Open trip') }}
+				</RouterLink>
+			</div>
+		</div>
 
-		<div class="trips-stats__columns">
-			<div class="trips-stats__charts">
-				<div v-if="selectedYear === null && summary.byYear.length >= 2" class="trips-stats__card">
-					<h3 class="trips-stats__card-title">
-						{{ t('tripbook', 'Trips by year') }}
-					</h3>
-					<ul class="trips-stats__bars" :aria-label="t('tripbook', 'Trips by year')">
-						<li v-for="bucket in summary.byYear" :key="bucket.year" class="trips-stats__bar-col">
-							<button
-								type="button"
-								class="trips-stats__bar-btn"
-								:title="t('tripbook', '{year}: {trips}, {days}', {
-									year: bucket.year,
-									trips: n('tripbook', '%n trip', '%n trips', bucket.trips),
-									days: n('tripbook', '%n day', '%n days', bucket.days),
-								})"
-								@click="selectedYear = bucket.year">
-								<span class="trips-stats__bar-value">{{ bucket.trips }}</span>
-								<span class="trips-stats__bar-track">
-									<span
-										class="trips-stats__bar-fill"
-										:style="{ height: barHeightPercent(bucket.trips, maxYearTrips) }" />
-								</span>
-								<span class="trips-stats__bar-label">{{ bucket.year }}</span>
-							</button>
-						</li>
-					</ul>
-				</div>
+		<section v-if="calendarRows.length > 0" class="trips-stats__section" aria-labelledby="trips-stats-calendar-title">
+			<h3 id="trips-stats-calendar-title" class="trips-stats__section-title">
+				{{ t('tripbook', 'When you travelled') }}
+			</h3>
+			<table class="trips-stats__calendar">
+				<thead>
+					<tr>
+						<th scope="col" class="trips-stats__cal-year-head">
+							<span class="trips-stats__sr-only">{{ t('tripbook', 'Year') }}</span>
+						</th>
+						<th
+							v-for="month in 12"
+							:key="month"
+							scope="col"
+							class="trips-stats__cal-month-head">
+							<span class="trips-stats__cal-month-short">{{ monthShortName(month) }}</span>
+							<span class="trips-stats__cal-month-narrow" aria-hidden="true">{{ monthNarrowName(month) }}</span>
+						</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr
+						v-for="row in calendarRows"
+						:key="row.year"
+						:class="{ 'trips-stats__cal-row--dimmed': isRowDimmed(row.year) }">
+						<th scope="row" class="trips-stats__cal-year">
+							{{ row.year }}
+						</th>
+						<td
+							v-for="cell in row.months"
+							:key="cell.month"
+							class="trips-stats__cal-cell"
+							:class="[
+								cellDays(cell) > 0 ? `trips-stats__cal-cell--level-${cellIntensityLevel(cell)}` : 'trips-stats__cal-cell--empty',
+								{
+									'trips-stats__cal-cell--highlighted': isCellHighlighted(cell),
+									'trips-stats__cal-cell--dimmed': isCellDimmed(cell),
+								},
+							]"
+							:title="cellTooltip(cell)">
+							<span v-if="cellDays(cell) > 0" class="trips-stats__cal-value">{{ cellDays(cell) }}</span>
+						</td>
+					</tr>
+				</tbody>
+			</table>
+			<p v-if="busiestMonthsText !== null" class="trips-stats__busiest">
+				{{ busiestMonthsText }}
+			</p>
+		</section>
 
-				<div class="trips-stats__card">
-					<h3 class="trips-stats__card-title">
-						{{ monthUsesDays ? t('tripbook', 'Days travelled by month') : t('tripbook', 'Trips by month') }}
-					</h3>
-					<ul class="trips-stats__bars trips-stats__bars--months" :aria-label="t('tripbook', 'Activity by month')">
-						<li v-for="bucket in summary.byMonth" :key="bucket.month" class="trips-stats__bar-col">
-							<div
-								class="trips-stats__bar-static"
-								:title="`${monthLongName(bucket.month)}: ${n('tripbook', '%n trip', '%n trips', bucket.trips)}, ${n('tripbook', '%n day', '%n days', bucket.days)}`">
-								<span class="trips-stats__bar-value">
-									{{ (monthUsesDays ? bucket.days : bucket.trips) || '' }}
-								</span>
-								<span class="trips-stats__bar-track">
-									<span
-										class="trips-stats__bar-fill"
-										:style="{ height: barHeightPercent(monthUsesDays ? bucket.days : bucket.trips, maxMonthDays) }" />
-								</span>
-								<span class="trips-stats__bar-label trips-stats__bar-label--short">{{ monthShortName(bucket.month) }}</span>
-								<span class="trips-stats__bar-label trips-stats__bar-label--narrow" aria-hidden="true">{{ monthNarrowName(bucket.month) }}</span>
-							</div>
-						</li>
-					</ul>
+		<section v-if="sortedTrips.length > 0" class="trips-stats__section" aria-labelledby="trips-stats-trips-title">
+			<div class="trips-stats__section-header">
+				<h3 id="trips-stats-trips-title" class="trips-stats__section-title">
+					{{ t('tripbook', 'Your trips') }}
+				</h3>
+				<div
+					class="trips-stats__sort"
+					role="group"
+					:aria-label="t('tripbook', 'Sort trips')">
+					<button
+						v-for="option in metricOptions"
+						:key="option.id"
+						type="button"
+						class="trips-stats__sort-btn"
+						:class="{ 'trips-stats__sort-btn--active': metric === option.id }"
+						:aria-pressed="metric === option.id"
+						@click="metric = option.id">
+						{{ option.label }}
+					</button>
 				</div>
 			</div>
 
-			<div class="trips-stats__lists">
-				<div v-if="hasHighlights" class="trips-stats__card">
-					<h3 class="trips-stats__card-title">
-						<TrophyIcon :size="ICON_SIZE" class="trips-stats__title-icon" />
-						{{ t('tripbook', 'Highlights') }}
-					</h3>
-					<ul class="trips-stats__highlights">
-						<li v-if="summary.highlights.longestByDays !== null">
-							<button
-								type="button"
-								class="trips-stats__highlight-btn"
-								@click="emit('openTrip', summary.highlights.longestByDays.id)">
-								<span class="trips-stats__highlight-label">{{ t('tripbook', 'Longest trip') }}</span>
-								<span class="trips-stats__highlight-name">{{ summary.highlights.longestByDays.name }}</span>
-								<span class="trips-stats__highlight-stat">{{ n('tripbook', '%n day', '%n days', summary.highlights.longestByDays.days) }}</span>
-							</button>
-						</li>
-						<li v-if="summary.highlights.furthestByDistance !== null">
-							<button
-								type="button"
-								class="trips-stats__highlight-btn"
-								@click="emit('openTrip', summary.highlights.furthestByDistance.id)">
-								<span class="trips-stats__highlight-label">{{ t('tripbook', 'Furthest route') }}</span>
-								<span class="trips-stats__highlight-name">{{ summary.highlights.furthestByDistance.name }}</span>
-								<span class="trips-stats__highlight-stat">
-									{{ formatSummaryDistance(
-										summary.highlights.furthestByDistance.distanceM!,
-										summary.highlights.furthestByDistance.distanceEstimated,
-									) }}
-								</span>
-							</button>
-						</li>
-						<li v-if="summary.highlights.mostPhotos !== null">
-							<button
-								type="button"
-								class="trips-stats__highlight-btn"
-								@click="emit('openTrip', summary.highlights.mostPhotos.id)">
-								<span class="trips-stats__highlight-label">{{ t('tripbook', 'Most photographed') }}</span>
-								<span class="trips-stats__highlight-name">{{ summary.highlights.mostPhotos.name }}</span>
-								<span class="trips-stats__highlight-stat">{{ n('tripbook', '%n photo', '%n photos', summary.highlights.mostPhotos.photos) }}</span>
-							</button>
-						</li>
-						<li v-if="summary.highlights.busiestMonth !== null" class="trips-stats__highlight-static">
-							<span class="trips-stats__highlight-label">{{ t('tripbook', 'Busiest month') }}</span>
-							<span class="trips-stats__highlight-name">{{ monthLongName(summary.highlights.busiestMonth.month) }}</span>
-							<span class="trips-stats__highlight-stat">
-								{{ summary.highlights.busiestMonth.days > 0
-									? n('tripbook', '%n day', '%n days', summary.highlights.busiestMonth.days)
-									: n('tripbook', '%n trip', '%n trips', summary.highlights.busiestMonth.trips) }}
+			<div class="trips-stats__cards">
+				<article
+					v-for="trip in visibleTrips"
+					:key="trip.id"
+					class="trips-stats__card"
+					:class="{ 'trips-stats__card--selected': selectedTripId === trip.id }">
+					<button
+						type="button"
+						class="trips-stats__card-select"
+						:aria-pressed="selectedTripId === trip.id"
+						:aria-label="selectedTripId === trip.id
+							? t('tripbook', 'Deselect {name}', { name: trip.name })
+							: t('tripbook', 'Select {name}', { name: trip.name })"
+						@click="toggleTrip(trip.id)" />
+					<div class="trips-stats__card-media">
+						<img
+							v-if="coverUrl(trip) !== null"
+							:src="coverUrl(trip)!"
+							:width="COVER_WIDTH"
+							:height="COVER_HEIGHT"
+							alt=""
+							class="trips-stats__card-cover"
+							loading="lazy">
+						<span v-else class="trips-stats__card-placeholder" aria-hidden="true">
+							<TripIcon :size="ICON_SIZE * 2" />
+						</span>
+					</div>
+					<div class="trips-stats__card-body">
+						<h4 class="trips-stats__card-heading">
+							<RouterLink
+								class="trips-stats__card-link"
+								:to="{ name: RouteName.Trip, params: { tripId: trip.id } }">
+								{{ trip.name }}
+							</RouterLink>
+						</h4>
+						<p class="trips-stats__card-dates">
+							{{ tripDateLabel(trip) }}
+						</p>
+						<p v-if="tripRecordLabels(trip).length > 0" class="trips-stats__card-records">
+							{{ tripRecordLabels(trip).join(' · ') }}
+						</p>
+						<div class="trips-stats__card-metric">
+							<span class="trips-stats__card-bar-track" aria-hidden="true">
+								<span
+									class="trips-stats__card-bar-fill"
+									:style="{ width: metricBarPercent(trip) }" />
 							</span>
-						</li>
-					</ul>
-				</div>
-
-				<div v-if="rankedTopTrips.length > 0" class="trips-stats__card">
-					<div class="trips-stats__card-header">
-						<h3 class="trips-stats__card-title">
-							{{ t('tripbook', 'Top trips') }}
-						</h3>
-						<div
-							class="trips-stats__sort"
-							role="group"
-							:aria-label="t('tripbook', 'Sort top trips')">
-							<button
-								v-for="option in topSortOptions"
-								:key="option.id"
-								type="button"
-								class="trips-stats__sort-btn"
-								:class="{ 'trips-stats__sort-btn--active': topSort === option.id }"
-								:aria-pressed="topSort === option.id"
-								@click="topSort = option.id">
-								{{ option.label }}
-							</button>
+							<span class="trips-stats__card-value" :title="metricTooltip(trip)">
+								{{ metricLabel(trip) }}
+							</span>
 						</div>
 					</div>
-					<ul class="trips-stats__top-list">
-						<li v-for="trip in rankedTopTrips" :key="trip.id">
-							<button type="button" class="trips-stats__top-item" @click="emit('openTrip', trip.id)">
-								<img
-									v-if="coverUrl(trip) !== null"
-									:src="coverUrl(trip)!"
-									alt=""
-									class="trips-stats__top-thumb"
-									loading="lazy">
-								<span v-else class="trips-stats__top-thumb trips-stats__top-thumb--empty" aria-hidden="true">
-									<TripIcon :size="ICON_SIZE" />
-								</span>
-								<span class="trips-stats__top-info">
-									<span class="trips-stats__top-name">{{ trip.name }}</span>
-									<span v-if="tripMeta(trip) !== ''" class="trips-stats__top-meta">{{ tripMeta(trip) }}</span>
-								</span>
-							</button>
-						</li>
-					</ul>
-				</div>
+				</article>
 			</div>
-		</div>
 
-		<div v-if="hasMapPoints || loadingMap" class="trips-stats__map-card">
-			<h3 class="trips-stats__card-title">
-				{{ selectedYear === null
-					? t('tripbook', 'Where you have been')
-					: t('tripbook', 'Travels in {year}', { year: selectedYear }) }}
-			</h3>
-			<div class="trips-stats__map">
-				<TripsOverviewMap
-					compact
-					:trips="filteredMapTrips"
-					:entries="filteredMapEntries"
-					:loading="loadingMap"
-					:styleUrl="styleUrl"
-					@openTrip="emit('openTrip', $event)" />
+			<div v-if="hasMoreTrips" class="trips-stats__more">
+				<button type="button" class="trips-stats__more-btn" @click="showAllTrips = true">
+					{{ t('tripbook', 'Show all') }}
+				</button>
 			</div>
-		</div>
+		</section>
 	</section>
 </template>
 
@@ -395,13 +622,30 @@ const hasHighlights = computed(() => summary.value.highlights.longestByDays !== 
 .trips-stats {
 	display: flex;
 	flex-direction: column;
-	gap: calc(var(--default-grid-baseline) * 4);
+	gap: calc(var(--default-grid-baseline) * 6);
 
 	&__loading {
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		min-height: 240px;
+	}
+
+	&__sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	// Higher specificity than Nextcloud's global `button:not(.button-vue,...) { margin: 3px; }`.
+	button.trips-stats__pill,
+	button.trips-stats__sort-btn,
+	button.trips-stats__card-select,
+	button.trips-stats__more-btn {
+		margin: 0;
 	}
 
 	&__years {
@@ -428,6 +672,11 @@ const hasHighlights = computed(() => summary.value.highlights.longestByDays !== 
 			background-color: var(--color-background-hover);
 		}
 
+		&:focus-visible {
+			outline: 2px solid var(--color-primary-element);
+			outline-offset: 2px;
+		}
+
 		&--active {
 			border-color: var(--color-primary-element);
 			background-color: var(--color-primary-element);
@@ -441,81 +690,243 @@ const hasHighlights = computed(() => summary.value.highlights.longestByDays !== 
 	}
 
 	&__pill-count {
-		opacity: 0.8;
+		opacity: 0.85;
 	}
 
-	&__kpis {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-		gap: calc(var(--default-grid-baseline) * 3);
-		margin: 0;
-		padding: 0;
-		list-style: none;
+	&__hero {
+		position: relative;
+		scroll-margin-top: calc(var(--default-clickable-area) + var(--default-grid-baseline) * 10);
+
+		@media (max-width: 768px) {
+			scroll-margin-top: calc(var(--default-clickable-area) + var(--default-grid-baseline) * 5);
+		}
 	}
 
-	&__kpi {
+	&__panel {
+		position: absolute;
+		bottom: calc(var(--default-grid-baseline) * 3);
+		inset-inline-start: calc(var(--default-grid-baseline) * 3);
+		z-index: 2;
 		display: flex;
 		flex-direction: column;
-		gap: var(--default-grid-baseline);
-		padding: calc(var(--default-grid-baseline) * 4);
-		border: 1px solid var(--color-border);
+		gap: calc(var(--default-grid-baseline) * 1.5);
+		max-width: min(360px, calc(100% - 140px));
+		padding: calc(var(--default-grid-baseline) * 3.5) calc(var(--default-grid-baseline) * 4);
+		border: 1px solid var(--color-border-dark);
 		border-radius: var(--border-radius-large);
 		background-color: var(--color-main-background);
+		color: var(--color-main-text);
+		box-shadow: 0 2px 10px var(--color-box-shadow);
+
+		&--standalone {
+			position: static;
+			max-width: none;
+			box-shadow: none;
+		}
+
+		@media (max-width: 640px) {
+			position: static;
+			max-width: none;
+			margin-top: calc(var(--default-grid-baseline) * 2.5);
+			box-shadow: none;
+		}
 	}
 
-	&__kpi-icon {
-		color: var(--color-primary-element);
-	}
-
-	&__kpi-value {
-		font-size: 1.75rem;
-		font-weight: 700;
-		line-height: 1.15;
-	}
-
-	&__kpi-label {
+	&__panel-trip {
+		margin: 0;
 		color: var(--color-text-maxcontrast);
 		font-size: var(--font-size-small);
 		font-weight: 600;
 	}
 
-	&__kpi-sub {
-		color: var(--color-text-maxcontrast);
-		font-size: 0.8rem;
-		opacity: 0.85;
-	}
-
-	&__columns {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
-		gap: calc(var(--default-grid-baseline) * 4);
-		align-items: start;
-	}
-
-	&__charts,
-	&__lists {
+	&__panel-figure {
 		display: flex;
-		flex-direction: column;
-		gap: calc(var(--default-grid-baseline) * 4);
+		align-items: baseline;
+		gap: calc(var(--default-grid-baseline) * 2);
+		margin: 0;
 	}
 
-	&__card,
-	&__map-card {
+	&__panel-number {
+		font-size: 2.25rem;
+		font-weight: 700;
+		line-height: 1;
+	}
+
+	&__panel-unit {
+		color: var(--color-text-maxcontrast);
+		font-size: 1rem;
+		font-weight: 600;
+	}
+
+	&__panel-line {
+		margin: 0;
+		color: var(--color-text-maxcontrast);
+		font-size: var(--font-size-small);
+		line-height: 1.4;
+	}
+
+	&__panel-action {
+		align-self: flex-start;
+		display: inline-flex;
+		align-items: center;
+		min-height: 32px;
+		margin-top: var(--default-grid-baseline);
+		padding: 0 calc(var(--default-grid-baseline) * 3);
+		border-radius: var(--border-radius-pill);
+		background-color: var(--color-primary-element);
+		color: var(--color-primary-element-text);
+		font-size: var(--font-size-small);
+		font-weight: 600;
+		text-decoration: none;
+
+		&:hover {
+			background-color: var(--color-primary-element-hover);
+		}
+
+		&:focus-visible {
+			outline: 2px solid var(--color-main-text);
+			outline-offset: 2px;
+		}
+	}
+
+	&__section {
 		display: flex;
 		flex-direction: column;
 		gap: calc(var(--default-grid-baseline) * 3);
-		padding: calc(var(--default-grid-baseline) * 4);
-		border: 1px solid var(--color-border);
-		border-radius: var(--border-radius-large);
-		background-color: var(--color-main-background);
 	}
 
-	&__card-header {
+	&__section-header {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: calc(var(--default-grid-baseline) * 2);
+	}
+
+	&__section-title {
+		margin: 0;
+		font-size: 1.125rem;
+		font-weight: 600;
+	}
+
+	&__calendar {
+		width: 100%;
+		table-layout: fixed;
+		border-collapse: separate;
+		border-spacing: 4px;
+
+		@media (max-width: 600px) {
+			border-spacing: 2px;
+		}
+	}
+
+	&__cal-year-head,
+	&__cal-year {
+		width: 48px;
+		padding: 0 calc(var(--default-grid-baseline) * 1.5) 0 0;
+		text-align: start;
+		font-size: var(--font-size-small);
+		font-weight: 600;
+		color: var(--color-main-text);
+
+		@media (max-width: 600px) {
+			width: 38px;
+			padding-inline-end: var(--default-grid-baseline);
+			font-size: 0.75rem;
+		}
+	}
+
+	// Keeps the visually hidden "Year" label anchored inside the table header instead of overflowing .content.
+	&__cal-year-head {
+		position: relative;
+		overflow: hidden;
+	}
+
+	&__cal-month-head {
+		padding: 0 0 var(--default-grid-baseline);
+		text-align: center;
+		color: var(--color-text-maxcontrast);
+		font-size: 0.75rem;
+		font-weight: 600;
+	}
+
+	&__cal-month-narrow {
+		display: none;
+	}
+
+	@media (max-width: 600px) {
+		&__cal-month-short {
+			display: none;
+		}
+
+		&__cal-month-narrow {
+			display: inline;
+		}
+	}
+
+	&__cal-row--dimmed &__cal-year {
+		color: var(--color-text-maxcontrast);
+		font-weight: 400;
+	}
+
+	&__cal-cell {
+		height: 34px;
+		padding: 0;
+		border: 1px solid var(--color-border);
+		border-radius: var(--border-radius);
+		background-color: var(--color-background-hover);
+		color: var(--color-main-text);
+		text-align: center;
+		vertical-align: middle;
+		font-size: var(--font-size-small);
+		font-weight: 600;
+
+		@media (max-width: 600px) {
+			height: 28px;
+			font-size: 0.75rem;
+		}
+
+		&--empty {
+			background-color: var(--color-main-background);
+		}
+
+		&--level-1 {
+			border-color: var(--color-primary-element);
+			background-color: color-mix(in srgb, var(--color-primary-element) 14%, var(--color-main-background));
+		}
+
+		&--level-2 {
+			border-color: var(--color-primary-element);
+			background-color: color-mix(in srgb, var(--color-primary-element) 26%, var(--color-main-background));
+		}
+
+		&--level-3 {
+			border-color: var(--color-primary-element);
+			background-color: var(--color-primary-element);
+			color: var(--color-primary-element-text);
+		}
+
+		&--highlighted {
+			box-shadow: inset 0 0 0 1px var(--color-primary-element);
+		}
+
+		&--dimmed {
+			border-color: var(--color-border);
+			background-color: var(--color-background-hover);
+			color: var(--color-text-maxcontrast);
+			font-weight: 400;
+			box-shadow: none;
+		}
+
+		&--empty#{&}--dimmed {
+			background-color: var(--color-main-background);
+		}
+	}
+
+	&__busiest {
+		margin: 0;
+		color: var(--color-text-maxcontrast);
+		font-size: var(--font-size-small);
 	}
 
 	&__sort {
@@ -527,15 +938,20 @@ const hasHighlights = computed(() => summary.value.highlights.longestByDays !== 
 	}
 
 	&__sort-btn {
-		min-height: 26px;
-		padding: 0 calc(var(--default-grid-baseline) * 2);
+		min-height: 28px;
+		padding: 0 calc(var(--default-grid-baseline) * 2.5);
 		border: 0;
 		border-radius: var(--border-radius-pill);
 		background-color: transparent;
 		color: var(--color-main-text);
 		font: inherit;
-		font-size: 0.75rem;
+		font-size: var(--font-size-small);
 		cursor: pointer;
+
+		&:focus-visible {
+			outline: 2px solid var(--color-primary-element);
+			outline-offset: 2px;
+		}
 
 		&--active {
 			background-color: var(--color-main-background);
@@ -543,229 +959,214 @@ const hasHighlights = computed(() => summary.value.highlights.longestByDays !== 
 		}
 	}
 
-	&__card-title {
-		display: flex;
-		align-items: center;
-		gap: calc(var(--default-grid-baseline) * 2);
-		margin: 0;
-		font-size: 1rem;
-		font-weight: 600;
-	}
-
-	&__title-icon {
-		color: var(--color-primary-element);
-	}
-
-	&__bars {
+	&__cards {
 		display: grid;
-		grid-auto-columns: minmax(0, 1fr);
-		grid-auto-flow: column;
-		gap: calc(var(--default-grid-baseline) * 2);
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: calc(var(--default-grid-baseline) * 4);
 
-	&__bar-col {
-		min-width: 0;
-	}
+		@media (max-width: 960px) {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
 
-	&__bar-btn,
-	&__bar-static {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: var(--default-grid-baseline);
-		width: 100%;
-		padding: var(--default-grid-baseline) 0;
-		border: 0;
-		border-radius: var(--border-radius);
-		background: transparent;
-		color: inherit;
-		font: inherit;
-	}
-
-	&__bar-btn {
-		cursor: pointer;
-
-		&:hover {
-			background-color: var(--color-background-hover);
+		@media (max-width: 600px) {
+			grid-template-columns: 1fr;
 		}
 	}
 
-	&__bar-value {
-		min-height: 1.1em;
+	&__card {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+		border: 1px solid var(--color-border);
+		border-radius: var(--border-radius-large);
+		background-color: var(--color-main-background);
+		color: var(--color-main-text);
+		transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+		&:hover {
+			border-color: var(--color-border-maxcontrast);
+		}
+
+		&:has(.trips-stats__card-select:focus-visible) {
+			outline: 2px solid var(--color-primary-element);
+			outline-offset: 2px;
+		}
+
+		&--selected {
+			border-color: var(--color-primary-element);
+			box-shadow: 0 0 0 2px var(--color-primary-element);
+		}
+
+		@media (prefers-reduced-motion: reduce) {
+			transition: none;
+		}
+	}
+
+	// Stretched sibling button makes the card selectable without nesting the heading link inside a button.
+	// High specificity beats Nextcloud's global button hover/focus background rules.
+	button.trips-stats__card-select {
+		position: absolute;
+		inset: 0;
+		z-index: 0;
+		width: 100%;
+		height: 100%;
+		padding: 0;
+		border: 0;
+		background-color: transparent;
+		box-shadow: none;
+		cursor: pointer;
+
+		&:hover,
+		&:focus,
+		&:focus-visible,
+		&:active {
+			background-color: transparent;
+			box-shadow: none;
+			outline: none;
+		}
+	}
+
+	&__card-media {
+		position: relative;
+		z-index: 1;
+		aspect-ratio: 3 / 2;
+		width: 100%;
+		overflow: hidden;
+		background-color: var(--color-background-dark);
+		pointer-events: none;
+	}
+
+	&__card-cover {
+		position: absolute;
+		inset: 0;
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+
+	&__card-placeholder {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		height: 100%;
 		color: var(--color-text-maxcontrast);
-		font-size: 0.75rem;
+	}
+
+	&__card-body {
+		position: relative;
+		z-index: 1;
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		gap: calc(var(--default-grid-baseline) * 1.5);
+		padding: calc(var(--default-grid-baseline) * 3.5);
+		pointer-events: none;
+	}
+
+	&__card-heading {
+		margin: 0;
+		font-size: 1rem;
+		font-weight: 600;
+		line-height: 1.3;
+	}
+
+	&__card-link {
+		position: relative;
+		z-index: 1;
+		color: var(--color-main-text);
+		text-decoration: none;
+		pointer-events: auto;
+
+		&:hover {
+			text-decoration: underline;
+		}
+
+		&:focus-visible {
+			outline: 2px solid var(--color-primary-element);
+			outline-offset: 2px;
+			border-radius: 2px;
+		}
+	}
+
+	&__card-dates {
+		margin: 0;
+		color: var(--color-text-maxcontrast);
+		font-size: var(--font-size-small);
+	}
+
+	&__card-records {
+		margin: 0;
+		color: var(--color-text-maxcontrast);
+		font-size: var(--font-size-small);
 		font-weight: 600;
 	}
 
-	&__bar-track {
+	&__card-metric {
 		display: flex;
-		align-items: flex-end;
-		justify-content: center;
-		width: 100%;
-		max-width: 32px;
-		height: 112px;
-		border-radius: var(--border-radius);
+		align-items: center;
+		gap: calc(var(--default-grid-baseline) * 2.5);
+		margin-top: auto;
+		padding-top: var(--default-grid-baseline);
+	}
+
+	&__card-bar-track {
+		flex: 1;
+		height: 6px;
+		border-radius: var(--border-radius-pill);
 		background-color: var(--color-background-dark);
 		overflow: hidden;
 	}
 
-	&__bar-fill {
-		width: 100%;
-		border-radius: var(--border-radius) var(--border-radius) 0 0;
-		background-color: var(--color-primary-element);
-		transition: height 0.2s ease;
-	}
-
-	&__bar-label {
-		overflow: hidden;
-		max-width: 100%;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		color: var(--color-text-maxcontrast);
-		font-size: 0.75rem;
-
-		&--narrow {
-			display: none;
-		}
-	}
-
-	@media (max-width: 600px) {
-		&__bar-label--short {
-			display: none;
-		}
-
-		&__bar-label--narrow {
-			display: inline;
-		}
-	}
-
-	&__highlights {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-		gap: calc(var(--default-grid-baseline) * 2);
-		margin: 0;
-		padding: 0;
-		list-style: none;
-
-		> li {
-			display: flex;
-		}
-	}
-
-	&__highlight-btn,
-	&__highlight-static {
-		box-sizing: border-box;
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 2px;
-		width: 100%;
+	&__card-bar-fill {
+		display: block;
 		height: 100%;
-		margin: 0;
-		padding: calc(var(--default-grid-baseline) * 3);
-		border: 1px solid var(--color-border);
-		border-radius: var(--border-radius-element);
-		background-color: var(--color-background-hover);
-		color: var(--color-main-text);
-		font: inherit;
-		text-align: start;
-	}
+		border-radius: var(--border-radius-pill);
+		background-color: var(--color-primary-element);
+		transition: width 0.2s ease;
 
-	&__highlight-btn {
-		cursor: pointer;
-
-		&:hover {
-			border-color: var(--color-primary-element);
+		@media (prefers-reduced-motion: reduce) {
+			transition: none;
 		}
 	}
 
-	&__highlight-label {
-		color: var(--color-text-maxcontrast);
-		font-size: 0.75rem;
-		text-transform: uppercase;
-		letter-spacing: 0.03em;
-	}
-
-	&__highlight-name {
-		font-weight: 600;
-		overflow-wrap: anywhere;
-	}
-
-	&__highlight-stat {
-		color: var(--color-primary-element);
+	&__card-value {
+		flex-shrink: 0;
+		color: var(--color-main-text);
 		font-size: var(--font-size-small);
 		font-weight: 600;
+		pointer-events: auto;
 	}
 
-	&__top-list {
+	&__more {
 		display: flex;
-		flex-direction: column;
-		gap: calc(var(--default-grid-baseline) * 2);
-		margin: 0;
-		padding: 0;
-		list-style: none;
+		justify-content: center;
 	}
 
-	&__top-item {
-		display: flex;
-		align-items: center;
-		gap: calc(var(--default-grid-baseline) * 3);
-		width: 100%;
-		padding: calc(var(--default-grid-baseline) * 2);
-		border: 0;
-		border-radius: var(--border-radius-element);
-		background: transparent;
+	&__more-btn {
+		min-height: 36px;
+		padding: 0 calc(var(--default-grid-baseline) * 4);
+		border: 1px solid var(--color-border-dark);
+		border-radius: var(--border-radius-pill);
+		background-color: var(--color-main-background);
 		color: var(--color-main-text);
 		font: inherit;
-		text-align: start;
+		font-size: var(--font-size-small);
+		font-weight: 600;
 		cursor: pointer;
 
 		&:hover {
 			background-color: var(--color-background-hover);
 		}
-	}
 
-	&__top-thumb {
-		flex-shrink: 0;
-		width: 56px;
-		height: 42px;
-		border-radius: var(--border-radius);
-		object-fit: cover;
-
-		&--empty {
-			display: flex;
-			align-items: center;
-			justify-content: center;
-			background-color: var(--color-background-dark);
-			color: var(--color-text-maxcontrast);
+		&:focus-visible {
+			outline: 2px solid var(--color-primary-element);
+			outline-offset: 2px;
 		}
-	}
-
-	&__top-info {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-		gap: 2px;
-	}
-
-	&__top-name {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font-weight: 600;
-	}
-
-	&__top-meta {
-		color: var(--color-text-maxcontrast);
-		font-size: var(--font-size-small);
-		line-height: 1.35;
-	}
-
-	&__map {
-		border-radius: var(--border-radius-element);
 	}
 }
 </style>

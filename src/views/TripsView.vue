@@ -146,7 +146,7 @@ function openTrip(tripId: string): void {
 
 <template>
 	<NcAppContent :pageHeading="t('tripbook', 'Trips')">
-		<div class="trips-view">
+		<div class="trips-view" :class="{ 'trips-view--sticky-header': viewMode !== 'map' }">
 			<header class="trips-view__header">
 				<div class="trips-view__title">
 					<h2>{{ t('tripbook', 'Trips') }}</h2>
@@ -262,8 +262,7 @@ function openTrip(tripId: string): void {
 				:mapEntries="mapEntries"
 				:loading="loadingStats"
 				:loadingMap="loadingMap"
-				:styleUrl="mapStyleUrl"
-				@openTrip="openTrip" />
+				:styleUrl="mapStyleUrl" />
 
 			<TripsOverviewMap
 				v-else-if="viewMode === 'map' && visibleTrips.length > 0"
@@ -299,6 +298,46 @@ function openTrip(tripId: string): void {
 		gap: calc(var(--default-grid-baseline) * 3);
 		// Leaves room for the toggle of the navigation, which floats over the start of the content.
 		padding-inline-start: calc(var(--default-clickable-area) + var(--default-grid-baseline) * 2);
+	}
+
+	// Grid and Summary views share the same sticky header behavior (Map stays untouched):
+	// Desktop (> 768 px): sticky single-row header keeps Nextcloud's floating navigation toggle in its left gutter.
+	// Mobile/tablet (<= 768 px): pin only a slim ~52 px title bar for the toggle while the mode switcher and
+	// "New trip" button scroll naturally with the page, keeping a single scroll container (.app-content).
+	&--sticky-header {
+		padding-top: 0;
+	}
+
+	@media (min-width: 769px) {
+		&--sticky-header &__header {
+			position: sticky;
+			top: 0;
+			z-index: 3;
+			margin: 0 calc(var(--default-grid-baseline) * -4);
+			padding: calc(var(--default-grid-baseline) * 3) calc(var(--default-grid-baseline) * 4);
+			padding-inline-start: calc(var(--default-clickable-area) + var(--default-grid-baseline) * 6);
+			background-color: var(--color-main-background);
+			border-bottom: 1px solid var(--color-border);
+		}
+	}
+
+	@media (max-width: 768px) {
+		&--sticky-header &__header {
+			display: contents;
+		}
+
+		&--sticky-header &__title {
+			position: sticky;
+			top: 0;
+			z-index: 3;
+			align-items: center;
+			min-height: calc(var(--default-clickable-area) + var(--default-grid-baseline) * 2);
+			margin: 0 calc(var(--default-grid-baseline) * -4);
+			padding: var(--default-grid-baseline) calc(var(--default-grid-baseline) * 4);
+			padding-inline-start: calc(var(--default-clickable-area) + var(--default-grid-baseline) * 6);
+			background-color: var(--color-main-background);
+			border-bottom: 1px solid var(--color-border);
+		}
 	}
 
 	&__title {
