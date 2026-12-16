@@ -25,7 +25,6 @@ export interface OverviewLineProps {
 	tripName: string
 	color: string
 	planned: boolean
-	active: boolean
 }
 
 export interface OverviewPointProps {
@@ -64,8 +63,7 @@ export function buildOverviewGeoJson(
 	options?: OverviewMapOptions,
 ): OverviewMapData {
 	const entryByTrip = new Map(entries.map((entry) => [entry.tripId, entry]))
-	const mutedLines: Array<Feature<LineString, OverviewLineProps>> = []
-	const activeLines: Array<Feature<LineString, OverviewLineProps>> = []
+	const lines: Array<Feature<LineString, OverviewLineProps>> = []
 	const mutedPoints: Array<Feature<Point, OverviewPointProps>> = []
 	const activePoints: Array<Feature<Point, OverviewPointProps>> = []
 
@@ -98,7 +96,6 @@ export function buildOverviewGeoJson(
 		}
 		const coordinates: [number, number][] = []
 		const targetPoints = active ? activePoints : mutedPoints
-		const targetLines = active ? activeLines : mutedLines
 
 		for (const point of entry.points) {
 			coordinates.push([point.lon, point.lat])
@@ -127,7 +124,7 @@ export function buildOverviewGeoJson(
 		}
 
 		if (coordinates.length >= 2) {
-			targetLines.push({
+			lines.push({
 				type: 'Feature',
 				geometry: { type: 'LineString', coordinates },
 				properties: {
@@ -135,7 +132,6 @@ export function buildOverviewGeoJson(
 					tripName: trip.name,
 					color,
 					planned,
-					active,
 				},
 			})
 		}
@@ -147,8 +143,8 @@ export function buildOverviewGeoJson(
 		: (Number.isFinite(allMinLon) ? [[allMinLon, allMinLat], [allMaxLon, allMaxLat]] : null)
 
 	return {
-		// Draw muted trips first so active trips always sit cleanly on top.
-		lines: { type: 'FeatureCollection', features: [...mutedLines, ...activeLines] },
+		lines: { type: 'FeatureCollection', features: lines },
+		// Draw muted points first so active points always sit cleanly on top.
 		points: { type: 'FeatureCollection', features: [...mutedPoints, ...activePoints] },
 		bounds,
 		tripCount,

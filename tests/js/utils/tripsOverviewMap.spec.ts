@@ -65,8 +65,10 @@ describe('buildOverviewGeoJson', () => {
 
 		expect(data.hasPlanned).toBe(false)
 		expect(data.bounds).toEqual([[5.32, 60.39], [7.11, 60.86]])
-		expect(data.lines.features.map((f) => [f.properties.tripId, f.properties.active, f.properties.color])).toEqual([
+		expect(data.points.features.map((f) => [f.properties.tripId, f.properties.active, f.properties.color])).toEqual([
 			['t1', false, '#9ca3af'],
+			['t1', false, '#9ca3af'],
+			['t2', true, '#0082c9'],
 			['t2', true, '#0082c9'],
 		])
 	})

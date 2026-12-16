@@ -124,50 +124,63 @@ const { map, setCursor } = useMapLibreMap({
 	},
 	onLoad: (_maplibre, instance) => {
 		const hoverPopup = popup
-		instance.addSource(LINES_SOURCE, { type: 'geojson', data: data.value.lines })
 		instance.addSource(POINTS_SOURCE, { type: 'geojson', data: data.value.points })
 
-		instance.addLayer({
-			id: SOLID_LINE_LAYER,
-			type: 'line',
-			source: LINES_SOURCE,
-			filter: ['==', ['get', 'planned'], false],
-			paint: {
-				'line-color': ['get', 'color'],
-				'line-width': ['case', ['get', 'active'], 3.5, 2],
-				'line-opacity': ['case', ['get', 'active'], 0.9, 0.55],
-			},
-			layout: { 'line-cap': 'round', 'line-join': 'round' },
-		})
+		if (!props.summary) {
+			instance.addSource(LINES_SOURCE, { type: 'geojson', data: data.value.lines })
 
-		instance.addLayer({
-			id: DASHED_LINE_LAYER,
-			type: 'line',
-			source: LINES_SOURCE,
-			filter: ['==', ['get', 'planned'], true],
-			paint: {
-				'line-color': ['get', 'color'],
-				'line-width': ['case', ['get', 'active'], 3.5, 2],
-				'line-dasharray': [2, 2],
-				'line-opacity': ['case', ['get', 'active'], 0.9, 0.55],
-			},
-			layout: { 'line-cap': 'round', 'line-join': 'round' },
-		})
+			instance.addLayer({
+				id: SOLID_LINE_LAYER,
+				type: 'line',
+				source: LINES_SOURCE,
+				filter: ['==', ['get', 'planned'], false],
+				paint: {
+					'line-color': ['get', 'color'],
+					'line-width': 3,
+					'line-opacity': 0.85,
+				},
+				layout: { 'line-cap': 'round', 'line-join': 'round' },
+			})
+
+			instance.addLayer({
+				id: DASHED_LINE_LAYER,
+				type: 'line',
+				source: LINES_SOURCE,
+				filter: ['==', ['get', 'planned'], true],
+				paint: {
+					'line-color': ['get', 'color'],
+					'line-width': 3,
+					'line-dasharray': [2, 2],
+					'line-opacity': 0.85,
+				},
+				layout: { 'line-cap': 'round', 'line-join': 'round' },
+			})
+		}
 
 		instance.addLayer({
 			id: POINTS_LAYER,
 			type: 'circle',
 			source: POINTS_SOURCE,
-			paint: {
-				'circle-color': ['get', 'color'],
-				'circle-radius': ['case', ['get', 'active'], 6.5, 4.5],
-				'circle-opacity': ['case', ['get', 'active'], 1, 0.65],
-				'circle-stroke-color': '#ffffff',
-				'circle-stroke-width': ['case', ['get', 'active'], 2, 1.5],
-			},
+			paint: props.summary
+				? {
+						'circle-color': ['case', ['get', 'planned'], '#ffffff', ['get', 'color']],
+						'circle-radius': ['case', ['get', 'active'], 6.5, 4.5],
+						'circle-opacity': ['case', ['get', 'active'], 1, 0.65],
+						'circle-stroke-color': ['case', ['get', 'planned'], ['get', 'color'], '#ffffff'],
+						'circle-stroke-width': ['case', ['get', 'planned'], ['case', ['get', 'active'], 2.5, 2], ['case', ['get', 'active'], 2, 1.5]],
+						'circle-stroke-opacity': ['case', ['get', 'active'], 1, 0.65],
+					}
+				: {
+						'circle-color': ['get', 'color'],
+						'circle-radius': 6,
+						'circle-stroke-color': '#ffffff',
+						'circle-stroke-width': 2,
+					},
 		})
 
-		const interactiveLayers = [POINTS_LAYER, SOLID_LINE_LAYER, DASHED_LINE_LAYER]
+		const interactiveLayers = props.summary
+			? [POINTS_LAYER]
+			: [POINTS_LAYER, SOLID_LINE_LAYER, DASHED_LINE_LAYER]
 		for (const layerId of interactiveLayers) {
 			instance.on('mouseenter', layerId, () => {
 				setCursor('pointer')
@@ -213,7 +226,9 @@ watch(data, (next) => {
 	if (map.value === undefined) {
 		return
 	}
-	map.value.getSource<GeoJSONSource>(LINES_SOURCE)?.setData(next.lines)
+	if (!props.summary) {
+		map.value.getSource<GeoJSONSource>(LINES_SOURCE)?.setData(next.lines)
+	}
 	map.value.getSource<GeoJSONSource>(POINTS_SOURCE)?.setData(next.points)
 	if (next.bounds !== null) {
 		map.value.fitBounds(next.bounds, {
@@ -249,11 +264,17 @@ watch(data, (next) => {
 			</div>
 			<div v-if="showLegend" class="trips-overview-map__legend">
 				<span class="trips-overview-map__legend-item">
-					<span class="trips-overview-map__swatch trips-overview-map__swatch--solid" aria-hidden="true" />
+					<span
+						class="trips-overview-map__swatch"
+						:class="summary ? 'trips-overview-map__swatch--dot-solid' : 'trips-overview-map__swatch--solid'"
+						aria-hidden="true" />
 					{{ t('tripbook', 'With photos') }}
 				</span>
 				<span class="trips-overview-map__legend-item">
-					<span class="trips-overview-map__swatch trips-overview-map__swatch--dashed" aria-hidden="true" />
+					<span
+						class="trips-overview-map__swatch"
+						:class="summary ? 'trips-overview-map__swatch--dot-hollow' : 'trips-overview-map__swatch--dashed'"
+						aria-hidden="true" />
 					{{ t('tripbook', 'Planned') }}
 				</span>
 				<span class="trips-overview-map__count">
@@ -320,6 +341,22 @@ watch(data, (next) => {
 
 		&--dashed {
 			border-top-style: dashed;
+		}
+
+		&--dot-solid,
+		&--dot-hollow {
+			width: 12px;
+			height: 12px;
+			border: 2px solid var(--color-primary-element);
+			border-radius: 50%;
+		}
+
+		&--dot-solid {
+			background-color: var(--color-primary-element);
+		}
+
+		&--dot-hollow {
+			background-color: var(--color-main-background);
 		}
 	}
 
