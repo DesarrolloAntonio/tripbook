@@ -11,53 +11,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-16
+
 ### Added
 
-- Travel summary view (**Trips > Summary**, `/trips?view=stats`) powered by `GET /api/v1/trips/stats`:
-  all-time and per-year filtering, KPI totals (trips, days travelled, distance using cached road
-  routes or great-circle fallback, stops, photos, visited places), interactive year and month
-  activity bar charts, travel highlights (longest trip, furthest route, most photographed, busiest
-  month), top trips list, and a period-filtered overview map
+- Travel Summary view (**Trips > Summary**) with all-time and per-year filtering, travel totals,
+  yearly and monthly activity charts, highlights, a sortable top-trips list (by distance, days, or
+  photos), and an overview map
+- Color legend and a **Show all** re-framing button on the Places map
+- Pause and resume button for the Places banner slideshow
+- Explicit home-privacy summary (1 km exclusion radius and hidden item counts, or a warning when no
+  home location is set) inside the Share trip dialog
 
 ### Changed
 
-- Improved Nominatim stop naming specificity: checks landmark address keys (`tourism`, `historic`,
-  `leisure`, `natural`, `square`) and waterways, prefers `hamlet` before `municipality`, and
-  qualifies city stops with their neighbourhood/suburb (e.g. `Santa Cruz, Sevilla`)
-- Focused the places banner ("Your next adventures") on planned places (showing `{count} to visit`
-  and switching to "Your travel library" when every place is visited)
-- Distinguished elapsed photo gaps on trip legs (`{duration} later`) from estimated drive/walk times
-- Made the "Visited places" KPI in Travel Summary consistently count trip-linked places (with library
-  total shown as context on All time), added a `Distance` / `Days` / `Photos` sort toggle to Top
-  trips, and clarified the empty-itinerary option in the New trip dialog
-- Localized MapLibre gesture & navigation prompts (`Use ⌘ + scroll…`, `Use two fingers…`), added a
-  pause/resume control to the places banner slideshow, showed home-proximity privacy counts (1 km
-  radius or missing-home warning) inside the Share trip dialog, and reduced trip card cover preview
-  requests to 400×300
+- Improved automatic stop names to prefer landmarks, natural features, hamlets, and city
+  neighbourhoods over generic city names
+- Focused the Places banner ("Your next adventures") on planned places, switching to "Your travel
+  library" once all places are visited
+- Distinguished elapsed gaps between photos (`later`) from estimated driving or walking times on
+  trip legs
+- Attributed inter-day transfers to the arrival day (`Transfer · distance`) in both private and
+  public trip timelines so daily distances add up to the trip total
+- Marked straight-line trip distances with `≈` while road routes are still loading, and updated trip
+  figures to reflect the selected day when filtering a trip by day
+- Localized map gesture prompts, zoom controls, and attribution controls
+- Reduced trip card cover preview sizes for faster gallery loading
+- Added `Referrer-Policy: no-referrer` on public shared trip pages
 
 ### Fixed
 
-- Prevented the navigation toggle from overlapping collection headings, stopped the Autofill and
-  Filters trigger buttons from truncating or wrapping, closed the New/Edit place modal on `Escape`,
-  adjusted `TripPhotoGrid` tile min-width so the `+N Show all` tile stays aligned, and padded
-  `MapCanvas` fitting & selected-place panning around the open sidebar
-- Unclipped the Travel Summary overview map (`compact` mode), exposed `distanceEstimated` in
-  `GET /api/v1/trips/stats` to prefix straight-line distances with `≈` until routed, updated
-  MapLibre v5 locale keys (`CooperativeGesturesHandler.*`, `AttributionControl.*`, `Map.Title`),
-  added a **Show all** button to re-frame places on the map, fixed `CoverOverlay` gradient stacking
-  during banner crossfades, kept the Map nav item active on `/map/place/:id`, marked unrouted trip
-  legs with `≈`, renamed the Summary KPI to **Places in trips**, and improved mobile layout in
-  `TripHeader`, `PlacesBanner`, and `TripsStatsPanel`
-
-- Discarded Immich file-upload timestamp fallbacks when EXIF `DateTimeOriginal` is missing (falling
-  back to camera filename timestamps when unambiguous, otherwise leaving photos undated) and widened
-  file mtime fallback detection in `PhotoFacts`
-- Split multi-month and cross-year trips accurately across calendar months (`daysByMonth`) in
-  `GET /api/v1/trips/stats` and the Travel Summary charts
-- Hardened `StopGrouper` and `StopPositions` to collapse short `A → B → A` ping-pong bounces and
-  discard impossible-speed GPS spikes (> 200 km/h) from routes and distances
-- Marked straight-line trip distances with `≈` while OSRM routes load, and updated trip figures to
-  reflect the selected day when filtering a trip by day
+- Stopped treating unreliable photo upload timestamps as capture dates when EXIF dates are missing
+  (falling back to unambiguous camera filenames or leaving photos undated)
+- Collapsed short back-and-forth stop bounces and discarded impossible GPS speed spikes from routes
+  and distances
+- Synced light, dark, and high-contrast color schemes with the selected Nextcloud theme, improved
+  dark-mode contrast for custom category icons and map clusters, and made visited vs. planned map
+  pins distinguishable regardless of category color
+- Fixed mobile and narrow-screen layout across the place details panel (single vertical scroll,
+  full-screen up to 768 px without the navigation toggle overlapping), Places banner gradient,
+  collection headings, filter buttons, and trip headers
+- Fixed the banner gradient flickering during photo transitions, kept the Map navigation item
+  highlighted when opening a place from the map, padded map framing around the open place sidebar,
+  and closed the place form dialog with `Escape`
 
 ## [0.7.0] - 2026-12-14
 
