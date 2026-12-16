@@ -56,7 +56,7 @@ final class PublicTripReader {
 
 		$clean = PublicTripProjector::sanitize($rawPhotos, $rawStops, $rawPlaces, $home);
 		$positions = StopPositions::of($clean['photos'], null, $clean['stops'], $clean['places']);
-		$fullRoute = ($share->showMap || $share->showFigures) ? $this->tripRoute->between($positions) : null;
+		$fullRoute = ($share->showMap || $share->showFigures) ? $this->tripRoute->between($share->userId, $trip->id, $positions, null, true) : null;
 
 		return PublicTripProjector::project(
 			$share,
@@ -84,7 +84,7 @@ final class PublicTripReader {
 		$rawStops = $this->stops->findLiveByTrip($share->userId, $trip->id);
 		$rawPlaces = $rawStops === [] ? [] : $this->places->findAllLive($share->userId);
 		$clean = PublicTripProjector::sanitize($rawPhotos, $rawStops, $rawPlaces, $home);
-		return $this->tripRoute->between(StopPositions::of($clean['photos'], $day, $clean['stops'], $clean['places']));
+		return $this->tripRoute->between($share->userId, $trip->id, StopPositions::of($clean['photos'], $day, $clean['stops'], $clean['places']), $day, true);
 	}
 
 	/**
@@ -104,7 +104,7 @@ final class PublicTripReader {
 		$rawPlaces = $rawStops === [] ? [] : $this->places->findAllLive($share->userId);
 		$clean = PublicTripProjector::sanitize($rawPhotos, $rawStops, $rawPlaces, $home);
 		$positions = StopPositions::of($clean['photos'], null, $clean['stops'], $clean['places']);
-		$route = $this->tripRoute->between($positions);
+		$route = $this->tripRoute->between($share->userId, $trip->id, $positions, null, true);
 		$waypoints = GpxExporter::waypoints($positions, $clean['stops'], $clean['places'], $share->showNotes);
 		return [
 			'filename' => GpxExporter::filename($trip->name),

@@ -60,6 +60,7 @@ final class TripStats {
 
 		$summaries = $this->photos->summaries($userId);
 		$sharedTrips = $this->shares->sharedTripIds($userId);
+		$storedRoutes = $this->tripRoute->storedFullDistances($userId);
 
 		/** @var array<string, list<Stop>> $stopsByTrip */
 		$stopsByTrip = [];
@@ -98,7 +99,7 @@ final class TripStats {
 			$month = $anchor !== null ? (int)substr($anchor, 5, 2) : null;
 
 			$positions = StopPositions::of($allPhotos, null, $tripStops, $places);
-			$distance = $this->tripRoute->cachedOrStraightDistanceM($positions);
+			$distance = $this->tripRoute->storedOrStraightDistanceM($positions, $storedRoutes[$trip->id] ?? null);
 
 			/** @var array<string, true> $linkedPlaces */
 			$linkedPlaces = [];

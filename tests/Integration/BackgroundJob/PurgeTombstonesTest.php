@@ -11,6 +11,7 @@ use OCA\Tripbook\BackgroundJob\PurgeTombstones;
 use OCA\Tripbook\Db\AutofillRequest;
 use OCA\Tripbook\Db\AutofillRequestRepository;
 use OCA\Tripbook\Db\PushResultStore;
+use OCA\Tripbook\Db\TripRouteStore;
 use OCA\Tripbook\Db\UserStateRepository;
 use OCA\Tripbook\Service\ImmichPreviewCache;
 use OCA\Tripbook\Sync\ApplyResult;
@@ -29,7 +30,7 @@ use OCP\Server;
 use PHPUnit\Framework\TestCase;
 
 final class PurgeTombstonesTest extends TestCase {
-	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_trips', 'tripbook_trip_photos', 'tripbook_stops', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users', 'tripbook_clients', 'tripbook_push_results', 'tripbook_autofill'];
+	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_trips', 'tripbook_trip_routes', 'tripbook_trip_photos', 'tripbook_stops', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users', 'tripbook_clients', 'tripbook_push_results', 'tripbook_autofill'];
 	/**
 	 * The job purges for every user of the instance. Its clock is therefore set long before the app
 	 * existed: only the rows that a test ages are old enough for it, never the data of real users.
@@ -108,6 +109,7 @@ final class PurgeTombstonesTest extends TestCase {
 			Server::get(PushResultStore::class),
 			Server::get(AutofillRequestRepository::class),
 			Server::get(ImmichPreviewCache::class),
+			Server::get(TripRouteStore::class),
 		);
 		$job->start(Server::get(IJobList::class));
 	}
@@ -191,9 +193,15 @@ final class PurgeTombstonesTest extends TestCase {
 
 	public function testPurgesTripStopAndTripPhotoTombstones(): void {
 		$trip = $this->upsert($this->userId, 'trip', ['name' => 'Old']);
+		$keptTrip = $this->upsert($this->userId, 'trip', ['name' => 'Live']);
 		$stop = $this->upsert($this->userId, 'stop', ['tripId' => $trip]);
 		$photo = TripPhotoRows::insert($this->userId, $trip);
+		$routes = Server::get(TripRouteStore::class);
+		$sampleRoute = ['distanceM' => 12_000, 'segments' => [], 'legs' => []];
 		$this->delete($this->userId, 'trip', $trip);
+		// Simulate a leftover route row on an existing trip tombstone, plus a live trip's route.
+		$routes->save($this->userId, $trip, TripRouteStore::SCOPE_FULL, str_repeat('a', 64), $sampleRoute);
+		$routes->save($this->userId, $keptTrip, TripRouteStore::SCOPE_FULL, str_repeat('b', 64), $sampleRoute);
 		$this->age('tripbook_trips', $trip, 100);
 		$this->age('tripbook_trip_photos', $photo, 100);
 		$this->age('tripbook_stops', $stop, 100);
@@ -203,6 +211,8 @@ final class PurgeTombstonesTest extends TestCase {
 		$this->assertFalse($this->exists('tripbook_trips', $trip));
 		$this->assertFalse($this->exists('tripbook_stops', $stop));
 		$this->assertFalse($this->exists('tripbook_trip_photos', $photo));
+		$this->assertNull($routes->find($this->userId, $trip, TripRouteStore::SCOPE_FULL, str_repeat('a', 64)));
+		$this->assertNotNull($routes->find($this->userId, $keptTrip, TripRouteStore::SCOPE_FULL, str_repeat('b', 64)));
 	}
 
 	public function testSetsPurgedVersionSoOldCursorsReset(): void {

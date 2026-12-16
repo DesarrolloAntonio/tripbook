@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Calculated road and walking trip distances are now kept across app updates and server restarts
+  instead of reverting to straight-line estimates in the Travel Summary
+
 ## [0.8.0] - 2026-12-16
 
 ### Added
