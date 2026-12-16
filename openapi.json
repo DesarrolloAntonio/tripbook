@@ -1849,6 +1849,7 @@
                     "year",
                     "month",
                     "days",
+                    "dates",
                     "daysByMonth",
                     "distanceM",
                     "distanceEstimated",
@@ -1888,6 +1889,12 @@
                     "days": {
                         "type": "integer",
                         "format": "int64"
+                    },
+                    "dates": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     },
                     "daysByMonth": {
                         "type": "object",

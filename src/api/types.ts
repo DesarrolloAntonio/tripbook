@@ -267,6 +267,8 @@ export interface TripStatItem {
 	year: number | null
 	month: number | null
 	days: number
+	/** Unique ISO calendar dates (`YYYY-MM-DD`) touched by the trip, sorted ascending. */
+	dates: string[]
 	daysByMonth: Record<string, number>
 	distanceM: number | null
 	distanceEstimated: boolean

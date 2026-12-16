@@ -41,12 +41,25 @@ describe('TripHeader', () => {
 		expect(mount(TripHeader, { props: { trip: aTrip(), photos: [] } }).find('img').exists()).toBe(false)
 	})
 
-	it('leaves the cover out when its photo has no preview', async () => {
+	it('leaves the cover out when its photo has no preview, while keeping Change cover accessible', async () => {
 		const wrapper = mount(TripHeader, { props: { trip: aTrip(), photos: [aTripPhoto({ id: 'p1' })] } })
 
 		await wrapper.find('.trip-header__cover').trigger('error')
 
 		expect(wrapper.find('.trip-header__cover').exists()).toBe(false)
+		const changeCover = wrapper.get('.trip-header__change-cover')
+		expect(changeCover.classes()).toContain('trip-header__change-cover--standalone')
+		await changeCover.trigger('click')
+		expect(wrapper.emitted('changeCover')).toHaveLength(1)
+	})
+
+	it('shows Change cover only when visible photos exist and emits changeCover on click', async () => {
+		const withPhotos = mount(TripHeader, { props: { trip: aTrip(), photos } })
+		await withPhotos.get('.trip-header__change-cover').trigger('click')
+		expect(withPhotos.emitted('changeCover')).toHaveLength(1)
+
+		const hiddenOnly = mount(TripHeader, { props: { trip: aTrip(), photos: [aTripPhoto({ id: 'h1', hidden: true })] } })
+		expect(hiddenOnly.find('.trip-header__change-cover').exists()).toBe(false)
 	})
 
 	it('asks before deleting and tells that the photos stay', async () => {

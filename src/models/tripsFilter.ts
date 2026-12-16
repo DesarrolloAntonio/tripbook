@@ -21,7 +21,7 @@ export function tripSummaryRange(trip: TripSummary): TripRange {
 }
 
 /** Cover photo candidate order: explicit cover first, then the first visible photo. */
-export function tripCoverCandidates(trip: TripSummary): string[] {
+export function tripCoverCandidates(trip: Pick<TripSummary, 'coverPhotoId' | 'firstPhotoId'>): string[] {
 	const ids: string[] = []
 	if (trip.coverPhotoId !== null) {
 		ids.push(trip.coverPhotoId)

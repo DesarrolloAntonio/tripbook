@@ -33,6 +33,14 @@ export interface OverviewPointProps {
 	stopName: string | null
 	color: string
 	planned: boolean
+	active: boolean
+}
+
+export interface OverviewMapOptions {
+	/** When set, active trips use `activeColor` (and set `bounds`) while others render muted in `mutedColor`. */
+	activeIds?: ReadonlySet<string>
+	activeColor?: string
+	mutedColor?: string
 }
 
 export interface OverviewMapData {
@@ -40,6 +48,7 @@ export interface OverviewMapData {
 	points: FeatureCollection<Point, OverviewPointProps>
 	bounds: [[number, number], [number, number]] | null
 	tripCount: number
+	hasPlanned: boolean
 }
 
 /** Stable palette colour per trip index. */
@@ -51,16 +60,27 @@ export function tripColor(index: number): string {
 export function buildOverviewGeoJson(
 	visibleTrips: readonly TripSummary[],
 	entries: readonly TripsMapEntry[],
+	options?: OverviewMapOptions,
 ): OverviewMapData {
 	const entryByTrip = new Map(entries.map((entry) => [entry.tripId, entry]))
-	const lineFeatures: Array<Feature<LineString, OverviewLineProps>> = []
-	const pointFeatures: Array<Feature<Point, OverviewPointProps>> = []
+	const lines: Array<Feature<LineString, OverviewLineProps>> = []
+	const mutedPoints: Array<Feature<Point, OverviewPointProps>> = []
+	const activePoints: Array<Feature<Point, OverviewPointProps>> = []
 
-	let minLon = Infinity
-	let minLat = Infinity
-	let maxLon = -Infinity
-	let maxLat = -Infinity
+	let allMinLon = Infinity
+	let allMinLat = Infinity
+	let allMaxLon = -Infinity
+	let allMaxLat = -Infinity
+	let activeMinLon = Infinity
+	let activeMinLat = Infinity
+	let activeMaxLon = -Infinity
+	let activeMaxLat = -Infinity
 	let tripCount = 0
+	let hasPlanned = false
+
+	const highlightMode = options?.activeIds !== undefined
+	const activeColor = options?.activeColor ?? TRIP_MAP_PALETTE[0]
+	const mutedColor = options?.mutedColor ?? '#9ca3af'
 
 	visibleTrips.forEach((trip, index) => {
 		const entry = entryByTrip.get(trip.id)
@@ -68,17 +88,28 @@ export function buildOverviewGeoJson(
 			return
 		}
 		tripCount++
-		const color = tripColor(index)
+		const active = highlightMode ? options.activeIds!.has(trip.id) : true
+		const color = highlightMode ? (active ? activeColor : mutedColor) : tripColor(index)
 		const planned = isPlannedTrip(trip)
+		if (planned) {
+			hasPlanned = true
+		}
 		const coordinates: [number, number][] = []
+		const targetPoints = active ? activePoints : mutedPoints
 
 		for (const point of entry.points) {
 			coordinates.push([point.lon, point.lat])
-			minLon = Math.min(minLon, point.lon)
-			maxLon = Math.max(maxLon, point.lon)
-			minLat = Math.min(minLat, point.lat)
-			maxLat = Math.max(maxLat, point.lat)
-			pointFeatures.push({
+			allMinLon = Math.min(allMinLon, point.lon)
+			allMaxLon = Math.max(allMaxLon, point.lon)
+			allMinLat = Math.min(allMinLat, point.lat)
+			allMaxLat = Math.max(allMaxLat, point.lat)
+			if (active) {
+				activeMinLon = Math.min(activeMinLon, point.lon)
+				activeMaxLon = Math.max(activeMaxLon, point.lon)
+				activeMinLat = Math.min(activeMinLat, point.lat)
+				activeMaxLat = Math.max(activeMaxLat, point.lat)
+			}
+			targetPoints.push({
 				type: 'Feature',
 				geometry: { type: 'Point', coordinates: [point.lon, point.lat] },
 				properties: {
@@ -87,12 +118,13 @@ export function buildOverviewGeoJson(
 					stopName: point.name,
 					color,
 					planned,
+					active,
 				},
 			})
 		}
 
 		if (coordinates.length >= 2) {
-			lineFeatures.push({
+			lines.push({
 				type: 'Feature',
 				geometry: { type: 'LineString', coordinates },
 				properties: {
@@ -105,14 +137,17 @@ export function buildOverviewGeoJson(
 		}
 	})
 
-	const bounds: [[number, number], [number, number]] | null = Number.isFinite(minLon)
-		? [[minLon, minLat], [maxLon, maxLat]]
-		: null
+	const useActiveBounds = Number.isFinite(activeMinLon)
+	const bounds: [[number, number], [number, number]] | null = useActiveBounds
+		? [[activeMinLon, activeMinLat], [activeMaxLon, activeMaxLat]]
+		: (Number.isFinite(allMinLon) ? [[allMinLon, allMinLat], [allMaxLon, allMaxLat]] : null)
 
 	return {
-		lines: { type: 'FeatureCollection', features: lineFeatures },
-		points: { type: 'FeatureCollection', features: pointFeatures },
+		lines: { type: 'FeatureCollection', features: lines },
+		// Draw muted points first so active points always sit cleanly on top.
+		points: { type: 'FeatureCollection', features: [...mutedPoints, ...activePoints] },
 		bounds,
 		tripCount,
+		hasPlanned,
 	}
 }

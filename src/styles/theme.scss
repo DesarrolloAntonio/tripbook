@@ -16,4 +16,10 @@ body:has(#tripbook-public) {
 	&[data-theme-dark-highcontrast] {
 		color-scheme: dark;
 	}
+
+	// MapLibre's non-compact attribution bar paints a translucent white background without setting
+	// text color, so in dark mode plain text ("Data from") inherits light theme text. Match its links.
+	.maplibregl-ctrl-attrib {
+		color: rgb(0 0 0 / 75%);
+	}
 }

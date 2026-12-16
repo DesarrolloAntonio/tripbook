@@ -22,13 +22,19 @@ export function useTripActions() {
 	const refreshing = ref(false)
 	const addingStop = ref(false)
 	const savingDates = ref(false)
+	const savingCover = ref(false)
 
-	async function setCover(photoId: string): Promise<void> {
+	async function setCover(photoId: string | null): Promise<boolean> {
+		savingCover.value = true
 		try {
 			await trips.setCover(photoId)
 			showSuccess(t('tripbook', 'Cover updated'))
+			return true
 		} catch (error) {
 			reportError(t('tripbook', 'Could not update the cover'), error)
+			return false
+		} finally {
+			savingCover.value = false
 		}
 	}
 
@@ -195,6 +201,7 @@ export function useTripActions() {
 		refreshing,
 		addingStop,
 		savingDates,
+		savingCover,
 		setCover,
 		hidePhoto,
 		restorePhoto,
