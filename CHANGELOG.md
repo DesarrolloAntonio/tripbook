@@ -15,9 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Travel Summary view (**Trips > Summary**) with all-time and per-year filtering, travel totals,
-  yearly and monthly activity charts, highlights, a sortable top-trips list (by distance, days, or
-  photos), and an overview map
+- Travel Summary view (**Trips > Summary**) with year filtering, travel totals, a map showing the
+  points of your trips, a year-by-month travel calendar, and trip cards sortable by distance, days,
+  or photos
+- Trip cover photo picker on the trip header to choose any visible photo grouped by day or revert
+  to the automatic cover
 - Color legend and a **Show all** re-framing button on the Places map
 - Pause and resume button for the Places banner slideshow
 - Explicit home-privacy summary (1 km exclusion radius and hidden item counts, or a warning when no
@@ -45,11 +47,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (falling back to unambiguous camera filenames or leaving photos undated)
 - Collapsed short back-and-forth stop bounces and discarded impossible GPS speed spikes from routes
   and distances
-- Synced light, dark, and high-contrast color schemes with the selected Nextcloud theme, improved
-  dark-mode contrast for custom category icons and map clusters, and made visited vs. planned map
-  pins distinguishable regardless of category color
+- Synced light, dark, and high-contrast color schemes with the selected Nextcloud theme, kept map
+  attribution text readable in dark mode, improved dark-mode contrast for custom category icons and
+  map clusters, and made visited vs. planned map pins distinguishable regardless of category color
 - Fixed mobile and narrow-screen layout across the place details panel (single vertical scroll,
-  full-screen up to 768 px without the navigation toggle overlapping), Places banner gradient,
+  full-screen up to 768 px without the navigation toggle overlapping), Trips grid sticky header
+  (preventing the navigation toggle from covering cards while scrolling), Places banner gradient,
   collection headings, filter buttons, and trip headers
 - Fixed the banner gradient flickering during photo transitions, kept the Map navigation item
   highlighted when opening a place from the map, padded map framing around the open place sidebar,
