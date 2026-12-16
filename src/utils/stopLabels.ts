@@ -67,3 +67,12 @@ export function legText(leg: StopLeg): string | null {
 	const parts = [duration, distance].filter((part) => part !== null)
 	return parts.length === 0 ? null : parts.join(' · ')
 }
+
+/** "Transfer · 120 km" (or "Transfer · ≈ 120 km" while unrouted) for inter-day arrival legs; null when too short. */
+export function transferLegText(leg: StopLeg): string | null {
+	if (leg.distanceM === null || leg.distanceM < SHORTEST_TOLD.meters) {
+		return null
+	}
+	const distance = leg.distanceEstimated ? `≈ ${formatDistance(leg.distanceM)}` : formatDistance(leg.distanceM)
+	return t('tripbook', 'Transfer · {distance}', { distance })
+}

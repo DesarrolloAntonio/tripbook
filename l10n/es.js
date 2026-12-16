@@ -590,6 +590,8 @@ OC.L10N.register(
     "Includes straight-line estimates for trips whose route has not been loaded yet" : "Incluye estimaciones en línea recta para los viajes cuya ruta aún no se ha calculado",
     "Toggle attribution" : "Mostrar u ocultar atribución",
     "Map feedback" : "Comentarios del mapa",
-    "Show all places on map" : "Mostrar todos los lugares en el mapa"
+    "Show all places on map" : "Mostrar todos los lugares en el mapa",
+    "Transfer · {distance}" : "Traslado · {distance}",
+    "Map legend" : "Leyenda del mapa"
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

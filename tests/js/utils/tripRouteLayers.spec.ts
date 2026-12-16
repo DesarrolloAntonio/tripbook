@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { ROUTE_SOURCE, routeLayers, routeToGeoJson } from '../../../src/utils/tripRouteLayers.ts'
 
-const colors = { planned: '#0082c9', visited: '#2d7b41', home: '#a37200', onMarker: '#ffffff', categories: {} }
+const colors = { planned: '#0082c9', visited: '#2d7b41', home: '#a37200', cluster: '#4b5563', onMarker: '#ffffff', categories: {} }
 
 describe('routeToGeoJson', () => {
 	it('makes a line of each stretch, telling its kind', () => {

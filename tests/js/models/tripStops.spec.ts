@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { calendarDatesIn, daysWithStops, hasRoutablePoints, legBetween, photoMoves, photosAsShown, stopsOf, straightRoute, tripFigures } from '../../../src/models/tripStops.ts'
+import { calendarDatesIn, dayDistanceSummary, daysWithStops, hasRoutablePoints, isRouteEstimated, legBetween, photoMoves, photosAsShown, previousStopOfDay, stopsOf, straightRoute, tripFigures } from '../../../src/models/tripStops.ts'
 import { aPlace, aStop, aTripPhoto } from '../fixtures.ts'
 
 const geysir = aStop({ id: 'geysir', name: 'Geysir' })
@@ -262,5 +262,55 @@ describe('tripFigures', () => {
 
 	it('has no distance with fewer than two located stops', () => {
 		expect(tripFigures(stops.slice(0, 1), photos, { distanceM: 0, segments: [], legs: [] }).distanceM).toBeNull()
+	})
+})
+
+describe('dayDistanceSummary', () => {
+	const photos = [
+		photoAt('a', 'geysir', '2026-08-12T10:00:00', 64),
+		photoAt('b', 'gullfoss', '2026-08-13T12:00:00', 65),
+		photoAt('c', 'vik', '2026-08-13T16:00:00', 65.5),
+	]
+	const vik = aStop({ id: 'vik', name: 'Vik' })
+	const stops = stopsOf([geysir, gullfoss, vik], photos)
+	const days = daysWithStops(stops, photos)
+
+	it('adds the inter-day arrival transfer to the arriving day so daily totals match the trip total', () => {
+		expect(previousStopOfDay(stops, days[0])).toBeNull()
+		expect(previousStopOfDay(stops, days[1])?.stop.id).toBe('geysir')
+
+		const fullRoute = {
+			distanceM: 210_000,
+			segments: [{ kind: 'road' as const, coordinates: [[-20, 64] as [number, number], [-20, 65] as [number, number], [-20, 65.5] as [number, number]] }],
+			legs: [
+				{ fromStopId: 'geysir', toStopId: 'gullfoss', kind: 'road' as const, distanceM: 140_000, durationS: 7_200 },
+				{ fromStopId: 'gullfoss', toStopId: 'vik', kind: 'road' as const, distanceM: 70_000, durationS: 3_600 },
+			],
+		}
+		const day2Route = {
+			distanceM: 70_000,
+			segments: [{ kind: 'road' as const, coordinates: [[-20, 65] as [number, number], [-20, 65.5] as [number, number]] }],
+			legs: [{ fromStopId: 'gullfoss', toStopId: 'vik', kind: 'road' as const, distanceM: 70_000, durationS: 3_600 }],
+		}
+
+		expect(dayDistanceSummary(stops, days[1], fullRoute, day2Route)).toEqual({ distanceM: 210_000, estimated: false })
+	})
+
+	it('keeps distance marked estimated while either the full route or the day route is pending or straight-line', () => {
+		const day2Route = {
+			distanceM: 70_000,
+			segments: [{ kind: 'road' as const, coordinates: [[-20, 65] as [number, number], [-20, 65.5] as [number, number]] }],
+			legs: [{ fromStopId: 'gullfoss', toStopId: 'vik', kind: 'road' as const, distanceM: 70_000, durationS: 3_600 }],
+		}
+		const straightDay2 = {
+			distanceM: 56_000,
+			segments: [{ kind: 'straight' as const, coordinates: [[-20, 65] as [number, number], [-20, 65.5] as [number, number]] }],
+			legs: [],
+		}
+
+		expect(dayDistanceSummary(stops, days[1], null, day2Route).estimated).toBe(true)
+		expect(dayDistanceSummary(stops, days[1], { distanceM: 210_000, segments: [{ kind: 'road', coordinates: [] }], legs: [{ fromStopId: 'geysir', toStopId: 'gullfoss', kind: 'road', distanceM: 140_000, durationS: 7_200 }] }, undefined).estimated).toBe(true)
+		expect(isRouteEstimated(straightDay2)).toBe(true)
+		expect(isRouteEstimated(day2Route)).toBe(false)
 	})
 })

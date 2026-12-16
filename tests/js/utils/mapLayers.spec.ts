@@ -6,9 +6,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { BUILT_IN_CATEGORIES } from '../../../src/api/types.ts'
 import { addCategoryIcons, CATEGORY_ICON_PATHS, CUSTOM_CATEGORY_ICONS, customIconImage, MARKER_ICON_SIZE } from '../../../src/utils/categoryIcons.ts'
-import { CLUSTER_LAYER, HOME_LAYER, mapLayers, POINT_ICON_LAYER, POINT_LAYER } from '../../../src/utils/mapLayers.ts'
+import { CLUSTER_COUNT_LAYER, CLUSTER_LAYER, CLUSTER_TEXT_COLOR, HOME_LAYER, mapLayers, POINT_ICON_LAYER, POINT_LAYER, POINT_VISITED_RING_LAYER } from '../../../src/utils/mapLayers.ts'
 
-const COLORS = { planned: '#111111', visited: '#222222', home: '#333333', onMarker: '#ffffff', categories: { red: '#aa0000', teal: '#00aaaa' } }
+const COLORS = { planned: '#111111', visited: '#222222', home: '#333333', cluster: '#444444', onMarker: '#ffffff', categories: { red: '#aa0000', teal: '#00aaaa' } }
 
 describe('mapLayers', () => {
 	const layers = mapLayers(COLORS)
@@ -33,8 +33,19 @@ describe('mapLayers', () => {
 		})
 	})
 
-	it('keeps clusters and the home apart', () => {
-		expect(layers.find((layer) => layer.id === CLUSTER_LAYER)).toMatchObject({ filter: ['has', 'point_count'] })
+	it('draws a visited ring around every visited place regardless of custom category color', () => {
+		const ring = layers.find((layer) => layer.id === POINT_VISITED_RING_LAYER)
+
+		expect(ring).toMatchObject({
+			type: 'circle',
+			filter: ['all', ['!', ['has', 'point_count']], ['==', ['get', 'status'], 'visited']],
+			paint: { 'circle-stroke-color': '#222222' },
+		})
+	})
+
+	it('keeps clusters and the home apart, with a neutral cluster color and white count label', () => {
+		expect(layers.find((layer) => layer.id === CLUSTER_LAYER)).toMatchObject({ filter: ['has', 'point_count'], paint: { 'circle-color': '#444444' } })
+		expect(layers.find((layer) => layer.id === CLUSTER_COUNT_LAYER)).toMatchObject({ paint: { 'text-color': CLUSTER_TEXT_COLOR } })
 		expect(layers.find((layer) => layer.id === HOME_LAYER)).toMatchObject({ source: 'home', paint: { 'circle-color': '#333333' } })
 	})
 })

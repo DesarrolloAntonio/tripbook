@@ -191,6 +191,11 @@ $dot-size: 8px;
 	}
 
 	@media (max-width: 600px) {
+		// On compact mobile banners the heading sits higher than the default 30% shade stop.
+		:deep(.cover-overlay__shade) {
+			background: linear-gradient(rgba(0, 0, 0, 0.32) 0%, rgba(0, 0, 0, 0.58) 45%, rgba(0, 0, 0, 0.82) 100%);
+		}
+
 		&__text {
 			flex-wrap: wrap;
 			padding: var(--default-grid-baseline);

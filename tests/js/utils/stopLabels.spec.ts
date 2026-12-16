@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { dayAnchor, dayHeading, dayKey, dayShortLabel, legText } from '../../../src/utils/stopLabels.ts'
+import { dayAnchor, dayHeading, dayKey, dayShortLabel, legText, transferLegText } from '../../../src/utils/stopLabels.ts'
 
 describe('day labels', () => {
 	const days = [
@@ -52,5 +52,13 @@ describe('legText', () => {
 
 	it('tells nothing when nothing is known', () => {
 		expect(legText({ seconds: null, distanceM: null })).toBeNull()
+	})
+})
+
+describe('transferLegText', () => {
+	it('formats inter-day arrival transfers with routed or estimated distance', () => {
+		expect(transferLegText({ seconds: 50_000, distanceM: 210_000 })).toBe('Transfer · 210 km')
+		expect(transferLegText({ seconds: 50_000, distanceM: 210_000, distanceEstimated: true })).toBe('Transfer · ≈ 210 km')
+		expect(transferLegText({ seconds: 50_000, distanceM: 300 })).toBeNull()
 	})
 })

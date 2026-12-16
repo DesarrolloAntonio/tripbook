@@ -10,6 +10,7 @@ import { createApp } from 'vue'
 import PublicTripView from './views/PublicTripView.vue'
 
 import './styles/print.scss'
+import './styles/theme.scss'
 
 const state = loadState<PublicTripState>('tripbook', 'publicTrip', { trip: null, mapStyleUrl: '' })
 

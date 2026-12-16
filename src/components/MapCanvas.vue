@@ -98,6 +98,7 @@ const { map, unavailable, setCursor } = useMapLibreMap({
 })
 
 const showFitAll = computed(() => !props.staticView && !props.pickable && !unavailable.value && hasMappedPlaces.value)
+const showLegend = computed(() => !props.staticView && !props.pickable && !unavailable.value)
 
 // A category recolored or deleted changes the markers of its places.
 watch(() => [props.places, props.home, categories.items], showData)
@@ -232,6 +233,20 @@ async function zoomIntoCluster(event: MapLayerMouseEvent): Promise<void> {
 			<FitAllIcon :size="18" aria-hidden="true" />
 			<span>{{ t('tripbook', 'Show all') }}</span>
 		</button>
+		<ul v-if="showLegend" class="map-canvas__legend" :aria-label="t('tripbook', 'Map legend')">
+			<li class="map-canvas__legend-item">
+				<span class="map-canvas__swatch map-canvas__swatch--planned" aria-hidden="true" />
+				<span>{{ t('tripbook', 'Planned') }}</span>
+			</li>
+			<li class="map-canvas__legend-item">
+				<span class="map-canvas__swatch map-canvas__swatch--visited" aria-hidden="true" />
+				<span>{{ t('tripbook', 'Visited') }}</span>
+			</li>
+			<li v-if="home !== undefined" class="map-canvas__legend-item">
+				<span class="map-canvas__swatch map-canvas__swatch--home" aria-hidden="true" />
+				<span>{{ t('tripbook', 'Home') }}</span>
+			</li>
+		</ul>
 	</div>
 </template>
 
@@ -269,6 +284,54 @@ async function zoomIntoCluster(event: MapLayerMouseEvent): Promise<void> {
 
 		&:hover {
 			background-color: var(--color-background-hover);
+		}
+	}
+
+	&__legend {
+		position: absolute;
+		bottom: calc(var(--default-grid-baseline) * 2.5);
+		inset-inline-start: calc(var(--default-grid-baseline) * 2.5);
+		z-index: 2;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: calc(var(--default-grid-baseline) * 3);
+		margin: 0;
+		padding: calc(var(--default-grid-baseline) * 1.5) calc(var(--default-grid-baseline) * 3);
+		list-style: none;
+		border: 1px solid var(--color-border-dark);
+		border-radius: var(--border-radius-pill);
+		background-color: var(--color-main-background);
+		color: var(--color-main-text);
+		box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
+		font-size: var(--font-size-small);
+	}
+
+	&__legend-item {
+		display: inline-flex;
+		align-items: center;
+		gap: calc(var(--default-grid-baseline) * 1.5);
+	}
+
+	&__swatch {
+		display: inline-block;
+		width: 12px;
+		height: 12px;
+		border: 2px solid var(--color-primary-element-text, #fff);
+		border-radius: 50%;
+		box-sizing: border-box;
+
+		&--planned {
+			background-color: var(--color-primary-element, #0082c9);
+		}
+
+		&--visited {
+			background-color: var(--color-element-success, #2d7b41);
+			box-shadow: 0 0 0 2px var(--color-element-success, #2d7b41);
+		}
+
+		&--home {
+			background-color: var(--color-element-warning, #a37200);
 		}
 	}
 }

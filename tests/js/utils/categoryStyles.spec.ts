@@ -45,8 +45,26 @@ describe('the styles of custom categories', () => {
 		expect(customIconImage('🍷')).toBe('emoji-🍷')
 	})
 
-	it('uses the theme where it has a variable for the color', () => {
+	it('uses the theme where it has a variable for the color and light-dark pairs for fixed colors', () => {
 		expect(categoryCssColor('red')).toBe('var(--color-element-error, #c9302c)')
-		expect(categoryCssColor('teal')).toBe('#00796b')
+		expect(categoryCssColor('teal')).toBe('light-dark(#00796b, #26a69a)')
+	})
+
+	it('gives every fixed category color at least 3:1 contrast on Nextcloud dark background (#171717)', () => {
+		function luminance(hex: string): number {
+			const channels = [hex.slice(1, 3), hex.slice(3, 5), hex.slice(5, 7)]
+				.map((part) => Number.parseInt(part, 16) / 255)
+				.map((c) => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+			return 0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!
+		}
+		const darkBgLum = luminance('#171717')
+		for (const [key, entry] of Object.entries(CATEGORY_PALETTE)) {
+			if (entry.variable !== undefined) {
+				continue
+			}
+			expect(entry.darkFallback, `missing darkFallback for ${key}`).toBeDefined()
+			const ratio = (luminance(entry.darkFallback!) + 0.05) / (darkBgLum + 0.05)
+			expect(ratio, `dark contrast for ${key}`).toBeGreaterThanOrEqual(3)
+		}
 	})
 })
