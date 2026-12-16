@@ -7,7 +7,7 @@
 import type { CreateStopFields, TripPhotoSource, UpdateStopFields } from '../api/types.ts'
 import type { TripStop } from '../models/tripStops.ts'
 
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -21,6 +21,7 @@ import HiddenPhotosDialog from '../components/HiddenPhotosDialog.vue'
 import ImportPhotosDialog from '../components/ImportPhotosDialog.vue'
 import MarkdownNote from '../components/MarkdownNote.vue'
 import PhotoLightbox from '../components/PhotoLightbox.vue'
+import TripCoverDialog from '../components/TripCoverDialog.vue'
 import TripDatesDialog from '../components/TripDatesDialog.vue'
 import TripDayBar from '../components/TripDayBar.vue'
 import TripDays from '../components/TripDays.vue'
@@ -37,7 +38,7 @@ import { useTripStops } from '../composables/useTripStops.ts'
 import { useTripViewState } from '../composables/useTripViewState.ts'
 import { t } from '../l10n.ts'
 import { logger } from '../logger.ts'
-import { tripRange } from '../models/trip.ts'
+import { groupByDay, tripRange } from '../models/trip.ts'
 import { dayDistanceSummary, hasRoutablePoints, isRouteEstimated, photoMoves } from '../models/tripStops.ts'
 import { reportError } from '../reportError.ts'
 import { RouteName } from '../routeNames.ts'
@@ -57,6 +58,7 @@ const notFound = ref(false)
 /** A photo of the trip has no preview. */
 const previewMissing = ref(false)
 const showingHidden = ref(false)
+const showCoverPicker = ref(false)
 const showAddStop = ref(false)
 const addStopDate = ref<string | null>(null)
 const showEditDates = ref(false)
@@ -65,6 +67,7 @@ const showShare = ref(false)
 const editingStop = ref<TripStop | null>(null)
 const showEditStop = ref(false)
 const savingStop = ref(false)
+const tripHeader = ref<InstanceType<typeof TripHeader> | null>(null)
 const tripDays = ref<InstanceType<typeof TripDays> | null>(null)
 const tripMap = ref<InstanceType<typeof TripMap> | null>(null)
 const gpxInput = ref<HTMLInputElement | null>(null)
@@ -72,13 +75,20 @@ const gpxInput = ref<HTMLInputElement | null>(null)
 const trip = computed(() => trips.current?.id === route.params.tripId ? trips.current : null)
 const { stops, days, browsed, route: tripRoute, figures } = useTripStops(trip)
 const { renameStop, saveStopNote, updateStop, reorderStops, deleteStop, mergeStops, splitStop, movePhoto, decidePlace } = useStopEditing()
-const { importing, importingGpx, refreshing, addingStop, savingDates, setCover, hidePhoto, restorePhoto, addNewPhotos, importPhotos, refreshPhotoMetadata, importGpxFile, saveDates, saveNotes, saveDayNote, addStop } = useTripActions()
+const { importing, importingGpx, refreshing, addingStop, savingDates, savingCover, setCover, hidePhoto, restorePhoto, addNewPhotos, importPhotos, refreshPhotoMetadata, importGpxFile, saveDates, saveNotes, saveDayNote, addStop } = useTripActions()
 const tripPlaces = useTripPlacesStore()
 const { createPlaceFromStop } = usePlaceNavigation()
 const { printing, printTrip } = usePrintMode(() => tripMap.value?.prepareForPrint?.())
 
 const hiddenPhotos = computed(() => trip.value?.photos.filter((photo) => photo.hidden) ?? [])
 const allTripPhotos = computed(() => trip.value?.photos ?? [])
+const effectiveCoverId = computed(() => {
+	const chosen = trip.value?.coverPhotoId ?? null
+	if (chosen !== null && allTripPhotos.value.some((photo) => !photo.hidden && photo.id === chosen)) {
+		return chosen
+	}
+	return groupByDay(allTripPhotos.value)[0]?.photos[0]?.id ?? null
+})
 
 const {
 	activeDay,
@@ -134,6 +144,13 @@ watch([activeDay, shownStops], ([day, dayStops]) => {
 watch(showShare, (isOpen) => {
 	if (isOpen && settingsStore.homeSet && settingsStore.settings === null) {
 		void settingsStore.load().catch(() => {})
+	}
+})
+
+watch(showCoverPicker, async (isOpen, wasOpen) => {
+	if (!isOpen && wasOpen) {
+		await nextTick()
+		tripHeader.value?.focusChangeCover()
 	}
 })
 
@@ -202,6 +219,12 @@ async function saveStopDetails(stopId: string, fields: UpdateStopFields): Promis
 	}
 }
 
+async function chooseCover(photoId: string | null): Promise<void> {
+	if (await setCover(photoId)) {
+		showCoverPicker.value = false
+	}
+}
+
 async function updateDates(startDate: string | null, endDate: string | null): Promise<void> {
 	if (await saveDates(startDate, endDate)) {
 		showEditDates.value = false
@@ -261,6 +284,7 @@ async function remove(): Promise<void> {
 		</NcEmptyContent>
 		<div v-else class="trip-view">
 			<TripHeader
+				ref="tripHeader"
 				:trip="trip"
 				:photos="trip.photos"
 				:stops="trip.stops"
@@ -270,6 +294,7 @@ async function remove(): Promise<void> {
 				@rename="rename"
 				@delete="remove"
 				@share="showShare = true"
+				@changeCover="showCoverPicker = true"
 				@editDates="showEditDates = true"
 				@addStop="openAddStop(null)"
 				@addPhotos="showImportPhotos = true"
@@ -379,6 +404,15 @@ async function remove(): Promise<void> {
 				v-model:open="showingHidden"
 				:photos="hiddenPhotos"
 				@restore="restorePhoto" />
+			<TripCoverDialog
+				v-if="showCoverPicker"
+				v-model:open="showCoverPicker"
+				:days="days"
+				:firstDate="firstDate"
+				:currentCoverId="trip.coverPhotoId"
+				:effectiveCoverId="effectiveCoverId"
+				:saving="savingCover"
+				@select="chooseCover" />
 			<TripDatesDialog
 				v-if="showEditDates"
 				v-model:open="showEditDates"

@@ -44,5 +44,32 @@ describe('buildOverviewGeoJson', () => {
 		const data = buildOverviewGeoJson([aTripSummary({ id: 't1' })], [])
 		expect(data.tripCount).toBe(0)
 		expect(data.bounds).toBeNull()
+		expect(data.hasPlanned).toBe(false)
+	})
+
+	it('paints active trips in activeColor above muted trips and frames only active trips', () => {
+		const trips = [
+			aTripSummary({ id: 't1', name: 'Iceland', photoCount: 10 }),
+			aTripSummary({ id: 't2', name: 'Norway', photoCount: 5 }),
+		]
+		const entries = [
+			{ tripId: 't1', points: [{ lat: 64.3, lon: -20.1, name: 'Gullfoss' }, { lat: 63.4, lon: -19.0, name: 'Vik' }] },
+			{ tripId: 't2', points: [{ lat: 60.39, lon: 5.32, name: 'Bergen' }, { lat: 60.86, lon: 7.11, name: 'Flåm' }] },
+		]
+
+		const data = buildOverviewGeoJson(trips, entries, {
+			activeIds: new Set(['t2']),
+			activeColor: '#0082c9',
+			mutedColor: '#9ca3af',
+		})
+
+		expect(data.hasPlanned).toBe(false)
+		expect(data.bounds).toEqual([[5.32, 60.39], [7.11, 60.86]])
+		expect(data.points.features.map((f) => [f.properties.tripId, f.properties.active, f.properties.color])).toEqual([
+			['t1', false, '#9ca3af'],
+			['t1', false, '#9ca3af'],
+			['t2', true, '#0082c9'],
+			['t2', true, '#0082c9'],
+		])
 	})
 })

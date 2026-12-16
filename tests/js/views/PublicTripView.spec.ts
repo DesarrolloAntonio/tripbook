@@ -55,6 +55,8 @@ describe('PublicTripView', () => {
 		expect(wrapper.text()).toContain('Old town')
 		expect(wrapper.text()).toContain('120 km')
 		expect(wrapper.findAll('.trip-photo-tile')).toHaveLength(1)
+		expect(wrapper.find('.trip-header__change-cover').exists()).toBe(false)
+		expect(wrapper.text()).not.toContain('Change cover')
 		expect(wrapper.get('.public-trip__footer').element.tagName).toBe('DIV')
 		expect(document.title).toBe('Alps Road Trip')
 

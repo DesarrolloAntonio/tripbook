@@ -299,6 +299,7 @@ namespace OCA\Tripbook;
  *     year: ?int,
  *     month: ?int,
  *     days: int,
+ *     dates: list<string>,
  *     daysByMonth: array<string, int>,
  *     distanceM: ?int,
  *     distanceEstimated: bool,

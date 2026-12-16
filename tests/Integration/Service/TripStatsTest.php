@@ -128,6 +128,7 @@ final class TripStatsTest extends TestCase {
 		$this->assertSame('2026-08-10', $iceland['startDate']);
 		$this->assertSame('2026-08-12', $iceland['endDate']);
 		$this->assertSame(2, $iceland['days']);
+		$this->assertSame(['2026-08-10', '2026-08-12'], $iceland['dates']);
 		$this->assertSame(['2026-08' => 2], $iceland['daysByMonth']);
 		$this->assertSame(2, $iceland['stops']);
 		$this->assertSame(2, $iceland['photos']);
