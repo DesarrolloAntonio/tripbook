@@ -38,7 +38,7 @@ import { useTripViewState } from '../composables/useTripViewState.ts'
 import { t } from '../l10n.ts'
 import { logger } from '../logger.ts'
 import { tripRange } from '../models/trip.ts'
-import { hasRoutablePoints, photoMoves } from '../models/tripStops.ts'
+import { dayDistanceSummary, hasRoutablePoints, isRouteEstimated, photoMoves } from '../models/tripStops.ts'
 import { reportError } from '../reportError.ts'
 import { RouteName } from '../routeNames.ts'
 import { useSettingsStore } from '../stores/settings.ts'
@@ -105,25 +105,25 @@ const {
 	onUnfoldDay: (key) => tripDays.value?.unfold(key),
 })
 
+const dayDistance = computed(() => activeDay.value === ALL_DAYS
+	? null
+	: dayDistanceSummary(stops.value, shownDays.value[0], trips.route, trips.dayRoutes[activeDay.value]))
+
 const shownFigures = computed(() => {
 	if (activeDay.value === ALL_DAYS) {
 		return figures.value
 	}
-	const dayRoute = trips.dayRoutes[activeDay.value]
-	const dayDistance = dayRoute !== undefined && dayRoute.distanceM > 0
-		? dayRoute.distanceM
-		: (hasRoutablePoints(shownStops.value) ? shownRoute.value.distanceM : null)
 	return {
 		days: 0,
 		stops: shownStops.value.length,
 		photos: shownMapPhotos.value.length,
-		distanceM: dayDistance,
+		distanceM: dayDistance.value?.distanceM ?? null,
 	}
 })
 
 const distanceEstimated = computed(() => activeDay.value === ALL_DAYS
-	? trips.route === null
-	: trips.dayRoutes[activeDay.value] === undefined)
+	? isRouteEstimated(trips.route)
+	: (dayDistance.value?.estimated ?? false))
 
 watch([activeDay, shownStops], ([day, dayStops]) => {
 	if (day !== ALL_DAYS && hasRoutablePoints(dayStops)) {
@@ -318,7 +318,9 @@ async function remove(): Promise<void> {
 				ref="tripDays"
 				:key="trip.id"
 				:days="shownDays"
+				:allStops="stops"
 				:route="shownRoute"
+				:fullRoute="trips.route"
 				:firstDate="firstDate"
 				:dayNotes="trip.dayNotes"
 				:places="tripPlaces.places"

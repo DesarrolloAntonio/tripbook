@@ -28,7 +28,7 @@ import { useTripViewState } from '../composables/useTripViewState.ts'
 import { n, t } from '../l10n.ts'
 import { adaptPublicTrip } from '../models/publicTrip.ts'
 import { tripRange } from '../models/trip.ts'
-import { daysWithStops, hasRoutablePoints, routeLegBetween, stopsOf, straightRoute } from '../models/tripStops.ts'
+import { dayDistanceSummary, daysWithStops, hasRoutablePoints, isRouteEstimated, previousStopOfDay, routeLegBetween, stopsOf, straightRoute } from '../models/tripStops.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { formatTimeRange, formatTripRange } from '../utils/formatTripDates.ts'
 import { ALL_DAYS, dayAnchor, dayHeading, dayKey, stopAnchor, stopTitle } from '../utils/stopLabels.ts'
@@ -81,6 +81,10 @@ const {
 	},
 })
 
+const dayDistance = computed(() => activeDay.value === ALL_DAYS
+	? null
+	: dayDistanceSummary(stops.value, shownDays.value[0], props.trip?.route ?? null, dayRoutes.value[activeDay.value]))
+
 const shownFigures = computed(() => {
 	if (props.trip === null || props.trip.figures === null) {
 		return null
@@ -88,21 +92,17 @@ const shownFigures = computed(() => {
 	if (activeDay.value === ALL_DAYS) {
 		return props.trip.figures
 	}
-	const dayRoute = dayRoutes.value[activeDay.value]
-	const dayDistance = dayRoute !== undefined && dayRoute.distanceM > 0
-		? dayRoute.distanceM
-		: (hasRoutablePoints(shownStops.value) ? shownRoute.value.distanceM : null)
 	return {
 		days: 0,
 		stops: shownStops.value.length,
 		photos: props.trip.showPhotos ? shownMapPhotos.value.length : 0,
-		distanceM: dayDistance,
+		distanceM: dayDistance.value?.distanceM ?? null,
 	}
 })
 
 const distanceEstimated = computed(() => activeDay.value === ALL_DAYS
-	? props.trip?.route === null
-	: dayRoutes.value[activeDay.value] === undefined)
+	? isRouteEstimated(props.trip?.route ?? null)
+	: (dayDistance.value?.estimated ?? false))
 
 onMounted(() => {
 	if (props.trip !== null) {
@@ -124,6 +124,10 @@ watch([activeDay, shownStops], async ([day, dayStops]) => {
 		// Falls back to straight line between the day's stops.
 	}
 })
+
+function transferOrigin(day: StopDay): TripStop | null {
+	return previousStopOfDay(stops.value, day)
+}
 
 function previewUrl(photoId: string, width: number, height: number): string {
 	return props.trip === null ? '' : publicTripPhotoPreviewUrl(props.trip.token, photoId, width, height)
@@ -288,6 +292,12 @@ function focusPointOnMap(lat: number, lon: number): void {
 							<NcRichText :text="props.trip.dayNotes[day.date]!" :useMarkdown="true" />
 						</div>
 						<div v-if="day.stops.length > 0" class="public-trip__timeline">
+							<TripLeg
+								v-if="transferOrigin(day) !== null"
+								:from="transferOrigin(day)!"
+								:to="day.stops[0]!"
+								:routeLeg="routeLegBetween(props.trip.route, transferOrigin(day)!.stop.id, day.stops[0]!.stop.id)"
+								transfer />
 							<template v-for="(stop, index) in day.stops" :key="stop.stop.id">
 								<TripLeg
 									v-if="index > 0"

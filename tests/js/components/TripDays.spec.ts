@@ -47,7 +47,7 @@ describe('TripDays', () => {
 		expect(shownPhotos(wrapper)).toEqual(['a', 'b', 'loose'])
 	})
 
-	it('tells between the stops of a day how long and how far the way was, not between two days', () => {
+	it('tells between stops of a day and shows inter-day arrival transfers on the arriving day', () => {
 		const wrapper = mountDays([aStop({ id: 's1' }), aStop({ id: 's2' }), aStop({ id: 's3' })], [
 			aTripPhoto({ id: 'a', stopId: 's1', takenAt: '2026-08-12T10:00:00', latitude: 64.31, longitude: -20.3 }),
 			aTripPhoto({ id: 'b', stopId: 's1', takenAt: '2026-08-12T10:20:00', latitude: 64.31, longitude: -20.3 }),
@@ -55,7 +55,7 @@ describe('TripDays', () => {
 			aTripPhoto({ id: 'd', stopId: 's3', takenAt: '2026-08-13T09:00:00', latitude: 64.15, longitude: -21.94 }),
 		])
 
-		expect(wrapper.findAll('.trip-leg').map((leg) => leg.text())).toEqual(['40 min later · ≈ 9 km'])
+		expect(wrapper.findAll('.trip-leg').map((leg) => leg.text())).toEqual(['40 min later · ≈ 9 km', 'Transfer · ≈ 90 km'])
 	})
 
 	it('gives each stop the place it was at or probably was at, and passes on what the user decides', () => {

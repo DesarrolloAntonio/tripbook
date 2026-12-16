@@ -19,7 +19,7 @@ import TripPhotoGrid from './TripPhotoGrid.vue'
 import TripStop from './TripStop.vue'
 import { n, t } from '../l10n.ts'
 import { placeOfStop } from '../models/stopPlaces.ts'
-import { routeLegBetween } from '../models/tripStops.ts'
+import { previousStopOfDay, routeLegBetween } from '../models/tripStops.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { dayAnchor, dayHeading, dayKey, stopAnchor } from '../utils/stopLabels.ts'
 
@@ -29,6 +29,10 @@ const props = defineProps<{
 	places: TripPlaces | null
 	/** Road route of the shown trip/day, used to show driving time and distance between planned stops. */
 	route?: TripRoute | null
+	/** Full trip stops (even when filtered to one day) so inter-day arrival transfers are known. */
+	allStops?: Stop[]
+	/** Full trip route so inter-day transfer distances use the routed leg. */
+	fullRoute?: TripRoute | null
 	/** Date of the trip's first day, so filtering to a later day keeps its real day number. */
 	firstDate?: string | null
 	/** Markdown notes per day, keyed by YYYY-MM-DD. */
@@ -59,7 +63,12 @@ const folded = ref<Set<string>>(new Set())
 
 /** Every stop shown in the order visited: the neighbours of a stop may be in another day. */
 const stops = computed(() => props.days.flatMap((day) => day.stops))
+const tripStops = computed(() => props.allStops ?? stops.value)
 const originDate = computed(() => props.firstDate === undefined ? (props.days[0]?.date ?? null) : props.firstDate)
+
+function transferOrigin(day: StopDay): Stop | null {
+	return previousStopOfDay(tripStops.value, day)
+}
 
 function isFolded(day: StopDay): boolean {
 	return !props.printAll && folded.value.has(dayKey(day.date))
@@ -172,6 +181,12 @@ defineExpose({ revealStop, unfold })
 					:addLabel="t('tripbook', 'Add day notes')"
 					@save="emit('saveDayNote', day.date, $event)" />
 				<div v-if="day.stops.length > 0" class="trip-days__timeline">
+					<TripLeg
+						v-if="transferOrigin(day) !== null"
+						:from="transferOrigin(day)!"
+						:to="day.stops[0]!"
+						:routeLeg="routeLegBetween(props.fullRoute ?? props.route, transferOrigin(day)!.stop.id, day.stops[0]!.stop.id)"
+						transfer />
 					<template v-for="(stop, index) in day.stops" :key="stop.stop.id">
 						<TripLeg
 							v-if="index > 0"

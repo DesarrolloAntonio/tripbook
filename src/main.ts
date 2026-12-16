@@ -9,6 +9,7 @@ import App from './App.vue'
 import { createAppRouter } from './router.ts'
 
 import './styles/print.scss'
+import './styles/theme.scss'
 
 createApp(App)
 	.use(createPinia())

@@ -43,6 +43,7 @@ export interface PlannedDateRange {
 const MS_PER_SECOND = 1000
 const MS_PER_DAY = 86_400_000
 const MAX_PLANNED_DAYS = 366
+const FLIGHT_METRES = 500_000
 
 function firstLocated(photos: TripPhoto[]): LatLon | null {
 	const first = photos.find((photo) => photo.latitude !== null && photo.longitude !== null)
@@ -242,12 +243,16 @@ export function legBetween(from: TripStop, to: TripStop, routeLeg?: RouteLeg | n
 	const distanceM = matchedLeg !== null
 		? matchedLeg.distanceM
 		: (from.position === null || to.position === null ? null : Math.round(distanceInMeters(from.position, to.position)))
-	const distanceEstimated = matchedLeg === null && distanceM !== null ? true : undefined
+	const isStraightFallback = matchedLeg === null
+		|| (matchedLeg.kind === 'straight' && matchedLeg.distanceM <= FLIGHT_METRES)
+	const distanceEstimated = isStraightFallback && distanceM !== null ? true : undefined
 	if (livedSeconds !== null) {
 		return distanceEstimated ? { distanceM, distanceEstimated, seconds: livedSeconds } : { distanceM, seconds: livedSeconds }
 	}
 	if (matchedLeg !== null && matchedLeg.durationS !== null) {
-		return { distanceM, seconds: matchedLeg.durationS, estimated: true, mode: matchedLeg.kind === 'foot' ? 'foot' : 'road' }
+		return distanceEstimated
+			? { distanceM, distanceEstimated, seconds: matchedLeg.durationS, estimated: true, mode: matchedLeg.kind === 'foot' ? 'foot' : 'road' }
+			: { distanceM, seconds: matchedLeg.durationS, estimated: true, mode: matchedLeg.kind === 'foot' ? 'foot' : 'road' }
 	}
 	return distanceEstimated ? { distanceM, distanceEstimated, seconds: null } : { distanceM, seconds: null }
 }
@@ -285,6 +290,73 @@ export function hasRoutablePoints(stops: TripStop[]): boolean {
 		}
 	}
 	return false
+}
+
+/** True when the route is missing or contains only non-flight straight-line fallback segments. */
+export function isRouteEstimated(route: TripRoute | null): boolean {
+	if (route === null) {
+		return true
+	}
+	return route.distanceM > 0
+		&& route.distanceM <= FLIGHT_METRES
+		&& route.segments.length > 0
+		&& route.segments.every((segment) => segment.kind === 'straight')
+}
+
+/** The last stop of the trip visited before `day`'s first stop, or null on the first day / empty day. */
+export function previousStopOfDay(allStops: readonly TripStop[], day: StopDay | undefined): TripStop | null {
+	const first = day?.stops[0]
+	if (first === undefined) {
+		return null
+	}
+	const index = allStops.findIndex((candidate) => candidate.stop.id === first.stop.id)
+	return index > 0 ? allStops[index - 1]! : null
+}
+
+/**
+ * Total distance for a single filtered day: the arrival transfer from the previous day's last stop
+ * (taken from `fullRoute`, or straight line until loaded) plus the intra-day route distance.
+ */
+export function dayDistanceSummary(
+	allStops: readonly TripStop[],
+	day: StopDay | undefined,
+	fullRoute: TripRoute | null,
+	dayRoute: TripRoute | undefined,
+): { distanceM: number | null, estimated: boolean } {
+	if (day === undefined) {
+		return { distanceM: null, estimated: false }
+	}
+	const prev = previousStopOfDay(allStops, day)
+	const first = day.stops[0]
+	let transferDistanceM: number | null = null
+	let transferEstimated = false
+	if (prev !== null && first !== undefined) {
+		const transferLeg = legBetween(prev, first, routeLegBetween(fullRoute, prev.stop.id, first.stop.id))
+		if (transferLeg.distanceM !== null) {
+			transferDistanceM = transferLeg.distanceM
+			transferEstimated = fullRoute === null || transferLeg.distanceEstimated === true
+		}
+	}
+
+	let intraDistanceM: number | null = null
+	let intraEstimated = false
+	if (hasRoutablePoints(day.stops)) {
+		if (dayRoute !== undefined) {
+			intraDistanceM = dayRoute.distanceM
+			intraEstimated = isRouteEstimated(dayRoute)
+		} else {
+			intraDistanceM = straightRoute(day.stops).distanceM
+			intraEstimated = true
+		}
+	}
+
+	if (transferDistanceM === null && intraDistanceM === null) {
+		return { distanceM: null, estimated: false }
+	}
+	return {
+		distanceM: (transferDistanceM ?? 0) + (intraDistanceM ?? 0),
+		estimated: transferEstimated || intraEstimated,
+	}
 }
 
 /** The trip in numbers; the distance is the one of `route`, or in straight legs while there is none. */

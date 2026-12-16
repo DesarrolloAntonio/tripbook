@@ -1,0 +1,19 @@
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// Sync CSS color-scheme (used by light-dark() category colors) with Nextcloud's chosen theme,
+// covering the main app, public share page, and teleported dialogs/menus mounted under <body>.
+body:has(#content.app-tripbook),
+body:has(#tripbook-public) {
+	color-scheme: light dark;
+
+	&[data-theme-light],
+	&[data-theme-light-highcontrast] {
+		color-scheme: light;
+	}
+
+	&[data-theme-dark],
+	&[data-theme-dark-highcontrast] {
+		color-scheme: dark;
+	}
+}

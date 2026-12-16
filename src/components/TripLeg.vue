@@ -9,20 +9,25 @@ import type { TripStop } from '../models/tripStops.ts'
 
 import { computed } from 'vue'
 import { legBetween } from '../models/tripStops.ts'
-import { legText } from '../utils/stopLabels.ts'
+import { legText, transferLegText } from '../utils/stopLabels.ts'
 
 const props = defineProps<{
 	from: TripStop
 	to: TripStop
 	routeLeg?: RouteLeg | null
+	/** Inter-day arrival leg from the previous day's last stop to this day's first stop. */
+	transfer?: boolean
 }>()
 
 /** How long and how far it was between the two stops; null when neither is known. */
-const text = computed(() => legText(legBetween(props.from, props.to, props.routeLeg)))
+const text = computed(() => {
+	const leg = legBetween(props.from, props.to, props.routeLeg)
+	return props.transfer ? transferLegText(leg) : legText(leg)
+})
 </script>
 
 <template>
-	<p class="trip-leg">
+	<p v-if="!props.transfer || text !== null" class="trip-leg">
 		{{ text }}
 	</p>
 </template>
