@@ -584,6 +584,9 @@ OC.L10N.register(
     "Sort trips" : "Ordenar viajes",
     "Select {name}" : "Seleccionar {name}",
     "Deselect {name}" : "Deseleccionar {name}",
-    "Longest" : "El más largo"
+    "Longest" : "El más largo",
+    "Change cover" : "Cambiar portada",
+    "Choose cover" : "Elegir portada",
+    "Use automatic" : "Usar la automática"
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

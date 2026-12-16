@@ -240,4 +240,21 @@ describe('TripsStatsPanel', () => {
 		await btn.trigger('click')
 		expect(scrollIntoView).toHaveBeenCalledTimes(1)
 	})
+
+	it('falls back to the next cover candidate on image error and shows the placeholder if all fail', async () => {
+		const wrapper = mountPanel({
+			trips: [statItem({ id: 'fjord', name: 'Fjord Loop', coverPhotoId: 'broken', firstPhotoId: 'fallback' })],
+			visitedPlacesTotal: 0,
+		})
+
+		const img = wrapper.get('.trips-stats__card-cover')
+		expect(img.attributes('src')).toContain('/trip-photos/broken/preview')
+
+		await img.trigger('error')
+		expect(wrapper.get('.trips-stats__card-cover').attributes('src')).toContain('/trip-photos/fallback/preview')
+
+		await wrapper.get('.trips-stats__card-cover').trigger('error')
+		expect(wrapper.find('.trips-stats__card-cover').exists()).toBe(false)
+		expect(wrapper.find('.trips-stats__card-placeholder').exists()).toBe(true)
+	})
 })

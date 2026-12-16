@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import type { Component } from 'vue'
+
 import { showError } from '@nextcloud/dialogs'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -12,7 +14,7 @@ import PhotoLightbox from '../../../src/components/PhotoLightbox.vue'
 import TripDays from '../../../src/components/TripDays.vue'
 import TripMap from '../../../src/components/TripMap.vue'
 import TripView from '../../../src/views/TripView.vue'
-import { confirmStopPlace, deleteTrip, getTrip, getTripPlaces, getTripRoute, listTrips, mergeStops, movePhoto, nameStops, rejectStopPlace, renameStop, setPhotoHidden, splitStop, updateTrip } from '../../../src/api/trips.ts'
+import { confirmStopPlace, deleteTrip, getTrip, getTripPlaces, getTripRoute, listTrips, mergeStops, movePhoto, nameStops, rejectStopPlace, renameStop, setPhotoHidden, splitStop, tripPhotoPreviewUrl, updateTrip } from '../../../src/api/trips.ts'
 import { routes } from '../../../src/router.ts'
 import { aPlace, aStop, aTrip, aTripPhoto } from '../fixtures.ts'
 
@@ -32,10 +34,19 @@ function buttonNamed(name: string): HTMLButtonElement | undefined {
 	return [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === name)
 }
 
-async function mountTrip(id = 'trip-1') {
+const headerStub: Component = {
+	props: ['trip'],
+	emits: ['delete', 'rename'],
+	template: '<h2 @click="$emit(\'delete\')">{{ trip.name }}</h2>',
+}
+
+async function mountTrip(id = 'trip-1', { stubHeader = true } = {}) {
 	const router = createRouter({ history: createMemoryHistory(), routes })
 	await router.push(`/trip/${id}`)
-	const wrapper = mount(TripView, { attachTo: document.body, global: { plugins: [router], stubs: { TripMap: true, TripHeader: { props: ['trip'], emits: ['delete', 'rename'], template: '<h2 @click="$emit(\'delete\')">{{ trip.name }}</h2>' } } } })
+	const stubs: Record<string, boolean | Component> = stubHeader
+		? { TripMap: true, TripHeader: headerStub }
+		: { TripMap: true }
+	const wrapper = mount(TripView, { attachTo: document.body, global: { plugins: [router], stubs } })
 	await flushPromises()
 	return { wrapper, router }
 }
@@ -324,5 +335,51 @@ describe('TripView', () => {
 		await flushPromises()
 		expect(lightbox.props('index')).toBeNull()
 		expect(lightbox.props('photos').map((photo: { id: string }) => photo.id)).toEqual(['p1', 'p2', 'p3'])
+	})
+
+	it('opens the cover picker, saves a chosen cover, keeps it open on error, and reverts to automatic', async () => {
+		const stops = [aStop({ id: 's1', name: 'Geysir' })]
+		const photos = [
+			aTripPhoto({ id: 'p1', stopId: 's1', takenAt: '2026-08-12T10:00:00' }),
+			aTripPhoto({ id: 'p2', stopId: 's1', takenAt: '2026-08-12T11:00:00' }),
+		]
+		vi.mocked(tripPhotoPreviewUrl).mockImplementation((id, x, y) => `/preview/${id}?x=${x}&y=${y}`)
+		vi.mocked(getTrip).mockResolvedValue({ ...aTrip({ id: 'trip-1', version: 4 }), stops, photos })
+		const { wrapper } = await mountTrip('trip-1', { stubHeader: false })
+
+		// Open dialog via the header "Change cover" button.
+		const changeCoverBtn = wrapper.get('.trip-header__change-cover')
+		await changeCoverBtn.trigger('click')
+		await flushPromises()
+		expect(document.querySelector('.trip-cover-dialog')).not.toBeNull()
+
+		// Save failure shows an error and keeps the dialog open.
+		vi.mocked(updateTrip).mockRejectedValueOnce(new Error('network'))
+		const tiles = [...document.querySelectorAll<HTMLButtonElement>('.trip-cover-dialog__tile')]
+		expect(tiles).toHaveLength(2)
+		tiles[1]!.click()
+		await flushPromises()
+		expect(showError).toHaveBeenCalledWith('Could not update the cover')
+		expect(document.querySelector('.trip-cover-dialog')).not.toBeNull()
+
+		// Successful save closes the dialog and returns focus to the trigger button.
+		vi.mocked(updateTrip).mockResolvedValueOnce(aTrip({ id: 'trip-1', coverPhotoId: 'p2', version: 5 }))
+		tiles[1]!.click()
+		await flushPromises()
+		expect(updateTrip).toHaveBeenLastCalledWith('trip-1', { coverPhotoId: 'p2' }, 4)
+		expect(document.querySelector('.trip-cover-dialog')).toBeNull()
+		expect(document.activeElement).toBe(changeCoverBtn.element)
+
+		// Re-open with manual cover active and revert to automatic (null).
+		await changeCoverBtn.trigger('click')
+		await flushPromises()
+		vi.mocked(updateTrip).mockResolvedValueOnce(aTrip({ id: 'trip-1', coverPhotoId: null, version: 6 }))
+		const autoBtn = buttonNamed('Use automatic')
+		expect(autoBtn).toBeDefined()
+		autoBtn!.click()
+		await flushPromises()
+		expect(updateTrip).toHaveBeenLastCalledWith('trip-1', { coverPhotoId: null }, 5)
+		expect(document.querySelector('.trip-cover-dialog')).toBeNull()
+		wrapper.unmount()
 	})
 })

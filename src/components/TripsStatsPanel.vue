@@ -7,12 +7,13 @@
 import type { TripsMapEntry, TripsStats, TripStatItem, TripSummary } from '../api/types.ts'
 import type { CalendarCell, TopTripSort } from '../models/tripStats.ts'
 
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import TripIcon from 'vue-material-design-icons/BagSuitcaseOutline.vue'
 import TripsOverviewMap from './TripsOverviewMap.vue'
 import { tripPhotoPreviewUrl } from '../api/trips.ts'
 import { n, t } from '../l10n.ts'
+import { tripCoverCandidates } from '../models/tripsFilter.ts'
 import {
 	availableYears,
 	buildCalendarRows,
@@ -44,10 +45,14 @@ const selectedYear = ref<number | null>(null)
 const selectedTripId = ref<string | null>(null)
 const metric = ref<TopTripSort>('distance')
 const showAllTrips = ref(false)
+const coverCandidateIndex = ref<Record<string, number>>({})
 const heroEl = ref<HTMLElement | null>(null)
 const panelEl = ref<HTMLElement | null>(null)
 
 const allItems = computed(() => props.stats?.trips ?? [])
+watch(allItems, () => {
+	coverCandidateIndex.value = {}
+})
 const years = computed(() => availableYears(allItems.value))
 const yearCounts = computed(() => {
 	const counts = new Map<number, number>()
@@ -317,8 +322,16 @@ function cellIntensityLevel(cell: CalendarCell): number {
 }
 
 function coverUrl(trip: TripStatItem): string | null {
-	const photoId = trip.coverPhotoId ?? trip.firstPhotoId
+	const candidates = tripCoverCandidates(trip)
+	const photoId = candidates[coverCandidateIndex.value[trip.id] ?? 0] ?? null
 	return photoId === null ? null : tripPhotoPreviewUrl(photoId, COVER_WIDTH, COVER_HEIGHT)
+}
+
+function onCoverError(tripId: string): void {
+	coverCandidateIndex.value = {
+		...coverCandidateIndex.value,
+		[tripId]: (coverCandidateIndex.value[tripId] ?? 0) + 1,
+	}
 }
 
 function tripDateLabel(trip: TripStatItem): string {
@@ -576,7 +589,8 @@ function tripRecordLabels(trip: TripStatItem): string[] {
 							:height="COVER_HEIGHT"
 							alt=""
 							class="trips-stats__card-cover"
-							loading="lazy">
+							loading="lazy"
+							@error="onCoverError(trip.id)">
 						<span v-else class="trips-stats__card-placeholder" aria-hidden="true">
 							<TripIcon :size="ICON_SIZE * 2" />
 						</span>
