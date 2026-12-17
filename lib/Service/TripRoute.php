@@ -7,11 +7,10 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Service;
 
+use OCA\Tripbook\Db\TripRouteStore;
 use OCA\Tripbook\Exception\NoRoute;
 use OCA\Tripbook\Http\OsrmClient;
 use OCA\Tripbook\ResponseDefinitions;
-use OCP\ICache;
-use OCP\ICacheFactory;
 
 /**
  * The way from stop to stop of a trip: on foot for nearby stops, by road between further ones,
@@ -20,6 +19,8 @@ use OCP\ICacheFactory;
  * @psalm-import-type TripbookTripRoute from ResponseDefinitions
  * @psalm-import-type TripbookRouteSegment from ResponseDefinitions
  * @psalm-import-type TripbookRouteLeg from ResponseDefinitions
+ * @psalm-import-type StoredRoute from TripRouteStore
+ * @psalm-import-type StoredFullDistance from TripRouteStore
  */
 final class TripRoute {
 	/** Consecutive photos within a stop closer than this collapse into one route waypoint. */
@@ -33,77 +34,81 @@ final class TripRoute {
 	public const string FOOT = 'foot';
 	public const string ROAD = 'road';
 	public const string STRAIGHT = 'straight';
-	private const int TTL_SECONDS = 30 * 24 * 3600;
 	/** Decimals of a degree that tell two stops apart: about a metre. */
 	private const int POSITION_DECIMALS = 5;
-	private const string CACHE_VERSION = 'v4:';
-
-	private readonly ICache $cache;
+	private const string ROUTE_VERSION = 'v4:';
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		private readonly OsrmClient $osrm,
-		ICacheFactory $cacheFactory,
+		private readonly TripRouteStore $store,
 	) {
-		$this->cache = $cacheFactory->createDistributed('tripbook_route');
 	}
 
 	/**
 	 * @param list<StopPosition> $stops in the order they were visited
+	 * @param ?string $day optional YYYY-MM-DD or `undated` when routing a single day
+	 * @param bool $public true when routing home-sanitized points for a public share link
 	 * @return TripbookTripRoute
 	 */
-	public function between(array $stops): array {
+	public function between(string $userId, string $tripId, array $stops, ?string $day = null, bool $public = false): array {
 		$deduped = self::deduplicate($stops);
 		$points = $deduped['points'];
-		$cached = $this->routeForPoints($points);
+		if (count($points) < 2) {
+			return [
+				'distanceM' => 0,
+				'segments' => [],
+				'legs' => self::attachStopIds($stops, $deduped['firstPointIndices'], $deduped['lastPointIndices'], []),
+			];
+		}
+		$scope = TripRouteStore::scope($day, $public);
+		$stored = $this->routeForPoints($userId, $tripId, $scope, $points);
 		return [
-			'distanceM' => $cached['distanceM'],
-			'segments' => $cached['segments'],
-			'legs' => self::attachStopIds($stops, $deduped['firstPointIndices'], $deduped['lastPointIndices'], $cached['legs']),
+			'distanceM' => $stored['distanceM'],
+			'segments' => $stored['segments'],
+			'legs' => self::attachStopIds($stops, $deduped['firstPointIndices'], $deduped['lastPointIndices'], $stored['legs']),
 		];
 	}
 
 	/**
+	 * Preloads stored full-trip routed distances for every trip of a user in one query.
+	 *
+	 * @return array<string, StoredFullDistance>
+	 */
+	public function storedFullDistances(string $userId): array {
+		return $this->store->findFullDistancesForUser($userId);
+	}
+
+	/**
 	 * Total distance in metres for `$stops` without making any external OSRM requests: returns the
-	 * cached routed distance when available (`estimated: false`), otherwise the great-circle sum
-	 * across consecutive points (`estimated: true`), or null when fewer than two distinct points
-	 * are located.
+	 * stored routed distance when `$stored` matches the current points (`estimated: false`),
+	 * otherwise the great-circle sum across consecutive points (`estimated: true`), or null when
+	 * fewer than two distinct points are located.
 	 *
 	 * @param list<StopPosition> $stops in the order they were visited
+	 * @param ?StoredFullDistance $stored preloaded entry from storedFullDistances()
 	 * @return array{distanceM: int, estimated: bool}|null
 	 */
-	public function cachedOrStraightDistanceM(array $stops): ?array {
+	public function storedOrStraightDistanceM(array $stops, ?array $stored): ?array {
 		$points = self::deduplicate($stops)['points'];
 		if (count($points) < 2) {
 			return null;
 		}
-		$key = hash('sha256', self::CACHE_VERSION . json_encode($points, JSON_THROW_ON_ERROR));
-		/** @var mixed $cached */
-		$cached = $this->cache->get($key);
-		/** @var array{distanceM?: mixed}|null $route */
-		$route = is_string($cached) ? json_decode($cached, true) : null;
-		if (is_array($route)) {
-			/** @var mixed $distance */
-			$distance = $route['distanceM'] ?? null;
-			if (is_int($distance)) {
-				return ['distanceM' => $distance, 'estimated' => false];
-			}
+		if ($stored !== null && $stored['pointsHash'] === self::pointsHash($points)) {
+			return ['distanceM' => $stored['distanceM'], 'estimated' => false];
 		}
 		return ['distanceM' => self::length($points), 'estimated' => true];
 	}
 
 	/**
 	 * @param list<array{float, float}> $points
-	 * @return array{distanceM: int, segments: list<TripbookRouteSegment>, legs: list<array{kind: string, distanceM: int, durationS: ?int}>}
+	 * @return StoredRoute
 	 */
-	private function routeForPoints(array $points): array {
-		$key = hash('sha256', self::CACHE_VERSION . json_encode($points, JSON_THROW_ON_ERROR));
-		/** @var mixed $cached */
-		$cached = $this->cache->get($key);
-		/** @var array{distanceM: int, segments: list<TripbookRouteSegment>, legs: list<array{kind: string, distanceM: int, durationS: ?int}>}|null $route */
-		$route = is_string($cached) ? json_decode($cached, true) : null;
-		if (is_array($route)) {
-			return $route;
+	private function routeForPoints(string $userId, string $tripId, string $scope, array $points): array {
+		$pointsHash = self::pointsHash($points);
+		$stored = $this->store->find($userId, $tripId, $scope, $pointsHash);
+		if ($stored !== null) {
+			return $stored;
 		}
 		$segments = [];
 		$legs = [];
@@ -120,9 +125,14 @@ final class TripRoute {
 		}
 		$route = ['distanceM' => $distance, 'segments' => $segments, 'legs' => $legs];
 		if ($complete) {
-			$this->cache->set($key, json_encode($route, JSON_THROW_ON_ERROR), self::TTL_SECONDS);
+			$this->store->save($userId, $tripId, $scope, $pointsHash, $route);
 		}
 		return $route;
+	}
+
+	/** @param list<array{float, float}> $points */
+	private static function pointsHash(array $points): string {
+		return hash('sha256', self::ROUTE_VERSION . json_encode($points, JSON_THROW_ON_ERROR));
 	}
 
 	/**

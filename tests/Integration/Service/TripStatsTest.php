@@ -10,6 +10,10 @@ namespace OCA\Tripbook\Tests\Integration\Service;
 use OCA\Tripbook\Db\Stop;
 use OCA\Tripbook\Db\TripPhoto;
 use OCA\Tripbook\Db\TripPhotoRepository;
+use OCA\Tripbook\Db\TripRouteStore;
+use OCA\Tripbook\Http\OsrmClient;
+use OCA\Tripbook\Service\StopPositions;
+use OCA\Tripbook\Service\TripRoute;
 use OCA\Tripbook\Service\TripStats;
 use OCA\Tripbook\Sync\EntityType;
 use OCA\Tripbook\Sync\EntityWriter;
@@ -17,6 +21,7 @@ use OCA\Tripbook\Sync\Mutation;
 use OCA\Tripbook\Sync\RowStamper;
 use OCA\Tripbook\Sync\Uuid;
 use OCA\Tripbook\Sync\Validator\PlaceValidator;
+use OCP\ICacheFactory;
 use OCP\IDBConnection;
 use OCP\Server;
 use PHPUnit\Framework\TestCase;
@@ -30,7 +35,7 @@ final class TripStatsTest extends TestCase {
 
 	protected function tearDown(): void {
 		$db = Server::get(IDBConnection::class);
-		foreach (['tripbook_trip_photos', 'tripbook_stops', 'tripbook_trip_shares', 'tripbook_trips', 'tripbook_places', 'tripbook_users'] as $table) {
+		foreach (['tripbook_trip_photos', 'tripbook_stops', 'tripbook_trip_shares', 'tripbook_trip_routes', 'tripbook_trips', 'tripbook_places', 'tripbook_users'] as $table) {
 			$qb = $db->getQueryBuilder();
 			$qb->delete($table)
 				->where($qb->expr()->eq('user_id', $qb->createNamedParameter($this->userId)))
@@ -148,5 +153,60 @@ final class TripStatsTest extends TestCase {
 		$this->assertFalse($japan['distanceEstimated']);
 		$this->assertSame(0, $japan['photos']);
 		$this->assertTrue($japan['planned']);
+	}
+
+	public function testRoutedDistanceSurvivesCacheFlush(): void {
+		$writer = Server::get(EntityWriter::class);
+		$tripId = Uuid::v7();
+		$writer->apply($this->userId, new Mutation(EntityType::Trip->value, $tripId, Mutation::UPSERT, null, [
+			'name' => 'Fjord Loop 2026',
+		]));
+		$stop1 = Uuid::v7();
+		$stop2 = Uuid::v7();
+		$writer->apply($this->userId, new Mutation(EntityType::Stop->value, $stop1, Mutation::UPSERT, null, [
+			'tripId' => $tripId,
+			'name' => 'Reykjavik',
+		]));
+		$writer->apply($this->userId, new Mutation(EntityType::Stop->value, $stop2, Mutation::UPSERT, null, [
+			'tripId' => $tripId,
+			'name' => 'Geysir',
+		]));
+		$photosRepo = Server::get(TripPhotoRepository::class);
+		$stamper = Server::get(RowStamper::class);
+		foreach ([
+			[$stop1, 'ext-1', '2026-07-10T10:00:00', 64.1466, -21.9426],
+			[$stop2, 'ext-2', '2026-07-10T14:00:00', 64.3104, -20.3024],
+		] as [$stopId, $extId, $takenAt, $lat, $lon]) {
+			$photo = new TripPhoto();
+			$photo->id = Uuid::v7();
+			$photo->userId = $this->userId;
+			$photo->tripId = $tripId;
+			$photo->stopId = $stopId;
+			$photo->externalSource = TripPhoto::EXTERNAL_IMMICH;
+			$photo->externalId = $extId;
+			$photo->takenAt = $takenAt;
+			$photo->latitude = $lat;
+			$photo->longitude = $lon;
+			$stamper->stamp($photo, 10, ['tripId', 'externalSource', 'externalId', 'takenAt', 'latitude', 'longitude', 'stopId']);
+			$photosRepo->insert($photo);
+		}
+
+		$osrm = $this->createMock(OsrmClient::class);
+		$osrm->expects($this->once())->method('line')->willReturn([
+			'distanceM' => 135_000,
+			'coordinates' => [[-21.9426, 64.1466], [-20.3024, 64.3104]],
+			'legs' => [['distanceM' => 135_000, 'durationS' => 6_000]],
+		]);
+		$tripRoute = new TripRoute($osrm, Server::get(TripRouteStore::class));
+		$allPhotos = $photosRepo->findLiveByTrip($this->userId, $tripId);
+		$positions = StopPositions::of($allPhotos, null, [], []);
+		$tripRoute->between($this->userId, $tripId, $positions);
+
+		Server::get(ICacheFactory::class)->createDistributed('tripbook_route')->clear();
+
+		$stats = Server::get(TripStats::class)->of($this->userId);
+		$this->assertCount(1, $stats['trips']);
+		$this->assertSame(135_000, $stats['trips'][0]['distanceM']);
+		$this->assertFalse($stats['trips'][0]['distanceEstimated']);
 	}
 }

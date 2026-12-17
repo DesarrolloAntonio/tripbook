@@ -131,5 +131,14 @@ final class MigrationUpgradeTest extends TestCase {
 		$this->assertTrue($tripPhotos->hasColumn('external_source'));
 		$this->assertTrue($tripPhotos->hasColumn('external_id'));
 		$this->assertTrue($tripPhotos->hasIndex('tripbook_tphotos_ext'));
+
+		$tripRoutes = $schema->getTable('oc_tripbook_trip_routes');
+		$this->assertTrue($tripRoutes->hasColumn('user_id'));
+		$this->assertTrue($tripRoutes->hasColumn('trip_id'));
+		$this->assertTrue($tripRoutes->hasColumn('scope'));
+		$this->assertTrue($tripRoutes->hasColumn('points_hash'));
+		$this->assertTrue($tripRoutes->hasColumn('distance_m'));
+		$this->assertTrue($tripRoutes->hasColumn('route'));
+		$this->assertSame(['user_id', 'trip_id', 'scope'], $tripRoutes->getPrimaryKey()?->getColumns());
 	}
 }

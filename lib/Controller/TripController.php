@@ -480,7 +480,7 @@ final class TripController extends OCSController {
 		$photos = $this->tripPhotoRepository->findLiveByTrip($userId, $id);
 		$stops = $this->stops->findLiveByTrip($userId, $id);
 		$places = $stops === [] ? [] : $this->places->findAllLive($userId);
-		return new DataResponse($this->tripRoute->between(StopPositions::of($photos, $day, $stops, $places)));
+		return new DataResponse($this->tripRoute->between($userId, $id, StopPositions::of($photos, $day, $stops, $places), $day));
 	}
 
 	/**
@@ -509,7 +509,7 @@ final class TripController extends OCSController {
 		$stops = $this->stops->findLiveByTrip($userId, $id);
 		$places = $stops === [] ? [] : $this->places->findAllLive($userId);
 		$positions = StopPositions::of($photos, null, $stops, $places);
-		$route = $this->tripRoute->between($positions);
+		$route = $this->tripRoute->between($userId, $id, $positions);
 		$waypoints = GpxExporter::waypoints($positions, $stops, $places);
 		return new DataDownloadResponse(
 			GpxExporter::build($trip->name, $trip->notes, $waypoints, $route),

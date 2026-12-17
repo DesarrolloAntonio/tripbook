@@ -12,6 +12,7 @@ use OCA\Tripbook\ConfigLexicon;
 use OCA\Tripbook\Db\AutofillRequest;
 use OCA\Tripbook\Db\AutofillRequestRepository;
 use OCA\Tripbook\Db\PushResultStore;
+use OCA\Tripbook\Db\TripRouteStore;
 use OCA\Tripbook\Service\ImmichPreviewCache;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\TimedJob;
@@ -52,6 +53,7 @@ final class PurgeTombstones extends TimedJob {
 		private readonly PushResultStore $pushResults,
 		private readonly AutofillRequestRepository $autofillRequests,
 		private readonly ImmichPreviewCache $immichPreviews,
+		private readonly TripRouteStore $tripRoutes,
 	) {
 		parent::__construct($clock);
 		$this->setInterval(24 * 3600);
@@ -140,6 +142,10 @@ final class PurgeTombstones extends TimedJob {
 			foreach ($rows as $row) {
 				$ids[] = $row['id'];
 				$maxVersion = max($maxVersion, (int)$row['version']);
+			}
+
+			if ($table === 'tripbook_trips') {
+				$this->tripRoutes->deleteByTripIds($userId, $ids);
 			}
 
 			$qb = $this->connection->getQueryBuilder();
