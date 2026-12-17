@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Travel Summary now automatically completes missing road and walking trip distances one trip at a
+  time
+
 ### Fixed
 
 - Calculated road and walking trip distances are now kept across app updates and server restarts

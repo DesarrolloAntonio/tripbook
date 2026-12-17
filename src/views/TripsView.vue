@@ -7,7 +7,7 @@
 import type { TripsMapEntry, TripsStats } from '../api/types.ts'
 import type { TripFilter } from '../models/tripsFilter.ts'
 
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -22,7 +22,7 @@ import NewTripDialog from '../components/NewTripDialog.vue'
 import TripCard from '../components/TripCard.vue'
 import TripsOverviewMap from '../components/TripsOverviewMap.vue'
 import TripsStatsPanel from '../components/TripsStatsPanel.vue'
-import { getTripsMap, getTripsStats } from '../api/trips.ts'
+import { getTripRoute, getTripsMap, getTripsStats } from '../api/trips.ts'
 import { n, t } from '../l10n.ts'
 import { countByTripFilter, filterTrips, sortTripsForDisplay } from '../models/tripsFilter.ts'
 import { ICON_SIZE } from '../models/ui.ts'
@@ -55,6 +55,8 @@ const loadingMap = ref(false)
 const tripStats = ref<TripsStats | null>(null)
 const statsLoaded = ref(false)
 const loadingStats = ref(false)
+let completingDistances = false
+let unmounted = false
 
 const orderedTrips = computed(() => sortTripsForDisplay(trips.items))
 const counts = computed(() => countByTripFilter(orderedTrips.value))
@@ -88,6 +90,42 @@ onMounted(async () => {
 	}
 })
 
+onBeforeUnmount(() => {
+	unmounted = true
+})
+
+async function completeMissingDistances(): Promise<void> {
+	if (completingDistances || unmounted || viewMode.value !== 'stats' || tripStats.value === null) {
+		return
+	}
+	const pendingIds = tripStats.value.trips
+		.filter((trip) => trip.distanceEstimated && trip.distanceM !== null && trip.distanceM > 0)
+		.map((trip) => trip.id)
+	if (pendingIds.length === 0) {
+		return
+	}
+
+	completingDistances = true
+	let requested = false
+	try {
+		for (const tripId of pendingIds) {
+			if (unmounted || viewMode.value !== 'stats') {
+				return
+			}
+			requested = true
+			await getTripRoute(tripId).catch(() => null)
+		}
+		if (requested && !unmounted && viewMode.value === 'stats') {
+			const refreshed = await getTripsStats().catch(() => null)
+			if (refreshed !== null && !unmounted && viewMode.value === 'stats') {
+				tripStats.value = refreshed
+			}
+		}
+	} finally {
+		completingDistances = false
+	}
+}
+
 function resetFilters(): void {
 	activeFilter.value = 'all'
 	search.value = ''
@@ -109,17 +147,22 @@ async function loadOverviewMap(): Promise<void> {
 }
 
 async function loadStats(): Promise<void> {
-	if (statsLoaded.value || loadingStats.value) {
+	if (loadingStats.value) {
 		return
 	}
-	loadingStats.value = true
-	try {
-		tripStats.value = await getTripsStats()
-		statsLoaded.value = true
-	} catch (error) {
-		reportError(t('tripbook', 'Could not load travel statistics'), error)
-	} finally {
-		loadingStats.value = false
+	if (!statsLoaded.value) {
+		loadingStats.value = true
+		try {
+			tripStats.value = await getTripsStats()
+			statsLoaded.value = true
+		} catch (error) {
+			reportError(t('tripbook', 'Could not load travel statistics'), error)
+		} finally {
+			loadingStats.value = false
+		}
+	}
+	if (!unmounted && viewMode.value === 'stats') {
+		void completeMissingDistances()
 	}
 }
 
