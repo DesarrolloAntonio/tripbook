@@ -28,6 +28,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+	open: []
 	setCover: []
 	move: [offset: number]
 	remove: []
@@ -60,12 +61,19 @@ async function commitCaption(): Promise<void> {
 
 <template>
 	<figure class="photo-tile">
-		<img
-			class="photo-tile__image"
-			:src="photoPreviewUrl(photo.id, THUMBNAIL_SIZE, THUMBNAIL_SIZE)"
-			:alt="photo.caption ?? ''"
-			loading="lazy"
-			draggable="true">
+		<button
+			type="button"
+			class="photo-tile__trigger"
+			:aria-label="t('tripbook', 'Open photo')"
+			draggable="true"
+			@click="emit('open')">
+			<img
+				class="photo-tile__image"
+				:src="photoPreviewUrl(photo.id, THUMBNAIL_SIZE, THUMBNAIL_SIZE)"
+				:alt="photo.caption ?? ''"
+				loading="lazy"
+				draggable="false">
+		</button>
 		<span v-if="isCover" class="photo-tile__cover-badge">{{ t('tripbook', 'Cover') }}</span>
 		<NcActions class="photo-tile__actions" :aria-label="t('tripbook', 'Photo actions')">
 			<NcActionButton v-if="!isCover" @click="emit('setCover')">
@@ -118,6 +126,23 @@ async function commitCaption(): Promise<void> {
 	position: relative;
 	margin: 0;
 
+	&__trigger {
+		display: block;
+		width: 100%;
+		padding: 0;
+		margin: 0;
+		border: none;
+		border-radius: var(--border-radius-large);
+		background: none;
+		overflow: hidden;
+		cursor: pointer;
+
+		&:focus-visible {
+			outline: 2px solid var(--color-main-text);
+			outline-offset: 2px;
+		}
+	}
+
 	&__image {
 		display: block;
 		width: 100%;
@@ -125,6 +150,11 @@ async function commitCaption(): Promise<void> {
 		object-fit: cover;
 		border-radius: var(--border-radius-large);
 		background-color: var(--color-background-dark);
+		transition: transform 0.15s ease;
+	}
+
+	&__trigger:hover &__image {
+		transform: scale(1.03);
 	}
 
 	&__cover-badge {
@@ -136,6 +166,7 @@ async function commitCaption(): Promise<void> {
 		background-color: var(--color-primary-element);
 		color: var(--color-primary-element-text);
 		font-size: var(--font-size-small);
+		pointer-events: none;
 	}
 
 	&__actions {

@@ -219,4 +219,37 @@ describe('PhotosTab', () => {
 		expect(createPhoto).toHaveBeenCalledWith('place-1', { position: 0 })
 		expect(uploadPhotoContent).toHaveBeenCalledWith('new', file, 'image/png', expect.any(Function))
 	})
+
+	it('opens the clicked photo in the lightbox, navigates, and lets it be set as cover', async () => {
+		vi.mocked(photoPreviewUrl).mockImplementation((id, x, y) => `/preview/${id}?x=${x}&y=${y}`)
+		const captioned = [
+			aPhoto({ id: 'a', position: 0, caption: 'First view' }),
+			aPhoto({ id: 'b', position: 1, caption: 'Second view', attribution: 'Jane', sourceUrl: 'https://commons.example/b' }),
+		]
+		const wrapper = await mountTab(captioned, 'a')
+
+		expect(wrapper.find('.photo-lightbox').exists()).toBe(false)
+
+		await wrapper.findAll('.photo-tile__trigger')[1]?.trigger('click')
+		await flushPromises()
+
+		const lightbox = wrapper.find('.photo-lightbox')
+		expect(lightbox.exists()).toBe(true)
+		expect(lightbox.find('.photo-lightbox__image').attributes('src')).toMatch(/^\/preview\/b\?x=\d+&y=\d+$/)
+		expect(lightbox.find('.photo-lightbox__caption-text').text()).toBe('Second view')
+		expect(lightbox.find('.photo-lightbox__attribution a').attributes('href')).toBe('https://commons.example/b')
+		expect(lightbox.find('.photo-lightbox__tool[aria-label="Photo details"]').exists()).toBe(false)
+
+		await lightbox.find('.photo-lightbox__actions button').trigger('click')
+		expect(wrapper.emitted('setCover')).toEqual([['b']])
+
+		await lightbox.find('.photo-lightbox__previous').trigger('click')
+		await flushPromises()
+		expect(lightbox.find('.photo-lightbox__image').attributes('src')).toMatch(/^\/preview\/a\?x=\d+&y=\d+$/)
+		expect(lightbox.find('.photo-lightbox__actions button').attributes('disabled')).toBeDefined()
+
+		await lightbox.find('.photo-lightbox__close').trigger('click')
+		await flushPromises()
+		expect(wrapper.find('.photo-lightbox').exists()).toBe(false)
+	})
 })
