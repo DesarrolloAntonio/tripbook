@@ -6,12 +6,15 @@
 <script setup lang="ts">
 import type { Photo } from '../api/types.ts'
 
-import { ref, toRef } from 'vue'
+import { ref, toRef, watch } from 'vue'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import ImageMultipleIcon from 'vue-material-design-icons/ImageMultipleOutline.vue'
+import PhotoLightbox from './PhotoLightbox.vue'
 import PhotoPicker from './PhotoPicker.vue'
 import PhotoTile from './PhotoTile.vue'
+import { photoPreviewUrl } from '../api/photos.ts'
 import { usePhotoReorder } from '../composables/usePhotoReorder.ts'
 import { usePhotoUpload } from '../composables/usePhotoUpload.ts'
 import { usePlacePhotos } from '../composables/usePlacePhotos.ts'
@@ -31,6 +34,17 @@ const { uploads, enqueue } = usePhotoUpload(toRef(props, 'placeId'), refresh)
 const { moveBy, startDrag, endDrag, dropOn } = usePhotoReorder(photos, write)
 
 const photoToDelete = ref<Photo>()
+const lightboxIndex = ref<number | null>(null)
+
+watch(() => props.placeId, () => {
+	lightboxIndex.value = null
+})
+
+watch(() => photos.value.length, (length) => {
+	if (lightboxIndex.value !== null && lightboxIndex.value >= length) {
+		lightboxIndex.value = length > 0 ? length - 1 : null
+	}
+})
 
 const deleteButtons = [
 	{ label: t('tripbook', 'Cancel'), variant: 'tertiary' as const },
@@ -63,6 +77,7 @@ function dropFiles(event: DragEvent): void {
 					:isFirst="index === 0"
 					:isLast="index === photos.length - 1"
 					:saveCaption="(caption) => changeCaption(photo, caption)"
+					@open="lightboxIndex = index"
 					@setCover="emit('setCover', photo.id)"
 					@move="moveBy(photo, $event)"
 					@remove="photoToDelete = photo" />
@@ -73,6 +88,19 @@ function dropFiles(event: DragEvent): void {
 				<ImageMultipleIcon />
 			</template>
 		</NcEmptyContent>
+		<PhotoLightbox
+			v-model:index="lightboxIndex"
+			:photos="photos"
+			:previewUrl="photoPreviewUrl"
+			hideInfo>
+			<template #actions="{ photo }">
+				<NcButton
+					:disabled="photo.id === coverPhotoId"
+					@click="emit('setCover', photo.id)">
+					{{ photo.id === coverPhotoId ? t('tripbook', 'Cover') : t('tripbook', 'Set as cover') }}
+				</NcButton>
+			</template>
+		</PhotoLightbox>
 		<NcDialog
 			:open="photoToDelete !== undefined"
 			:name="t('tripbook', 'Delete photo')"

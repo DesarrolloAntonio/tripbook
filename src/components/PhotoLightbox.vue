@@ -4,7 +4,8 @@
 -->
 
 <script setup lang="ts">
-import type { TripPhoto, TripRoute } from '../api/types.ts'
+import type { TripRoute } from '../api/types.ts'
+import type { LightboxPhoto } from '../models/lightboxPhoto.ts'
 import type { TripStop } from '../models/tripStops.ts'
 
 import { generateUrl } from '@nextcloud/router'
@@ -33,7 +34,7 @@ const index = defineModel<number | null>('index', { required: true })
 
 const props = defineProps<{
 	/** The photos in the order they are browsed. */
-	photos: TripPhoto[]
+	photos: LightboxPhoto[]
 	/** Stops of the trip, used to show stop context in the top bar and info panel. */
 	stops?: TripStop[]
 	/** Trip route, drawn behind the photo pin on the info panel minimap. */
@@ -42,6 +43,8 @@ const props = defineProps<{
 	mapStyleUrl?: string
 	previewUrl?: (id: string, width: number, height: number) => string
 	hideFileLink?: boolean
+	/** Hide the metadata info button and drawer (e.g. for place photos without EXIF metadata). */
+	hideInfo?: boolean
 	/** Optional browser-reachable Immich base URL for "Open in Immich" links on Immich photos. */
 	immichPublicUrl?: string | null
 }>()
@@ -54,6 +57,8 @@ const emit = defineEmits<{
 /** Large enough for full zoom; smaller viewports request a smaller bucket to spare the server. */
 const FULL_PREVIEW_SIZE = 2048
 const PREVIEW_BUCKETS = [512, 768, 1024, 1280, 1536, FULL_PREVIEW_SIZE] as const
+/** Minimum enlargement factor over the fitted size so smaller photos still visibly zoom. */
+const ZOOM_FACTOR = 2
 const THUMB_SIZE = 128
 const THUMB_WINDOW = 10
 const PRELOAD_DELAY_MS = 400
@@ -68,6 +73,7 @@ const frame = ref<HTMLElement | null>(null)
 const imageEl = ref<HTMLImageElement | null>(null)
 const loadedThumbs = ref<Set<number>>(new Set())
 const zoomFocus = ref<{ x: number, y: number } | null>(null)
+const zoomedWidth = ref<number | null>(null)
 const pendingZoomScroll = ref(false)
 let preloadTimer: ReturnType<typeof setTimeout> | undefined
 let thumbObserver: IntersectionObserver | undefined
@@ -112,7 +118,7 @@ const sourceLink = computed<{ href: string, label: string } | null>(() => {
 	if (photo.value.fileId !== null) {
 		return { href: generateUrl(`/f/${photo.value.fileId}`), label: t('tripbook', 'Open in Files') }
 	}
-	if (photo.value.externalSource === 'immich' && photo.value.externalId !== null && props.immichPublicUrl) {
+	if (photo.value.externalSource === 'immich' && photo.value.externalId !== null && photo.value.externalId !== undefined && props.immichPublicUrl) {
 		return {
 			href: `${props.immichPublicUrl.replace(/\/+$/, '')}/photos/${encodeURIComponent(photo.value.externalId)}`,
 			label: t('tripbook', 'Open in Immich'),
@@ -132,11 +138,17 @@ const currentStop = computed(() => {
 	return props.stops.find((stop) => stop.stop.id === stopId) ?? null
 })
 const formattedDate = computed(() => photo.value?.takenAt ? formatPhotoDateTime(photo.value.takenAt) : null)
-const hasCoordinates = computed(() => photo.value !== undefined && photo.value.latitude !== null && photo.value.longitude !== null)
+const hasCoordinates = computed(() => photo.value !== undefined
+	&& photo.value.latitude !== null && photo.value.latitude !== undefined
+	&& photo.value.longitude !== null && photo.value.longitude !== undefined)
 const coordinatesText = computed(() => hasCoordinates.value
 	? `${photo.value!.latitude!.toFixed(5)}, ${photo.value!.longitude!.toFixed(5)}`
 	: null)
-const showChrome = computed(() => !chromeHidden.value || showInfo.value)
+const infoVisible = computed(() => showInfo.value && !props.hideInfo)
+const showChrome = computed(() => !chromeHidden.value || infoVisible.value)
+const zoomedImageStyle = computed(() => (zoomed.value && zoomedWidth.value !== null
+	? { width: `${zoomedWidth.value}px`, height: 'auto' }
+	: undefined))
 
 function previous(): void {
 	if (hasPrevious.value) {
@@ -157,6 +169,9 @@ function selectPhoto(target: number): void {
 }
 
 function toggleInfo(): void {
+	if (props.hideInfo) {
+		return
+	}
 	showInfo.value = !showInfo.value
 }
 
@@ -181,20 +196,22 @@ function applyZoomScroll(): void {
 async function toggleZoom(event?: MouseEvent): Promise<void> {
 	if (zoomed.value) {
 		zoomed.value = false
+		zoomedWidth.value = null
 		pendingZoomScroll.value = false
 		zoomFocus.value = null
 		return
 	}
 	let focus = { x: 0.5, y: 0.5 }
-	if (event !== undefined && imageEl.value !== null && event.currentTarget === imageEl.value) {
-		const rect = imageEl.value.getBoundingClientRect()
-		if (rect.width > 0 && rect.height > 0) {
-			focus = {
-				x: Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)),
-				y: Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height)),
-			}
+	const rect = imageEl.value?.getBoundingClientRect()
+	if (event !== undefined && imageEl.value !== null && event.currentTarget === imageEl.value && rect !== undefined && rect.width > 0 && rect.height > 0) {
+		focus = {
+			x: Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)),
+			y: Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height)),
 		}
 	}
+	zoomedWidth.value = imageEl.value !== null && rect !== undefined && rect.width > 0
+		? Math.max(imageEl.value.naturalWidth, Math.round(rect.width * ZOOM_FACTOR))
+		: null
 	zoomFocus.value = focus
 	zoomed.value = true
 	pendingZoomScroll.value = true
@@ -202,20 +219,23 @@ async function toggleZoom(event?: MouseEvent): Promise<void> {
 	applyZoomScroll()
 }
 
-function onImageLoad(): void {
-	if (zoomed.value && pendingZoomScroll.value) {
+async function onImageLoad(): Promise<void> {
+	if (!zoomed.value) {
+		return
+	}
+	if (imageEl.value !== null && zoomedWidth.value !== null && imageEl.value.naturalWidth > zoomedWidth.value) {
+		zoomedWidth.value = imageEl.value.naturalWidth
+		await nextTick()
+	}
+	if (pendingZoomScroll.value) {
 		applyZoomScroll()
 	}
 }
 
-function onImageClick(): void {
-	if (zoomed.value) {
-		zoomed.value = false
-		pendingZoomScroll.value = false
-		zoomFocus.value = null
-		return
+function onFrameClick(event: MouseEvent): void {
+	if (event.target === frame.value && !zoomed.value) {
+		chromeHidden.value = !chromeHidden.value
 	}
-	chromeHidden.value = !chromeHidden.value
 }
 
 async function focusPhotoOnMap(): Promise<void> {
@@ -373,6 +393,7 @@ watch(() => props.photos, () => {
 
 watch(index, async (nextIndex) => {
 	zoomed.value = false
+	zoomedWidth.value = null
 	pendingZoomScroll.value = false
 	zoomFocus.value = null
 	clearPreloadTimer()
@@ -408,7 +429,7 @@ onBeforeUnmount(() => {
 		labelId="photo-lightbox-title"
 		:closeOnClickOutside="false"
 		@close="close">
-		<div class="photo-lightbox" :class="{ 'photo-lightbox--chrome-hidden': !showChrome, 'photo-lightbox--info-open': showInfo }">
+		<div class="photo-lightbox" :class="{ 'photo-lightbox--chrome-hidden': !showChrome, 'photo-lightbox--info-open': infoVisible }">
 			<h2 id="photo-lightbox-title" class="photo-lightbox__sr-only">
 				{{ t('tripbook', 'Photo') }}
 			</h2>
@@ -443,6 +464,7 @@ onBeforeUnmount(() => {
 								aria-hidden="true" />
 						</button>
 						<button
+							v-if="!props.hideInfo"
 							type="button"
 							class="photo-lightbox__tool"
 							:class="{ 'photo-lightbox__tool--active': showInfo }"
@@ -490,16 +512,20 @@ onBeforeUnmount(() => {
 						<PreviousIcon :size="40" title="" aria-hidden="true" />
 					</button>
 
-					<div ref="frame" class="photo-lightbox__frame" :class="{ 'photo-lightbox__frame--zoomed': zoomed }">
+					<div
+						ref="frame"
+						class="photo-lightbox__frame"
+						:class="{ 'photo-lightbox__frame--zoomed': zoomed }"
+						@click="onFrameClick">
 						<img
 							ref="imageEl"
 							class="photo-lightbox__image"
 							:class="{ 'photo-lightbox__image--zoomed': zoomed }"
+							:style="zoomedImageStyle"
 							:src="makeUrl(photo.id, previewDimensions.width, previewDimensions.height)"
-							alt=""
+							:alt="photo.caption ?? ''"
 							@load="onImageLoad"
-							@click="onImageClick"
-							@dblclick="toggleZoom">
+							@click="toggleZoom($event)">
 					</div>
 
 					<button
@@ -514,7 +540,22 @@ onBeforeUnmount(() => {
 					</button>
 				</div>
 
-				<footer class="photo-lightbox__dock">
+				<footer v-if="hasMultiple || $slots.actions || photo.caption || photo.attribution" class="photo-lightbox__dock">
+					<div v-if="photo.caption || photo.attribution" class="photo-lightbox__caption">
+						<p v-if="photo.caption" class="photo-lightbox__caption-text">
+							{{ photo.caption }}
+						</p>
+						<p v-if="photo.attribution" class="photo-lightbox__attribution">
+							<a
+								v-if="photo.sourceUrl"
+								:href="photo.sourceUrl"
+								target="_blank"
+								rel="noopener noreferrer">{{ photo.attribution }}</a>
+							<template v-else>
+								{{ photo.attribution }}
+							</template>
+						</p>
+					</div>
 					<div v-if="$slots.actions" class="photo-lightbox__actions">
 						<!-- What the page offers to do with the photo on screen. -->
 						<slot name="actions" :photo="photo" />
@@ -549,7 +590,7 @@ onBeforeUnmount(() => {
 				</footer>
 			</div>
 
-			<aside v-if="showInfo" class="photo-lightbox__info" :aria-label="t('tripbook', 'Photo details')">
+			<aside v-if="infoVisible" class="photo-lightbox__info" :aria-label="t('tripbook', 'Photo details')">
 				<header class="photo-lightbox__info-header">
 					<h3>{{ t('tripbook', 'Photo details') }}</h3>
 					<button
@@ -889,6 +930,38 @@ onBeforeUnmount(() => {
 		border-top: 1px solid rgb(255 255 255 / 8%);
 		background: rgb(16 17 22 / 94%);
 		transition: opacity 0.2s ease;
+	}
+
+	&__caption {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 2px;
+		max-width: 72ch;
+		text-align: center;
+	}
+
+	&__caption-text {
+		margin: 0;
+		color: #f5f5f7;
+		font-size: var(--default-font-size);
+		overflow-wrap: anywhere;
+	}
+
+	&__attribution {
+		margin: 0;
+		color: rgb(255 255 255 / 72%);
+		font-size: var(--font-size-small);
+		overflow-wrap: anywhere;
+
+		a {
+			color: inherit;
+			text-decoration: underline;
+
+			&:hover {
+				color: #fff;
+			}
+		}
 	}
 
 	&__actions {

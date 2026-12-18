@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Place photos in the **Photos** tab now open in the full-screen lightbox viewer with zoom,
+  keyboard/swipe navigation, filmstrip, caption/attribution display, Files link, and cover toggle
+
+### Fixed
+
+- Clicking a photo in the lightbox now zooms in and out on single click (matching the magnifying
+  glass cursor) and visibly enlarges images smaller than or close to the viewport size
+
 ## [0.8.1] - 2026-12-17
 
 ### Changed
