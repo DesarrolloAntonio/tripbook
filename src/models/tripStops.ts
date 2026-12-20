@@ -197,7 +197,7 @@ function aroundLoose(stops: TripStop[], takenAt: string): Pick<PhotoMoves, 'prev
 	}
 }
 
-export function photoMoves(stops: TripStop[], photo: TripPhoto): PhotoMoves {
+export function photoMoves(stops: TripStop[], photo: { id: string, stopId?: string | null, takenAt?: string | null }): PhotoMoves {
 	const index = stops.findIndex((stop) => stop.stop.id === photo.stopId)
 	const own = stops[index]
 	if (own !== undefined) {
@@ -207,7 +207,7 @@ export function photoMoves(stops: TripStop[], photo: TripPhoto): PhotoMoves {
 			next: stops[index + 1] ?? null,
 		}
 	}
-	return { splitOf: null, ...(photo.takenAt === null ? { previous: null, next: null } : aroundLoose(stops, photo.takenAt)) }
+	return { splitOf: null, ...(photo.takenAt === null || photo.takenAt === undefined ? { previous: null, next: null } : aroundLoose(stops, photo.takenAt)) }
 }
 
 /** The way from one stop to the next one: what there is between leaving the first and arriving at the second. */

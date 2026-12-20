@@ -7,7 +7,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import PhotoLightbox from '../../../src/components/PhotoLightbox.vue'
 import { stopsOf } from '../../../src/models/tripStops.ts'
-import { aStop, aTripPhoto } from '../fixtures.ts'
+import { aPhoto, aStop, aTripPhoto } from '../fixtures.ts'
 
 vi.mock('../../../src/components/PhotoLightboxMinimap.vue', () => ({
 	default: { template: '<div class="lightbox-minimap-stub" />' },
@@ -54,6 +54,36 @@ describe('PhotoLightbox', () => {
 		document.querySelector<HTMLButtonElement>('.photo-lightbox__tool[aria-label="Zoom in"]')!.click()
 		await flushPromises()
 		expect(document.querySelector('.photo-lightbox img')?.getAttribute('src')).toContain('x=2048&y=2048')
+		wrapper.unmount()
+	})
+
+	it('toggles zoom on single click on the image and enlarges it to at least 2x its fitted width', async () => {
+		const wrapper = await mountAt(0)
+		const img = document.querySelector<HTMLImageElement>('.photo-lightbox__image')!
+		vi.spyOn(img, 'getBoundingClientRect').mockReturnValue({
+			left: 0,
+			top: 0,
+			right: 600,
+			bottom: 400,
+			width: 600,
+			height: 400,
+			x: 0,
+			y: 0,
+			toJSON: () => ({}),
+		})
+
+		img.click()
+		await flushPromises()
+
+		expect(img.classList.contains('photo-lightbox__image--zoomed')).toBe(true)
+		expect(img.style.width).toBe('1200px')
+		expect(img.getAttribute('src')).toContain('x=2048&y=2048')
+
+		img.click()
+		await flushPromises()
+
+		expect(img.classList.contains('photo-lightbox__image--zoomed')).toBe(false)
+		expect(img.style.width).toBe('')
 		wrapper.unmount()
 	})
 
@@ -165,5 +195,39 @@ describe('PhotoLightbox', () => {
 		expect(link?.href).toBe('https://immich.example.org/photos/asset-uuid-9')
 		expect(link?.getAttribute('aria-label')).toBe('Open in Immich')
 		withPublic.unmount()
+	})
+
+	it('hides photo details when hideInfo is set and shows place caption and attribution', async () => {
+		const placePhoto = aPhoto({
+			id: 'place-p1',
+			fileId: 42,
+			caption: 'Sunset from the cliff',
+			attribution: 'Jane · CC BY 4.0',
+			sourceUrl: 'https://commons.example/cliff',
+		})
+		const wrapper = mount(PhotoLightbox, {
+			props: {
+				photos: [placePhoto],
+				index: 0,
+				previewUrl: (id, x, y) => `/place-photos/${id}?x=${x}&y=${y}`,
+				hideInfo: true,
+			},
+			attachTo: document.body,
+		})
+		await flushPromises()
+
+		expect(document.querySelector('.photo-lightbox__tool[aria-label="Photo details"]')).toBeNull()
+		press('i')
+		await flushPromises()
+		expect(document.querySelector('.photo-lightbox__info')).toBeNull()
+
+		expect(document.querySelector('.photo-lightbox__image')?.getAttribute('alt')).toBe('Sunset from the cliff')
+		expect(document.querySelector('.photo-lightbox__caption-text')?.textContent?.trim()).toBe('Sunset from the cliff')
+		const attrLink = document.querySelector<HTMLAnchorElement>('.photo-lightbox__attribution a')
+		expect(attrLink?.textContent).toBe('Jane · CC BY 4.0')
+		expect(attrLink?.href).toBe('https://commons.example/cliff')
+		expect(attrLink?.rel).toBe('noopener noreferrer')
+		expect(document.querySelector('a[href$="/f/42"]')).not.toBeNull()
+		wrapper.unmount()
 	})
 })
