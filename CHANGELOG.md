@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-20
+
 ### Added
 
 - Place photos in the **Photos** tab now open in the full-screen lightbox viewer with zoom,
