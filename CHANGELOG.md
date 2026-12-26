@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-26
+
 ### Fixed
 
 - Sync: a new device with more rows than one page (500 by default) no longer starts its first
