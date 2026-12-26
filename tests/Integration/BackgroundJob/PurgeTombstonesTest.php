@@ -238,6 +238,38 @@ final class PurgeTombstonesTest extends TestCase {
 		$this->assertFalse($pull->pull($this->userId, $deletedVersion)['reset']);
 	}
 
+	/**
+	 * A new device downloads everything in pages. The deletions that were purged before it started are nothing it can
+	 * have missed: it must reach the last page, not be told to start over after every first one.
+	 */
+	public function testADownloadFromZeroInSeveralPagesEndsAfterAPurge(): void {
+		$kept = [];
+		foreach (['A', 'B', 'C'] as $name) {
+			$kept[] = $this->upsert($this->userId, 'place', ['name' => $name]);
+		}
+		$old = $this->upsert($this->userId, 'place', ['name' => 'Old']);
+		$this->delete($this->userId, 'place', $old);
+		$this->age('tripbook_places', $old, 120);
+		$this->runJob();
+		$pull = Server::get(PullService::class);
+
+		$received = [];
+		$cursor = 0;
+		$purgedVersion = null;
+		for ($requests = 0; $requests < 10; $requests++) {
+			$page = $pull->pull($this->userId, $cursor, 1, $purgedVersion);
+			$this->assertFalse($page['reset'], "told to start over after request $requests");
+			array_push($received, ...array_column($page['changes']['places'], 'id'));
+			$cursor = $page['cursor'];
+			$purgedVersion = $page['purgedVersion'];
+			if (!$page['hasMore']) {
+				break;
+			}
+		}
+
+		$this->assertSame($kept, $received);
+	}
+
 	public function testPurgedVersionNeverDecreasesAndOnlyChangesForPurgedUsers(): void {
 		$old = $this->upsert($this->userId, 'place', ['name' => 'Old']);
 		$this->upsert($this->otherUserId, 'place', ['name' => 'Live']);

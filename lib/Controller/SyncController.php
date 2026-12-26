@@ -50,20 +50,22 @@ final class SyncController extends OCSController {
 	 *
 	 * A page never splits a version, so it can hold more than `limit` rows when one version
 	 * touched many rows. Keep pulling with the returned cursor while `hasMore` is true. With
-	 * `reset` true the client must wipe its synced state and pull again from cursor 0. At most
-	 * 120 requests per minute and user (more gives 429).
+	 * `reset` true the client must wipe its synced state and pull again from cursor 0. Send back
+	 * the `purgedVersion` of each page with its cursor: without it, a long download may be reset
+	 * before it ends. At most 120 requests per minute and user (more gives 429).
 	 *
 	 * @param int<0, max> $cursor Last cursor the client fully applied; 0 downloads everything
 	 * @param int<1, 1000> $limit Rows per page before the last version is completed
+	 * @param int<0, max>|null $purgedVersion The purgedVersion of the page that gave the cursor
 	 * @return DataResponse<Http::STATUS_OK, TripbookSyncPullPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, TripbookError, array{}>
 	 *
 	 * 200: A page of changes, or a reset request
-	 * 400: cursor or limit is not an integer in range
+	 * 400: cursor, limit or purgedVersion is not an integer in range
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 120, period: 60)]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/sync/pull')]
-	public function pull(int $cursor = 0, int $limit = 500): DataResponse {
+	public function pull(int $cursor = 0, int $limit = 500, ?int $purgedVersion = null): DataResponse {
 		// The default limit is a literal (= PullService::DEFAULT_LIMIT): the OpenAPI extractor
 		// does not resolve class constants. The framework enforces the documented ranges (400,
 		// empty body) but casts first, so "abc" or "1.5" would silently become 0 or 1: check
@@ -71,7 +73,7 @@ final class SyncController extends OCSController {
 		// extra untyped parameters.
 		$params = $this->request->getParams();
 		$errors = [];
-		foreach (['cursor', 'limit'] as $name) {
+		foreach (['cursor', 'limit', 'purgedVersion'] as $name) {
 			/** @var mixed $raw */
 			$raw = $params[$name] ?? null;
 			if ($raw !== null && !is_int($raw) && !(is_string($raw) && preg_match('/^\d{1,18}\z/', $raw) === 1)) {
@@ -83,7 +85,7 @@ final class SyncController extends OCSController {
 		}
 
 		/** @var TripbookSyncPullPage $page Serializer rows have the documented shapes */
-		$page = $this->pullService->pull($this->currentUser->id(), $cursor, $limit);
+		$page = $this->pullService->pull($this->currentUser->id(), $cursor, $limit, $purgedVersion);
 		return new DataResponse($page);
 	}
 

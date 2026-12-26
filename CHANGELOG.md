@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Sync: a new device with more rows than one page (500 by default) no longer starts its first
+  download over for ever once old deletions have been purged. Pages of `GET /sync/pull` return
+  `purgedVersion`, and clients send it back with the cursor
+
 ## [0.8.2] - 2026-12-20
 
 ### Added

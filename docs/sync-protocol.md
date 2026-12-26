@@ -32,12 +32,13 @@ explains the semantics.
   in `changes` and `deleted`) without changing `syncProtocol`: a client ignores the rows of a
   type it does not know.
 
-## Pull: `GET /pull?cursor=<int>&limit=<int>`
+## Pull: `GET /pull?cursor=<int>&limit=<int>&purgedVersion=<int>`
 
 | Parameter | Default | Rule |
 |---|---|---|
 | `cursor` | `0` | Integer >= 0: the `cursor` of the last page the client fully applied. `0` downloads everything. |
 | `limit` | `500` | Integer 1..1000: rows per page before the last version is completed. |
+| `purgedVersion` | none | Integer >= 0: the `purgedVersion` of the page that gave `cursor` (see [Reset](#reset)). Leave it out with `cursor=0`. |
 
 A non-integer value gives `400` with `{"message", "errors"}`. An integer out of range gives
 `400` **with an empty body** (the framework rejects it before the app runs, so there is no
@@ -51,6 +52,7 @@ Response:
   "cursor": 7,
   "hasMore": false,
   "reset": false,
+  "purgedVersion": 0,
   "changes": {
     "places": [{
       "id": "019a7c1e-5b2d-7c3e-9f00-1a2b3c4d5e6f", "version": 4, "deleted": false,
@@ -92,6 +94,8 @@ Response:
   when no home location is set.
 - `cursor` is where the next pull starts. Store it only after the whole page was applied
   locally (in the same local transaction).
+- `purgedVersion` goes with `cursor`: store both together and send both back. Servers before
+  0.8.3 do not return it; then it is not sent.
 - `hasMore: true`: pull again right away with the returned `cursor`.
 - When nothing changed, the response has empty lists and returns the same `cursor`.
 
@@ -123,7 +127,7 @@ is unknown as `general`.
 ### Reset
 
 ```json
-{"cursor": 0, "hasMore": false, "reset": true,
+{"cursor": 0, "hasMore": false, "reset": true, "purgedVersion": 412,
  "changes": {"places": [], "collections": [], "memberships": [], "photos": [], "categories": [], "trips": [], "stops": [], "tripPhotos": [], "travel": [], "settings": null},
  "deleted": {"places": [], "collections": [], "memberships": [], "photos": [], "categories": [], "trips": [], "stops": [], "tripPhotos": []}}
 ```
@@ -133,12 +137,21 @@ than the server's current version (e.g. the server was restored from a backup), 
 than the oldest deletion the server still remembers (old tombstones are purged). The
 client wipes its synced state (keeping its outbox) and pulls again from cursor `0`.
 
+A download from `0` that takes several pages passes through cursors older than that deletion
+too, and there it is not a reason to start over: whatever had been purged when the download
+began is nothing the client can have. The server tells one case from the other by the
+`purgedVersion` the client sends back. While no purge has happened since the page that gave
+the cursor, the download goes on; if one has, the client gets the `reset`. **A client that does
+not send it is reset at every cursor below the last purged deletion**, so with more rows than
+one page it would start over for ever.
+
 ### Retention
 
 A daily server job physically deletes tombstones (deleted places, collections,
 memberships, photos, categories, trips, stops and trip photos) whose last change is older than `tombstone_days` (admin setting,
 default 90 days) and raises the user's purge mark to the highest version it removed. A
-cursor of `0` is never reset by a purge, but **a client whose last successful pull is older
+cursor of `0` is never reset by a purge, nor is a download that began after it (see
+[Reset](#reset)), but **a client whose last successful pull is older
 than `tombstone_days` may get `reset: true`**: it can no longer be told what was deleted, so
 it must re-sync from `0`. Syncing at least once within `tombstone_days` avoids the reset.
 Photo files are not touched by the purge (they were trashed when the photo was deleted).
@@ -722,7 +735,7 @@ server has [trips](#trips).
   push the outbox (in batches of <= 200, following the ordering rule), then pull until
   `hasMore` is false.
 - **Applying pulls.** Apply each page in one Room transaction together with the new
-  cursor: upsert `changes` and delete the ids in `deleted`. Store travel, membership and
+  cursor and its `purgedVersion`: upsert `changes` and delete the ids in `deleted`. Store travel, membership and
   photo rows even if their place or collection is unknown locally (no FK constraints) and
   hide such orphans in the UI; never drop them (see
   [Forward references](#forward-references)). Rows you just pushed come back in the pull; applying them again is
@@ -743,5 +756,5 @@ server has [trips](#trips).
   it, e.g. memberships and photos of a rejected place), not only the mutation, and tell
   the user when it was user data. Otherwise it stays on the device forever as a row that
   never syncs.
-- **On `reset`**: wipe the local synced state (keep the outbox), set the cursor to `0` and
-  pull again until `hasMore` is false; then push the outbox normally.
+- **On `reset`**: wipe the local synced state (keep the outbox), set the cursor to `0`, forget
+  the `purgedVersion` and pull again until `hasMore` is false; then push the outbox normally.

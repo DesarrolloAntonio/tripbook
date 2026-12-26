@@ -101,6 +101,14 @@ final class PullServiceTest extends TestCase {
 		return $version;
 	}
 
+	/** As the job that deletes the old tombstones leaves it. */
+	private function purgedUpTo(int $version): void {
+		$states = Server::get(UserStateRepository::class);
+		$state = $states->getOrCreate($this->userId);
+		$state->purgedVersion = $version;
+		$states->update($state);
+	}
+
 	/** @param array<string, mixed> $page @return list<string> */
 	private function ids(array $page, string $section, string $table): array {
 		/** @var array<string, list<mixed>> $list */
@@ -447,6 +455,43 @@ final class PullServiceTest extends TestCase {
 		$atPurge = $this->pull->pull($this->userId, $cursor + 1);
 		$this->assertFalse($atPurge['reset']);
 		$this->assertCount(1, $atPurge['changes']['places']);
+	}
+
+	public function testCursorBeforeAPurgeTheClientKnowsOfIsNotReset(): void {
+		$this->place('A');
+		$this->place('B');
+		$this->place('C');
+		$this->purgedUpTo(3);
+
+		$first = $this->pull->pull($this->userId, 0, 1);
+		$this->assertSame(3, $first['purgedVersion']);
+		$this->assertSame(1, $first['cursor']);
+
+		$second = $this->pull->pull($this->userId, 1, 1, 3);
+		$this->assertFalse($second['reset']);
+		$this->assertCount(1, $second['changes']['places']);
+
+		// It says that it knew an older one, or nothing at all: it may have missed a deletion.
+		$this->assertTrue($this->pull->pull($this->userId, 1, 1, 2)['reset']);
+		$this->assertTrue($this->pull->pull($this->userId, 1, 1)['reset']);
+	}
+
+	public function testAPurgeDuringADownloadFromZeroRequestsReset(): void {
+		$this->place('A');
+		$this->place('B');
+		$this->place('C');
+		$this->purgedUpTo(2);
+		$first = $this->pull->pull($this->userId, 0, 1);
+
+		$this->purgedUpTo(3);
+
+		$second = $this->pull->pull($this->userId, $first['cursor'], 1, $first['purgedVersion']);
+		$this->assertTrue($second['reset']);
+		$this->assertSame(3, $second['purgedVersion']);
+		$this->assertEmptyPage($second);
+
+		// Past the new mark there is nothing to have missed.
+		$this->assertFalse($this->pull->pull($this->userId, 3, 1, $first['purgedVersion'])['reset']);
 	}
 
 	public function testCursorFromTheFutureRequestsReset(): void {
