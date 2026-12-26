@@ -165,6 +165,7 @@ final class SyncControllerTest extends TestCase {
 		/** @var array<string, mixed> $page */
 		$page = $pull['data'];
 		$this->assertSame(3, $page['cursor']);
+		$this->assertSame(0, $page['purgedVersion']);
 		$this->assertFalse($page['hasMore']);
 		$this->assertFalse($page['reset']);
 		/** @var array{places: list<array<string, mixed>>, collections: list<array<string, mixed>>, memberships: list<array<string, mixed>>, photos: list<mixed>, travel: list<mixed>, settings: mixed} $changes */
@@ -279,17 +280,17 @@ final class SyncControllerTest extends TestCase {
 	}
 
 	public function testPullRejectsInvalidParameters(): void {
-		foreach (['limit=5x', 'cursor=abc', 'cursor=1.5', 'cursor=1e3'] as $query) {
+		foreach (['limit=5x', 'cursor=abc', 'cursor=1.5', 'cursor=1e3', 'purgedVersion=abc'] as $query) {
 			$response = $this->request('GET', '/pull?' . $query);
 			$this->assertSame(400, $response['status'], $query);
 			$this->assertIsString($response['data']['message'] ?? null, $query);
 		}
 		// Ranges are enforced by the framework from the docblock (400 without an OCS body);
 		// "abc" is cast to 0 first, so it fails the limit range check.
-		foreach (['limit=0', 'limit=1001', 'limit=abc', 'cursor=-1'] as $query) {
+		foreach (['limit=0', 'limit=1001', 'limit=abc', 'cursor=-1', 'purgedVersion=-1'] as $query) {
 			$this->assertSame(400, $this->httpStatus('GET', '/pull?' . $query), $query);
 		}
-		foreach (['limit=1', 'limit=1000', 'cursor=0', 'cursor=0&limit=500'] as $query) {
+		foreach (['limit=1', 'limit=1000', 'cursor=0', 'cursor=0&limit=500', 'cursor=0&purgedVersion=0'] as $query) {
 			$this->assertSame(200, $this->httpStatus('GET', '/pull?' . $query), $query);
 		}
 	}

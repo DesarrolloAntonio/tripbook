@@ -336,6 +336,7 @@ namespace OCA\Tripbook;
  *     cursor: int,
  *     hasMore: bool,
  *     reset: bool,
+ *     purgedVersion: int,
  *     changes: array{
  *         places: list<TripbookSyncPlace>,
  *         collections: list<TripbookSyncCollection>,

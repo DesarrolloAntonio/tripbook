@@ -41,6 +41,7 @@ use OCP\IDBConnection;
  *     cursor: int,
  *     hasMore: bool,
  *     reset: bool,
+ *     purgedVersion: int,
  *     changes: array{places: list<Row>, collections: list<Row>, memberships: list<Row>, photos: list<Row>, categories: list<Row>, trips: list<Row>, stops: list<Row>, tripPhotos: list<Row>, travel: list<TravelRow>, settings: TripbookSyncSettings|null},
  *     deleted: array{places: list<string>, collections: list<string>, memberships: list<string>, photos: list<string>, categories: list<string>, trips: list<string>, stops: list<string>, tripPhotos: list<string>}
  * }
@@ -73,9 +74,10 @@ final class PullService {
 
 	/**
 	 * @param int $limit rows per page before the last version is completed, clamped to 1..MAX_LIMIT
+	 * @param int|null $purgedVersion the one of the page that gave $cursor; null when the client does not send it
 	 * @return PullPage
 	 */
-	public function pull(string $userId, int $cursor, int $limit = self::DEFAULT_LIMIT): array {
+	public function pull(string $userId, int $cursor, int $limit = self::DEFAULT_LIMIT, ?int $purgedVersion = null): array {
 		$limit = max(1, min(self::MAX_LIMIT, $limit));
 
 		// Read-only transaction: one snapshot on REPEATABLE READ databases; on READ COMMITTED
@@ -83,7 +85,7 @@ final class PullService {
 		// rollback are equivalent; commit on success, rollback on failure.
 		$this->connection->beginTransaction();
 		try {
-			$page = $this->read($userId, $cursor, $limit);
+			$page = $this->read($userId, $cursor, $limit, $purgedVersion);
 			$this->connection->commit();
 		} catch (\Throwable $e) {
 			$this->connection->rollBack();
@@ -104,11 +106,12 @@ final class PullService {
 	}
 
 	/** @return PullPage */
-	private function read(string $userId, int $cursor, int $limit): array {
+	private function read(string $userId, int $cursor, int $limit, ?int $knownPurge): array {
 		$state = $this->states->find($userId);
 		$current = $state?->version ?? 0;
-		if ($this->mustReset($cursor, $current, $state?->purgedVersion ?? 0)) {
-			return self::page(0, false, true);
+		$purged = $state?->purgedVersion ?? 0;
+		if ($this->mustReset($cursor, $current, $purged, $knownPurge)) {
+			return self::page(0, false, true, $purged);
 		}
 
 		// 1. Plan the page on keys: `limit` keys per source are enough to know the first
@@ -128,7 +131,7 @@ final class PullService {
 			$versions[] = $settingsVersion;
 		}
 		if ($versions === []) {
-			return self::page($cursor, false, false);
+			return self::page($cursor, false, false, $purged);
 		}
 		sort($versions);
 		$top = $versions[min($limit, count($versions)) - 1];
@@ -168,7 +171,7 @@ final class PullService {
 		}
 
 		// 3. Hydrate only the page.
-		$page = self::page($top, $hasMore, false);
+		$page = self::page($top, $hasMore, false, $purged);
 		foreach ($this->syncSources() as $name => $repository) {
 			$sourceKeys = $pageKeys[$name] ?? [];
 			$byId = $sourceKeys === [] ? [] : $repository->findOwnedByIds($userId, array_column($sourceKeys, 'id'));
@@ -211,17 +214,23 @@ final class PullService {
 
 		// 4. A purge that committed while we read may have removed tombstones this client
 		//    still needed: re-check with the latest purged version.
-		if ($this->mustReset($cursor, $current, $this->states->find($userId)?->purgedVersion ?? 0)) {
-			return self::page(0, false, true);
+		$latestPurge = $this->states->find($userId)?->purgedVersion ?? 0;
+		if ($this->mustReset($cursor, $current, $latestPurge, $knownPurge)) {
+			return self::page(0, false, true, $latestPurge);
 		}
 
 		return $page;
 	}
 
-	private function mustReset(int $cursor, int $current, int $purgedVersion): bool {
+	/**
+	 * Whether the client may have missed a deletion that is not remembered any more. Below the purge mark it may, unless
+	 * it is still the mark of the page before ($knownPurge): what was purged by then was gone before the client got
+	 * anything it could have to delete. Without that, a download from 0 in several pages would never get past the mark.
+	 */
+	private function mustReset(int $cursor, int $current, int $purged, ?int $knownPurge): bool {
 		return $cursor < 0
 			|| $cursor > $current
-			|| ($cursor > 0 && $cursor < $purgedVersion);
+			|| ($cursor > 0 && $cursor < $purged && ($knownPurge === null || $knownPurge < $purged));
 	}
 
 	/**
@@ -263,11 +272,12 @@ final class PullService {
 	}
 
 	/** @return PullPage */
-	private static function page(int $cursor, bool $hasMore, bool $reset): array {
+	private static function page(int $cursor, bool $hasMore, bool $reset, int $purgedVersion): array {
 		return [
 			'cursor' => $cursor,
 			'hasMore' => $hasMore,
 			'reset' => $reset,
+			'purgedVersion' => $purgedVersion,
 			'changes' => ['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => [], 'trips' => [], 'stops' => [], 'tripPhotos' => [], 'travel' => [], 'settings' => null],
 			'deleted' => ['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => [], 'trips' => [], 'stops' => [], 'tripPhotos' => []],
 		];

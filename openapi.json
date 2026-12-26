@@ -1072,6 +1072,7 @@
                     "cursor",
                     "hasMore",
                     "reset",
+                    "purgedVersion",
                     "changes",
                     "deleted"
                 ],
@@ -1085,6 +1086,10 @@
                     },
                     "reset": {
                         "type": "boolean"
+                    },
+                    "purgedVersion": {
+                        "type": "integer",
+                        "format": "int64"
                     },
                     "changes": {
                         "type": "object",
@@ -9217,7 +9222,7 @@
             "get": {
                 "operationId": "sync-pull",
                 "summary": "Download the changes made after a cursor",
-                "description": "A page never splits a version, so it can hold more than `limit` rows when one version touched many rows. Keep pulling with the returned cursor while `hasMore` is true. With `reset` true the client must wipe its synced state and pull again from cursor 0. At most 120 requests per minute and user (more gives 429).",
+                "description": "A page never splits a version, so it can hold more than `limit` rows when one version touched many rows. Keep pulling with the returned cursor while `hasMore` is true. With `reset` true the client must wipe its synced state and pull again from cursor 0. Send back the `purgedVersion` of each page with its cursor: without it, a long download may be reset before it ends. At most 120 requests per minute and user (more gives 429).",
                 "tags": [
                     "sync"
                 ],
@@ -9251,6 +9256,18 @@
                             "default": 500,
                             "minimum": 1,
                             "maximum": 1000
+                        }
+                    },
+                    {
+                        "name": "purgedVersion",
+                        "in": "query",
+                        "description": "The purgedVersion of the page that gave the cursor",
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64",
+                            "nullable": true,
+                            "default": null,
+                            "minimum": 0
                         }
                     },
                     {
@@ -9296,7 +9313,7 @@
                         }
                     },
                     "400": {
-                        "description": "cursor or limit is not an integer in range",
+                        "description": "cursor, limit or purgedVersion is not an integer in range",
                         "content": {
                             "application/json": {
                                 "schema": {
