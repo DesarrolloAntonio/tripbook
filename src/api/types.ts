@@ -325,6 +325,50 @@ export interface TripShare extends Required<TripShareOptions> {
 	updatedAt: string
 }
 
+export interface ChecklistItem {
+	id: string
+	tripId: string
+	category: string
+	label: string
+	quantity: number
+	checked: boolean
+	position: number
+	createdAt: string
+}
+
+export interface ChecklistItemFields {
+	label: string
+	category?: string
+	quantity?: number
+	position?: number
+}
+
+export interface ChecklistItemChanges {
+	label?: string
+	category?: string
+	quantity?: number
+	checked?: boolean
+	position?: number
+}
+
+export interface ChecklistTemplateItem {
+	category: string
+	label: string
+	quantity: number
+}
+
+export interface ChecklistTemplate {
+	id: string
+	name: string
+	items: ChecklistTemplateItem[]
+	createdAt: string
+}
+
+export interface ChecklistApplyResult {
+	added: number
+	items: ChecklistItem[]
+}
+
 export interface PublicTripStop {
 	id: string
 	name: string | null

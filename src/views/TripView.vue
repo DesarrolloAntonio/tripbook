@@ -21,6 +21,7 @@ import HiddenPhotosDialog from '../components/HiddenPhotosDialog.vue'
 import ImportPhotosDialog from '../components/ImportPhotosDialog.vue'
 import MarkdownNote from '../components/MarkdownNote.vue'
 import PhotoLightbox from '../components/PhotoLightbox.vue'
+import TripChecklist from '../components/TripChecklist.vue'
 import TripCoverDialog from '../components/TripCoverDialog.vue'
 import TripDatesDialog from '../components/TripDatesDialog.vue'
 import TripDayBar from '../components/TripDayBar.vue'
@@ -318,6 +319,7 @@ async function remove(): Promise<void> {
 				:label="t('tripbook', 'Trip notes')"
 				:addLabel="t('tripbook', 'Add trip notes')"
 				@save="saveNotes" />
+			<TripChecklist :tripId="trip.id" :printing="printing" />
 			<TripDayBar
 				v-if="days.length > 1"
 				:days="days"

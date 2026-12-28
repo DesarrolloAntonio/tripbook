@@ -140,5 +140,18 @@ final class MigrationUpgradeTest extends TestCase {
 		$this->assertTrue($tripRoutes->hasColumn('distance_m'));
 		$this->assertTrue($tripRoutes->hasColumn('route'));
 		$this->assertSame(['user_id', 'trip_id', 'scope'], $tripRoutes->getPrimaryKey()?->getColumns());
+
+		$checklists = $schema->getTable('oc_tripbook_trip_checklists');
+		$this->assertTrue($checklists->hasColumn('trip_id'));
+		$this->assertTrue($checklists->hasColumn('category'));
+		$this->assertTrue($checklists->hasColumn('label'));
+		$this->assertTrue($checklists->hasColumn('quantity'));
+		$this->assertTrue($checklists->hasColumn('checked'));
+		$this->assertTrue($checklists->hasIndex('tripbook_checklists_trip'));
+
+		$templates = $schema->getTable('oc_tripbook_checklist_templates');
+		$this->assertTrue($templates->hasColumn('name'));
+		$this->assertTrue($templates->hasColumn('items'));
+		$this->assertTrue($templates->hasIndex('tripbook_cktpl_user'));
 	}
 }
