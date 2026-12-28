@@ -332,6 +332,74 @@ namespace OCA\Tripbook;
  *     version: int,
  * }
  *
+ * @psalm-type TripbookChecklistItem = array{
+ *     id: string,
+ *     version: int,
+ *     deleted: bool,
+ *     createdAt: string,
+ *     updatedAt: string,
+ *     tripId: string,
+ *     category: string,
+ *     label: string,
+ *     quantity: int,
+ *     checked: bool,
+ *     position: int,
+ * }
+ *
+ * @psalm-type TripbookChecklistTemplateItem = array{
+ *     category: string,
+ *     label: string,
+ *     quantity: int,
+ * }
+ *
+ * @psalm-type TripbookChecklistTemplate = array{
+ *     id: string,
+ *     version: int,
+ *     deleted: bool,
+ *     createdAt: string,
+ *     updatedAt: string,
+ *     name: string,
+ *     items: list<TripbookChecklistTemplateItem>,
+ * }
+ *
+ * @psalm-type TripbookChecklistApplyResult = array{
+ *     added: int,
+ *     items: list<TripbookChecklistItem>,
+ * }
+ *
+ * @psalm-type TripbookBookingAttachment = array{
+ *     fileId: int,
+ *     name: string,
+ *     mime: ?string,
+ *     size: ?int,
+ *     etag: ?string,
+ *     missing: bool,
+ * }
+ *
+ * @psalm-type TripbookBooking = array{
+ *     id: string,
+ *     version: int,
+ *     deleted: bool,
+ *     createdAt: string,
+ *     updatedAt: string,
+ *     tripId: string,
+ *     kind: 'lodging'|'flight'|'train'|'car'|'bus'|'ferry'|'activity'|'other',
+ *     title: string,
+ *     startDate: ?string,
+ *     startTime: ?string,
+ *     endDate: ?string,
+ *     endTime: ?string,
+ *     location: ?string,
+ *     endLocation: ?string,
+ *     provider: ?string,
+ *     confirmationCode: ?string,
+ *     url: ?string,
+ *     notes: ?string,
+ *     fileIds: list<int>,
+ *     attachments: list<TripbookBookingAttachment>,
+ *     position: int,
+ * }
+ *
  * @psalm-type TripbookSyncPullPage = array{
  *     cursor: int,
  *     hasMore: bool,
@@ -346,6 +414,9 @@ namespace OCA\Tripbook;
  *         trips: list<TripbookSyncTrip>,
  *         stops: list<TripbookSyncStop>,
  *         tripPhotos: list<TripbookSyncTripPhoto>,
+ *         checklistItems: list<TripbookChecklistItem>,
+ *         checklistTemplates: list<TripbookChecklistTemplate>,
+ *         bookings: list<TripbookBooking>,
  *         travel: list<TripbookSyncTravel>,
  *         settings: ?TripbookSyncSettings,
  *     },
@@ -358,14 +429,17 @@ namespace OCA\Tripbook;
  *         trips: list<string>,
  *         stops: list<string>,
  *         tripPhotos: list<string>,
+ *         checklistItems: list<string>,
+ *         checklistTemplates: list<string>,
+ *         bookings: list<string>,
  *     },
  * }
  *
- * @psalm-type TripbookSyncFieldValue = string|int|float|bool|list<string>|array<string, string>|null
+ * @psalm-type TripbookSyncFieldValue = string|int|float|bool|list<string>|list<int>|list<TripbookChecklistTemplateItem>|array<string, string>|null
  *
  * @psalm-type TripbookSyncMutation = array{
  *     mutationId: int,
- *     type: 'place'|'collection'|'membership'|'photo'|'category'|'trip'|'stop'|'tripPhoto',
+ *     type: 'place'|'collection'|'membership'|'photo'|'category'|'trip'|'stop'|'tripPhoto'|'checklistItem'|'checklistTemplate'|'booking',
  *     id: string,
  *     op: 'upsert'|'delete',
  *     baseVersion?: ?int,
@@ -382,7 +456,7 @@ namespace OCA\Tripbook;
  *     version: ?int,
  *     reason: ?string,
  *     conflictFields: list<string>,
- *     server: TripbookSyncPlace|TripbookSyncCollection|TripbookSyncMembership|TripbookSyncPhoto|TripbookSyncCategory|TripbookSyncTrip|TripbookSyncStop|TripbookSyncTripPhoto|TripbookSyncValidationErrors|null,
+ *     server: TripbookSyncPlace|TripbookSyncCollection|TripbookSyncMembership|TripbookSyncPhoto|TripbookSyncCategory|TripbookSyncTrip|TripbookSyncStop|TripbookSyncTripPhoto|TripbookChecklistItem|TripbookChecklistTemplate|TripbookBooking|TripbookSyncValidationErrors|null,
  *     replayed: bool,
  * }
  *
@@ -437,62 +511,6 @@ namespace OCA\Tripbook;
  *
  * @psalm-type TripbookAutofillStarted = array{
  *     id: string,
- * }
- *
- * @psalm-type TripbookChecklistItem = array{
- *     id: string,
- *     tripId: string,
- *     category: string,
- *     label: string,
- *     quantity: int,
- *     checked: bool,
- *     position: int,
- *     createdAt: string,
- * }
- *
- * @psalm-type TripbookChecklistTemplateItem = array{
- *     category: string,
- *     label: string,
- *     quantity: int,
- * }
- *
- * @psalm-type TripbookChecklistTemplate = array{
- *     id: string,
- *     name: string,
- *     items: list<TripbookChecklistTemplateItem>,
- *     createdAt: string,
- * }
- *
- * @psalm-type TripbookChecklistApplyResult = array{
- *     added: int,
- *     items: list<TripbookChecklistItem>,
- * }
- *
- * @psalm-type TripbookBookingAttachment = array{
- *     fileId: int,
- *     name: string,
- *     mime: ?string,
- *     missing: bool,
- * }
- *
- * @psalm-type TripbookBooking = array{
- *     id: string,
- *     tripId: string,
- *     kind: 'lodging'|'flight'|'train'|'car'|'bus'|'ferry'|'activity'|'other',
- *     title: string,
- *     startDate: ?string,
- *     startTime: ?string,
- *     endDate: ?string,
- *     endTime: ?string,
- *     location: ?string,
- *     provider: ?string,
- *     confirmationCode: ?string,
- *     url: ?string,
- *     notes: ?string,
- *     attachments: list<TripbookBookingAttachment>,
- *     position: int,
- *     createdAt: string,
- *     updatedAt: string,
  * }
  *
  * @psalm-type TripbookError = array{

@@ -8,6 +8,8 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Sync;
 
 use OCA\Tripbook\Db\CategoryRepository;
+use OCA\Tripbook\Db\ChecklistItemRepository;
+use OCA\Tripbook\Db\ChecklistTemplateRepository;
 use OCA\Tripbook\Db\CollectionRepository;
 use OCA\Tripbook\Db\MembershipRepository;
 use OCA\Tripbook\Db\PhotoRepository;
@@ -15,10 +17,12 @@ use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Db\StopRepository;
 use OCA\Tripbook\Db\Travel;
 use OCA\Tripbook\Db\TravelRepository;
+use OCA\Tripbook\Db\TripBookingRepository;
 use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Db\UserStateRepository;
 use OCA\Tripbook\ResponseDefinitions;
+use OCA\Tripbook\Service\BookingAttachments;
 use OCA\Tripbook\Service\PhotoFiles;
 use OCA\Tripbook\Service\SettingsService;
 use OCP\IDBConnection;
@@ -42,8 +46,8 @@ use OCP\IDBConnection;
  *     hasMore: bool,
  *     reset: bool,
  *     purgedVersion: int,
- *     changes: array{places: list<Row>, collections: list<Row>, memberships: list<Row>, photos: list<Row>, categories: list<Row>, trips: list<Row>, stops: list<Row>, tripPhotos: list<Row>, travel: list<TravelRow>, settings: TripbookSyncSettings|null},
- *     deleted: array{places: list<string>, collections: list<string>, memberships: list<string>, photos: list<string>, categories: list<string>, trips: list<string>, stops: list<string>, tripPhotos: list<string>}
+ *     changes: array{places: list<Row>, collections: list<Row>, memberships: list<Row>, photos: list<Row>, categories: list<Row>, trips: list<Row>, stops: list<Row>, tripPhotos: list<Row>, checklistItems: list<Row>, checklistTemplates: list<Row>, bookings: list<Row>, travel: list<TravelRow>, settings: TripbookSyncSettings|null},
+ *     deleted: array{places: list<string>, collections: list<string>, memberships: list<string>, photos: list<string>, categories: list<string>, trips: list<string>, stops: list<string>, tripPhotos: list<string>, checklistItems: list<string>, checklistTemplates: list<string>, bookings: list<string>}
  * }
  */
 final class PullService {
@@ -69,6 +73,10 @@ final class PullService {
 		private readonly TripRepository $trips,
 		private readonly StopRepository $stops,
 		private readonly TripPhotoRepository $tripPhotos,
+		private readonly ChecklistItemRepository $checklistItems,
+		private readonly ChecklistTemplateRepository $checklistTemplates,
+		private readonly TripBookingRepository $bookings,
+		private readonly BookingAttachments $bookingAttachments,
 	) {
 	}
 
@@ -102,6 +110,10 @@ final class PullService {
 			}
 			return $photo;
 		}, $page['changes']['photos']);
+		$page['changes']['bookings'] = array_map(
+			fn (array $booking): array => $this->bookingAttachments->hydrateRow($userId, $booking),
+			$page['changes']['bookings'],
+		);
 		return $page;
 	}
 
@@ -236,7 +248,7 @@ final class PullService {
 	/**
 	 * Every source of keys: the sync tables and travel.
 	 *
-	 * @return array{places: PlaceRepository, collections: CollectionRepository, memberships: MembershipRepository, photos: PhotoRepository, categories: CategoryRepository, trips: TripRepository, stops: StopRepository, tripPhotos: TripPhotoRepository, travel: TravelRepository}
+	 * @return array{places: PlaceRepository, collections: CollectionRepository, memberships: MembershipRepository, photos: PhotoRepository, categories: CategoryRepository, trips: TripRepository, stops: StopRepository, tripPhotos: TripPhotoRepository, checklistItems: ChecklistItemRepository, checklistTemplates: ChecklistTemplateRepository, bookings: TripBookingRepository, travel: TravelRepository}
 	 */
 	private function sources(): array {
 		return [...$this->syncSources(), self::TRAVEL => $this->travel];
@@ -245,7 +257,7 @@ final class PullService {
 	/**
 	 * The tables of the syncable entities, by their name in a page.
 	 *
-	 * @return array{places: PlaceRepository, collections: CollectionRepository, memberships: MembershipRepository, photos: PhotoRepository, categories: CategoryRepository, trips: TripRepository, stops: StopRepository, tripPhotos: TripPhotoRepository}
+	 * @return array{places: PlaceRepository, collections: CollectionRepository, memberships: MembershipRepository, photos: PhotoRepository, categories: CategoryRepository, trips: TripRepository, stops: StopRepository, tripPhotos: TripPhotoRepository, checklistItems: ChecklistItemRepository, checklistTemplates: ChecklistTemplateRepository, bookings: TripBookingRepository}
 	 */
 	private function syncSources(): array {
 		return [
@@ -257,6 +269,9 @@ final class PullService {
 			'trips' => $this->trips,
 			'stops' => $this->stops,
 			'tripPhotos' => $this->tripPhotos,
+			'checklistItems' => $this->checklistItems,
+			'checklistTemplates' => $this->checklistTemplates,
+			'bookings' => $this->bookings,
 		];
 	}
 
@@ -278,8 +293,8 @@ final class PullService {
 			'hasMore' => $hasMore,
 			'reset' => $reset,
 			'purgedVersion' => $purgedVersion,
-			'changes' => ['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => [], 'trips' => [], 'stops' => [], 'tripPhotos' => [], 'travel' => [], 'settings' => null],
-			'deleted' => ['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => [], 'trips' => [], 'stops' => [], 'tripPhotos' => []],
+			'changes' => ['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => [], 'trips' => [], 'stops' => [], 'tripPhotos' => [], 'checklistItems' => [], 'checklistTemplates' => [], 'bookings' => [], 'travel' => [], 'settings' => null],
+			'deleted' => ['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => [], 'trips' => [], 'stops' => [], 'tripPhotos' => [], 'checklistItems' => [], 'checklistTemplates' => [], 'bookings' => []],
 		];
 	}
 }

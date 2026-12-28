@@ -46,6 +46,7 @@ const startTime = ref('')
 const endDate = ref('')
 const endTime = ref('')
 const location = ref('')
+const endLocation = ref('')
 const provider = ref('')
 const confirmationCode = ref('')
 const url = ref('')
@@ -55,6 +56,8 @@ const attachments = ref<AttachedChip[]>([])
 const isEditing = computed(() => props.booking !== null && props.booking !== undefined)
 const isLodging = computed(() => kind.value === 'lodging')
 const isTransport = computed(() => ['flight', 'train', 'car', 'bus', 'ferry'].includes(kind.value))
+const allowsDateLine = computed(() => kind.value === 'flight' || kind.value === 'ferry')
+const showEndLocation = computed(() => isTransport.value || endLocation.value.trim() !== '')
 
 const startLabel = computed(() => {
 	if (isLodging.value) {
@@ -87,7 +90,20 @@ const kindOptions = computed<{ value: BookingKind, label: string }[]>(() => [
 	{ value: 'other', label: t('tripbook', 'Other') },
 ])
 
-const invalidDates = computed(() => startDate.value !== '' && endDate.value !== '' && endDate.value < startDate.value)
+function previousIsoDay(iso: string): string {
+	const [y = 0, m = 1, d = 1] = iso.split('-').map(Number)
+	const dt = new Date(Date.UTC(y, m - 1, d))
+	dt.setUTCDate(dt.getUTCDate() - 1)
+	return dt.toISOString().slice(0, 10)
+}
+
+const invalidDates = computed(() => {
+	if (startDate.value === '' || endDate.value === '') {
+		return false
+	}
+	const minEnd = allowsDateLine.value ? previousIsoDay(startDate.value) : startDate.value
+	return endDate.value < minEnd
+})
 const valid = computed(() => title.value.trim() !== '' && !invalidDates.value)
 
 const buttons = computed(() => [
@@ -109,6 +125,7 @@ function populate(booking: TripBooking | null | undefined): void {
 		endDate.value = booking.endDate ?? ''
 		endTime.value = booking.endTime ?? ''
 		location.value = booking.location ?? ''
+		endLocation.value = booking.endLocation ?? ''
 		provider.value = booking.provider ?? ''
 		confirmationCode.value = booking.confirmationCode ?? ''
 		url.value = booking.url ?? ''
@@ -126,6 +143,7 @@ function populate(booking: TripBooking | null | undefined): void {
 		endDate.value = ''
 		endTime.value = ''
 		location.value = ''
+		endLocation.value = ''
 		provider.value = ''
 		confirmationCode.value = ''
 		url.value = ''
@@ -174,6 +192,7 @@ function submit(): void {
 		endDate: endDate.value || null,
 		endTime: endTime.value || null,
 		location: location.value.trim() || null,
+		endLocation: endLocation.value.trim() || null,
 		provider: provider.value.trim() || null,
 		confirmationCode: confirmationCode.value.trim() || null,
 		url: url.value.trim() || null,
@@ -243,7 +262,7 @@ function submit(): void {
 				</label>
 			</div>
 			<p v-if="invalidDates" class="booking-form__error" role="alert">
-				{{ t('tripbook', 'End date must be on or after start date.') }}
+				{{ allowsDateLine ? t('tripbook', 'End date can be at most one day before start date.') : t('tripbook', 'End date must be on or after start date.') }}
 			</p>
 
 			<div class="booking-form__row">
@@ -261,8 +280,24 @@ function submit(): void {
 					labelOutside />
 			</div>
 
+			<div v-if="showEndLocation" class="booking-form__row">
+				<NcTextField
+					v-model="location"
+					class="booking-form__field"
+					:label="t('tripbook', 'Departure location')"
+					:placeholder="t('tripbook', 'For example: Madrid (MAD)')"
+					labelOutside />
+				<NcTextField
+					v-model="endLocation"
+					class="booking-form__field"
+					:label="t('tripbook', 'Arrival location')"
+					:placeholder="t('tripbook', 'For example: Munich (MUC)')"
+					labelOutside />
+			</div>
+
 			<div class="booking-form__row">
 				<NcTextField
+					v-if="!showEndLocation"
 					v-model="location"
 					class="booking-form__field"
 					:label="t('tripbook', 'Location')"

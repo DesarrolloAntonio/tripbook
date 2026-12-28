@@ -17,4 +17,7 @@ enum EntityType: string {
 	case Trip = 'trip';
 	case TripPhoto = 'tripPhoto';
 	case Stop = 'stop';
+	case ChecklistItem = 'checklistItem';
+	case ChecklistTemplate = 'checklistTemplate';
+	case Booking = 'booking';
 }

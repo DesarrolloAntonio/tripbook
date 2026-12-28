@@ -14,11 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Per-trip **Checklist / packing list** grouped by category with quantities, progress bar, built-in
-  starter templates (*Weekend getaway*, *Flight & hotel*, *Outdoor & hiking*), and user-saved
-  reusable templates
+  starter templates (*Weekend getaway*, *Flight & hotel*, *Outdoor & hiking*), user-saved
+  reusable templates (create, edit, delete), and full offline-first sync (`checklistItem`,
+  `checklistTemplate`)
 - Per-trip **Bookings & documents** (lodging, flights, trains, car rentals, buses, ferries,
-  activities) with confirmation codes, quick copy, booking links, and zero-copy **Nextcloud Files**
-  attachments (PDFs, boarding passes, reservations)
+  activities) with origin/destination locations (`location`, `endLocation`), International Date
+  Line support for flights and ferries, confirmation codes, quick copy, booking links, zero-copy
+  **Nextcloud Files** attachments with streaming download (`ETag`/`304`), idempotent raw-body
+  mobile attachment upload, and full offline-first sync (`booking`)
+- Capabilities now advertise `checklists: true` and `bookings: true` alongside `trips: true`
 
 ## [0.8.3] - 2026-12-26
 

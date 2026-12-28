@@ -327,13 +327,16 @@ export interface TripShare extends Required<TripShareOptions> {
 
 export interface ChecklistItem {
 	id: string
+	version: number
+	deleted: boolean
+	createdAt: string
+	updatedAt: string
 	tripId: string
 	category: string
 	label: string
 	quantity: number
 	checked: boolean
 	position: number
-	createdAt: string
 }
 
 export interface ChecklistItemFields {
@@ -359,9 +362,12 @@ export interface ChecklistTemplateItem {
 
 export interface ChecklistTemplate {
 	id: string
+	version: number
+	deleted: boolean
+	createdAt: string
+	updatedAt: string
 	name: string
 	items: ChecklistTemplateItem[]
-	createdAt: string
 }
 
 export interface ChecklistApplyResult {
@@ -377,11 +383,17 @@ export interface BookingAttachment {
 	fileId: number
 	name: string
 	mime: string | null
+	size: number | null
+	etag: string | null
 	missing: boolean
 }
 
 export interface TripBooking {
 	id: string
+	version: number
+	deleted: boolean
+	createdAt: string
+	updatedAt: string
 	tripId: string
 	kind: BookingKind
 	title: string
@@ -390,14 +402,14 @@ export interface TripBooking {
 	endDate: string | null
 	endTime: string | null
 	location: string | null
+	endLocation: string | null
 	provider: string | null
 	confirmationCode: string | null
 	url: string | null
 	notes: string | null
+	fileIds: number[]
 	attachments: BookingAttachment[]
 	position: number
-	createdAt: string
-	updatedAt: string
 }
 
 export interface TripBookingFields {
@@ -408,11 +420,13 @@ export interface TripBookingFields {
 	endDate?: string | null
 	endTime?: string | null
 	location?: string | null
+	endLocation?: string | null
 	provider?: string | null
 	confirmationCode?: string | null
 	url?: string | null
 	notes?: string | null
 	fileIds?: number[]
+	position?: number
 }
 
 export interface PublicTripStop {

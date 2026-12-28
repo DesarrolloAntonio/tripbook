@@ -8,6 +8,8 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Sync;
 
 use OCA\Tripbook\Db\Category;
+use OCA\Tripbook\Db\ChecklistItem;
+use OCA\Tripbook\Db\ChecklistTemplate;
 use OCA\Tripbook\Db\Collection;
 use OCA\Tripbook\Db\Membership;
 use OCA\Tripbook\Db\Photo;
@@ -16,6 +18,7 @@ use OCA\Tripbook\Db\Stop;
 use OCA\Tripbook\Db\SyncEntity;
 use OCA\Tripbook\Db\SyncRepository;
 use OCA\Tripbook\Db\Trip;
+use OCA\Tripbook\Db\TripBooking;
 use OCA\Tripbook\Db\TripPhoto;
 use OCA\Tripbook\Sync\Validator\EntityValidator;
 
@@ -24,7 +27,7 @@ use OCA\Tripbook\Sync\Validator\EntityValidator;
  */
 final readonly class EntityBinding {
 	/**
-	 * @param SyncRepository<Place>|SyncRepository<Collection>|SyncRepository<Membership>|SyncRepository<Photo>|SyncRepository<Category>|SyncRepository<Trip>|SyncRepository<TripPhoto>|SyncRepository<Stop> $repository
+	 * @param SyncRepository<Place>|SyncRepository<Collection>|SyncRepository<Membership>|SyncRepository<Photo>|SyncRepository<Category>|SyncRepository<Trip>|SyncRepository<TripPhoto>|SyncRepository<Stop>|SyncRepository<ChecklistItem>|SyncRepository<ChecklistTemplate>|SyncRepository<TripBooking> $repository
 	 * @param \Closure():SyncEntity $factory new, empty entity
 	 * @param list<DeleteCascade> $deleteCascades
 	 * @param list<WriteHook> $writeHooks run after a create or a change of a live row

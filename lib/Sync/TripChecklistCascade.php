@@ -12,19 +12,26 @@ use OCA\Tripbook\Db\SyncEntity;
 use OCA\Tripbook\Db\Trip;
 
 /**
- * Deletes the checklist items of a trip when the trip is deleted.
+ * Tombstones a trip's live checklist items when the trip is deleted, stamping them with the
+ * same version so synced clients see the deletions in `/sync/pull`.
  */
 final class TripChecklistCascade implements DeleteCascade {
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
-		private readonly ChecklistItemRepository $checklists,
+		private readonly ChecklistItemRepository $items,
+		private readonly RowStamper $stamper,
 	) {
 	}
 
 	#[\Override]
 	public function afterDelete(string $userId, SyncEntity $deleted, int $version): void {
-		if ($deleted instanceof Trip) {
-			$this->checklists->deleteByTrip($userId, $deleted->id);
+		if (!$deleted instanceof Trip) {
+			return;
+		}
+		foreach ($this->items->findLiveByTrip($userId, $deleted->id) as $item) {
+			$item->deleted = true;
+			$this->stamper->stamp($item, $version);
+			$this->items->update($item);
 		}
 	}
 }

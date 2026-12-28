@@ -242,12 +242,13 @@ abstract class OcsHttpTestCase extends TestCase {
 	}
 
 	/**
-	 * GET a binary response of the API (e.g. a preview), not decoded.
+	 * GET a binary response of the API (e.g. a preview or attachment), not decoded.
 	 *
+	 * @param list<string> $headers extra request headers ("Name: value")
 	 * @return array{status: int, headers: array<string, string>, body: string}
 	 */
-	protected function binary(string $path, ?string $user = null): array {
-		return $this->send('GET', self::BASE . $path, ['OCS-APIRequest: true'], null, $user);
+	protected function binary(string $path, ?string $user = null, array $headers = []): array {
+		return $this->send('GET', self::BASE . $path, [...$headers, 'OCS-APIRequest: true'], null, $user);
 	}
 
 	/**

@@ -699,6 +699,11 @@
     "Open booking" : "Abrir reserva",
     "File no longer in Files" : "El archivo ya no está en Archivos",
     "No bookings yet. Add hotels, flights, trains or attach PDFs from Nextcloud Files." : "Aún no hay reservas. Añade hoteles, vuelos, trenes o adjunta PDFs desde Archivos de Nextcloud.",
-    "Attach" : "Adjuntar"
+    "Attach" : "Adjuntar",
+    "End date can be at most one day before start date." : "La fecha de fin puede ser como mucho un día anterior a la de inicio.",
+    "Departure location" : "Lugar de salida",
+    "Arrival location" : "Lugar de llegada",
+    "For example: Madrid (MAD)" : "Por ejemplo: Madrid (MAD)",
+    "For example: Munich (MUC)" : "Por ejemplo: Múnich (MUC)"
 },"pluralForm" :"nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

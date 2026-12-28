@@ -12,6 +12,7 @@ use OCA\Tripbook\Db\PushResultStore;
 use OCA\Tripbook\Db\SyncClientRepository;
 use OCA\Tripbook\Exception\ClientForbidden;
 use OCA\Tripbook\Exception\ValidationFailed;
+use OCA\Tripbook\Service\BookingAttachments;
 use OCA\Tripbook\Sync\AfterCommit;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\PushService;
@@ -27,7 +28,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 final class PushServiceTest extends TestCase {
-	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_trips', 'tripbook_trip_photos', 'tripbook_stops', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users', 'tripbook_clients', 'tripbook_push_results'];
+	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_trips', 'tripbook_trip_checklists', 'tripbook_checklist_templates', 'tripbook_trip_bookings', 'tripbook_trip_photos', 'tripbook_stops', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users', 'tripbook_clients', 'tripbook_push_results'];
 
 	private IDBConnection $connection;
 	private PushService $push;
@@ -491,6 +492,7 @@ final class PushServiceTest extends TestCase {
 			$logger ?? Server::get(LoggerInterface::class),
 			Server::get(AfterCommit::class),
 			Server::get(PushResultStore::class),
+			Server::get(BookingAttachments::class),
 		);
 	}
 }

@@ -9,6 +9,10 @@ namespace OCA\Tripbook\Sync;
 
 use OCA\Tripbook\Db\Category;
 use OCA\Tripbook\Db\CategoryRepository;
+use OCA\Tripbook\Db\ChecklistItem;
+use OCA\Tripbook\Db\ChecklistItemRepository;
+use OCA\Tripbook\Db\ChecklistTemplate;
+use OCA\Tripbook\Db\ChecklistTemplateRepository;
 use OCA\Tripbook\Db\Collection;
 use OCA\Tripbook\Db\CollectionRepository;
 use OCA\Tripbook\Db\Membership;
@@ -21,11 +25,16 @@ use OCA\Tripbook\Db\Stop;
 use OCA\Tripbook\Db\StopRepository;
 use OCA\Tripbook\Db\SyncEntity;
 use OCA\Tripbook\Db\Trip;
+use OCA\Tripbook\Db\TripBooking;
+use OCA\Tripbook\Db\TripBookingRepository;
 use OCA\Tripbook\Db\TripPhoto;
 use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Exception\ValidationFailed;
+use OCA\Tripbook\Sync\Validator\BookingValidator;
 use OCA\Tripbook\Sync\Validator\CategoryValidator;
+use OCA\Tripbook\Sync\Validator\ChecklistItemValidator;
+use OCA\Tripbook\Sync\Validator\ChecklistTemplateValidator;
 use OCA\Tripbook\Sync\Validator\CollectionValidator;
 use OCA\Tripbook\Sync\Validator\MembershipValidator;
 use OCA\Tripbook\Sync\Validator\PhotoValidator;
@@ -98,6 +107,15 @@ final class EntityWriter {
 		TripRouteCascade $tripRouteCascade,
 		TripChecklistCascade $tripChecklistCascade,
 		TripBookingCascade $tripBookingCascade,
+		ChecklistItemRepository $checklistItems,
+		ChecklistItemValidator $checklistItemValidator,
+		ChecklistItemGuard $checklistItemGuard,
+		ChecklistTemplateRepository $checklistTemplates,
+		ChecklistTemplateValidator $checklistTemplateValidator,
+		ChecklistTemplateGuard $checklistTemplateGuard,
+		TripBookingRepository $bookings,
+		BookingValidator $bookingValidator,
+		BookingGuard $bookingGuard,
 	) {
 		$this->bindings = [
 			EntityType::Place->value => new EntityBinding($places, $placeValidator, static fn (): Place => new Place(), [$membershipCascade, $photoCascade, $stopCascade, $travelHook, $referenceCacheHook], $placeGuard, [$travelHook, $referenceCacheHook]),
@@ -108,6 +126,9 @@ final class EntityWriter {
 			EntityType::Trip->value => new EntityBinding($trips, $tripValidator, static fn (): Trip => new Trip(), [$tripPhotoCascade, $stopCascade, $tripShareCascade, $tripRouteCascade, $tripChecklistCascade, $tripBookingCascade], $tripGuard),
 			EntityType::TripPhoto->value => new EntityBinding($tripPhotos, $tripPhotoValidator, static fn (): TripPhoto => new TripPhoto(), [$tripPhotoCascade], $tripPhotoGuard, [$tripPhotoCascade]),
 			EntityType::Stop->value => new EntityBinding($stops, $stopValidator, static fn (): Stop => new Stop(), [$stopCascade], $stopGuard, [$stopCascade]),
+			EntityType::ChecklistItem->value => new EntityBinding($checklistItems, $checklistItemValidator, static fn (): ChecklistItem => new ChecklistItem(), [], $checklistItemGuard),
+			EntityType::ChecklistTemplate->value => new EntityBinding($checklistTemplates, $checklistTemplateValidator, static fn (): ChecklistTemplate => new ChecklistTemplate(), [], $checklistTemplateGuard),
+			EntityType::Booking->value => new EntityBinding($bookings, $bookingValidator, static fn (): TripBooking => new TripBooking(), [], $bookingGuard),
 		];
 	}
 

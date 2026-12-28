@@ -80,6 +80,9 @@ final class SyncContractTest extends TestCase {
 			'#/components/schemas/SyncTrip',
 			'#/components/schemas/SyncStop',
 			'#/components/schemas/SyncTripPhoto',
+			'#/components/schemas/ChecklistItem',
+			'#/components/schemas/ChecklistTemplate',
+			'#/components/schemas/Booking',
 			'#/components/schemas/SyncValidationErrors',
 		] as $expectedRef) {
 			$this->assertContains($expectedRef, $refs);

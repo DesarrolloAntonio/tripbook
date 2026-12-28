@@ -12,6 +12,7 @@ use OCA\Tripbook\Db\SyncClient;
 use OCA\Tripbook\Db\SyncClientRepository;
 use OCA\Tripbook\Exception\ClientForbidden;
 use OCA\Tripbook\Exception\ValidationFailed;
+use OCA\Tripbook\Service\BookingAttachments;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\DB\Exception;
 use OCP\IDBConnection;
@@ -48,6 +49,7 @@ final class PushService {
 		private readonly LoggerInterface $logger,
 		private readonly AfterCommit $afterCommit,
 		private readonly PushResultStore $results,
+		private readonly BookingAttachments $bookingAttachments,
 	) {
 	}
 
@@ -82,9 +84,15 @@ final class PushService {
 				if ($mutationId <= $recorded) {
 					$stored = $this->results->find($clientId, $mutationId);
 					$this->connection->commit();
-					$results[] = $stored === null
-						? self::expiredReplay($mutationId)
-						: ['mutationId' => $mutationId, ...$stored, 'replayed' => true];
+					if ($stored === null) {
+						$results[] = self::expiredReplay($mutationId);
+					} else {
+						$results[] = [
+							'mutationId' => $mutationId,
+							...$this->hydrateServer($userId, $mutation['type'], $stored),
+							'replayed' => true,
+						];
+					}
 					continue;
 				}
 
@@ -123,13 +131,27 @@ final class PushService {
 				break;
 			}
 
-			// Outside the transaction: file work deferred by cascades (e.g. trashing photo files).
+			// Outside the transaction: file work deferred by cascades (e.g. trashing photo files)
+			// and hydrating read-only booking attachments from Files.
 			$this->afterCommit->run();
 			$last = $mutationId;
-			$results[] = ['mutationId' => $mutationId, ...$stored, 'replayed' => false];
+			$results[] = ['mutationId' => $mutationId, ...$this->hydrateServer($userId, $mutation['type'], $stored), 'replayed' => false];
 		}
 
 		return ['results' => $results, 'lastMutationId' => $last];
+	}
+
+	/**
+	 * Attaches read-only `attachments` to a booking's `server` payload outside any DB transaction.
+	 *
+	 * @param array{status: string, version: ?int, reason: ?string, conflictFields: list<string>, server: ?array<string, mixed>} $stored
+	 * @return array{status: string, version: ?int, reason: ?string, conflictFields: list<string>, server: ?array<string, mixed>}
+	 */
+	private function hydrateServer(string $userId, string $type, array $stored): array {
+		if ($type === EntityType::Booking->value && is_array($stored['server']) && array_key_exists('fileIds', $stored['server'])) {
+			$stored['server'] = $this->bookingAttachments->hydrateRow($userId, $stored['server']);
+		}
+		return $stored;
 	}
 
 	/**

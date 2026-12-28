@@ -26,7 +26,7 @@ export function updateChecklistItem(tripId: string, itemId: string, changes: Che
 	return ocsData('PUT', path`/trips/${tripId}/checklist/${itemId}`, { body: changes })
 }
 
-export function deleteChecklistItem(tripId: string, itemId: string): Promise<{ id: string }> {
+export function deleteChecklistItem(tripId: string, itemId: string): Promise<{ id: string, version: number }> {
 	return ocsData('DELETE', path`/trips/${tripId}/checklist/${itemId}`)
 }
 
@@ -46,6 +46,13 @@ export function createChecklistTemplate(name: string, items: ChecklistTemplateIt
 	return ocsData('POST', '/checklist-templates', { body: { name, items } })
 }
 
-export function deleteChecklistTemplate(id: string): Promise<{ id: string }> {
+export function updateChecklistTemplate(
+	id: string,
+	changes: { name?: string, items?: ChecklistTemplateItem[] },
+): Promise<ChecklistTemplate> {
+	return ocsData('PUT', path`/checklist-templates/${id}`, { body: changes })
+}
+
+export function deleteChecklistTemplate(id: string): Promise<{ id: string, version: number }> {
 	return ocsData('DELETE', path`/checklist-templates/${id}`)
 }

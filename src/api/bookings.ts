@@ -19,6 +19,6 @@ export function updateBooking(tripId: string, bookingId: string, fields: TripBoo
 	return ocsData('PUT', path`/trips/${tripId}/bookings/${bookingId}`, { body: fields })
 }
 
-export function deleteBooking(tripId: string, bookingId: string): Promise<{ id: string }> {
+export function deleteBooking(tripId: string, bookingId: string): Promise<{ id: string, version: number }> {
 	return ocsData('DELETE', path`/trips/${tripId}/bookings/${bookingId}`)
 }
