@@ -20,7 +20,10 @@ const navigation = useNavigationFilter()
 </script>
 
 <template>
+	<!-- Key by counter presence: in @nextcloud/vue 9.15, NcAppNavigationItem's NcVNodes wrapper
+	     for non-router-link items skips updating when a conditional #counter slot appears later. -->
 	<NcAppNavigationItem
+		:key="props.count ? 'counted' : 'empty'"
 		:name="props.name"
 		:active="navigation.isActive(props.filter)"
 		:href="navigation.href(props.filter)"
