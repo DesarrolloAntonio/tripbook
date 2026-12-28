@@ -25,13 +25,16 @@ vi.mock('../../../src/api/checklists.ts')
 function anItem(overrides: Partial<ChecklistItem> = {}): ChecklistItem {
 	return {
 		id: 'item-1',
+		version: 1,
+		deleted: false,
+		createdAt: '2026-12-28T10:00:00Z',
+		updatedAt: '2026-12-28T10:00:00Z',
 		tripId: 'trip-1',
 		category: 'Documents',
 		label: 'Passport',
 		quantity: 1,
 		checked: false,
 		position: 0,
-		createdAt: '2026-12-28T10:00:00Z',
 		...overrides,
 	}
 }
@@ -92,7 +95,7 @@ describe('TripChecklist', () => {
 		expect(wrapper.findAll('.trip-checklist__item')).toHaveLength(1)
 
 		// Delete remaining item.
-		vi.mocked(deleteChecklistItem).mockResolvedValue({ id: 'i3' })
+		vi.mocked(deleteChecklistItem).mockResolvedValue({ id: 'i3', version: 4 })
 		await wrapper.find('.trip-checklist__delete').trigger('click')
 		await flushPromises()
 		expect(deleteChecklistItem).toHaveBeenCalledWith('trip-1', 'i3')
@@ -118,9 +121,12 @@ describe('TripChecklist', () => {
 		// Save current checklist as a custom template.
 		const savedTpl = {
 			id: 'tpl-1',
+			version: 2,
+			deleted: false,
+			createdAt: '2026-12-28T10:00:00Z',
+			updatedAt: '2026-12-28T10:00:00Z',
 			name: 'My trip',
 			items: [{ category: 'Documents', label: 'Passport', quantity: 1 }],
-			createdAt: '2026-12-28T10:00:00Z',
 		}
 		vi.mocked(createChecklistTemplate).mockResolvedValue(savedTpl)
 		const saveBtn = wrapper.findAll('button').find((b) => b.text().includes('Save as template'))
@@ -132,7 +138,7 @@ describe('TripChecklist', () => {
 
 		// Open templates dialog and delete the saved custom template.
 		vi.mocked(listChecklistTemplates).mockResolvedValue([savedTpl])
-		vi.mocked(deleteChecklistTemplate).mockResolvedValue({ id: 'tpl-1' })
+		vi.mocked(deleteChecklistTemplate).mockResolvedValue({ id: 'tpl-1', version: 3 })
 		await templatesBtn!.trigger('click')
 		await flushPromises()
 		await wrapper.find('button[aria-label="Delete template My trip"]').trigger('click')

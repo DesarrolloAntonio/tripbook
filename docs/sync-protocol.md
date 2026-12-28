@@ -26,8 +26,9 @@ explains the semantics.
   informative only and never used for sync.
 - Entity types: `place`, `collection`, `membership` (a place in a collection), `photo`
   (see [Photos](#photos)), `category` (a category of the user's own, see
-  [Categories](#categories)), `trip`, `stop` and `tripPhoto` (see [Trips](#trips)), plus read-only
-  `travel` and `settings` in pulls.
+  [Categories](#categories)), `trip`, `stop`, `tripPhoto` (see [Trips](#trips)),
+  `checklistItem`, `checklistTemplate` and `booking` (see [Checklists & bookings](#checklists-and-bookings)),
+  plus read-only `travel` and `settings` in pulls.
 - **Skip what you do not know.** Later versions of the server may add entity types (and keys
   in `changes` and `deleted`) without changing `syncProtocol`: a client ignores the rows of a
   type it does not know.
@@ -81,10 +82,13 @@ Response:
     "trips": [],
     "stops": [],
     "tripPhotos": [],
+    "checklistItems": [],
+    "checklistTemplates": [],
+    "bookings": [],
     "travel": [{"placeId": "019a7c1e-5b2d-7c3e-9f00-1a2b3c4d5e6f", "durationS": 3600, "distanceM": 90000, "status": "ok", "version": 6}],
     "settings": {"home": {"lat": 40.25, "lon": -3.75, "label": null}, "photoFolder": "Tripbook", "matchRadiusM": 300, "version": 7}
   },
-  "deleted": {"places": ["019b0000-0000-7000-8000-000000000003"], "collections": [], "memberships": [], "photos": [], "categories": [], "trips": [], "stops": [], "tripPhotos": []}
+  "deleted": {"places": ["019b0000-0000-7000-8000-000000000003"], "collections": [], "memberships": [], "photos": [], "categories": [], "trips": [], "stops": [], "tripPhotos": [], "checklistItems": [], "checklistTemplates": [], "bookings": []}
 }
 ```
 
@@ -128,8 +132,8 @@ is unknown as `general`.
 
 ```json
 {"cursor": 0, "hasMore": false, "reset": true, "purgedVersion": 412,
- "changes": {"places": [], "collections": [], "memberships": [], "photos": [], "categories": [], "trips": [], "stops": [], "tripPhotos": [], "travel": [], "settings": null},
- "deleted": {"places": [], "collections": [], "memberships": [], "photos": [], "categories": [], "trips": [], "stops": [], "tripPhotos": []}}
+ "changes": {"places": [], "collections": [], "memberships": [], "photos": [], "categories": [], "trips": [], "stops": [], "tripPhotos": [], "checklistItems": [], "checklistTemplates": [], "bookings": [], "travel": [], "settings": null},
+ "deleted": {"places": [], "collections": [], "memberships": [], "photos": [], "categories": [], "trips": [], "stops": [], "tripPhotos": [], "checklistItems": [], "checklistTemplates": [], "bookings": []}}
 ```
 
 `reset: true` means the client's cursor can no longer be served incrementally: it is newer
@@ -148,7 +152,8 @@ one page it would start over for ever.
 ### Retention
 
 A daily server job physically deletes tombstones (deleted places, collections,
-memberships, photos, categories, trips, stops and trip photos) whose last change is older than `tombstone_days` (admin setting,
+memberships, photos, categories, trips, stops, trip photos, checklist items, checklist
+templates and bookings) whose last change is older than `tombstone_days` (admin setting,
 default 90 days) and raises the user's purge mark to the highest version it removed. A
 cursor of `0` is never reset by a purge, nor is a download that began after it (see
 [Reset](#reset)), but **a client whose last successful pull is older
@@ -216,9 +221,9 @@ Request body (JSON):
   pushes per minute (more gives `429`).
   - `mutationId`: positive integer, strictly increasing within the batch and over the
     lifetime of the `clientId` (see the client guide).
-  - `type`: `place`, `collection`, `membership`, `photo`, `category`, `trip`, `stop` or
-    `tripPhoto` (`tripPhoto` rows are created by the server on photo import and can only be
-    updated or deleted via push).
+  - `type`: `place`, `collection`, `membership`, `photo`, `category`, `trip`, `stop`,
+    `tripPhoto`, `checklistItem`, `checklistTemplate` or `booking` (`tripPhoto` rows are
+    created by the server on photo import and can only be updated or deleted via push).
   - `id`: the entity id (lowercase UUID v7).
   - `op`: `upsert` (create or update) or `delete`.
   - `baseVersion`: the row version the client's edit was based on (from the last pull or
@@ -667,11 +672,49 @@ WebP or HEIC image (checked on the bytes); `404` for an unknown, deleted or fore
 `413` above 25 MB (declared or actual); `502` when Wikimedia does not deliver the file;
 `429` after 100 imports in 10 minutes.
 
+## Checklists and bookings
+
+Three syncable entity types added in 0.9.0 without bumping `syncProtocol` (older clients
+ignore unknown keys in `changes` and `deleted`):
+
+- **`checklistItem`** (`changes.checklistItems`, `deleted.checklistItems`):
+  - Required on create: `tripId` (UUID v7 of a live trip of the user; immutable after create), `label` (trimmed, 1–200 chars).
+  - Writable fields: `tripId`, `label`, `category` (0–64 chars, default `""`), `quantity` (int 1–999, default `1`), `checked` (bool, default `false`), `position` (int 0–1 000 000, default `0`).
+  - Limit: up to **500** live items per trip. Deleting a trip tombstones its live checklist items in the same version.
+- **`checklistTemplate`** (`changes.checklistTemplates`, `deleted.checklistTemplates`):
+  - Required on create: `name` (trimmed, 1–120 chars).
+  - Writable fields: `name`, `items` (list of 0–200 `{category, label, quantity}` objects, default `[]`; the entire list is one field for conflict detection).
+  - Limit: up to **50** live templates per user.
+- **`booking`** (`changes.bookings`, `deleted.bookings`):
+  - Required on create: `tripId` (UUID v7 of a live trip of the user; immutable after create), `title` (trimmed, 1–200 chars).
+  - Writable fields: `tripId`, `kind` (`lodging`, `flight`, `train`, `car`, `bus`, `ferry`, `activity`, `other`; default `other`), `title`, `startDate` (`YYYY-MM-DD` or `null`), `startTime` (`HH:MM` 24-hour or `null`), `endDate`, `endTime`, `location` (max 255), `endLocation` (max 255), `provider` (max 120), `confirmationCode` (max 120), `url` (`http`/`https`, max 2048), `notes` (max 10 000), `fileIds` (list of up to **20** unique positive Nextcloud file ids, default `[]`), `position` (int 0–1 000 000, default `0`).
+  - Read-only field: `attachments` — hydrated list of `{fileId, name, mime, size, etag, missing}` from Nextcloud Files. Never writable (sending `attachments` gives `validation`).
+  - **Local times & date line:** `startTime` and `endTime` are local to their respective departure/check-in and arrival/check-out locations. Normally `endDate >= startDate`; for `flight` and `ferry`, `endDate` may be up to **1 calendar day before** `startDate` (International Date Line crossings).
+  - **Coupled conflict fields:** `startDate`, `startTime`, `endDate` and `endTime` are coupled — a conflict on any one widens to all four.
+  - **`fileIds` ownership:** newly added file ids must belong to the user in Nextcloud Files (otherwise `rejected`/`validation` on `fileIds`); already linked file ids that have since disappeared from Files remain accepted so edits to other fields succeed.
+  - Limit: up to **200** live bookings per trip. Deleting a booking or trip tombstones the booking row and **never** deletes files in Nextcloud Files. Bookings and checklists are never exposed on public trip links (`/s/{token}`).
+
+### Booking attachment download & upload
+
+- **Download:** `GET /trips/{id}/bookings/{bookingId}/attachments/{fileId}` streams the file
+  bytes with `Content-Type`, `Content-Length`, `ETag`, `Content-Disposition: attachment` and
+  `X-Content-Type-Options: nosniff`. Sends `304 Not Modified` when `If-None-Match` matches
+  the file's ETag, and `404` (OCS JSON) if the trip, booking, attachment link or file is
+  missing or belongs to another user.
+- **Idempotent upload:** `PUT /trips/{id}/bookings/{bookingId}/attachments?name=<filename>`
+  accepts raw file bytes (at most **25 MB**; send a binary `Content-Type` such as
+  `application/pdf` or `application/octet-stream`), stores them under
+  `<photo_folder>/bookings/<bookingId>/` and links the resulting `fileId` to the booking via
+  `EntityWriter`, returning `200` with the updated booking and `ETag`. Repeating the same
+  upload (same sanitized name and SHA-256) reuses the existing file without creating a
+  duplicate.
+
 ### Capabilities
 
 `GET /ocs/v2.php/cloud/capabilities` includes `"tripbook": {"apiVersion": "1.0",
-"syncProtocol": 1, "trips": true}`. Check `syncProtocol` before syncing; `trips` says the
-server has [trips](#trips).
+"syncProtocol": 1, "trips": true, "checklists": true, "bookings": true}`. Check
+`syncProtocol` before syncing; `trips`, `checklists` and `bookings` advertise sync support
+for those entity families.
 
 ## Client guide
 

@@ -15,10 +15,22 @@ use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Exception\NotFound;
 use OCA\Tripbook\Exception\ValidationFailed;
 use OCA\Tripbook\ResponseDefinitions;
+use OCA\Tripbook\Sync\ApplyResult;
+use OCA\Tripbook\Sync\ChecklistItemGuard;
+use OCA\Tripbook\Sync\ChecklistTemplateGuard;
+use OCA\Tripbook\Sync\EntityType;
+use OCA\Tripbook\Sync\EntityWriter;
+use OCA\Tripbook\Sync\Mutation;
+use OCA\Tripbook\Sync\Serializer;
 use OCA\Tripbook\Sync\Uuid;
+use OCA\Tripbook\Sync\Validator\ChecklistItemValidator;
+use OCA\Tripbook\Sync\Validator\ChecklistTemplateValidator;
 
 /**
  * Manages per-trip checklists / packing lists and reusable user checklist templates.
+ *
+ * Every mutation flows through EntityWriter so REST and `/sync/push` share one validation,
+ * versioning and tombstoning path.
  *
  * @psalm-import-type TripbookChecklistItem from ResponseDefinitions
  * @psalm-import-type TripbookChecklistTemplateItem from ResponseDefinitions
@@ -26,19 +38,20 @@ use OCA\Tripbook\Sync\Uuid;
  * @psalm-import-type TripbookChecklistApplyResult from ResponseDefinitions
  */
 final class TripChecklists {
-	public const int MAX_LABEL_LENGTH = 200;
-	public const int MAX_CATEGORY_LENGTH = 64;
-	public const int MAX_QUANTITY = 999;
-	public const int MAX_TEMPLATE_NAME_LENGTH = 120;
-	public const int MAX_BATCH_ITEMS = 200;
-	public const int MAX_ITEMS_PER_TRIP = 500;
-	public const int MAX_TEMPLATES_PER_USER = 50;
+	public const int MAX_LABEL_LENGTH = ChecklistItemValidator::MAX_LABEL_LENGTH;
+	public const int MAX_CATEGORY_LENGTH = ChecklistItemValidator::MAX_CATEGORY_LENGTH;
+	public const int MAX_QUANTITY = ChecklistItemValidator::MAX_QUANTITY;
+	public const int MAX_TEMPLATE_NAME_LENGTH = ChecklistTemplateValidator::MAX_NAME_LENGTH;
+	public const int MAX_BATCH_ITEMS = ChecklistTemplateValidator::MAX_ITEMS;
+	public const int MAX_ITEMS_PER_TRIP = ChecklistItemGuard::MAX_ITEMS_PER_TRIP;
+	public const int MAX_TEMPLATES_PER_USER = ChecklistTemplateGuard::MAX_TEMPLATES_PER_USER;
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		private readonly TripRepository $trips,
 		private readonly ChecklistItemRepository $items,
 		private readonly ChecklistTemplateRepository $templates,
+		private readonly EntityWriter $writer,
 	) {
 	}
 
@@ -48,7 +61,7 @@ final class TripChecklists {
 	 */
 	public function listItems(string $userId, string $tripId): array {
 		$this->requireLiveTrip($userId, $tripId);
-		return array_map(self::itemToArray(...), $this->items->findByTrip($userId, $tripId));
+		return array_map(self::itemToArray(...), $this->items->findLiveByTrip($userId, $tripId));
 	}
 
 	/**
@@ -64,30 +77,25 @@ final class TripChecklists {
 		?int $position = null,
 	): array {
 		$this->requireLiveTrip($userId, $tripId);
-		$existing = $this->items->findByTrip($userId, $tripId);
-		if (count($existing) >= self::MAX_ITEMS_PER_TRIP) {
-			throw new ValidationFailed(['items' => 'trip checklist cannot have more than ' . self::MAX_ITEMS_PER_TRIP . ' items']);
-		}
-
-		[$cleanLabel, $cleanCategory, $cleanQuantity] = self::validateItemFields($label, $category, $quantity);
+		$existing = $this->items->findLiveByTrip($userId, $tripId);
 		$nextPos = $existing === [] ? 0 : (max(array_map(static fn (ChecklistItem $item): int => $item->position, $existing)) + 1);
-		$finalPos = $position ?? $nextPos;
-		if ($finalPos < 0) {
-			throw new ValidationFailed(['position' => 'must be >= 0']);
-		}
 
-		$item = new ChecklistItem();
-		$item->id = Uuid::v7();
-		$item->userId = $userId;
-		$item->tripId = $tripId;
-		$item->label = $cleanLabel;
-		$item->category = $cleanCategory;
-		$item->quantity = $cleanQuantity;
-		$item->checked = false;
-		$item->position = $finalPos;
-		$item->createdAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
-		$this->items->insert($item);
-		return self::itemToArray($item);
+		$result = $this->writer->apply($userId, new Mutation(
+			EntityType::ChecklistItem->value,
+			Uuid::v7(),
+			Mutation::UPSERT,
+			null,
+			[
+				'tripId' => $tripId,
+				'label' => $label,
+				'category' => $category,
+				'quantity' => $quantity,
+				'position' => $position ?? $nextPos,
+			],
+		), true);
+
+		/** @var TripbookChecklistItem */
+		return self::unwrapEntity($result);
 	}
 
 	/**
@@ -97,45 +105,48 @@ final class TripChecklists {
 	 */
 	public function updateItem(string $userId, string $tripId, string $itemId, array $changes): array {
 		$this->requireLiveTrip($userId, $tripId);
-		$item = $this->items->findOwned($userId, $tripId, $itemId);
-		if ($item === null) {
+		$current = $this->items->findOwnedInTrip($userId, $tripId, $itemId);
+		if ($current === null) {
 			throw new NotFound('Checklist item not found');
 		}
 
-		$label = $changes['label'] ?? $item->label;
-		$category = $changes['category'] ?? $item->category;
-		$quantity = $changes['quantity'] ?? $item->quantity;
-		[$cleanLabel, $cleanCategory, $cleanQuantity] = self::validateItemFields($label, $category, $quantity);
+		$result = $this->writer->apply($userId, new Mutation(
+			EntityType::ChecklistItem->value,
+			$itemId,
+			Mutation::UPSERT,
+			$current->version,
+			$changes,
+		), true);
 
-		$item->label = $cleanLabel;
-		$item->category = $cleanCategory;
-		$item->quantity = $cleanQuantity;
-		if (array_key_exists('checked', $changes)) {
-			$item->checked = $changes['checked'];
-		}
-		if (array_key_exists('position', $changes)) {
-			if ($changes['position'] < 0) {
-				throw new ValidationFailed(['position' => 'must be >= 0']);
-			}
-			$item->position = $changes['position'];
-		}
-
-		$this->items->update($item);
-		return self::itemToArray($item);
-	}
-
-	/** @throws NotFound */
-	public function deleteItem(string $userId, string $tripId, string $itemId): void {
-		$this->requireLiveTrip($userId, $tripId);
-		$item = $this->items->findOwned($userId, $tripId, $itemId);
-		if ($item === null) {
-			throw new NotFound('Checklist item not found');
-		}
-		$this->items->delete($item);
+		/** @var TripbookChecklistItem */
+		return self::unwrapEntity($result);
 	}
 
 	/**
-	 * Appends items from a template or list, skipping entries that already exist (same category and label, case-insensitive).
+	 * Soft-deletes a checklist item and returns the tombstone version.
+	 *
+	 * @throws NotFound
+	 */
+	public function deleteItem(string $userId, string $tripId, string $itemId): int {
+		$this->requireLiveTrip($userId, $tripId);
+		$current = $this->items->findOwnedInTrip($userId, $tripId, $itemId);
+		if ($current === null) {
+			throw new NotFound('Checklist item not found');
+		}
+
+		$result = $this->writer->apply($userId, new Mutation(
+			EntityType::ChecklistItem->value,
+			$itemId,
+			Mutation::DELETE,
+			null,
+			[],
+		));
+		return $result->version ?? $current->version;
+	}
+
+	/**
+	 * Appends items from a template or list, skipping entries that already exist (same category
+	 * and label, case-insensitive). Each added item goes through EntityWriter.
 	 *
 	 * @param list<mixed> $rawItems
 	 * @return TripbookChecklistApplyResult
@@ -144,7 +155,7 @@ final class TripChecklists {
 	public function applyItems(string $userId, string $tripId, array $rawItems): array {
 		$this->requireLiveTrip($userId, $tripId);
 		$validated = self::validateBatch($rawItems);
-		$existing = $this->items->findByTrip($userId, $tripId);
+		$existing = $this->items->findLiveByTrip($userId, $tripId);
 
 		$seen = [];
 		$nextPos = 0;
@@ -153,7 +164,6 @@ final class TripChecklists {
 			$nextPos = max($nextPos, $item->position + 1);
 		}
 
-		$now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
 		$added = 0;
 		foreach ($validated as $entry) {
 			$key = self::dedupKey($entry['category'], $entry['label']);
@@ -164,38 +174,50 @@ final class TripChecklists {
 				break;
 			}
 			$seen[$key] = true;
-			$item = new ChecklistItem();
-			$item->id = Uuid::v7();
-			$item->userId = $userId;
-			$item->tripId = $tripId;
-			$item->label = $entry['label'];
-			$item->category = $entry['category'];
-			$item->quantity = $entry['quantity'];
-			$item->checked = false;
-			$item->position = $nextPos++;
-			$item->createdAt = $now;
-			$this->items->insert($item);
-			$added++;
+			$result = $this->writer->apply($userId, new Mutation(
+				EntityType::ChecklistItem->value,
+				Uuid::v7(),
+				Mutation::UPSERT,
+				null,
+				[
+					'tripId' => $tripId,
+					'label' => $entry['label'],
+					'category' => $entry['category'],
+					'quantity' => $entry['quantity'],
+					'position' => $nextPos++,
+				],
+			), true);
+			if ($result->status === ApplyResult::APPLIED) {
+				$added++;
+			}
 		}
 
 		return [
 			'added' => $added,
-			'items' => array_map(self::itemToArray(...), $this->items->findByTrip($userId, $tripId)),
+			'items' => array_map(self::itemToArray(...), $this->items->findLiveByTrip($userId, $tripId)),
 		];
 	}
 
 	/**
-	 * Removes all checked items of the trip and returns how many were removed.
+	 * Soft-deletes all checked items of the trip through EntityWriter and returns how many were removed.
 	 *
 	 * @throws NotFound
 	 */
 	public function clearChecked(string $userId, string $tripId): int {
 		$this->requireLiveTrip($userId, $tripId);
 		$removed = 0;
-		foreach ($this->items->findByTrip($userId, $tripId) as $item) {
+		foreach ($this->items->findLiveByTrip($userId, $tripId) as $item) {
 			if ($item->checked) {
-				$this->items->delete($item);
-				$removed++;
+				$result = $this->writer->apply($userId, new Mutation(
+					EntityType::ChecklistItem->value,
+					$item->id,
+					Mutation::DELETE,
+					null,
+					[],
+				));
+				if ($result->status === ApplyResult::APPLIED) {
+					$removed++;
+				}
 			}
 		}
 		return $removed;
@@ -203,7 +225,7 @@ final class TripChecklists {
 
 	/** @return list<TripbookChecklistTemplate> */
 	public function listTemplates(string $userId): array {
-		return array_map(self::templateToArray(...), $this->templates->findAllOwned($userId));
+		return array_map(self::templateToArray(...), $this->templates->findAllLiveSorted($userId));
 	}
 
 	/**
@@ -212,32 +234,67 @@ final class TripChecklists {
 	 * @throws ValidationFailed
 	 */
 	public function createTemplate(string $userId, string $name, array $rawItems): array {
-		$cleanName = trim($name);
-		if ($cleanName === '' || mb_strlen($cleanName) > self::MAX_TEMPLATE_NAME_LENGTH) {
-			throw new ValidationFailed(['name' => 'must be between 1 and ' . self::MAX_TEMPLATE_NAME_LENGTH . ' characters']);
-		}
-		if (count($this->templates->findAllOwned($userId)) >= self::MAX_TEMPLATES_PER_USER) {
-			throw new ValidationFailed(['templates' => 'cannot have more than ' . self::MAX_TEMPLATES_PER_USER . ' templates']);
-		}
-
 		$validated = self::validateBatch($rawItems);
-		$template = new ChecklistTemplate();
-		$template->id = Uuid::v7();
-		$template->userId = $userId;
-		$template->name = $cleanName;
-		$template->items = json_encode($validated, JSON_THROW_ON_ERROR);
-		$template->createdAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
-		$this->templates->insert($template);
-		return self::templateToArray($template);
+		$result = $this->writer->apply($userId, new Mutation(
+			EntityType::ChecklistTemplate->value,
+			Uuid::v7(),
+			Mutation::UPSERT,
+			null,
+			[
+				'name' => $name,
+				'items' => $validated,
+			],
+		), true);
+
+		try {
+			/** @var TripbookChecklistTemplate */
+			return self::unwrapEntity($result);
+		} catch (NotFound) {
+			throw new ValidationFailed(['name' => 'could not create template']);
+		}
 	}
 
-	/** @throws NotFound */
-	public function deleteTemplate(string $userId, string $templateId): void {
-		$template = $this->templates->findOwned($userId, $templateId);
-		if ($template === null) {
+	/**
+	 * @param array{name?: mixed, items?: mixed} $changes
+	 * @return TripbookChecklistTemplate
+	 * @throws NotFound|ValidationFailed
+	 */
+	public function updateTemplate(string $userId, string $templateId, array $changes): array {
+		$current = $this->templates->findOwned($userId, $templateId);
+		if ($current === null || $current->deleted) {
 			throw new NotFound('Checklist template not found');
 		}
-		$this->templates->delete($template);
+
+		$result = $this->writer->apply($userId, new Mutation(
+			EntityType::ChecklistTemplate->value,
+			$templateId,
+			Mutation::UPSERT,
+			$current->version,
+			$changes,
+		), true);
+
+		/** @var TripbookChecklistTemplate */
+		return self::unwrapEntity($result);
+	}
+
+	/**
+	 * Soft-deletes a saved checklist template and returns the tombstone version.
+	 *
+	 * @throws NotFound
+	 */
+	public function deleteTemplate(string $userId, string $templateId): int {
+		$current = $this->templates->findOwned($userId, $templateId);
+		if ($current === null || $current->deleted) {
+			throw new NotFound('Checklist template not found');
+		}
+		$result = $this->writer->apply($userId, new Mutation(
+			EntityType::ChecklistTemplate->value,
+			$templateId,
+			Mutation::DELETE,
+			null,
+			[],
+		));
+		return $result->version ?? $current->version;
 	}
 
 	/** @throws NotFound */
@@ -305,56 +362,36 @@ final class TripChecklists {
 	}
 
 	private static function dedupKey(string $category, string $label): string {
-		return mb_strtolower($category) . "\0" . mb_strtolower($label);
+		return mb_strtolower(trim($category)) . "\0" . mb_strtolower(trim($label));
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 * @throws NotFound|ValidationFailed
+	 */
+	private static function unwrapEntity(ApplyResult $result): array {
+		if ($result->status === ApplyResult::APPLIED && is_array($result->server)) {
+			return $result->server;
+		}
+		if ($result->reason === ApplyResult::REASON_VALIDATION) {
+			/** @var array<string, string> $errors */
+			$errors = is_array($result->server) && is_array($result->server['errors'] ?? null)
+				? $result->server['errors']
+				: ['fields' => 'invalid'];
+			throw new ValidationFailed($errors);
+		}
+		throw new NotFound('Entity not found');
 	}
 
 	/** @return TripbookChecklistItem */
 	private static function itemToArray(ChecklistItem $item): array {
-		return [
-			'id' => $item->id,
-			'tripId' => $item->tripId,
-			'category' => $item->category,
-			'label' => $item->label,
-			'quantity' => $item->quantity,
-			'checked' => $item->checked,
-			'position' => $item->position,
-			'createdAt' => $item->createdAt->setTimezone(new \DateTimeZone('UTC'))->format(\DateTimeInterface::ATOM),
-		];
+		/** @var TripbookChecklistItem */
+		return Serializer::toArray($item);
 	}
 
 	/** @return TripbookChecklistTemplate */
 	private static function templateToArray(ChecklistTemplate $template): array {
-		/** @var mixed $decoded */
-		$decoded = json_decode($template->items, true);
-		/** @var list<TripbookChecklistTemplateItem> $items */
-		$items = [];
-		if (is_array($decoded)) {
-			/** @var mixed $entry */
-			foreach ($decoded as $entry) {
-				if (!is_array($entry)) {
-					continue;
-				}
-				/** @var mixed $label */
-				$label = $entry['label'] ?? null;
-				if (!is_string($label)) {
-					continue;
-				}
-				/** @var mixed $category */
-				$category = $entry['category'] ?? '';
-				/** @var mixed $quantity */
-				$quantity = $entry['quantity'] ?? 1;
-				$items[] = [
-					'category' => is_string($category) ? $category : '',
-					'label' => $label,
-					'quantity' => is_int($quantity) ? $quantity : 1,
-				];
-			}
-		}
-		return [
-			'id' => $template->id,
-			'name' => $template->name,
-			'items' => $items,
-			'createdAt' => $template->createdAt->setTimezone(new \DateTimeZone('UTC'))->format(\DateTimeInterface::ATOM),
-		];
+		/** @var TripbookChecklistTemplate */
+		return Serializer::toArray($template);
 	}
 }

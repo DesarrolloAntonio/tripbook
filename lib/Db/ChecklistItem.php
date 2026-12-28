@@ -9,23 +9,15 @@ namespace OCA\Tripbook\Db;
 
 use OCP\AppFramework\ORM\Attribute\Column;
 use OCP\AppFramework\ORM\Attribute\Entity;
-use OCP\AppFramework\ORM\Attribute\Id;
 use OCP\DB\Schema\ColumnType;
 
 /**
- * One item on a trip's packing list or preparation checklist.
+ * One item on a trip's packing list or preparation checklist (syncable).
  *
  * @psalm-suppress MissingConstructor, PossiblyUnusedProperty hydrated by the ORM
  */
 #[Entity(name: 'tripbook_trip_checklists')]
-final class ChecklistItem {
-	#[Id]
-	#[Column(name: 'id', type: ColumnType::String, length: 36)]
-	public string $id;
-
-	#[Column(name: 'user_id', type: ColumnType::String, length: 64)]
-	public string $userId;
-
+final class ChecklistItem extends SyncEntity {
 	#[Column(name: 'trip_id', type: ColumnType::String, length: 36)]
 	public string $tripId;
 
@@ -43,7 +35,4 @@ final class ChecklistItem {
 
 	#[Column(name: 'position', type: ColumnType::Integer, default: 0)]
 	public int $position = 0;
-
-	#[Column(name: 'created_at', type: ColumnType::DatetimeImmutable)]
-	public \DateTimeImmutable $createdAt;
 }

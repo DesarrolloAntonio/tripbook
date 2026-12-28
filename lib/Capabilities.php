@@ -20,10 +20,16 @@ final class Capabilities implements ICapability {
 	public const int SYNC_PROTOCOL = 1;
 
 	/**
-	 * @return array{tripbook: array{apiVersion: string, syncProtocol: int, trips: bool}}
+	 * @return array{tripbook: array{apiVersion: string, syncProtocol: int, trips: bool, checklists: bool, bookings: bool}}
 	 */
 	#[\Override]
 	public function getCapabilities(): array {
-		return ['tripbook' => ['apiVersion' => self::API_VERSION, 'syncProtocol' => self::SYNC_PROTOCOL, 'trips' => true]];
+		return ['tripbook' => [
+			'apiVersion' => self::API_VERSION,
+			'syncProtocol' => self::SYNC_PROTOCOL,
+			'trips' => true,
+			'checklists' => true,
+			'bookings' => true,
+		]];
 	}
 }

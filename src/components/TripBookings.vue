@@ -92,6 +92,13 @@ function scheduleSummary(booking: TripBooking): string | null {
 	return start ?? end
 }
 
+function locationSummary(booking: TripBooking): string | null {
+	if (booking.location && booking.endLocation) {
+		return `${booking.location} → ${booking.endLocation}`
+	}
+	return booking.location ?? booking.endLocation
+}
+
 function fileHref(fileId: number): string {
 	return generateUrl(`/f/${fileId}`)
 }
@@ -227,8 +234,8 @@ async function copyCode(code: string): Promise<void> {
 						<span v-if="scheduleSummary(booking)" class="trip-bookings__schedule">
 							{{ scheduleSummary(booking) }}
 						</span>
-						<span v-if="booking.location" class="trip-bookings__location">
-							{{ booking.location }}
+						<span v-if="locationSummary(booking)" class="trip-bookings__location">
+							{{ locationSummary(booking) }}
 						</span>
 						<span v-if="booking.confirmationCode" class="trip-bookings__code">
 							<code>{{ booking.confirmationCode }}</code>

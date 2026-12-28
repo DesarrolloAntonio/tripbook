@@ -9,28 +9,21 @@ namespace OCA\Tripbook\Db;
 
 use OCP\AppFramework\ORM\Attribute\Column;
 use OCP\AppFramework\ORM\Attribute\Entity;
-use OCP\AppFramework\ORM\Attribute\Id;
 use OCP\DB\Schema\ColumnType;
 
 /**
- * A lodging, transport or activity booking belonging to a trip, with optional Nextcloud Files attachments.
+ * A lodging, transport or activity booking belonging to a trip, with optional Nextcloud Files
+ * attachments (syncable).
  *
  * @psalm-suppress MissingConstructor, PossiblyUnusedProperty hydrated by the ORM
  */
 #[Entity(name: 'tripbook_trip_bookings')]
-final class TripBooking {
-	#[Id]
-	#[Column(name: 'id', type: ColumnType::String, length: 36)]
-	public string $id;
-
-	#[Column(name: 'user_id', type: ColumnType::String, length: 64)]
-	public string $userId;
-
+final class TripBooking extends SyncEntity {
 	#[Column(name: 'trip_id', type: ColumnType::String, length: 36)]
 	public string $tripId;
 
 	#[Column(name: 'kind', type: ColumnType::String, length: 24)]
-	public string $kind;
+	public string $kind = 'other';
 
 	#[Column(name: 'title', type: ColumnType::String, length: 200)]
 	public string $title;
@@ -50,6 +43,9 @@ final class TripBooking {
 	#[Column(name: 'location', type: ColumnType::String, length: 255, nullable: true)]
 	public ?string $location = null;
 
+	#[Column(name: 'end_location', type: ColumnType::String, length: 255, nullable: true)]
+	public ?string $endLocation = null;
+
 	#[Column(name: 'provider', type: ColumnType::String, length: 120, nullable: true)]
 	public ?string $provider = null;
 
@@ -62,16 +58,14 @@ final class TripBooking {
 	#[Column(name: 'notes', type: ColumnType::Text, nullable: true)]
 	public ?string $notes = null;
 
-	/** JSON-encoded list of Nextcloud file IDs (integers). */
-	#[Column(name: 'file_ids', type: ColumnType::Text)]
-	public string $fileIds = '[]';
+	/**
+	 * Ordered list of unique positive Nextcloud file IDs.
+	 *
+	 * @var list<int>
+	 */
+	#[Column(name: 'file_ids', type: ColumnType::Json)]
+	public array $fileIds = [];
 
 	#[Column(name: 'position', type: ColumnType::Integer, default: 0)]
 	public int $position = 0;
-
-	#[Column(name: 'created_at', type: ColumnType::DatetimeImmutable)]
-	public \DateTimeImmutable $createdAt;
-
-	#[Column(name: 'updated_at', type: ColumnType::DatetimeImmutable)]
-	public \DateTimeImmutable $updatedAt;
 }

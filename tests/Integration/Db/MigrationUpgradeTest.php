@@ -147,18 +147,33 @@ final class MigrationUpgradeTest extends TestCase {
 		$this->assertTrue($checklists->hasColumn('label'));
 		$this->assertTrue($checklists->hasColumn('quantity'));
 		$this->assertTrue($checklists->hasColumn('checked'));
+		$this->assertTrue($checklists->hasColumn('version'));
+		$this->assertTrue($checklists->hasColumn('field_versions'));
+		$this->assertTrue($checklists->hasColumn('deleted'));
+		$this->assertTrue($checklists->hasColumn('updated_at'));
 		$this->assertTrue($checklists->hasIndex('tripbook_checklists_trip'));
+		$this->assertTrue($checklists->hasIndex('tripbook_checklists_uv'));
 
 		$templates = $schema->getTable('oc_tripbook_checklist_templates');
 		$this->assertTrue($templates->hasColumn('name'));
 		$this->assertTrue($templates->hasColumn('items'));
+		$this->assertTrue($templates->hasColumn('version'));
+		$this->assertTrue($templates->hasColumn('field_versions'));
+		$this->assertTrue($templates->hasColumn('deleted'));
+		$this->assertTrue($templates->hasColumn('updated_at'));
 		$this->assertTrue($templates->hasIndex('tripbook_cktpl_user'));
+		$this->assertTrue($templates->hasIndex('tripbook_chktpl_uv'));
 
 		$bookings = $schema->getTable('oc_tripbook_trip_bookings');
 		$this->assertTrue($bookings->hasColumn('kind'));
 		$this->assertTrue($bookings->hasColumn('title'));
+		$this->assertTrue($bookings->hasColumn('end_location'));
 		$this->assertTrue($bookings->hasColumn('confirmation_code'));
 		$this->assertTrue($bookings->hasColumn('file_ids'));
+		$this->assertTrue($bookings->hasColumn('version'));
+		$this->assertTrue($bookings->hasColumn('field_versions'));
+		$this->assertTrue($bookings->hasColumn('deleted'));
 		$this->assertTrue($bookings->hasIndex('tripbook_bookings_trip'));
+		$this->assertTrue($bookings->hasIndex('tripbook_bookings_uv'));
 	}
 }

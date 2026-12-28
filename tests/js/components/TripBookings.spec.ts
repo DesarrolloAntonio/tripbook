@@ -18,6 +18,10 @@ vi.mock('../../../src/utils/pickFiles.ts')
 function aBooking(overrides: Partial<TripBooking> = {}): TripBooking {
 	return {
 		id: 'b-1',
+		version: 1,
+		deleted: false,
+		createdAt: '2026-12-28T10:00:00Z',
+		updatedAt: '2026-12-28T10:00:00Z',
 		tripId: 'trip-1',
 		kind: 'flight',
 		title: 'IB3162 MAD → LIS',
@@ -25,15 +29,15 @@ function aBooking(overrides: Partial<TripBooking> = {}): TripBooking {
 		startTime: '09:30',
 		endDate: '2026-08-12',
 		endTime: '10:45',
-		location: 'Terminal 4',
+		location: 'Madrid (MAD)',
+		endLocation: 'Lisbon (LIS)',
 		provider: 'Iberia',
 		confirmationCode: 'XYZ789',
 		url: 'https://iberia.example/booking',
 		notes: 'Window seat',
-		attachments: [{ fileId: 42, name: 'boarding-pass.pdf', mime: 'application/pdf', missing: false }],
+		fileIds: [42],
+		attachments: [{ fileId: 42, name: 'boarding-pass.pdf', mime: 'application/pdf', size: 1024, etag: 'abc123', missing: false }],
 		position: 0,
-		createdAt: '2026-12-28T10:00:00Z',
-		updatedAt: '2026-12-28T10:00:00Z',
 		...overrides,
 	}
 }
@@ -55,9 +59,10 @@ describe('TripBookings', () => {
 
 	it('displays bookings with schedule, confirmation code, and clickable Nextcloud Files links', async () => {
 		const booking = aBooking({
+			fileIds: [42, 99],
 			attachments: [
-				{ fileId: 42, name: 'boarding-pass.pdf', mime: 'application/pdf', missing: false },
-				{ fileId: 99, name: '', mime: null, missing: true },
+				{ fileId: 42, name: 'boarding-pass.pdf', mime: 'application/pdf', size: 1024, etag: 'abc123', missing: false },
+				{ fileId: 99, name: '', mime: null, size: null, etag: null, missing: true },
 			],
 		})
 		const wrapper = await mountBookings([booking])
@@ -68,6 +73,7 @@ describe('TripBookings', () => {
 		expect(wrapper.text()).toContain('IB3162 MAD → LIS')
 		expect(wrapper.text()).toContain('Iberia')
 		expect(wrapper.text()).toContain('2026-08-12 09:30 → 2026-08-12 10:45')
+		expect(wrapper.text()).toContain('Madrid (MAD) → Lisbon (LIS)')
 		expect(wrapper.text()).toContain('XYZ789')
 		expect(wrapper.find('.trip-bookings__file-link').attributes('href')).toContain('/f/42')
 		expect(wrapper.find('.trip-bookings__file-link').text()).toContain('boarding-pass.pdf')
@@ -81,7 +87,9 @@ describe('TripBookings', () => {
 			id: 'b-new',
 			kind: 'lodging',
 			title: 'Hotel Rossio',
-			attachments: [{ fileId: 77, name: 'hotel.pdf', mime: 'application/pdf', missing: false }],
+			endLocation: null,
+			fileIds: [77],
+			attachments: [{ fileId: 77, name: 'hotel.pdf', mime: 'application/pdf', size: 512, etag: 'def456', missing: false }],
 		})
 		vi.mocked(createBooking).mockResolvedValue(created)
 
@@ -115,7 +123,7 @@ describe('TripBookings', () => {
 		expect(wrapper.text()).toContain('Hotel Rossio Central')
 
 		// Delete booking.
-		vi.mocked(deleteBooking).mockResolvedValue({ id: 'b-new' })
+		vi.mocked(deleteBooking).mockResolvedValue({ id: 'b-new', version: 2 })
 		await wrapper.find('button[aria-label="Delete Hotel Rossio Central"]').trigger('click')
 		await flushPromises()
 		expect(deleteBooking).toHaveBeenCalledWith('trip-1', 'b-new')

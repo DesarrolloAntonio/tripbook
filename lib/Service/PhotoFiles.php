@@ -115,6 +115,100 @@ final class PhotoFiles {
 	}
 
 	/**
+	 * Stores a booking attachment under `<photo_folder>/bookings/<bookingId>/` idempotently.
+	 *
+	 * Repeating the same upload (same sanitized name and SHA-256 content) returns the existing
+	 * file without creating a duplicate. If a different file already occupies the name, a
+	 * deterministic short hash suffix is appended so retries of that file remain idempotent too.
+	 *
+	 * @param resource $stream rewound stream of the attachment bytes
+	 * @throws QuotaExceeded the user's storage is full
+	 * @throws FileLocked
+	 * @throws NotPermittedException|\OCP\Files\GenericFileException
+	 */
+	public function storeBookingAttachment(string $userId, string $bookingId, string $fileName, $stream, string $sha256): File {
+		try {
+			$folder = self::ensureFolder($this->photoFolder($userId), 'bookings/' . $bookingId);
+			$safeName = self::sanitizeAttachmentName($fileName);
+			$size = BoundedStream::size($stream);
+
+			if ($folder->nodeExists($safeName)) {
+				$existing = $folder->get($safeName);
+				if ($existing instanceof File && self::fileMatchesHash($existing, $size, $sha256)) {
+					return $existing;
+				}
+				$safeName = self::withHashSuffix($safeName, substr($sha256, 0, 8));
+				if ($folder->nodeExists($safeName)) {
+					$dedup = $folder->get($safeName);
+					if ($dedup instanceof File && self::fileMatchesHash($dedup, $size, $sha256)) {
+						return $dedup;
+					}
+					if (!$dedup instanceof File) {
+						throw new NotPermittedException('A folder is in the way of attachment ' . $safeName);
+					}
+					self::assertFits($folder, $size - $dedup->getSize());
+					$dedup->putContent($stream);
+					return $dedup;
+				}
+			}
+
+			self::assertFits($folder, $size);
+			return $folder->newFile($safeName, $stream);
+		} catch (NotEnoughSpaceException $e) {
+			throw new QuotaExceeded('No room for booking attachment ' . $fileName, 0, $e);
+		} catch (LockedException $e) {
+			throw new FileLocked('Booking attachment ' . $fileName . ' is locked', 0, $e);
+		}
+	}
+
+	private static function fileMatchesHash(File $file, int $size, string $sha256): bool {
+		if ($file->getSize() !== $size) {
+			return false;
+		}
+		$handle = $file->fopen('rb');
+		if ($handle === false) {
+			return false;
+		}
+		try {
+			$ctx = hash_init('sha256');
+			hash_update_stream($ctx, $handle);
+			return hash_equals($sha256, hash_final($ctx));
+		} finally {
+			fclose($handle);
+		}
+	}
+
+	public static function sanitizeAttachmentName(string $raw): string {
+		$base = str_replace(['/', '\\', "\0"], '_', trim($raw));
+		$base = (string)preg_replace('/[\x00-\x1F\x7F]+/u', '', $base);
+		$base = ltrim($base, '.');
+		$base = trim($base);
+		if ($base === '' || $base === '.' || $base === '..') {
+			return 'attachment';
+		}
+		if (mb_strlen($base) <= 150) {
+			return $base;
+		}
+		$dot = strrpos($base, '.');
+		if ($dot !== false && $dot > 0 && strlen($base) - $dot <= 16) {
+			$ext = substr($base, $dot);
+			$stem = mb_substr(substr($base, 0, $dot), 0, max(1, 150 - mb_strlen($ext)));
+			return $stem . $ext;
+		}
+		return mb_substr($base, 0, 150);
+	}
+
+	private static function withHashSuffix(string $name, string $hash): string {
+		$dot = strrpos($name, '.');
+		if ($dot !== false && $dot > 0 && strlen($name) - $dot <= 16) {
+			$stem = substr($name, 0, $dot);
+			$ext = substr($name, $dot);
+			return mb_substr($stem, 0, max(1, 150 - mb_strlen($ext) - strlen($hash) - 1)) . '-' . $hash . $ext;
+		}
+		return mb_substr($name, 0, max(1, 150 - strlen($hash) - 1)) . '-' . $hash;
+	}
+
+	/**
 	 * The storage's quota wrapper does not refuse a write that is too big: it truncates it or
 	 * fails with a generic error (NotEnoughSpaceException is rare), so the room is checked first.
 	 *
