@@ -1,4 +1,4 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Tripbook contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
@@ -14,9 +14,9 @@ export interface StopPlaceLink {
 }
 
 /** What the user decides about the place of a stop; `undecide` takes a decision back. */
-export type StopPlaceDecision
-	= | { kind: 'confirm' | 'reject', stop: Stop, placeId: string }
-		| { kind: 'undecide', stop: Stop }
+export type StopPlaceDecision =
+	| { kind: 'confirm' | 'reject', stop: Stop, placeId: string }
+	| { kind: 'undecide', stop: Stop }
 
 function placeIdOf(stop: Stop, places: TripPlaces): string | null {
 	if (stop.match === null) {
