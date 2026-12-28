@@ -439,6 +439,35 @@ namespace OCA\Tripbook;
  *     id: string,
  * }
  *
+ * @psalm-type TripbookChecklistItem = array{
+ *     id: string,
+ *     tripId: string,
+ *     category: string,
+ *     label: string,
+ *     quantity: int,
+ *     checked: bool,
+ *     position: int,
+ *     createdAt: string,
+ * }
+ *
+ * @psalm-type TripbookChecklistTemplateItem = array{
+ *     category: string,
+ *     label: string,
+ *     quantity: int,
+ * }
+ *
+ * @psalm-type TripbookChecklistTemplate = array{
+ *     id: string,
+ *     name: string,
+ *     items: list<TripbookChecklistTemplateItem>,
+ *     createdAt: string,
+ * }
+ *
+ * @psalm-type TripbookChecklistApplyResult = array{
+ *     added: int,
+ *     items: list<TripbookChecklistItem>,
+ * }
+ *
  * @psalm-type TripbookError = array{
  *     message: string,
  *     errors: array<string, string>,

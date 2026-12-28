@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Per-trip **Checklist / packing list** grouped by category with quantities, progress bar, built-in
+  starter templates (*Weekend getaway*, *Flight & hotel*, *Outdoor & hiking*), and user-saved
+  reusable templates
+
 ## [0.8.3] - 2026-12-26
 
 ### Fixed

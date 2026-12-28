@@ -14,11 +14,13 @@ import PhotoLightbox from '../../../src/components/PhotoLightbox.vue'
 import TripDays from '../../../src/components/TripDays.vue'
 import TripMap from '../../../src/components/TripMap.vue'
 import TripView from '../../../src/views/TripView.vue'
+import { listChecklist } from '../../../src/api/checklists.ts'
 import { confirmStopPlace, deleteTrip, getTrip, getTripPlaces, getTripRoute, listTrips, mergeStops, movePhoto, nameStops, rejectStopPlace, renameStop, setPhotoHidden, splitStop, tripPhotoPreviewUrl, updateTrip } from '../../../src/api/trips.ts'
 import { routes } from '../../../src/router.ts'
 import { aPlace, aStop, aTrip, aTripPhoto } from '../fixtures.ts'
 
 vi.mock('@nextcloud/dialogs')
+vi.mock('../../../src/api/checklists.ts')
 vi.mock('../../../src/api/trips.ts')
 
 /** Renders the page config the way the server does, for `loadState`. */
@@ -56,6 +58,7 @@ describe('TripView', () => {
 		setActivePinia(createPinia())
 		provideConfig()
 		vi.resetAllMocks()
+		vi.mocked(listChecklist).mockResolvedValue([])
 		vi.mocked(listTrips).mockResolvedValue([])
 		vi.mocked(getTripRoute).mockResolvedValue({ distanceM: 0, segments: [], legs: [] })
 		vi.mocked(nameStops).mockResolvedValue({ stops: [], next: null })

@@ -12,6 +12,7 @@ use OCA\Tripbook\Db\AutofillRequestRepository;
 use OCA\Tripbook\Db\TripRouteStore;
 use OCA\Tripbook\Listener\UserDeletedListener;
 use OCA\Tripbook\Service\SettingsService;
+use OCA\Tripbook\Service\TripChecklists;
 use OCA\Tripbook\Service\TripShares;
 use OCA\Tripbook\Sync\PushService;
 use OCA\Tripbook\Sync\Uuid;
@@ -71,6 +72,8 @@ final class UserDeletedListenerTest extends TestCase {
 		$this->assertSame(array_fill(0, 7, 'applied'), array_column($response['results'], 'status'));
 		TripPhotoRows::insert($userId, $trip);
 		Server::get(TripShares::class)->create($userId, $trip);
+		Server::get(TripChecklists::class)->createItem($userId, $trip, 'Passport', 'Documents', 1);
+		Server::get(TripChecklists::class)->createTemplate($userId, 'Weekend', [['category' => 'Documents', 'label' => 'Passport', 'quantity' => 1]]);
 		Server::get(TripRouteStore::class)->save($userId, $trip, TripRouteStore::SCOPE_FULL, str_repeat('a', 64), [
 			'distanceM' => 45_000,
 			'segments' => [['kind' => 'road', 'coordinates' => [[-21.9, 64.1], [-20.3, 64.3]]]],
