@@ -12,6 +12,7 @@ use OCA\Tripbook\Db\PushResultStore;
 use OCA\Tripbook\Db\SyncClientRepository;
 use OCA\Tripbook\Exception\ClientForbidden;
 use OCA\Tripbook\Exception\ValidationFailed;
+use OCA\Tripbook\Service\BookingAttachments;
 use OCA\Tripbook\Sync\AfterCommit;
 use OCA\Tripbook\Sync\EntityWriter;
 use OCA\Tripbook\Sync\PushService;
@@ -491,6 +492,7 @@ final class PushServiceTest extends TestCase {
 			$logger ?? Server::get(LoggerInterface::class),
 			Server::get(AfterCommit::class),
 			Server::get(PushResultStore::class),
+			Server::get(BookingAttachments::class),
 		);
 	}
 }
