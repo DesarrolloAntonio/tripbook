@@ -153,5 +153,12 @@ final class MigrationUpgradeTest extends TestCase {
 		$this->assertTrue($templates->hasColumn('name'));
 		$this->assertTrue($templates->hasColumn('items'));
 		$this->assertTrue($templates->hasIndex('tripbook_cktpl_user'));
+
+		$bookings = $schema->getTable('oc_tripbook_trip_bookings');
+		$this->assertTrue($bookings->hasColumn('kind'));
+		$this->assertTrue($bookings->hasColumn('title'));
+		$this->assertTrue($bookings->hasColumn('confirmation_code'));
+		$this->assertTrue($bookings->hasColumn('file_ids'));
+		$this->assertTrue($bookings->hasIndex('tripbook_bookings_trip'));
 	}
 }

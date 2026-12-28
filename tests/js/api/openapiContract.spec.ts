@@ -36,6 +36,8 @@ const SCHEMA_TO_TS: Record<string, string> = {
 	AutofillDraft: 'AutofillDraft',
 	AutofillSource: 'AutofillSource',
 	AutofillStarted: 'AutofillStarted',
+	Booking: 'TripBooking',
+	BookingAttachment: 'BookingAttachment',
 	ChecklistApplyResult: 'ChecklistApplyResult',
 	ChecklistItem: 'ChecklistItem',
 	ChecklistTemplate: 'ChecklistTemplate',

@@ -468,6 +468,33 @@ namespace OCA\Tripbook;
  *     items: list<TripbookChecklistItem>,
  * }
  *
+ * @psalm-type TripbookBookingAttachment = array{
+ *     fileId: int,
+ *     name: string,
+ *     mime: ?string,
+ *     missing: bool,
+ * }
+ *
+ * @psalm-type TripbookBooking = array{
+ *     id: string,
+ *     tripId: string,
+ *     kind: 'lodging'|'flight'|'train'|'car'|'bus'|'ferry'|'activity'|'other',
+ *     title: string,
+ *     startDate: ?string,
+ *     startTime: ?string,
+ *     endDate: ?string,
+ *     endTime: ?string,
+ *     location: ?string,
+ *     provider: ?string,
+ *     confirmationCode: ?string,
+ *     url: ?string,
+ *     notes: ?string,
+ *     attachments: list<TripbookBookingAttachment>,
+ *     position: int,
+ *     createdAt: string,
+ *     updatedAt: string,
+ * }
+ *
  * @psalm-type TripbookError = array{
  *     message: string,
  *     errors: array<string, string>,
