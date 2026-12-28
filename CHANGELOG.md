@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Per-trip **Checklist / packing list** grouped by category with quantities, progress bar, built-in
   starter templates (*Weekend getaway*, *Flight & hotel*, *Outdoor & hiking*), and user-saved
   reusable templates
+- Per-trip **Bookings & documents** (lodging, flights, trains, car rentals, buses, ferries,
+  activities) with confirmation codes, quick copy, booking links, and zero-copy **Nextcloud Files**
+  attachments (PDFs, boarding passes, reservations)
 
 ## [0.8.3] - 2026-12-26
 

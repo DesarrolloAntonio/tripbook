@@ -369,6 +369,52 @@ export interface ChecklistApplyResult {
 	items: ChecklistItem[]
 }
 
+export const BOOKING_KINDS = ['lodging', 'flight', 'train', 'car', 'bus', 'ferry', 'activity', 'other'] as const
+
+export type BookingKind = typeof BOOKING_KINDS[number]
+
+export interface BookingAttachment {
+	fileId: number
+	name: string
+	mime: string | null
+	missing: boolean
+}
+
+export interface TripBooking {
+	id: string
+	tripId: string
+	kind: BookingKind
+	title: string
+	startDate: string | null
+	startTime: string | null
+	endDate: string | null
+	endTime: string | null
+	location: string | null
+	provider: string | null
+	confirmationCode: string | null
+	url: string | null
+	notes: string | null
+	attachments: BookingAttachment[]
+	position: number
+	createdAt: string
+	updatedAt: string
+}
+
+export interface TripBookingFields {
+	kind?: BookingKind
+	title?: string
+	startDate?: string | null
+	startTime?: string | null
+	endDate?: string | null
+	endTime?: string | null
+	location?: string | null
+	provider?: string | null
+	confirmationCode?: string | null
+	url?: string | null
+	notes?: string | null
+	fileIds?: number[]
+}
+
 export interface PublicTripStop {
 	id: string
 	name: string | null
