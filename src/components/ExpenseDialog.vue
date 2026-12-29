@@ -14,6 +14,7 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
 import FileIcon from 'vue-material-design-icons/FileDocumentOutline.vue'
 import AttachIcon from 'vue-material-design-icons/Paperclip.vue'
+import CurrencyField from './CurrencyField.vue'
 import { useEscapeToClose } from '../composables/useEscapeToClose.ts'
 import { t } from '../l10n.ts'
 import { reportError } from '../reportError.ts'
@@ -39,29 +40,6 @@ interface AttachedChip {
 	name: string
 	missing: boolean
 }
-
-const COMMON_CURRENCIES = [
-	'EUR',
-	'USD',
-	'GBP',
-	'CHF',
-	'JPY',
-	'CAD',
-	'AUD',
-	'MXN',
-	'BRL',
-	'NOK',
-	'SEK',
-	'DKK',
-	'PLN',
-	'CZK',
-	'HUF',
-	'MAD',
-	'THB',
-	'TRY',
-	'INR',
-	'CNY',
-]
 
 const category = ref<ExpenseCategory>('food')
 const title = ref('')
@@ -216,20 +194,10 @@ function submit(): void {
 						placeholder="0.00"
 						required>
 				</label>
-				<label class="expense-form__field expense-form__field--currency">
+				<div class="expense-form__field expense-form__field--currency">
 					<span class="expense-form__label">{{ t('tripbook', 'Currency') }}</span>
-					<input
-						v-model="currency"
-						type="text"
-						maxlength="3"
-						list="tripbook-expense-currencies"
-						class="expense-form__input expense-form__input--currency"
-						placeholder="EUR"
-						required>
-					<datalist id="tripbook-expense-currencies">
-						<option v-for="code in COMMON_CURRENCIES" :key="code" :value="code" />
-					</datalist>
-				</label>
+					<CurrencyField v-model="currency" />
+				</div>
 				<label class="expense-form__field">
 					<span class="expense-form__label">{{ t('tripbook', 'Date') }}</span>
 					<input
@@ -309,7 +277,7 @@ function submit(): void {
 		}
 
 		&--currency {
-			flex: 0 1 100px;
+			flex: 0 1 150px;
 		}
 	}
 
@@ -328,10 +296,6 @@ function submit(): void {
 		background: var(--color-main-background);
 		color: var(--color-main-text);
 		font: inherit;
-
-		&--currency {
-			text-transform: uppercase;
-		}
 	}
 
 	&__attachments {

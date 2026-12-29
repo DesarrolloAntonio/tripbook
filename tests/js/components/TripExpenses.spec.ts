@@ -109,7 +109,7 @@ describe('TripExpenses', () => {
 		expect(wrapper.find('.trip-expenses__file-missing').text()).toContain('File no longer in Files')
 	})
 
-	it('emits saveBudget when setting and clearing a trip budget', async () => {
+	it('emits saveBudget when setting and clearing a trip budget (including custom currencies)', async () => {
 		const wrapper = await mountExpenses([], { budgetAmount: null, budgetCurrency: null })
 
 		const setBtn = wrapper.findAll('button').find((b) => b.text().includes('Set budget'))
@@ -117,16 +117,22 @@ describe('TripExpenses', () => {
 		await flushPromises()
 
 		await wrapper.find('.trip-expenses__budget-form input[type="number"]').setValue('1500')
-		await wrapper.find('.trip-expenses__budget-form input[type="text"]').setValue('chf')
+		await wrapper.find('.trip-expenses__budget-form select').setValue('CHF')
 		await wrapper.find('.trip-expenses__budget-form').trigger('submit')
 		expect(wrapper.emitted('saveBudget')).toEqual([[1500, 'CHF']])
 
 		await wrapper.setProps({ budgetAmount: 1500, budgetCurrency: 'CHF' })
 		const editBtn = wrapper.findAll('button').find((b) => b.text().includes('Edit budget'))
 		await editBtn!.trigger('click')
+		await wrapper.find('.trip-expenses__budget-form select').setValue('__custom__')
+		await wrapper.find('.trip-expenses__budget-form input[type="text"]').setValue('bgn')
+		await wrapper.find('.trip-expenses__budget-form').trigger('submit')
+		expect(wrapper.emitted('saveBudget')?.[1]).toEqual([1500, 'BGN'])
+
+		await editBtn!.trigger('click')
 		const clearBtn = wrapper.findAll('button').find((b) => b.text().includes('Clear budget'))
 		await clearBtn!.trigger('click')
-		expect(wrapper.emitted('saveBudget')?.[1]).toEqual([null, null])
+		expect(wrapper.emitted('saveBudget')?.[2]).toEqual([null, null])
 	})
 
 	it('creates an expense with a Nextcloud Files receipt, edits it, and deletes it', async () => {

@@ -23,6 +23,7 @@ import ActivityIcon from 'vue-material-design-icons/TicketOutline.vue'
 import TransportIcon from 'vue-material-design-icons/TrainCar.vue'
 import DeleteIcon from 'vue-material-design-icons/TrashCanOutline.vue'
 import WalletIcon from 'vue-material-design-icons/WalletOutline.vue'
+import CurrencyField from './CurrencyField.vue'
 import ExpenseDialog from './ExpenseDialog.vue'
 import { createExpense, deleteExpense, listExpenses, updateExpense } from '../api/expenses.ts'
 import { t } from '../l10n.ts'
@@ -42,29 +43,6 @@ const props = defineProps<{
 const emit = defineEmits<{
 	saveBudget: [budgetAmount: number | null, budgetCurrency: string | null]
 }>()
-
-const COMMON_CURRENCIES = [
-	'EUR',
-	'USD',
-	'GBP',
-	'CHF',
-	'JPY',
-	'CAD',
-	'AUD',
-	'MXN',
-	'BRL',
-	'NOK',
-	'SEK',
-	'DKK',
-	'PLN',
-	'CZK',
-	'HUF',
-	'MAD',
-	'THB',
-	'TRY',
-	'INR',
-	'CNY',
-]
 
 const CATEGORY_ICONS: Record<ExpenseCategory, Component> = {
 	lodging: LodgingIcon,
@@ -393,20 +371,10 @@ async function removeExpense(expense: TripExpense): Promise<void> {
 						placeholder="1000.00"
 						required>
 				</label>
-				<label class="trip-expenses__budget-field trip-expenses__budget-field--currency">
+				<div class="trip-expenses__budget-field trip-expenses__budget-field--currency">
 					<span class="trip-expenses__field-label">{{ t('tripbook', 'Currency') }}</span>
-					<input
-						v-model="budgetCurrencyInput"
-						type="text"
-						maxlength="3"
-						list="tripbook-budget-currencies"
-						class="trip-expenses__input trip-expenses__input--currency"
-						placeholder="EUR"
-						required>
-					<datalist id="tripbook-budget-currencies">
-						<option v-for="code in COMMON_CURRENCIES" :key="code" :value="code" />
-					</datalist>
-				</label>
+					<CurrencyField v-model="budgetCurrencyInput" compact />
+				</div>
 				<div class="trip-expenses__budget-actions">
 					<NcButton
 						type="submit"
@@ -645,7 +613,7 @@ async function removeExpense(expense: TripExpense): Promise<void> {
 		gap: 4px;
 
 		&--currency {
-			flex: 0 1 96px;
+			flex: 0 1 140px;
 		}
 	}
 
@@ -663,10 +631,6 @@ async function removeExpense(expense: TripExpense): Promise<void> {
 		background: var(--color-main-background);
 		color: var(--color-main-text);
 		font: inherit;
-
-		&--currency {
-			text-transform: uppercase;
-		}
 	}
 
 	&__budget-actions {
