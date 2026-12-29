@@ -338,7 +338,7 @@ async function remove(): Promise<void> {
 				type="file"
 				accept="image/jpeg,image/png,image/webp,image/heic,image/*"
 				multiple
-				class="trip-view__file-input"
+				class="trip-view__photo-input"
 				tabindex="-1"
 				aria-hidden="true"
 				@change="onPhotosSelected">
@@ -520,7 +520,8 @@ async function remove(): Promise<void> {
 		margin-top: calc(var(--default-grid-baseline) * 10);
 	}
 
-	&__file-input {
+	&__file-input,
+	&__photo-input {
 		display: none;
 	}
 
