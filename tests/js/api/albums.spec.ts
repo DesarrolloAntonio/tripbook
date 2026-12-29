@@ -100,7 +100,8 @@ describe('albums', () => {
 		request.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409 } })
 		expect(await addFileToAlbum('Alps', 'Tripbook/trips/t1/dish.jpg')).toBe('exists')
 
-		// syncFilesToAlbum skips fileId 101 (already present), copies 102, counts failure on 103.
+		// syncFilesToAlbum skips fileId 101 (already present -> confirmed), skips fileId 104
+		// (previously synced and removed from album -> NOT re-added!), copies 102, counts failure on 103.
 		request.mockResolvedValueOnce(multistatus(
 			response('/remote.php/dav/photos/alice/albums/Alps/', ''),
 			response('/remote.php/dav/photos/alice/albums/Alps/101-a.jpg', '<oc:fileid>101</oc:fileid>'),
@@ -109,10 +110,11 @@ describe('albums', () => {
 		request.mockRejectedValueOnce(new Error('network'))
 
 		const summary = await syncFilesToAlbum('Alps', [
-			{ photoId: 'p1', fileId: 101, path: 'a.jpg' },
-			{ photoId: 'p2', fileId: 102, path: 'b.jpg' },
-			{ photoId: 'p3', fileId: 103, path: 'c.jpg' },
+			{ photoId: 'p1', fileId: 101, path: 'a.jpg', synced: false },
+			{ photoId: 'p2', fileId: 102, path: 'b.jpg', synced: false },
+			{ photoId: 'p3', fileId: 103, path: 'c.jpg', synced: false },
+			{ photoId: 'p4', fileId: 104, path: 'removed.jpg', synced: true },
 		])
-		expect(summary).toEqual({ added: 1, failed: 1 })
+		expect(summary).toEqual({ added: 1, failed: 1, confirmedFileIds: [101, 102] })
 	})
 })

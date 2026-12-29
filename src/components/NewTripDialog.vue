@@ -15,6 +15,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
+import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import FolderIcon from 'vue-material-design-icons/FolderOutline.vue'
@@ -342,6 +343,11 @@ async function create(): Promise<void> {
 					value="manual">
 					{{ t('tripbook', 'Empty itinerary (add stops and places next)') }}
 				</NcCheckboxRadioSwitch>
+				<NcNoteCard
+					v-if="kind === 'album' || kind === 'folder' || kind === 'immich-album'"
+					type="info">
+					{{ t('tripbook', 'Linking an album or folder keeps both sides in sync when you upload or add photos, or click “Sync album” — without duplicating or deleting photos.') }}
+				</NcNoteCard>
 			</fieldset>
 			<div
 				v-if="creating"

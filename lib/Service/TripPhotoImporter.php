@@ -48,6 +48,10 @@ final class TripPhotoImporter {
 	public const string SOURCE_FOLDER = 'folder';
 	public const string SOURCE_IMMICH = 'immich';
 
+	public static function albumSyncKey(string $kind, string $ref): string {
+		return $kind . ':' . $ref;
+	}
+
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		private readonly IDBConnection $connection,
@@ -129,11 +133,14 @@ final class TripPhotoImporter {
 	 * Lists all visible local Nextcloud Files photos of a trip with their relative Files path
 	 * (used by WebDAV clients to add them to a Nextcloud Photos album without copying).
 	 *
-	 * @return list<array{photoId: string, fileId: int, path: string}>
+	 * @return list<array{photoId: string, fileId: int, path: string, synced: bool}>
 	 * @throws NotFound unknown/deleted trip
 	 */
 	public function listPhotoFiles(string $userId, string $tripId): array {
-		$this->liveTrip($userId, $tripId);
+		$trip = $this->liveTrip($userId, $tripId);
+		$linkedAlbumKey = ($trip->source !== null && $trip->source['kind'] === self::SOURCE_ALBUM)
+			? self::albumSyncKey(self::SOURCE_ALBUM, $trip->source['ref'])
+			: null;
 		$userFolder = $this->rootFolder->getUserFolder($userId);
 		$items = [];
 		foreach ($this->photos->findLiveByTrip($userId, $tripId) as $photo) {
@@ -156,9 +163,39 @@ final class TripPhotoImporter {
 				'photoId' => $photo->id,
 				'fileId' => $photo->fileId,
 				'path' => $trimmed,
+				'synced' => $linkedAlbumKey !== null && $photo->syncedAlbumKey === $linkedAlbumKey,
 			];
 		}
 		return $items;
+	}
+
+	/**
+	 * Records that the given local trip photos were confirmed present in the linked Nextcloud Photos
+	 * album so that if the user later removes one from that album, Tripbook keeps it in the trip
+	 * without re-adding it to the album.
+	 *
+	 * @param list<int> $fileIds
+	 * @throws NotFound unknown/deleted trip
+	 * @throws ValidationFailed invalid album name or too many file ids
+	 */
+	public function markPhotosSyncedToAlbum(string $userId, string $tripId, string $album, array $fileIds): int {
+		$trimmedAlbum = trim($album);
+		if ($trimmedAlbum === '' || mb_strlen($trimmedAlbum) > 255) {
+			throw new ValidationFailed(['album' => 'must be between 1 and 255 characters']);
+		}
+		if (count($fileIds) > self::MAX_FILES) {
+			throw new ValidationFailed(['fileIds' => 'at most ' . self::MAX_FILES . ' files per request']);
+		}
+		$trip = $this->liveTrip($userId, $tripId);
+		if ($fileIds === [] || $trip->source === null || $trip->source['kind'] !== self::SOURCE_ALBUM || $trip->source['ref'] !== $trimmedAlbum) {
+			return 0;
+		}
+		return $this->photos->markSyncedAlbumKeyByFileIds(
+			$userId,
+			$tripId,
+			$fileIds,
+			self::albumSyncKey(self::SOURCE_ALBUM, $trimmedAlbum),
+		);
 	}
 
 	/**
@@ -194,6 +231,9 @@ final class TripPhotoImporter {
 
 		$this->connection->beginTransaction();
 		try {
+			// Acquire the user version lock before reading the Trip row so a concurrent edit
+			// committed in the meantime is never overwritten by the full-row ORM update.
+			$version = $this->clock->next($userId);
 			$trip = $this->liveTrip($userId, $tripId);
 			$sameSource = $trip->source === null
 				? $normalized === null
@@ -202,10 +242,10 @@ final class TripPhotoImporter {
 				$this->connection->rollBack();
 				return Serializer::toArray($trip);
 			}
-			$version = $this->clock->next($userId);
 			$trip->source = $normalized;
 			$this->stamper->stamp($trip, $version, ['source']);
 			$this->trips->update($trip);
+			$this->photos->clearSyncedAlbumKeyByTrip($userId, $tripId);
 		} catch (\Throwable $e) {
 			$this->connection->rollBack();
 			throw $e;
@@ -323,10 +363,22 @@ final class TripPhotoImporter {
 		if ($album === null) {
 			throw new NotFound('Immich album ' . $albumId . ' not found');
 		}
-		if (count($album['assets']) > self::MAX_FILES) {
+		return $this->importImmichAssets($userId, $tripId, $albumId, $album['assets'], $onlyNew);
+	}
+
+	/**
+	 * Imports pre-fetched image references of an Immich album without reading the album again.
+	 *
+	 * @param list<array{id: string, takenAt: ?string, latitude: ?float, longitude: ?float}> $assets
+	 * @throws NotFound unknown trip
+	 * @throws ValidationFailed the album holds more than MAX_FILES images
+	 */
+	public function importImmichAssets(string $userId, string $tripId, string $albumId, array $assets, bool $onlyNew = false): ImportResult {
+		$this->liveTrip($userId, $tripId);
+		if (count($assets) > self::MAX_FILES) {
 			throw new ValidationFailed(['immichAlbumId' => 'at most ' . self::MAX_FILES . ' images per import']);
 		}
-		return $this->storeExternal($userId, $tripId, TripPhoto::EXTERNAL_IMMICH, $album['assets'], ['kind' => self::SOURCE_IMMICH, 'ref' => $albumId], $onlyNew);
+		return $this->storeExternal($userId, $tripId, TripPhoto::EXTERNAL_IMMICH, $assets, ['kind' => self::SOURCE_IMMICH, 'ref' => $albumId], $onlyNew);
 	}
 
 	/**
@@ -363,21 +415,32 @@ final class TripPhotoImporter {
 				'longitude' => $asset['longitude'],
 			];
 		}
+		$albumSyncKey = ($source !== null && $source['kind'] === self::SOURCE_IMMICH)
+			? self::albumSyncKey(self::SOURCE_IMMICH, $source['ref'])
+			: null;
 
 		$this->connection->beginTransaction();
 		try {
 			$version = $this->clock->next($userId);
 			$trip = $this->liveTrip($userId, $tripId);
-			$known = $this->photos->findLiveByTripAndExternal($userId, $tripId, $externalSource, array_keys($byId));
+			$externalIds = array_keys($byId);
+			$known = $this->photos->findLiveByTripAndExternal($userId, $tripId, $externalSource, $externalIds);
+			$deletedIds = $onlyNew ? $this->photos->findDeletedExternalIdsByTrip($userId, $tripId, $externalSource, $externalIds) : [];
 			$added = 0;
 			$restored = 0;
 			foreach ($byId as $externalId => $facts) {
 				$photo = $known[$externalId] ?? null;
 				if ($photo === null) {
-					$this->insert(self::row(Uuid::v7(), $userId, $tripId, null, $facts, false, null, $externalSource, $externalId), $version);
+					if (isset($deletedIds[$externalId])) {
+						continue;
+					}
+					$this->insert(self::row(Uuid::v7(), $userId, $tripId, null, $facts, false, null, $externalSource, $externalId, $albumSyncKey), $version);
 					$added++;
 				} elseif (!$onlyNew && $photo->hidden) {
 					$photo->hidden = false;
+					if ($albumSyncKey !== null) {
+						$photo->syncedAlbumKey = $albumSyncKey;
+					}
 					$this->stamper->stamp($photo, $version, ['hidden']);
 					$this->photos->update($photo);
 					$restored++;
@@ -385,6 +448,9 @@ final class TripPhotoImporter {
 			}
 			if ($added + $restored === 0) {
 				$this->connection->rollBack();
+				if ($albumSyncKey !== null && $externalIds !== []) {
+					$this->photos->markSyncedAlbumKeyByExternalIds($userId, $tripId, $externalSource, $externalIds, $albumSyncKey);
+				}
 				return new ImportResult(0, 0, 0);
 			}
 			$stops = $this->tripStops->groupWithin($userId, $tripId, $version);
@@ -394,6 +460,9 @@ final class TripPhotoImporter {
 			throw $e;
 		}
 		$this->connection->commit();
+		if ($albumSyncKey !== null && $externalIds !== []) {
+			$this->photos->markSyncedAlbumKeyByExternalIds($userId, $tripId, $externalSource, $externalIds, $albumSyncKey);
+		}
 		if ($stops->newStops !== []) {
 			$this->stopNameQueue->enqueue($userId, $tripId);
 		}
@@ -405,11 +474,19 @@ final class TripPhotoImporter {
 	 * @param array{kind: string, ref: string}|null $source
 	 */
 	private function store(string $userId, string $tripId, array $images, int $skipped, ?array $source, bool $onlyNew, ?string $stopId = null): ImportResult {
-		$known = $this->photos->findLiveByTripAndFiles($userId, $tripId, array_keys($images));
+		$fileIds = array_keys($images);
+		$known = $this->photos->findLiveByTripAndFiles($userId, $tripId, $fileIds);
+		$deletedIds = $onlyNew ? $this->photos->findDeletedFileIdsByTrip($userId, $tripId, $fileIds) : [];
 		$facts = [];
 		foreach (array_diff_key($images, $known) as $fileId => $file) {
+			if (isset($deletedIds[$fileId])) {
+				continue;
+			}
 			$facts[$fileId] = $this->facts->of($file);
 		}
+		$albumSyncKey = ($source !== null && $source['kind'] === self::SOURCE_ALBUM)
+			? self::albumSyncKey(self::SOURCE_ALBUM, $source['ref'])
+			: null;
 
 		$this->connection->beginTransaction();
 		try {
@@ -419,13 +496,14 @@ final class TripPhotoImporter {
 			if ($stopId !== null && $this->stopIn($userId, $tripId, $stopId) === null) {
 				throw new ValidationFailed(['stopId' => 'must be a live stop of this trip']);
 			}
-			$known = $this->photos->findLiveByTripAndFiles($userId, $tripId, array_keys($images));
+			$known = $this->photos->findLiveByTripAndFiles($userId, $tripId, $fileIds);
+			$deletedIds = $onlyNew ? $this->photos->findDeletedFileIdsByTrip($userId, $tripId, $fileIds) : [];
 			$added = 0;
 			$restored = 0;
-			foreach (array_keys($images) as $fileId) {
+			foreach ($fileIds as $fileId) {
 				$photo = $known[$fileId] ?? null;
-				if ($photo === null && isset($facts[$fileId])) {
-					$this->insert(self::row(Uuid::v7(), $userId, $tripId, $fileId, $facts[$fileId], false, $stopId), $version);
+				if ($photo === null && isset($facts[$fileId]) && !isset($deletedIds[$fileId])) {
+					$this->insert(self::row(Uuid::v7(), $userId, $tripId, $fileId, $facts[$fileId], false, $stopId, null, null, $albumSyncKey), $version);
 					$added++;
 				} elseif ($photo !== null) {
 					$changedFields = [];
@@ -438,6 +516,9 @@ final class TripPhotoImporter {
 						$changedFields[] = 'stopId';
 					}
 					if ($changedFields !== []) {
+						if ($albumSyncKey !== null) {
+							$photo->syncedAlbumKey = $albumSyncKey;
+						}
 						$this->stamper->stamp($photo, $version, $changedFields);
 						$this->photos->update($photo);
 						$restored++;
@@ -447,6 +528,9 @@ final class TripPhotoImporter {
 			if ($added + $restored === 0) {
 				// Nothing written: give the version back.
 				$this->connection->rollBack();
+				if ($albumSyncKey !== null && $fileIds !== []) {
+					$this->photos->markSyncedAlbumKeyByFileIds($userId, $tripId, $fileIds, $albumSyncKey);
+				}
 				return new ImportResult(0, 0, $skipped);
 			}
 			$newStops = [];
@@ -459,6 +543,9 @@ final class TripPhotoImporter {
 			throw $e;
 		}
 		$this->connection->commit();
+		if ($albumSyncKey !== null && $fileIds !== []) {
+			$this->photos->markSyncedAlbumKeyByFileIds($userId, $tripId, $fileIds, $albumSyncKey);
+		}
 		if ($newStops !== []) {
 			$this->stopNameQueue->enqueue($userId, $tripId);
 		}
@@ -484,7 +571,11 @@ final class TripPhotoImporter {
 		/** @var array<string, array{takenAt: ?string, latitude: ?float, longitude: ?float}> $immichAlbumFacts */
 		$immichAlbumFacts = [];
 		if ($immichApiKey !== null && $tripSnapshot->source !== null && $tripSnapshot->source['kind'] === self::SOURCE_IMMICH) {
-			$album = $this->immich->getAlbum($immichApiKey, $tripSnapshot->source['ref']);
+			try {
+				$album = $this->immich->getAlbum($immichApiKey, $tripSnapshot->source['ref']);
+			} catch (UpstreamFailed) {
+				$album = null;
+			}
 			if ($album !== null) {
 				foreach ($album['assets'] as $asset) {
 					$immichAlbumFacts[$asset['id']] = [
@@ -635,7 +726,7 @@ final class TripPhotoImporter {
 	}
 
 	/** @param array{takenAt: ?string, latitude: ?float, longitude: ?float} $facts */
-	private static function row(string $id, string $userId, string $tripId, ?int $fileId, array $facts, bool $hidden, ?string $stopId = null, ?string $externalSource = null, ?string $externalId = null): TripPhoto {
+	private static function row(string $id, string $userId, string $tripId, ?int $fileId, array $facts, bool $hidden, ?string $stopId = null, ?string $externalSource = null, ?string $externalId = null, ?string $syncedAlbumKey = null): TripPhoto {
 		$photo = new TripPhoto();
 		$photo->id = $id;
 		$photo->userId = $userId;
@@ -648,6 +739,7 @@ final class TripPhotoImporter {
 		$photo->longitude = $facts['longitude'];
 		$photo->hidden = $hidden;
 		$photo->stopId = $stopId;
+		$photo->syncedAlbumKey = $syncedAlbumKey;
 		return $photo;
 	}
 

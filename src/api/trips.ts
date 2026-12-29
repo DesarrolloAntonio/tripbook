@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { CreatedStop, CreateStopFields, Deleted, Stop, StopNaming, StopPlace, Trip, TripDetails, TripFields, TripFolderSync, TripGpxImport, TripImmichSync, TripPhoto, TripPhotoFile, TripPhotoImport, TripPhotoRefresh, TripPhotoSource, TripPlaces, TripRoute, TripShare, TripShareOptions, TripsMapEntry, TripsStats, TripSummary, UpdateStopFields } from './types.ts'
+import type { CreatedStop, CreateStopFields, Deleted, Stop, StopNaming, StopPlace, Trip, TripDetails, TripFields, TripFolderSync, TripGpxImport, TripImmichSync, TripPhoto, TripPhotoFile, TripPhotoImport, TripPhotoRefresh, TripPhotosMarkedSynced, TripPhotoSource, TripPlaces, TripRoute, TripShare, TripShareOptions, TripsMapEntry, TripsStats, TripSummary, UpdateStopFields } from './types.ts'
 
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
@@ -62,6 +62,11 @@ export function uploadTripPhoto(id: string, file: File, stopId?: string | null):
 /** Lists visible local Files photos of the trip with their relative paths for WebDAV album sync. */
 export function listTripPhotoFiles(id: string): Promise<TripPhotoFile[]> {
 	return ocsData('GET', path`/trips/${id}/photos/files`)
+}
+
+/** Records local trip photos as confirmed present in the linked Nextcloud Photos album. */
+export function markTripPhotosSynced(id: string, album: string, fileIds: number[]): Promise<TripPhotosMarkedSynced> {
+	return ocsData('POST', path`/trips/${id}/photos/mark-synced`, { body: { album, fileIds } })
 }
 
 /** Links or changes the photo album/folder source of a trip. */

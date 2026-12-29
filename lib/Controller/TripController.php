@@ -73,6 +73,7 @@ use OCP\L10N\IFactory;
  * @psalm-import-type TripbookTripPlaces from ResponseDefinitions
  * @psalm-import-type TripbookTripImport from ResponseDefinitions
  * @psalm-import-type TripbookTripPhotoFile from ResponseDefinitions
+ * @psalm-import-type TripbookTripPhotosMarkedSynced from ResponseDefinitions
  * @psalm-import-type TripbookTripFolderSync from ResponseDefinitions
  * @psalm-import-type TripbookTripImmichSync from ResponseDefinitions
  * @psalm-import-type TripbookTripPhotoRefresh from ResponseDefinitions
@@ -699,6 +700,42 @@ final class TripController extends OCSController {
 	}
 
 	/**
+	 * Record local trip photos as confirmed in the linked Nextcloud Photos album
+	 *
+	 * Called after a WebDAV client confirms files exist in or were added to the linked Nextcloud
+	 * Photos album, so photos later removed from that album stay in the trip without being re-added.
+	 *
+	 * @param string $id Trip id
+	 * @param string $album Linked Nextcloud Photos album name
+	 * @param list<int> $fileIds Nextcloud file ids confirmed present in the album
+	 * @return DataResponse<Http::STATUS_OK, TripbookTripPhotosMarkedSynced, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 *
+	 * 200: Number of trip photos marked as confirmed in the album
+	 * 400: Invalid album name or file id list
+	 * 404: Unknown, deleted or other user's trip
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/trips/{id}/photos/mark-synced')]
+	public function markPhotosSynced(string $id, string $album, array $fileIds = []): DataResponse {
+		$cleanIds = [];
+		/** @var mixed $rawId */
+		foreach ($fileIds as $rawId) {
+			if (!is_int($rawId) || $rawId <= 0) {
+				return RestEntities::error(Http::STATUS_BAD_REQUEST, ['fileIds' => 'must be a list of positive file ids']);
+			}
+			$cleanIds[] = $rawId;
+		}
+		try {
+			$marked = $this->importer->markPhotosSyncedToAlbum($this->currentUser->id(), $id, $album, $cleanIds);
+			return new DataResponse(['marked' => $marked]);
+		} catch (ValidationFailed $e) {
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, $e->errors);
+		} catch (NotFound) {
+			return RestEntities::notFound();
+		}
+	}
+
+	/**
 	 * Link or change the photo album / folder source of a trip
 	 *
 	 * @param string $id Trip id
@@ -794,7 +831,7 @@ final class TripController extends OCSController {
 	 * @param ?string $createAlbumName Optional name of a new Immich album to create, link and populate
 	 * @return DataResponse<Http::STATUS_OK, TripbookTripImmichSync, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_BAD_GATEWAY, TripbookError, array{}>
 	 *
-	 * 200: Sync summary (`albumId`, `albumName`, `pulled`, `pushed`, `skipped`, `readOnly`, `trip`)
+	 * 200: Sync summary (`albumId`, `albumName`, `pulled`, `pushed`, `skipped`, `readOnly`, `hasMore`, `trip`)
 	 * 400: Immich not configured/connected, invalid album name, or no album linked
 	 * 403: Immich API key lacks write permissions to create an album
 	 * 404: Unknown trip or Immich album

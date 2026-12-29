@@ -38,7 +38,7 @@ final class EntityWriterTripTest extends TestCase {
 		while ($this->connection->inTransaction()) {
 			$this->connection->rollBack();
 		}
-		foreach (['tripbook_trips', 'tripbook_trip_routes', 'tripbook_trip_photos', 'tripbook_stops', 'tripbook_users'] as $table) {
+		foreach (['tripbook_trips', 'tripbook_trip_routes', 'tripbook_trip_photos', 'tripbook_stops', 'tripbook_checklist_templates', 'tripbook_users'] as $table) {
 			$qb = $this->connection->getQueryBuilder();
 			$qb->delete($table)
 				->where($qb->expr()->eq('user_id', $qb->createNamedParameter($this->userId, IQueryBuilder::PARAM_STR)))
@@ -158,5 +158,45 @@ final class EntityWriterTripTest extends TestCase {
 		$this->assertSame(ApplyResult::REASON_VALIDATION, $this->upsert('tripPhoto', Uuid::v7(), ['hidden' => false])->reason);
 		$photoId = $this->photo($tripId);
 		$this->assertSame(ApplyResult::REASON_VALIDATION, $this->change('tripPhoto', $photoId, ['fileId' => 7])->reason);
+	}
+
+	public function testResendingIdenticalChecklistTemplateOrReorderedDayNotesDoesNotBurnVersionOrConflict(): void {
+		// Regression test for MySQL 8 JSON key reordering (and reordered client maps).
+		$templateId = Uuid::v7();
+		$items = [
+			['category' => 'Clothing', 'label' => 'Rain jacket', 'quantity' => 1],
+			['category' => 'Tech', 'label' => 'Charger', 'quantity' => 2],
+		];
+		$created = $this->upsert('checklistTemplate', $templateId, ['name' => 'Packing', 'items' => $items]);
+		$this->assertSame(ApplyResult::APPLIED, $created->status);
+
+		// Resend identical items with same baseVersion: version must NOT advance.
+		$replayed = $this->upsert('checklistTemplate', $templateId, ['items' => $items], $created->version);
+		$this->assertSame(ApplyResult::APPLIED, $replayed->status);
+		$this->assertSame($created->version, $replayed->version);
+
+		// Resend identical items with an older baseVersion (0): equal values must NOT conflict.
+		$staleSame = $this->upsert('checklistTemplate', $templateId, ['items' => $items], 0);
+		$this->assertSame(ApplyResult::APPLIED, $staleSame->status);
+		$this->assertSame($created->version, $staleSame->version);
+
+		// Swapping list element order IS a real change and must advance the version.
+		$reorderedList = $this->upsert('checklistTemplate', $templateId, ['items' => array_reverse($items)], $created->version);
+		$this->assertSame(ApplyResult::APPLIED, $reorderedList->status);
+		$this->assertGreaterThan((int)$created->version, (int)$reorderedList->version);
+
+		// dayNotes sent with keys in a different order must NOT burn a version or conflict.
+		$tripId = Uuid::v7();
+		$tripCreated = $this->upsert('trip', $tripId, [
+			'name' => 'Alps',
+			'dayNotes' => ['2026-08-12' => 'Day 1', '2026-08-13' => 'Day 2'],
+		]);
+		$this->assertSame(ApplyResult::APPLIED, $tripCreated->status);
+
+		$reorderedDays = $this->upsert('trip', $tripId, [
+			'dayNotes' => ['2026-08-13' => 'Day 2', '2026-08-12' => 'Day 1'],
+		], 0);
+		$this->assertSame(ApplyResult::APPLIED, $reorderedDays->status);
+		$this->assertSame($tripCreated->version, $reorderedDays->version);
 	}
 }

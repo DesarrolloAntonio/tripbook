@@ -7,7 +7,9 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Service;
 
+use OCA\Tripbook\Db\Place;
 use OCA\Tripbook\Db\PlaceRepository;
+use OCA\Tripbook\Db\Stop;
 use OCA\Tripbook\Db\StopRepository;
 use OCA\Tripbook\Db\Trip;
 use OCA\Tripbook\Db\TripPhotoRepository;
@@ -52,11 +54,13 @@ final class PublicTripReader {
 		$home = $this->ownerHome($share->userId);
 		$rawPhotos = $this->photos->findLiveByTrip($share->userId, $trip->id);
 		$rawStops = $this->stops->findLiveByTrip($share->userId, $trip->id);
-		$rawPlaces = $rawStops === [] ? [] : $this->places->findAllLive($share->userId);
+		$rawPlaces = $this->placesOfStops($share->userId, $rawStops);
 
 		$clean = PublicTripProjector::sanitize($rawPhotos, $rawStops, $rawPlaces, $home);
 		$positions = StopPositions::of($clean['photos'], null, $clean['stops'], $clean['places']);
-		$fullRoute = ($share->showMap || $share->showFigures) ? $this->tripRoute->between($share->userId, $trip->id, $positions, null, true) : null;
+		// Never block the public page on OSRM: serve only an already-cached route here and let
+		// PublicTripView fetch /s/{token}/route asynchronously when null.
+		$fullRoute = ($share->showMap || $share->showFigures) ? $this->tripRoute->cachedBetween($share->userId, $trip->id, $positions, null, true) : null;
 
 		return PublicTripProjector::project(
 			$share,
@@ -82,7 +86,7 @@ final class PublicTripReader {
 		$home = $this->ownerHome($share->userId);
 		$rawPhotos = $this->photos->findLiveByTrip($share->userId, $trip->id);
 		$rawStops = $this->stops->findLiveByTrip($share->userId, $trip->id);
-		$rawPlaces = $rawStops === [] ? [] : $this->places->findAllLive($share->userId);
+		$rawPlaces = $this->placesOfStops($share->userId, $rawStops);
 		$clean = PublicTripProjector::sanitize($rawPhotos, $rawStops, $rawPlaces, $home);
 		return $this->tripRoute->between($share->userId, $trip->id, StopPositions::of($clean['photos'], $day, $clean['stops'], $clean['places']), $day, true);
 	}
@@ -101,7 +105,7 @@ final class PublicTripReader {
 		$home = $this->ownerHome($share->userId);
 		$rawPhotos = $this->photos->findLiveByTrip($share->userId, $trip->id);
 		$rawStops = $this->stops->findLiveByTrip($share->userId, $trip->id);
-		$rawPlaces = $rawStops === [] ? [] : $this->places->findAllLive($share->userId);
+		$rawPlaces = $this->placesOfStops($share->userId, $rawStops);
 		$clean = PublicTripProjector::sanitize($rawPhotos, $rawStops, $rawPlaces, $home);
 		$positions = StopPositions::of($clean['photos'], null, $clean['stops'], $clean['places']);
 		$route = $this->tripRoute->between($share->userId, $trip->id, $positions, null, true);
@@ -131,7 +135,7 @@ final class PublicTripReader {
 		if ($home !== null) {
 			$rawPhotos = $this->photos->findLiveByTrip($share->userId, $trip->id);
 			$rawStops = $this->stops->findLiveByTrip($share->userId, $trip->id);
-			$rawPlaces = $rawStops === [] ? [] : $this->places->findAllLive($share->userId);
+			$rawPlaces = $this->placesOfStops($share->userId, $rawStops);
 			$clean = PublicTripProjector::sanitize($rawPhotos, $rawStops, $rawPlaces, $home);
 			$allowed = false;
 			foreach ($clean['photos'] as $candidate) {
@@ -145,6 +149,29 @@ final class PublicTripReader {
 			}
 		}
 		return $this->tripPhotos->preview($share->userId, $photoId, $width, $height);
+	}
+
+	/**
+	 * Loads only the live places referenced by `$stops`, avoiding scanning every place of the owner.
+	 *
+	 * @param list<Stop> $stops
+	 * @return list<Place>
+	 */
+	private function placesOfStops(string $userId, array $stops): array {
+		/** @var array<string, true> $placeIds */
+		$placeIds = [];
+		foreach ($stops as $stop) {
+			if ($stop->placeId !== null) {
+				$placeIds[$stop->placeId] = true;
+			}
+		}
+		if ($placeIds === []) {
+			return [];
+		}
+		return array_values(array_filter(
+			$this->places->findOwnedByIds($userId, array_keys($placeIds)),
+			static fn (Place $place): bool => !$place->deleted,
+		));
 	}
 
 	/** @return array{TripShare, Trip}|null */

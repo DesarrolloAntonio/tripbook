@@ -118,16 +118,27 @@ export async function addFileToAlbum(albumName: string, relativePath: string): P
 	}
 }
 
-/** Adds any local trip files missing from the given Nextcloud Photos album without duplicating. */
-export async function syncFilesToAlbum(albumName: string, files: TripPhotoFile[]): Promise<{ added: number, failed: number }> {
+/**
+ * Adds local trip files not yet confirmed in the given Nextcloud Photos album without duplicating.
+ * Files already confirmed in this album (`file.synced === true`) that are now absent from the album
+ * were removed by the user and are intentionally NOT re-added.
+ */
+export async function syncFilesToAlbum(albumName: string, files: TripPhotoFile[]): Promise<{ added: number, failed: number, confirmedFileIds: number[] }> {
 	if (files.length === 0) {
-		return { added: 0, failed: 0 }
+		return { added: 0, failed: 0, confirmedFileIds: [] }
 	}
 	const existing = new Set(await albumFileIds(albumName))
+	const confirmedFileIds: number[] = []
 	let added = 0
 	let failed = 0
 	for (const file of files) {
 		if (existing.has(file.fileId)) {
+			if (!file.synced) {
+				confirmedFileIds.push(file.fileId)
+			}
+			continue
+		}
+		if (file.synced) {
 			continue
 		}
 		try {
@@ -136,9 +147,10 @@ export async function syncFilesToAlbum(albumName: string, files: TripPhotoFile[]
 				added++
 			}
 			existing.add(file.fileId)
+			confirmedFileIds.push(file.fileId)
 		} catch {
 			failed++
 		}
 	}
-	return { added, failed }
+	return { added, failed, confirmedFileIds }
 }

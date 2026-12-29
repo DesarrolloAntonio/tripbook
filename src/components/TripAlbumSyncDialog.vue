@@ -223,7 +223,7 @@ function submit(): void {
 			</div>
 
 			<p class="album-sync__hint">
-				{{ t('tripbook', 'When an album or folder is linked, Tripbook keeps both sides in sync automatically without duplicating or deleting photos.') }}
+				{{ t('tripbook', 'When an album or folder is linked, Tripbook keeps both sides in sync when you upload or add photos, or click “Sync now” — without duplicating or deleting photos.') }}
 			</p>
 
 			<fieldset class="album-sync__options">

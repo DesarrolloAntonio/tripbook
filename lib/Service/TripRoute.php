@@ -19,6 +19,7 @@ use OCA\Tripbook\ResponseDefinitions;
  * @psalm-import-type TripbookTripRoute from ResponseDefinitions
  * @psalm-import-type TripbookRouteSegment from ResponseDefinitions
  * @psalm-import-type TripbookRouteLeg from ResponseDefinitions
+ * @psalm-import-type ResolvedRouteRun from TripRouteStore
  * @psalm-import-type StoredRoute from TripRouteStore
  * @psalm-import-type StoredFullDistance from TripRouteStore
  */
@@ -71,6 +72,37 @@ final class TripRoute {
 	}
 
 	/**
+	 * Returns the already-stored complete route for `$stops` without calling OSRM, or null when no
+	 * complete matching route is cached. Returns an empty route when fewer than two points exist.
+	 *
+	 * @param list<StopPosition> $stops in the order they were visited
+	 * @param ?string $day optional YYYY-MM-DD or `undated`
+	 * @param bool $public true when routing home-sanitized points for a public share link
+	 * @return ?TripbookTripRoute
+	 */
+	public function cachedBetween(string $userId, string $tripId, array $stops, ?string $day = null, bool $public = false): ?array {
+		$deduped = self::deduplicate($stops);
+		$points = $deduped['points'];
+		if (count($points) < 2) {
+			return [
+				'distanceM' => 0,
+				'segments' => [],
+				'legs' => self::attachStopIds($stops, $deduped['firstPointIndices'], $deduped['lastPointIndices'], []),
+			];
+		}
+		$scope = TripRouteStore::scope($day, $public);
+		$stored = $this->store->find($userId, $tripId, $scope, self::pointsHash($points));
+		if ($stored === null || ($stored['partial'] ?? false)) {
+			return null;
+		}
+		return [
+			'distanceM' => $stored['distanceM'],
+			'segments' => $stored['segments'],
+			'legs' => self::attachStopIds($stops, $deduped['firstPointIndices'], $deduped['lastPointIndices'], $stored['legs']),
+		];
+	}
+
+	/**
 	 * Preloads stored full-trip routed distances for every trip of a user in one query.
 	 *
 	 * @return array<string, StoredFullDistance>
@@ -107,25 +139,71 @@ final class TripRoute {
 	private function routeForPoints(string $userId, string $tripId, string $scope, array $points): array {
 		$pointsHash = self::pointsHash($points);
 		$stored = $this->store->find($userId, $tripId, $scope, $pointsHash);
-		if ($stored !== null) {
+		if ($stored !== null && !($stored['partial'] ?? false)) {
 			return $stored;
 		}
+		$resolvedRuns = ($stored !== null && isset($stored['resolvedRuns'])) ? $stored['resolvedRuns'] : [];
 		$segments = [];
 		$legs = [];
 		$distance = 0;
 		$complete = true;
-		foreach (self::runs($points) as [$kind, $run]) {
+		$serviceFailed = false;
+		$resolvedAnyNew = false;
+
+		foreach (self::runs($points) as $index => [$kind, $run]) {
+			if (isset($resolvedRuns[$index])) {
+				$cached = $resolvedRuns[$index];
+				$segments[] = $cached['segment'];
+				$distance += $cached['distanceM'];
+				$legs = [...$legs, ...$cached['legs']];
+				continue;
+			}
+			if ($kind === self::STRAIGHT) {
+				$segment = self::straight($run);
+				$runDistance = self::length($run);
+				$runLegs = self::legsOfRun($run, null, self::STRAIGHT);
+				$resolvedRuns[$index] = ['segment' => $segment, 'distanceM' => $runDistance, 'legs' => $runLegs];
+				$segments[] = $segment;
+				$distance += $runDistance;
+				$legs = [...$legs, ...$runLegs];
+				continue;
+			}
+			if ($serviceFailed) {
+				$complete = false;
+				$segments[] = self::straight($run);
+				$distance += self::length($run);
+				$legs = [...$legs, ...self::legsOfRun($run, null, self::STRAIGHT)];
+				continue;
+			}
+
 			$resolved = $this->askRun($kind, $run);
-			$complete = $complete && $resolved['complete'];
 			$road = $resolved['road'];
 			$resolvedKind = $resolved['kind'];
-			$segments[] = $road === null ? self::straight($run) : ['kind' => $resolvedKind, 'coordinates' => $road['coordinates']];
-			$distance += $road === null ? self::length($run) : $road['distanceM'];
-			$legs = [...$legs, ...self::legsOfRun($run, $road, $resolvedKind)];
+			$segment = $road === null ? self::straight($run) : ['kind' => $resolvedKind, 'coordinates' => $road['coordinates']];
+			$runDistance = $road === null ? self::length($run) : $road['distanceM'];
+			$runLegs = self::legsOfRun($run, $road, $resolvedKind);
+			$segments[] = $segment;
+			$distance += $runDistance;
+			$legs = [...$legs, ...$runLegs];
+
+			if ($resolved['complete']) {
+				$resolvedRuns[$index] = ['segment' => $segment, 'distanceM' => $runDistance, 'legs' => $runLegs];
+				$resolvedAnyNew = true;
+			} else {
+				$complete = false;
+				$serviceFailed = true;
+			}
 		}
+
 		$route = ['distanceM' => $distance, 'segments' => $segments, 'legs' => $legs];
 		if ($complete) {
 			$this->store->save($userId, $tripId, $scope, $pointsHash, $route);
+		} elseif ($resolvedAnyNew) {
+			$this->store->save($userId, $tripId, $scope, $pointsHash, [
+				...$route,
+				'partial' => true,
+				'resolvedRuns' => $resolvedRuns,
+			]);
 		}
 		return $route;
 	}
@@ -136,8 +214,9 @@ final class TripRoute {
 	}
 
 	/**
-	 * Resolves one stretch via OSRM. A walking stretch falls back to driving when the foot
-	 * profile has no route or is temporarily unreachable (in the latter case without caching).
+	 * Resolves one stretch via OSRM. A walking stretch falls back to driving only when OSRM
+	 * explicitly reports NoRoute; when the routing service fails or times out, no fallback
+	 * request is made so the caller's circuit breaker can stop asking immediately.
 	 *
 	 * @param list<array{float, float}> $run
 	 * @return array{kind: string, road: ?array{distanceM: int, coordinates: list<array{float, float}>, legs: list<array{distanceM: int, durationS: int}>}, complete: bool}
@@ -152,9 +231,7 @@ final class TripRoute {
 				if ($walk !== null) {
 					return ['kind' => self::FOOT, 'road' => $walk, 'complete' => true];
 				}
-				// Foot service temporarily unreachable: fall back to driving for now, but do not cache.
-				$fallback = $this->askRun(self::ROAD, $run);
-				return ['kind' => $fallback['kind'], 'road' => $fallback['road'], 'complete' => false];
+				return ['kind' => self::STRAIGHT, 'road' => null, 'complete' => false];
 			} catch (NoRoute) {
 				return $this->askRun(self::ROAD, $run);
 			}

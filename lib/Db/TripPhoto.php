@@ -53,4 +53,8 @@ final class TripPhoto extends SyncEntity {
 	/** Left out of the trip by the user; the file is untouched. */
 	#[Column(name: 'hidden', type: ColumnType::Boolean)]
 	public bool $hidden = false;
+
+	/** Server-internal album key (`album:<name>` or `immich:<id>`) where this photo was confirmed present. */
+	#[Column(name: 'synced_album_key', type: ColumnType::String, length: 300, nullable: true)]
+	public ?string $syncedAlbumKey = null;
 }

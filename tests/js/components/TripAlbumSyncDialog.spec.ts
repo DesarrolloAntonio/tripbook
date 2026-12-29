@@ -42,7 +42,7 @@ describe('TripAlbumSyncDialog', () => {
 		await flushPromises()
 
 		expect(wrapper.text()).toContain('Nextcloud Photos album: Alps 2026')
-		expect(wrapper.text()).toContain('keeps both sides in sync automatically')
+		expect(wrapper.text()).toContain('keeps both sides in sync when you upload or add photos')
 
 		const syncBtn = wrapper.findAll('button').find((b) => b.text().includes('Sync now'))
 		await syncBtn!.trigger('click')

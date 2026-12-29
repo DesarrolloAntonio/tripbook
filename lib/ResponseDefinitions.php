@@ -258,6 +258,11 @@ namespace OCA\Tripbook;
  *     photoId: string,
  *     fileId: int,
  *     path: string,
+ *     synced: bool,
+ * }
+ *
+ * @psalm-type TripbookTripPhotosMarkedSynced = array{
+ *     marked: int,
  * }
  *
  * @psalm-type TripbookTripFolderSync = array{
@@ -275,6 +280,7 @@ namespace OCA\Tripbook;
  *     pushed: int,
  *     skipped: int,
  *     readOnly: bool,
+ *     hasMore: bool,
  *     trip: TripbookSyncTrip,
  * }
  *

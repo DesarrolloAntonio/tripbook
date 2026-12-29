@@ -281,20 +281,39 @@ export const useTripsStore = defineStore('trips', () => {
 		return result
 	}
 
-	/** Synchronizes the open trip bidirectionally with an Immich album. */
+	/** Synchronizes the open trip bidirectionally with an Immich album (looping batches while hasMore). */
 	async function syncCurrentImmich(options: { albumId?: string, createAlbumName?: string } = {}): Promise<TripImmichSync> {
 		const tripId = current.value?.id
 		if (tripId === undefined) {
 			throw new Error('No trip is open')
 		}
-		const result = await api.syncTripImmich(tripId, options)
-		items.value = items.value.map((item) => item.id === result.trip.id ? { ...item, ...result.trip } : item)
-		if (result.pulled > 0 || result.pushed > 0) {
-			await Promise.all([open(tripId), load()])
-		} else if (current.value?.id === result.trip.id) {
-			current.value = { ...current.value, ...result.trip }
+		const MAX_BATCHES = 200
+		let pulled = 0
+		let pushed = 0
+		let skipped = 0
+		let result = await api.syncTripImmich(tripId, options)
+		pulled += result.pulled
+		pushed += result.pushed
+		skipped += result.skipped
+		for (let batch = 1; batch < MAX_BATCHES && result.hasMore && !result.readOnly; batch++) {
+			result = await api.syncTripImmich(tripId)
+			pulled += result.pulled
+			pushed += result.pushed
+			skipped += result.skipped
 		}
-		return result
+		const combined: TripImmichSync = {
+			...result,
+			pulled,
+			pushed,
+			skipped,
+		}
+		items.value = items.value.map((item) => item.id === combined.trip.id ? { ...item, ...combined.trip } : item)
+		if (combined.pulled > 0 || combined.pushed > 0) {
+			await Promise.all([open(tripId), load()])
+		} else if (current.value?.id === combined.trip.id) {
+			current.value = { ...current.value, ...combined.trip }
+		}
+		return combined
 	}
 
 	/** Updates fields of the open trip (cover, notes, day notes). */

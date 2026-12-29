@@ -139,17 +139,28 @@ class ImmichClient {
 	 * `assets` from the album endpoint and serves them via `POST /search/metadata` with `albumIds`.
 	 * Both shapes are supported.
 	 *
-	 * @return array{name: string, assets: list<ImmichAssetFacts>}|null null when Immich is unavailable or the album was not found
+	 * @return array{name: string, assets: list<ImmichAssetFacts>}|null null ONLY when the album does not exist (404) or id is invalid
+	 * @throws UpstreamFailed when Immich is not configured, unreachable, or answered with a non-200/404 status
 	 */
 	public function getAlbum(string $apiKey, string $albumId): ?array {
+		if (!self::isValidId($albumId)) {
+			return null;
+		}
 		$base = $this->apiBase();
-		if ($base === null || !self::isValidId($albumId)) {
+		if ($base === null) {
+			throw new UpstreamFailed('Immich is not configured');
+		}
+		$response = $this->fetcher->getWithStatusFromConfiguredService($base . '/albums/' . rawurlencode($albumId), $this->headers($apiKey), false);
+		if ($response === null) {
+			throw new UpstreamFailed('Could not reach Immich');
+		}
+		if ($response['status'] === Http::STATUS_NOT_FOUND) {
 			return null;
 		}
-		$raw = $this->fetcher->getFromConfiguredService($base . '/albums/' . rawurlencode($albumId), $this->headers($apiKey), [Http::STATUS_OK], false);
-		if ($raw === null) {
-			return null;
+		if ($response['status'] !== Http::STATUS_OK || !is_array($response['data'])) {
+			throw new UpstreamFailed('Could not read Immich album (HTTP ' . $response['status'] . ')');
 		}
+		$raw = $response['data'];
 		/** @var mixed $rawAlbumName */
 		$rawAlbumName = $raw['albumName'] ?? null;
 		$name = is_string($rawAlbumName) && trim($rawAlbumName) !== '' ? trim($rawAlbumName) : $albumId;
@@ -165,7 +176,7 @@ class ImmichClient {
 			return ['name' => $name, 'assets' => $assets];
 		}
 		if (!is_string($raw['id'] ?? null) && !is_string($rawAlbumName)) {
-			return null;
+			throw new UpstreamFailed('Unexpected Immich album response');
 		}
 		$assets = $this->searchAssets($base, $apiKey, ['albumIds' => [$albumId]], TripPhotoImporter::MAX_FILES + 1);
 		if ($assets === null) {
@@ -214,7 +225,7 @@ class ImmichClient {
 				$this->headers($apiKey),
 			);
 			if ($response === null) {
-				return $page === 1 ? null : $assets;
+				return null;
 			}
 			/** @var mixed $assetsBlock */
 			$assetsBlock = $response['assets'] ?? null;
@@ -327,20 +338,23 @@ class ImmichClient {
 	}
 
 	/**
-	 * Adds existing Immich assets to an album (idempotent on Immich's side).
+	 * Adds existing Immich assets to an album (idempotent on Immich's side) and returns the asset
+	 * ids that Immich confirmed added or already present in the album.
 	 *
 	 * @param list<string> $assetIds
+	 * @return list<string> asset ids confirmed in the album (`success: true` or `error: 'duplicate'`)
 	 * @throws ImmichForbidden API key lacks `albumAsset.create` permission
 	 * @throws UpstreamFailed Immich unreachable or returned an unexpected status
 	 */
-	public function addAssetsToAlbum(string $apiKey, string $albumId, array $assetIds): void {
+	public function addAssetsToAlbum(string $apiKey, string $albumId, array $assetIds): array {
 		if ($assetIds === []) {
-			return;
+			return [];
 		}
 		$base = $this->apiBase();
 		if ($base === null || !self::isValidId($albumId)) {
 			throw new UpstreamFailed('Immich is not configured or album id is invalid');
 		}
+		$confirmed = [];
 		foreach (array_chunk(array_values(array_unique($assetIds)), 200) as $chunk) {
 			$response = $this->fetcher->sendToConfiguredService(
 				'PUT',
@@ -357,7 +371,28 @@ class ImmichClient {
 			if ($response['status'] !== Http::STATUS_OK && $response['status'] !== Http::STATUS_CREATED) {
 				throw new UpstreamFailed('Could not add assets to Immich album (HTTP ' . $response['status'] . ')');
 			}
+			if (is_array($response['data']) && array_is_list($response['data'])) {
+				/** @var mixed $entry */
+				foreach ($response['data'] as $entry) {
+					if (!is_array($entry)) {
+						continue;
+					}
+					/** @var mixed $id */
+					$id = $entry['id'] ?? null;
+					if (!is_string($id) || $id === '') {
+						continue;
+					}
+					if (($entry['success'] ?? false) === true || ($entry['error'] ?? null) === 'duplicate') {
+						$confirmed[] = $id;
+					}
+				}
+			} else {
+				foreach ($chunk as $id) {
+					$confirmed[] = $id;
+				}
+			}
 		}
+		return array_values(array_unique($confirmed));
 	}
 
 	/**

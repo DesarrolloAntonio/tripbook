@@ -16,7 +16,7 @@ use OCP\AppFramework\ORM\Attribute\Column;
  * internal userId and fieldVersions. Dates are ISO 8601 in UTC.
  */
 final class Serializer {
-	private const array HIDDEN = ['userId' => true, 'fieldVersions' => true];
+	private const array HIDDEN = ['userId' => true, 'fieldVersions' => true, 'syncedAlbumKey' => true];
 
 	/** @return array<string, mixed> */
 	public static function toArray(object $entity): array {

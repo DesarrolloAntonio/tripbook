@@ -8,6 +8,7 @@ import type { PublicTrip } from '../../../src/api/types.ts'
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import PublicTripView from '../../../src/views/PublicTripView.vue'
+import * as tripsApi from '../../../src/api/trips.ts'
 
 vi.mock('../../../src/utils/loadMapLibre.ts', () => ({ loadMapLibre: vi.fn() }))
 
@@ -97,5 +98,37 @@ describe('PublicTripView', () => {
 		expect(stopVisibleDuringPrint).toBe(true)
 		expect(wrapper.find('.public-trip__stop').exists()).toBe(false)
 		printSpy.mockRestore()
+	})
+
+	it('loads the full public route asynchronously when the page did not include a cached route', async () => {
+		const routeSpy = vi.spyOn(tripsApi, 'getPublicTripRoute').mockResolvedValue({
+			distanceM: 185_000,
+			segments: [{ kind: 'road', coordinates: [[13.055, 47.8095], [11.3928, 47.2692]] }],
+			legs: [{ fromStopId: 's1', toStopId: 's2', kind: 'road', distanceM: 185_000, durationS: 7200 }],
+		})
+
+		const wrapper = mount(PublicTripView, {
+			props: {
+				trip: aPublicTrip({
+					route: null,
+					figures: { days: 2, stops: 2, photos: 2, distanceM: null },
+					stops: [
+						{ id: 's1', name: 'Salzburg', placeName: null, note: null, date: '2026-08-12', latitude: 47.8095, longitude: 13.055, position: 0 },
+						{ id: 's2', name: 'Innsbruck', placeName: null, note: null, date: '2026-08-13', latitude: 47.2692, longitude: 11.3928, position: 0 },
+					],
+					photos: [
+						{ id: 'p1', takenAt: '2026-08-12T10:00:00', latitude: 47.8095, longitude: 13.055, stopId: 's1' },
+						{ id: 'p2', takenAt: '2026-08-13T10:00:00', latitude: 47.2692, longitude: 11.3928, stopId: 's2' },
+					],
+				}),
+				mapStyleUrl: '',
+			},
+			global: { stubs: { TripMap: true } },
+		})
+		await flushPromises()
+
+		expect(routeSpy).toHaveBeenCalledWith('deadbeef0123456789abcdef01234567')
+		expect(wrapper.text()).toContain('185 km')
+		routeSpy.mockRestore()
 	})
 })

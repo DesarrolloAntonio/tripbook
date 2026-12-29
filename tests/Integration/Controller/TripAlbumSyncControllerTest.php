@@ -47,14 +47,15 @@ final class TripAlbumSyncControllerTest extends OcsHttpTestCase {
 		$this->assertSame(201, $uploaded['status'], json_encode($uploaded['data']));
 		$uploadedFileId = (int)$uploaded['data']['fileId'];
 
-		// listPhotoFiles returns the relative path for WebDAV album sync.
+		// listPhotoFiles returns the relative path and synced flag for WebDAV album sync.
 		$files = $this->request('GET', '/trips/' . $tripId . '/photos/files');
 		$this->assertSame(200, $files['status']);
 		$this->assertCount(1, $files['data']);
 		$this->assertSame($uploadedFileId, $files['data'][0]['fileId']);
 		$this->assertSame('Tripbook/trips/' . $tripId . '/lunch.png', $files['data'][0]['path']);
+		$this->assertFalse($files['data'][0]['synced']);
 
-		// PUT/DELETE /trips/{id}/source updates and clears source cleanly.
+		// PUT/DELETE /trips/{id}/source updates and clears source cleanly; mark-synced tracks album confirmation.
 		$linkedAlbum = $this->request('PUT', '/trips/' . $tripId . '/source', [
 			'kind' => 'album',
 			'ref' => 'Dolomites 2026',
@@ -62,9 +63,22 @@ final class TripAlbumSyncControllerTest extends OcsHttpTestCase {
 		$this->assertSame(200, $linkedAlbum['status'], json_encode($linkedAlbum['data']));
 		$this->assertEquals(['kind' => 'album', 'ref' => 'Dolomites 2026'], $linkedAlbum['data']['source']);
 
+		$marked = $this->request('POST', '/trips/' . $tripId . '/photos/mark-synced', [
+			'album' => 'Dolomites 2026',
+			'fileIds' => [$uploadedFileId],
+		]);
+		$this->assertSame(200, $marked['status'], json_encode($marked['data']));
+		$this->assertSame(1, $marked['data']['marked']);
+
+		$filesAfterMark = $this->request('GET', '/trips/' . $tripId . '/photos/files');
+		$this->assertTrue($filesAfterMark['data'][0]['synced']);
+
+		// Clearing/switching source resets synced tracking so a new album starts fresh.
 		$cleared = $this->request('DELETE', '/trips/' . $tripId . '/source');
 		$this->assertSame(200, $cleared['status']);
 		$this->assertNull($cleared['data']['source']);
+		$filesAfterClear = $this->request('GET', '/trips/' . $tripId . '/photos/files');
+		$this->assertFalse($filesAfterClear['data'][0]['synced']);
 
 		// Create a Files folder with one pre-existing image, then sync the trip to that folder:
 		// 1) Moves Tripbook-uploaded `lunch.png` into `SyncedTrips/Dolomites` preserving its fileId.

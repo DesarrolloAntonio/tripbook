@@ -19,6 +19,7 @@ use OCA\Tripbook\Service\StopPositions;
 use OCA\Tripbook\Service\TripSummary;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\Attribute\AnonRateLimit;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\Attribute\OpenAPI;
@@ -65,6 +66,7 @@ final class PublicTripController extends Controller {
 	// NoCSRFRequired + PublicPage: read-only public share page accessible without login.
 	#[PublicPage]
 	#[NoCSRFRequired]
+	#[AnonRateLimit(limit: 60, period: 60)]
 	#[FrontpageRoute(verb: 'GET', url: '/s/{token}')]
 	public function show(string $token): TemplateResponse {
 		$trip = $this->reader->read($token);
@@ -88,6 +90,7 @@ final class PublicTripController extends Controller {
 
 	#[PublicPage]
 	#[NoCSRFRequired]
+	#[AnonRateLimit(limit: 600, period: 60)]
 	#[FrontpageRoute(verb: 'GET', url: '/s/{token}/photos/{photoId}/preview')]
 	public function photoPreview(string $token, string $photoId, int $x = 512, int $y = 512): FileDisplayResponse|DataResponse {
 		$width = max(1, min(self::MAX_PREVIEW_PX, $x));
@@ -105,6 +108,7 @@ final class PublicTripController extends Controller {
 
 	#[PublicPage]
 	#[NoCSRFRequired]
+	#[AnonRateLimit(limit: 60, period: 60)]
 	#[FrontpageRoute(verb: 'GET', url: '/s/{token}/route')]
 	public function route(string $token, ?string $day = null): DataResponse {
 		if ($day !== null && $day !== StopPositions::UNDATED && preg_match('/^\d{4}-\d{2}-\d{2}\z/', $day) !== 1) {
@@ -118,6 +122,7 @@ final class PublicTripController extends Controller {
 
 	#[PublicPage]
 	#[NoCSRFRequired]
+	#[AnonRateLimit(limit: 30, period: 60)]
 	#[FrontpageRoute(verb: 'GET', url: '/s/{token}/gpx')]
 	public function gpx(string $token): DataDownloadResponse|DataResponse {
 		$exported = $this->reader->gpx($token);

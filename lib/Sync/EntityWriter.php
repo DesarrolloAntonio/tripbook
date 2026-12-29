@@ -156,6 +156,11 @@ final class EntityWriter {
 			return ApplyResult::rejected(ApplyResult::REASON_INVALID_ID);
 		}
 
+		$guardContext = null;
+		if ($mutation->op === Mutation::UPSERT && $binding->guard instanceof ExternalPrefetchGuard) {
+			$guardContext = $binding->guard->prefetch($userId, $mutation->id, $mutation->fields);
+		}
+
 		// Nested calls (e.g. inside a caller's transaction) use a savepoint.
 		$mark = $this->afterCommit->mark();
 		$this->connection->beginTransaction();
@@ -163,7 +168,7 @@ final class EntityWriter {
 			$version = $this->clock->next($userId);
 			[$result, $wrote] = $mutation->op === Mutation::DELETE
 				? $this->delete($binding, $userId, $mutation, $version)
-				: $this->upsert($binding, $userId, $mutation, $version, $abortOnConflict);
+				: $this->upsert($binding, $userId, $mutation, $version, $abortOnConflict, $guardContext);
 		} catch (\Throwable $e) {
 			$this->connection->rollBack();
 			$this->afterCommit->discardSince($mark);
@@ -194,8 +199,11 @@ final class EntityWriter {
 		return $result;
 	}
 
-	/** @return array{ApplyResult, bool} result and whether something was written */
-	private function upsert(EntityBinding $binding, string $userId, Mutation $mutation, int $version, bool $abortOnConflict): array {
+	/**
+	 * @param ?array<string, mixed> $guardContext
+	 * @return array{ApplyResult, bool} result and whether something was written
+	 */
+	private function upsert(EntityBinding $binding, string $userId, Mutation $mutation, int $version, bool $abortOnConflict, ?array $guardContext): array {
 		$current = $binding->repository->findOwned($userId, $mutation->id);
 		if ($current === null) {
 			// A base version means the client saw a server row with this id. It is gone, so it
@@ -203,7 +211,7 @@ final class EntityWriter {
 			if ($mutation->baseVersion !== null) {
 				return [ApplyResult::rejected(ApplyResult::REASON_DELETED), false];
 			}
-			return $this->create($binding, $userId, $mutation, $version);
+			return $this->create($binding, $userId, $mutation, $version, $guardContext);
 		}
 		if ($current->deleted) {
 			return [ApplyResult::rejected(ApplyResult::REASON_DELETED, Serializer::toArray($current)), false];
@@ -214,7 +222,7 @@ final class EntityWriter {
 		} catch (ValidationFailed $e) {
 			return [ApplyResult::invalid($e->errors), false];
 		}
-		$rejection = $binding->guard?->check($userId, $current->id, $fields, $current);
+		$rejection = $this->runGuard($binding->guard, $userId, $current->id, $fields, $current, $guardContext);
 		if ($rejection !== null) {
 			return [$rejection, false];
 		}
@@ -227,7 +235,7 @@ final class EntityWriter {
 		$changed = [];
 		/** @psalm-suppress MixedAssignment */
 		foreach ($fields as $field => $value) {
-			if (!in_array($field, $conflicts, true) && $this->read($current, $field) !== $value) {
+			if (!in_array($field, $conflicts, true) && !self::valuesEqual($this->read($current, $field), $value)) {
 				$this->write($current, $field, $value);
 				$changed[] = $field;
 			}
@@ -268,8 +276,11 @@ final class EntityWriter {
 		return $valid;
 	}
 
-	/** @return array{ApplyResult, bool} */
-	private function create(EntityBinding $binding, string $userId, Mutation $mutation, int $version): array {
+	/**
+	 * @param ?array<string, mixed> $guardContext
+	 * @return array{ApplyResult, bool}
+	 */
+	private function create(EntityBinding $binding, string $userId, Mutation $mutation, int $version, ?array $guardContext): array {
 		if ($binding->repository->idExists($mutation->id)) {
 			return [ApplyResult::rejected(ApplyResult::REASON_NOT_FOUND), false];
 		}
@@ -278,7 +289,7 @@ final class EntityWriter {
 		} catch (ValidationFailed $e) {
 			return [ApplyResult::invalid($e->errors), false];
 		}
-		$rejection = $binding->guard?->check($userId, $mutation->id, $fields, null);
+		$rejection = $this->runGuard($binding->guard, $userId, $mutation->id, $fields, null, $guardContext);
 		if ($rejection !== null) {
 			return [$rejection, false];
 		}
@@ -340,7 +351,7 @@ final class EntityWriter {
 		/** @psalm-suppress MixedAssignment */
 		foreach ($fields as $field => $value) {
 			// Equal values never conflict: both sides already converged.
-			$isConflict = $this->read($current, $field) !== $value
+			$isConflict = !self::valuesEqual($this->read($current, $field), $value)
 				&& ($baseVersion === null || ($current->fieldVersions[$field] ?? 0) > $baseVersion);
 			if ($isConflict) {
 				$conflicting[$field] = true;
@@ -354,6 +365,57 @@ final class EntityWriter {
 			}
 		}
 		return array_values(array_filter(array_keys($fields), static fn (string $f): bool => isset($conflicting[$f])));
+	}
+
+	/**
+	 * @param array<string, mixed> $fields
+	 * @param ?array<string, mixed> $guardContext
+	 */
+	private function runGuard(?MutationGuard $guard, string $userId, string $id, array $fields, ?SyncEntity $current, ?array $guardContext): ?ApplyResult {
+		if ($guard === null) {
+			return null;
+		}
+		if ($guard instanceof ExternalPrefetchGuard && $guardContext !== null) {
+			return $guard->checkWithContext($userId, $id, $fields, $current, $guardContext);
+		}
+		return $guard->check($userId, $id, $fields, $current);
+	}
+
+	/**
+	 * Compares normalized field values ignoring object key order (MySQL 8 reorders JSON object
+	 * keys, and clients may send maps such as dayNotes in any order) while preserving list order.
+	 */
+	private static function valuesEqual(mixed $a, mixed $b): bool {
+		if (!is_array($a) || !is_array($b)) {
+			return $a === $b;
+		}
+		if (count($a) !== count($b)) {
+			return false;
+		}
+		if ($a === []) {
+			return true;
+		}
+		$aIsList = array_is_list($a);
+		$bIsList = array_is_list($b);
+		if ($aIsList !== $bIsList) {
+			return false;
+		}
+		if ($aIsList) {
+			/** @psalm-suppress MixedAssignment */
+			foreach ($a as $index => $item) {
+				if (!self::valuesEqual($item, $b[$index])) {
+					return false;
+				}
+			}
+			return true;
+		}
+		/** @psalm-suppress MixedAssignment */
+		foreach ($a as $key => $item) {
+			if (!array_key_exists($key, $b) || !self::valuesEqual($item, $b[$key])) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private function read(object $entity, string $field): mixed {

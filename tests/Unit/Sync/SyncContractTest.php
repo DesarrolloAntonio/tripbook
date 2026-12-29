@@ -8,11 +8,13 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Tests\Unit\Sync;
 
 use OCA\Tripbook\Controller\ImmichController;
+use OCA\Tripbook\Controller\PublicTripController;
 use OCA\Tripbook\Controller\SyncController;
 use OCA\Tripbook\Controller\TripController;
 use OCA\Tripbook\Sync\ApplyResult;
 use OCA\Tripbook\Sync\EntityType;
 use OCA\Tripbook\Sync\PushService;
+use OCP\AppFramework\Http\Attribute\AnonRateLimit;
 use OCP\AppFramework\Http\Attribute\UserRateLimit;
 use PHPUnit\Framework\TestCase;
 
@@ -105,6 +107,11 @@ final class SyncContractTest extends TestCase {
 		foreach (['saveCredentials', 'albums'] as $method) {
 			$attrs = $immich->getMethod($method)->getAttributes(UserRateLimit::class);
 			$this->assertNotEmpty($attrs, 'ImmichController::' . $method . ' must declare #[UserRateLimit]');
+		}
+		$publicTrip = new \ReflectionClass(PublicTripController::class);
+		foreach (['show', 'photoPreview', 'route', 'gpx'] as $method) {
+			$attrs = $publicTrip->getMethod($method)->getAttributes(AnonRateLimit::class);
+			$this->assertNotEmpty($attrs, 'PublicTripController::' . $method . ' must declare #[AnonRateLimit]');
 		}
 	}
 

@@ -122,8 +122,10 @@ final class TripImmichSyncTest extends TestCase {
 			->willReturn(['id' => 'asset-ramen-1', 'duplicate' => false]);
 		$immich->expects($this->once())
 			->method('addAssetsToAlbum')
-			->with('test-immich-key', 'alb-kyoto-1', ['asset-ramen-1']);
-		$immich->method('getAlbum')
+			->with('test-immich-key', 'alb-kyoto-1', ['asset-ramen-1'])
+			->willReturn(['asset-ramen-1']);
+		$immich->expects($this->once())
+			->method('getAlbum')
 			->with('test-immich-key', 'alb-kyoto-1')
 			->willReturn([
 				'name' => 'Kyoto Album',
@@ -138,6 +140,7 @@ final class TripImmichSyncTest extends TestCase {
 		$this->assertSame('alb-kyoto-1', $created['albumId']);
 		$this->assertSame(1, $created['pushed']);
 		$this->assertFalse($created['readOnly']);
+		$this->assertFalse($created['hasMore']);
 		$this->assertEquals(['kind' => 'immich', 'ref' => 'alb-kyoto-1'], $created['trip']['source']);
 
 		// The local TripPhoto row now also carries externalSource/externalId.
@@ -147,11 +150,88 @@ final class TripImmichSyncTest extends TestCase {
 		$this->assertSame(TripPhoto::EXTERNAL_IMMICH, $photosAfterCreate[0]->externalSource);
 		$this->assertSame('asset-ramen-1', $photosAfterCreate[0]->externalId);
 
-		// A subsequent sync pulls ONLY the new temple photo and does NOT duplicate ramen.png!
+		// A subsequent sync pulls ONLY the new temple photo (reading the album once) and does NOT duplicate ramen.png!
 		$second = $service->sync($this->userId, $tripId);
 		$this->assertSame(1, $second['pulled']);
 		$this->assertSame(0, $second['pushed']);
+		$this->assertFalse($second['hasMore']);
 		$this->assertCount(2, Server::get(TripPhotoRepository::class)->findLiveByTrip($this->userId, $tripId));
+	}
+
+	public function testPhotoRemovedFromAlbumStaysVisibleInTripAndIsNotReAddedWhileNewPhotoIsPushed(): void {
+		$tripId = $this->createTrip('Osaka');
+		$this->addLocalPhoto($tripId, 'takoyaki.png');
+
+		$albumAssets = [];
+		$addedBatches = [];
+		$uploadCount = 0;
+
+		$immich = $this->createMock(ImmichClient::class);
+		$immich->method('isConfigured')->willReturn(true);
+		$immich->method('createAlbum')->willReturn(['id' => 'alb-osaka', 'name' => 'Osaka']);
+		$immich->method('getAlbum')->willReturnCallback(static function () use (&$albumAssets): array {
+			return ['name' => 'Osaka', 'assets' => $albumAssets];
+		});
+		$immich->method('uploadAsset')->willReturnCallback(static function () use (&$uploadCount): array {
+			$uploadCount++;
+			return ['id' => 'asset-' . $uploadCount, 'duplicate' => false];
+		});
+		$immich->method('addAssetsToAlbum')->willReturnCallback(static function (string $key, string $albumId, array $ids) use (&$addedBatches): array {
+			$addedBatches[] = $ids;
+			return $ids;
+		});
+
+		$service = $this->syncServiceWith($immich);
+
+		// 1. Initial sync creates album and pushes asset-1.
+		$first = $service->sync($this->userId, $tripId, null, 'Osaka');
+		$this->assertSame(1, $first['pushed']);
+		$this->assertSame([['asset-1']], $addedBatches);
+
+		// 2. User removes asset-1 from the Immich album ($albumAssets is now empty), then syncs again.
+		$albumAssets = [];
+		$second = $service->sync($this->userId, $tripId);
+		$this->assertSame(0, $second['pushed']);
+		$this->assertCount(1, $addedBatches, 'addAssetsToAlbum must NOT be called for a photo removed from the album');
+		$photos = Server::get(TripPhotoRepository::class)->findLiveByTrip($this->userId, $tripId);
+		$this->assertCount(1, $photos);
+		$this->assertFalse($photos[0]->hidden, 'photo removed from album stays visible in the trip');
+
+		// 3. A brand-new photo added to the trip IS pushed, still without re-adding asset-1.
+		$this->addLocalPhoto($tripId, 'castle.png');
+		$third = $service->sync($this->userId, $tripId);
+		$this->assertSame(1, $third['pushed']);
+		$this->assertSame([['asset-1'], ['asset-2']], $addedBatches);
+	}
+
+	public function testBatchingCapsUploadsPerRequestAndReturnsHasMoreWhilePersistingIncrementally(): void {
+		$tripId = $this->createTrip('Big Trip');
+		$total = TripImmichSync::MAX_UPLOADS_PER_REQUEST + 2;
+		for ($i = 1; $i <= $total; $i++) {
+			$this->addLocalPhoto($tripId, 'photo-' . $i . '.png');
+		}
+
+		$uploadCounter = 0;
+		$immich = $this->createMock(ImmichClient::class);
+		$immich->method('isConfigured')->willReturn(true);
+		$immich->method('createAlbum')->willReturn(['id' => 'alb-big', 'name' => 'Big Trip']);
+		$immich->method('getAlbum')->willReturn(['name' => 'Big Trip', 'assets' => []]);
+		$immich->method('uploadAsset')->willReturnCallback(static function () use (&$uploadCounter): array {
+			$uploadCounter++;
+			return ['id' => 'asset-big-' . $uploadCounter, 'duplicate' => false];
+		});
+		$immich->method('addAssetsToAlbum')->willReturnCallback(static fn (string $k, string $a, array $ids): array => $ids);
+
+		$service = $this->syncServiceWith($immich);
+
+		$batch1 = $service->sync($this->userId, $tripId, null, 'Big Trip');
+		$this->assertSame(TripImmichSync::MAX_UPLOADS_PER_REQUEST, $batch1['pushed']);
+		$this->assertTrue($batch1['hasMore']);
+
+		$batch2 = $service->sync($this->userId, $tripId);
+		$this->assertSame(2, $batch2['pushed']);
+		$this->assertFalse($batch2['hasMore']);
+		$this->assertSame($total, $uploadCounter);
 	}
 
 	public function testReadOnlyKeyStillPullsFromExistingAlbumAndReportsReadOnly(): void {
