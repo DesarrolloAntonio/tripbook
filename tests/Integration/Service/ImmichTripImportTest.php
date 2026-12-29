@@ -15,6 +15,7 @@ use OCA\Tripbook\Exception\ValidationFailed;
 use OCA\Tripbook\Http\ImmichClient;
 use OCA\Tripbook\Service\ImmichCredentials;
 use OCA\Tripbook\Service\PhotoFacts;
+use OCA\Tripbook\Service\PhotoFiles;
 use OCA\Tripbook\Service\StopNameQueue;
 use OCA\Tripbook\Service\TripPhotoImporter;
 use OCA\Tripbook\Service\TripStops;
@@ -71,6 +72,7 @@ final class ImmichTripImportTest extends TestCase {
 			$this->createMock(StopNameQueue::class),
 			$immich,
 			$this->credentials,
+			Server::get(PhotoFiles::class),
 		);
 	}
 

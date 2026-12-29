@@ -10,16 +10,19 @@ import type { TripStop } from '../models/tripStops.ts'
 import { computed, ref } from 'vue'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import MoveDownIcon from 'vue-material-design-icons/ArrowDown.vue'
 import MoveUpIcon from 'vue-material-design-icons/ArrowUp.vue'
 import MergeIcon from 'vue-material-design-icons/CallMerge.vue'
+import AddPhotosIcon from 'vue-material-design-icons/ImagePlusOutline.vue'
 import UnlinkIcon from 'vue-material-design-icons/MapMarkerOffOutline.vue'
 import LocationIcon from 'vue-material-design-icons/MapMarkerOutline.vue'
 import SaveAsPlaceIcon from 'vue-material-design-icons/MapMarkerPlusOutline.vue'
 import SuggestIcon from 'vue-material-design-icons/MapMarkerQuestionOutline.vue'
 import NoteIcon from 'vue-material-design-icons/PencilOutline.vue'
 import DeleteIcon from 'vue-material-design-icons/TrashCanOutline.vue'
+import UploadIcon from 'vue-material-design-icons/UploadOutline.vue'
 import InlineEditableText from './InlineEditableText.vue'
 import MarkdownNote from './MarkdownNote.vue'
 import StopPlace from './StopPlace.vue'
@@ -39,6 +42,8 @@ const props = defineProps<{
 	/** Whether the stop can move earlier or later within its day. */
 	canMoveUp?: boolean
 	canMoveDown?: boolean
+	/** Hides interactive upload buttons while printing. */
+	printing?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -47,6 +52,10 @@ const emit = defineEmits<{
 	focusStop: []
 	/** A photo has no preview. */
 	missing: []
+	/** Uploads photos directly from the user's device into this stop. */
+	uploadPhotos: []
+	/** Picks existing photos from Nextcloud Files into this stop. */
+	addFiles: []
 	/** Null gives the name back to the server to find. */
 	rename: [name: string | null]
 	/** Saves the Markdown note of the stop; null clears it. */
@@ -136,6 +145,18 @@ function rename(text: string): void {
 					@reject="decide('reject')" />
 			</div>
 			<NcActions forceMenu :aria-label="t('tripbook', 'Stop actions')">
+				<NcActionButton closeAfterClick @click="emit('uploadPhotos')">
+					<template #icon>
+						<UploadIcon :size="ICON_SIZE" />
+					</template>
+					{{ t('tripbook', 'Upload photos') }}
+				</NcActionButton>
+				<NcActionButton closeAfterClick @click="emit('addFiles')">
+					<template #icon>
+						<AddPhotosIcon :size="ICON_SIZE" />
+					</template>
+					{{ t('tripbook', 'Add photos from Files') }}
+				</NcActionButton>
 				<NcActionButton closeAfterClick @click="noteEditor?.edit()">
 					<template #icon>
 						<NoteIcon :size="ICON_SIZE" />
@@ -199,6 +220,20 @@ function rename(text: string): void {
 			:photos="props.stop.photos"
 			@open="emit('open', $event)"
 			@missing="emit('missing')" />
+		<div v-else-if="!props.printing" class="trip-stop__photo-actions">
+			<NcButton size="small" variant="tertiary" @click="emit('uploadPhotos')">
+				<template #icon>
+					<UploadIcon :size="18" />
+				</template>
+				{{ t('tripbook', 'Upload photos') }}
+			</NcButton>
+			<NcButton size="small" variant="tertiary" @click="emit('addFiles')">
+				<template #icon>
+					<AddPhotosIcon :size="18" />
+				</template>
+				{{ t('tripbook', 'From Files') }}
+			</NcButton>
+		</div>
 		<div class="trip-stop__note">
 			<MarkdownNote
 				ref="noteEditor"
@@ -286,8 +321,15 @@ function rename(text: string): void {
 	}
 
 	&__photos,
+	&__photo-actions,
 	&__note {
 		padding-inline-start: calc(timeline.$marker + timeline.$gap);
+	}
+
+	&__photo-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--default-grid-baseline);
 	}
 
 	&__note:not(:empty) {

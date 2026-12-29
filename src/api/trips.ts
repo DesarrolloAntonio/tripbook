@@ -50,6 +50,15 @@ export function importPhotos(id: string, source: TripPhotoSource): Promise<TripP
 	return ocsData('POST', path`/trips/${id}/photos`, { body: source })
 }
 
+/** Uploads a raw image file directly into the trip (optionally assigned to `stopId`). */
+export function uploadTripPhoto(id: string, file: File, stopId?: string | null): Promise<TripPhoto> {
+	return ocsData('PUT', path`/trips/${id}/photos/upload`, {
+		params: { name: file.name || 'photo.jpg', stopId: stopId ?? undefined },
+		body: file,
+		contentType: file.type || 'application/octet-stream',
+	})
+}
+
 /** Re-reads EXIF capture dates and coordinates from Files for the trip's photos. */
 export function refreshTripPhotos(id: string): Promise<TripPhotoRefresh> {
 	return ocsData('POST', path`/trips/${id}/photos/refresh`)

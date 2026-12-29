@@ -28,7 +28,7 @@ import TicketIcon from 'vue-material-design-icons/TicketConfirmationOutline.vue'
 import TrainIcon from 'vue-material-design-icons/Train.vue'
 import DeleteIcon from 'vue-material-design-icons/TrashCanOutline.vue'
 import BookingDialog from './BookingDialog.vue'
-import { createBooking, deleteBooking, listBookings, updateBooking } from '../api/bookings.ts'
+import { createBooking, deleteBooking, listBookings, updateBooking, uploadBookingAttachment } from '../api/bookings.ts'
 import { t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { reportError } from '../reportError.ts'
@@ -134,18 +134,27 @@ function openEdit(booking: TripBooking): void {
 	dialogOpen.value = true
 }
 
-async function saveBooking(fields: TripBookingFields): Promise<void> {
+async function saveBooking(fields: TripBookingFields, pendingFiles: File[] = []): Promise<void> {
 	if (saving.value) {
 		return
 	}
 	saving.value = true
 	try {
+		let saved: TripBooking
 		if (editing.value !== null) {
-			const updated = await updateBooking(props.tripId, editing.value.id, fields)
-			bookings.value = bookings.value.map((b) => b.id === updated.id ? updated : b)
+			saved = await updateBooking(props.tripId, editing.value.id, fields)
+			bookings.value = bookings.value.map((b) => b.id === saved.id ? saved : b)
 		} else {
-			const created = await createBooking(props.tripId, fields)
-			bookings.value = [...bookings.value, created]
+			saved = await createBooking(props.tripId, fields)
+			bookings.value = [...bookings.value, saved]
+		}
+		for (const file of pendingFiles) {
+			try {
+				saved = await uploadBookingAttachment(props.tripId, saved.id, file)
+				bookings.value = bookings.value.map((b) => b.id === saved.id ? saved : b)
+			} catch (error) {
+				reportError(t('tripbook', 'Could not upload “{name}”', { name: file.name }), error)
+			}
 		}
 		expanded.value = true
 		dialogOpen.value = false

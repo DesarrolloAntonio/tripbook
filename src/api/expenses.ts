@@ -22,3 +22,11 @@ export function updateExpense(tripId: string, expenseId: string, fields: TripExp
 export function deleteExpense(tripId: string, expenseId: string): Promise<{ id: string, version: number }> {
 	return ocsData('DELETE', path`/trips/${tripId}/expenses/${expenseId}`)
 }
+
+export function uploadExpenseAttachment(tripId: string, expenseId: string, file: File): Promise<TripExpense> {
+	return ocsData('PUT', path`/trips/${tripId}/expenses/${expenseId}/attachments`, {
+		params: { name: file.name || 'receipt' },
+		body: file,
+		contentType: file.type || 'application/octet-stream',
+	})
+}

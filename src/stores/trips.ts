@@ -217,6 +217,28 @@ export const useTripsStore = defineStore('trips', () => {
 		return result
 	}
 
+	/** Uploads image files directly into the open trip (optionally to a stop) and reloads it. */
+	async function uploadPhotosIntoCurrent(files: File[], stopId?: string | null): Promise<{ uploaded: number, failed: number }> {
+		const tripId = current.value?.id
+		if (tripId === undefined) {
+			throw new Error('No trip is open')
+		}
+		let uploaded = 0
+		let failed = 0
+		for (const file of files) {
+			try {
+				await api.uploadTripPhoto(tripId, file, stopId)
+				uploaded++
+			} catch {
+				failed++
+			}
+		}
+		if (uploaded > 0) {
+			await Promise.all([open(tripId), load()])
+		}
+		return { uploaded, failed }
+	}
+
 	/** Updates fields of the open trip (cover, notes, day notes). */
 	async function updateCurrent(fields: Partial<TripFields>): Promise<void> {
 		if (current.value === null) {
@@ -395,6 +417,7 @@ export const useTripsStore = defineStore('trips', () => {
 		movePhoto,
 		setPhotoHidden,
 		importIntoCurrent,
+		uploadPhotosIntoCurrent,
 		refreshPhotos,
 		importGpx,
 		setCover,

@@ -11,8 +11,10 @@ import { albumFileIds } from '../api/albums.ts'
 import { n, t } from '../l10n.ts'
 import { reportError } from '../reportError.ts'
 import { useTripsStore } from '../stores/trips.ts'
+import { pickFiles } from '../utils/pickFiles.ts'
 
 const MAX_GPX_BYTES = 2 * 1024 * 1024
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 
 /** Trip-level actions (cover, hiding/restoring photos, importing new photos) with user feedback. */
 export function useTripActions() {
@@ -107,6 +109,59 @@ export function useTripActions() {
 			return false
 		} finally {
 			importing.value = false
+		}
+	}
+
+	async function uploadPhotos(files: File[], stopId?: string | null): Promise<void> {
+		if (files.length === 0 || importing.value) {
+			return
+		}
+		const valid: File[] = []
+		let tooLarge = 0
+		for (const file of files) {
+			if (file.size > MAX_UPLOAD_BYTES) {
+				tooLarge++
+			} else {
+				valid.push(file)
+			}
+		}
+		if (tooLarge > 0) {
+			showError(n('tripbook', '%n photo skipped (larger than 25 MB)', '%n photos skipped (larger than 25 MB)', tooLarge))
+		}
+		if (valid.length === 0) {
+			return
+		}
+		importing.value = true
+		try {
+			const result = await trips.uploadPhotosIntoCurrent(valid, stopId)
+			if (result.uploaded > 0) {
+				showSuccess(n('tripbook', 'Added %n photo', 'Added %n photos', result.uploaded))
+			}
+			if (result.failed > 0) {
+				showError(n('tripbook', 'Could not upload %n photo', 'Could not upload %n photos', result.failed))
+			}
+		} catch (error) {
+			reportError(t('tripbook', 'Could not upload photos'), error)
+		} finally {
+			importing.value = false
+		}
+	}
+
+	async function addFilesFromPicker(stopId?: string | null): Promise<void> {
+		if (importing.value) {
+			return
+		}
+		try {
+			const picked = await pickFiles(t('tripbook', 'Choose photos from Files'))
+			if (picked.length === 0) {
+				return
+			}
+			const source: TripPhotoSource = stopId
+				? { fileIds: picked.map((file) => file.id), stopId }
+				: { fileIds: picked.map((file) => file.id) }
+			await importPhotos(source)
+		} catch (error) {
+			reportError(t('tripbook', 'Could not pick files'), error)
 		}
 	}
 
@@ -222,6 +277,8 @@ export function useTripActions() {
 		restorePhoto,
 		addNewPhotos,
 		importPhotos,
+		uploadPhotos,
+		addFilesFromPicker,
 		refreshPhotoMetadata,
 		importGpxFile,
 		saveDates,

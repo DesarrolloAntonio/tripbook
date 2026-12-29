@@ -12,11 +12,14 @@ use OCA\Tripbook\Db\Trip;
 use OCA\Tripbook\Db\TripPhoto;
 use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
+use OCA\Tripbook\Exception\FileLocked;
 use OCA\Tripbook\Exception\NotFound;
+use OCA\Tripbook\Exception\QuotaExceeded;
 use OCA\Tripbook\Exception\UpstreamFailed;
 use OCA\Tripbook\Exception\ValidationFailed;
 use OCA\Tripbook\Http\ImmichClient;
 use OCA\Tripbook\Sync\RowStamper;
+use OCA\Tripbook\Sync\Serializer;
 use OCA\Tripbook\Sync\TripFollowsPhotos;
 use OCA\Tripbook\Sync\Uuid;
 use OCA\Tripbook\Sync\VersionClock;
@@ -60,6 +63,7 @@ final class TripPhotoImporter {
 		private readonly StopNameQueue $stopNameQueue,
 		private readonly ImmichClient $immich,
 		private readonly ImmichCredentials $immichCredentials,
+		private readonly PhotoFiles $photoFiles,
 	) {
 	}
 
@@ -67,14 +71,18 @@ final class TripPhotoImporter {
 	 * @param list<int> $fileIds
 	 * @param ?string $album the Photos album the files come from, remembered as the trip's source
 	 * @param bool $onlyNew when true, hidden photos already in the trip stay hidden instead of being restored
+	 * @param ?string $stopId optional live stop of this trip to assign imported photos to directly
 	 * @throws NotFound the trip is not a live trip of the user
-	 * @throws ValidationFailed more than MAX_FILES files
+	 * @throws ValidationFailed more than MAX_FILES files, or stopId is not a live stop of this trip
 	 */
-	public function importFiles(string $userId, string $tripId, array $fileIds, ?string $album = null, bool $onlyNew = false): ImportResult {
+	public function importFiles(string $userId, string $tripId, array $fileIds, ?string $album = null, bool $onlyNew = false, ?string $stopId = null): ImportResult {
 		if (count($fileIds) > self::MAX_FILES) {
 			throw new ValidationFailed(['fileIds' => 'at most ' . self::MAX_FILES . ' files per import']);
 		}
 		$this->liveTrip($userId, $tripId);
+		if ($stopId !== null && $this->stopIn($userId, $tripId, $stopId) === null) {
+			throw new ValidationFailed(['stopId' => 'must be a live stop of this trip']);
+		}
 		$userFolder = $this->rootFolder->getUserFolder($userId);
 		$images = [];
 		foreach (array_unique($fileIds) as $fileId) {
@@ -85,7 +93,46 @@ final class TripPhotoImporter {
 		}
 		$skipped = count(array_unique($fileIds)) - count($images);
 		$source = $album === null ? null : ['kind' => self::SOURCE_ALBUM, 'ref' => $album];
-		return $this->store($userId, $tripId, $images, $skipped, $source, $onlyNew);
+		return $this->store($userId, $tripId, $images, $skipped, $source, $onlyNew, $stopId);
+	}
+
+	/**
+	 * Stores a raw image file under `<photo_folder>/trips/<tripId>/` idempotently and adds it to
+	 * the trip (optionally assigned straight to `$stopId`).
+	 *
+	 * @param resource $stream rewound image bytes (already verified via PhotoFiles::typeOf)
+	 * @return array<string, mixed> serialized TripPhoto row
+	 * @throws NotFound unknown/deleted trip
+	 * @throws ValidationFailed invalid stopId or file could not be imported
+	 * @throws QuotaExceeded|FileLocked|\OCP\Files\NotPermittedException|\OCP\Files\GenericFileException
+	 */
+	public function uploadPhoto(string $userId, string $tripId, string $fileName, string $mime, $stream, string $sha256, ?string $stopId = null): array {
+		$this->liveTrip($userId, $tripId);
+		if ($stopId !== null && $this->stopIn($userId, $tripId, $stopId) === null) {
+			throw new ValidationFailed(['stopId' => 'must be a live stop of this trip']);
+		}
+		$safeName = self::ensureImageExtension($fileName, $mime);
+		$file = $this->photoFiles->storeTripPhoto($userId, $tripId, $safeName, $stream, $sha256);
+		$this->importFiles($userId, $tripId, [$file->getId()], null, false, $stopId);
+		$known = $this->photos->findLiveByTripAndFiles($userId, $tripId, [$file->getId()]);
+		$photo = $known[$file->getId()] ?? null;
+		if ($photo === null) {
+			throw new ValidationFailed(['body' => 'could not register uploaded image']);
+		}
+		return Serializer::toArray($photo);
+	}
+
+	private static function ensureImageExtension(string $rawName, string $mime): string {
+		$clean = PhotoFiles::sanitizeAttachmentName($rawName);
+		$ext = PhotoFiles::EXTENSIONS[$mime] ?? 'jpg';
+		$dot = strrpos($clean, '.');
+		if ($dot !== false && $dot > 0) {
+			$existingExt = strtolower(substr($clean, $dot + 1));
+			if (in_array($existingExt, ['jpg', 'jpeg', 'png', 'webp', 'heic'], true)) {
+				return $clean;
+			}
+		}
+		return $clean . '.' . $ext;
 	}
 
 	/**
@@ -199,7 +246,7 @@ final class TripPhotoImporter {
 	 * @param array<int, File> $images file id => file
 	 * @param array{kind: string, ref: string}|null $source
 	 */
-	private function store(string $userId, string $tripId, array $images, int $skipped, ?array $source, bool $onlyNew): ImportResult {
+	private function store(string $userId, string $tripId, array $images, int $skipped, ?array $source, bool $onlyNew, ?string $stopId = null): ImportResult {
 		$known = $this->photos->findLiveByTripAndFiles($userId, $tripId, array_keys($images));
 		$facts = [];
 		foreach (array_diff_key($images, $known) as $fileId => $file) {
@@ -211,19 +258,32 @@ final class TripPhotoImporter {
 			// First, so that its row lock orders this write after any concurrent one of the user.
 			$version = $this->clock->next($userId);
 			$trip = $this->liveTrip($userId, $tripId);
+			if ($stopId !== null && $this->stopIn($userId, $tripId, $stopId) === null) {
+				throw new ValidationFailed(['stopId' => 'must be a live stop of this trip']);
+			}
 			$known = $this->photos->findLiveByTripAndFiles($userId, $tripId, array_keys($images));
 			$added = 0;
 			$restored = 0;
 			foreach (array_keys($images) as $fileId) {
 				$photo = $known[$fileId] ?? null;
 				if ($photo === null && isset($facts[$fileId])) {
-					$this->insert(self::row(Uuid::v7(), $userId, $tripId, $fileId, $facts[$fileId], false), $version);
+					$this->insert(self::row(Uuid::v7(), $userId, $tripId, $fileId, $facts[$fileId], false, $stopId), $version);
 					$added++;
-				} elseif (!$onlyNew && $photo !== null && $photo->hidden) {
-					$photo->hidden = false;
-					$this->stamper->stamp($photo, $version, ['hidden']);
-					$this->photos->update($photo);
-					$restored++;
+				} elseif ($photo !== null) {
+					$changedFields = [];
+					if (!$onlyNew && $photo->hidden) {
+						$photo->hidden = false;
+						$changedFields[] = 'hidden';
+					}
+					if ($stopId !== null && $photo->stopId !== $stopId) {
+						$photo->stopId = $stopId;
+						$changedFields[] = 'stopId';
+					}
+					if ($changedFields !== []) {
+						$this->stamper->stamp($photo, $version, $changedFields);
+						$this->photos->update($photo);
+						$restored++;
+					}
 				}
 			}
 			if ($added + $restored === 0) {
@@ -231,14 +291,17 @@ final class TripPhotoImporter {
 				$this->connection->rollBack();
 				return new ImportResult(0, 0, $skipped);
 			}
-			$stops = $this->tripStops->groupWithin($userId, $tripId, $version);
+			$newStops = [];
+			if ($stopId === null) {
+				$newStops = $this->tripStops->groupWithin($userId, $tripId, $version)->newStops;
+			}
 			$this->tripFollowsPhotos->stamp($trip, $version, source: $source);
 		} catch (\Throwable $e) {
 			$this->connection->rollBack();
 			throw $e;
 		}
 		$this->connection->commit();
-		if ($stops->newStops !== []) {
+		if ($newStops !== []) {
 			$this->stopNameQueue->enqueue($userId, $tripId);
 		}
 		return new ImportResult($added, $restored, $skipped);

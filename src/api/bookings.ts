@@ -22,3 +22,11 @@ export function updateBooking(tripId: string, bookingId: string, fields: TripBoo
 export function deleteBooking(tripId: string, bookingId: string): Promise<{ id: string, version: number }> {
 	return ocsData('DELETE', path`/trips/${tripId}/bookings/${bookingId}`)
 }
+
+export function uploadBookingAttachment(tripId: string, bookingId: string, file: File): Promise<TripBooking> {
+	return ocsData('PUT', path`/trips/${tripId}/bookings/${bookingId}/attachments`, {
+		params: { name: file.name || 'attachment' },
+		body: file,
+		contentType: file.type || 'application/octet-stream',
+	})
+}

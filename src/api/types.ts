@@ -524,7 +524,7 @@ export interface StopNaming {
 
 /** Files or Immich assets to add to a trip. */
 export type TripPhotoSource = (
-	| { fileIds: number[], album?: string }
+	| { fileIds: number[], album?: string, stopId?: string }
 	| { folderId: number }
 	| { immichAlbumId: string }
 	| { immichFrom: string, immichTo: string }

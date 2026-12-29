@@ -6,6 +6,7 @@
 <script setup lang="ts">
 import type { BookingAttachment, BookingKind, TripBooking, TripBookingFields } from '../api/types.ts'
 
+import { showError } from '@nextcloud/dialogs'
 import { computed, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
@@ -14,8 +15,9 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
 import FileIcon from 'vue-material-design-icons/FileDocumentOutline.vue'
 import AttachIcon from 'vue-material-design-icons/Paperclip.vue'
+import UploadIcon from 'vue-material-design-icons/UploadOutline.vue'
 import { useEscapeToClose } from '../composables/useEscapeToClose.ts'
-import { t } from '../l10n.ts'
+import { n, t } from '../l10n.ts'
 import { reportError } from '../reportError.ts'
 import { pickFiles } from '../utils/pickFiles.ts'
 
@@ -28,7 +30,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-	save: [fields: TripBookingFields]
+	save: [fields: TripBookingFields, pendingFiles: File[]]
 }>()
 
 useEscapeToClose(open)
@@ -38,6 +40,8 @@ interface AttachedChip {
 	name: string
 	missing: boolean
 }
+
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 
 const kind = ref<BookingKind>('lodging')
 const title = ref('')
@@ -52,6 +56,8 @@ const confirmationCode = ref('')
 const url = ref('')
 const notes = ref('')
 const attachments = ref<AttachedChip[]>([])
+const pendingFiles = ref<File[]>([])
+const fileInput = ref<HTMLInputElement | null>(null)
 
 const isEditing = computed(() => props.booking !== null && props.booking !== undefined)
 const isLodging = computed(() => kind.value === 'lodging')
@@ -135,6 +141,7 @@ function populate(booking: TripBooking | null | undefined): void {
 			name: att.name,
 			missing: att.missing,
 		}))
+		pendingFiles.value = []
 	} else {
 		kind.value = 'lodging'
 		title.value = ''
@@ -149,6 +156,7 @@ function populate(booking: TripBooking | null | undefined): void {
 		url.value = ''
 		notes.value = ''
 		attachments.value = []
+		pendingFiles.value = []
 	}
 }
 
@@ -180,6 +188,35 @@ function removeAttachment(fileId: number): void {
 	attachments.value = attachments.value.filter((att) => att.fileId !== fileId)
 }
 
+function chooseUploadFiles(): void {
+	fileInput.value?.click()
+}
+
+function onUploadFilesSelected(event: Event): void {
+	const input = event.target as HTMLInputElement
+	const picked = input.files ? [...input.files] : []
+	input.value = ''
+	let tooLarge = 0
+	const accepted: File[] = []
+	for (const file of picked) {
+		if (file.size > MAX_UPLOAD_BYTES) {
+			tooLarge++
+		} else {
+			accepted.push(file)
+		}
+	}
+	if (tooLarge > 0) {
+		showError(n('tripbook', '%n file skipped (larger than 25 MB)', '%n files skipped (larger than 25 MB)', tooLarge))
+	}
+	if (accepted.length > 0) {
+		pendingFiles.value = [...pendingFiles.value, ...accepted]
+	}
+}
+
+function removePendingFile(index: number): void {
+	pendingFiles.value = pendingFiles.value.filter((_, i) => i !== index)
+}
+
 function submit(): void {
 	if (!valid.value || props.saving) {
 		return
@@ -198,7 +235,7 @@ function submit(): void {
 		url: url.value.trim() || null,
 		notes: notes.value.trim() || null,
 		fileIds: attachments.value.map((att) => att.fileId),
-	})
+	}, [...pendingFiles.value])
 }
 </script>
 
@@ -321,14 +358,30 @@ function submit(): void {
 			<div class="booking-form__attachments">
 				<div class="booking-form__attachments-header">
 					<span class="booking-form__label">{{ t('tripbook', 'Attached documents (Nextcloud Files)') }}</span>
-					<NcButton size="small" type="button" @click="attachFromFiles">
-						<template #icon>
-							<AttachIcon :size="18" />
-						</template>
-						{{ t('tripbook', 'Attach from Files') }}
-					</NcButton>
+					<div class="booking-form__attachments-actions">
+						<NcButton size="small" type="button" @click="chooseUploadFiles">
+							<template #icon>
+								<UploadIcon :size="18" />
+							</template>
+							{{ t('tripbook', 'Upload file') }}
+						</NcButton>
+						<NcButton size="small" type="button" @click="attachFromFiles">
+							<template #icon>
+								<AttachIcon :size="18" />
+							</template>
+							{{ t('tripbook', 'Attach from Files') }}
+						</NcButton>
+					</div>
+					<input
+						ref="fileInput"
+						type="file"
+						multiple
+						class="booking-form__file-input"
+						tabindex="-1"
+						aria-hidden="true"
+						@change="onUploadFilesSelected">
 				</div>
-				<ul v-if="attachments.length > 0" class="booking-form__file-list">
+				<ul v-if="attachments.length > 0 || pendingFiles.length > 0" class="booking-form__file-list">
 					<li v-for="att in attachments" :key="att.fileId" class="booking-form__file-chip">
 						<FileIcon :size="16" aria-hidden="true" />
 						<span class="booking-form__file-name">
@@ -342,9 +395,20 @@ function submit(): void {
 							<CloseIcon :size="14" aria-hidden="true" />
 						</button>
 					</li>
+					<li v-for="(file, index) in pendingFiles" :key="`pending-${index}-${file.name}`" class="booking-form__file-chip">
+						<UploadIcon :size="16" aria-hidden="true" />
+						<span class="booking-form__file-name">{{ file.name }}</span>
+						<button
+							type="button"
+							class="booking-form__file-remove"
+							:aria-label="t('tripbook', 'Remove attachment')"
+							@click="removePendingFile(index)">
+							<CloseIcon :size="14" aria-hidden="true" />
+						</button>
+					</li>
 				</ul>
 				<p v-else class="booking-form__hint">
-					{{ t('tripbook', 'Link PDFs, boarding passes or reservations stored in your Files without duplicating them.') }}
+					{{ t('tripbook', 'Upload PDFs or boarding passes, or link files already in your Files without duplicating them.') }}
 				</p>
 			</div>
 		</div>
@@ -422,6 +486,16 @@ function submit(): void {
 		align-items: center;
 		justify-content: space-between;
 		gap: calc(var(--default-grid-baseline) * 2);
+	}
+
+	&__attachments-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--default-grid-baseline);
+	}
+
+	&__file-input {
+		display: none;
 	}
 
 	&__file-list {
