@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-29
+
 ### Added
 
 - Per-trip **Checklist / packing list** grouped by category with quantities, progress bar, built-in
