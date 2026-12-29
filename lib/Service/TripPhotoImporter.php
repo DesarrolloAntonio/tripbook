@@ -195,7 +195,10 @@ final class TripPhotoImporter {
 		$this->connection->beginTransaction();
 		try {
 			$trip = $this->liveTrip($userId, $tripId);
-			if ($trip->source === $normalized) {
+			$sameSource = $trip->source === null
+				? $normalized === null
+				: ($normalized !== null && ($trip->source['kind'] ?? null) === $normalized['kind'] && ($trip->source['ref'] ?? null) === $normalized['ref']);
+			if ($sameSource) {
 				$this->connection->rollBack();
 				return Serializer::toArray($trip);
 			}

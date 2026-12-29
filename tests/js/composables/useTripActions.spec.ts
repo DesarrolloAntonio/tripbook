@@ -1,0 +1,122 @@
+/*!
+ * SPDX-FileCopyrightText: 2026 Tripbook contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import { showError, showInfo, showSuccess, showWarning } from '@nextcloud/dialogs'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { albumFileIds, createAlbum, syncFilesToAlbum } from '../../../src/api/albums.ts'
+import { ApiError } from '../../../src/api/http.ts'
+import { clearTripSource, getTrip, getTripRoute, importPhotos, listTripPhotoFiles, listTrips, nameStops, setTripSource, syncTripFolder, syncTripImmich, uploadTripPhoto } from '../../../src/api/trips.ts'
+import { useTripActions } from '../../../src/composables/useTripActions.ts'
+import { useTripsStore } from '../../../src/stores/trips.ts'
+import { pickFiles } from '../../../src/utils/pickFiles.ts'
+import { aTrip, aTripPhoto } from '../fixtures.ts'
+
+vi.mock('@nextcloud/dialogs')
+vi.mock('../../../src/api/albums.ts')
+vi.mock('../../../src/api/trips.ts')
+vi.mock('../../../src/utils/pickFiles.ts')
+
+function setCurrentTrip(source: { kind: 'album' | 'folder' | 'immich', ref: string } | null = null): void {
+	const trips = useTripsStore()
+	const details = { ...aTrip({ id: 't1', name: 'Alps', source }), stops: [], photos: [] }
+	trips.current = details
+	vi.mocked(getTrip).mockResolvedValue(details)
+}
+
+describe('useTripActions album sync and photo uploads', () => {
+	beforeEach(() => {
+		setActivePinia(createPinia())
+		vi.resetAllMocks()
+		vi.mocked(listTrips).mockResolvedValue([])
+		vi.mocked(getTripRoute).mockResolvedValue({ distanceM: 0, segments: [], legs: [] })
+		vi.mocked(nameStops).mockResolvedValue({ stops: [], next: null })
+	})
+
+	it('syncs a linked Photos album bidirectionally (pull + push)', async () => {
+		setCurrentTrip({ kind: 'album', ref: 'Alps 2026' })
+		vi.mocked(albumFileIds).mockResolvedValue([10, 11])
+		vi.mocked(importPhotos).mockResolvedValue({ added: 1, restored: 0, skipped: 0, trip: aTrip({ id: 't1' }) })
+		vi.mocked(listTripPhotoFiles).mockResolvedValue([{ photoId: 'p1', fileId: 20, path: 'Tripbook/trips/t1/a.jpg' }])
+		vi.mocked(syncFilesToAlbum).mockResolvedValue({ added: 1, failed: 0 })
+
+		const { syncLinkedAlbum } = useTripActions()
+		await syncLinkedAlbum()
+
+		expect(syncFilesToAlbum).toHaveBeenCalledWith('Alps 2026', [{ photoId: 'p1', fileId: 20, path: 'Tripbook/trips/t1/a.jpg' }])
+		expect(showSuccess).toHaveBeenCalled()
+	})
+
+	it('reports already up to date when Photos album sync finds no changes', async () => {
+		setCurrentTrip({ kind: 'album', ref: 'Alps 2026' })
+		vi.mocked(albumFileIds).mockResolvedValue([])
+		vi.mocked(listTripPhotoFiles).mockResolvedValue([])
+		vi.mocked(syncFilesToAlbum).mockResolvedValue({ added: 0, failed: 0 })
+
+		const { syncLinkedAlbum } = useTripActions()
+		await syncLinkedAlbum()
+
+		expect(showInfo).toHaveBeenCalled()
+	})
+
+	it('syncs a linked Files folder and links/creates a Photos album', async () => {
+		setCurrentTrip({ kind: 'folder', ref: '42' })
+		vi.mocked(syncTripFolder).mockResolvedValue({ folderId: 42, folderPath: '/Photos/Alps', pulled: 0, moved: 2, trip: aTrip({ id: 't1', source: { kind: 'folder', ref: '42' } }) })
+		const { syncLinkedAlbum, linkPhotosAlbum, linkFolder, unlinkSource } = useTripActions()
+
+		await syncLinkedAlbum()
+		expect(showSuccess).toHaveBeenCalled()
+
+		vi.mocked(setTripSource).mockResolvedValue(aTrip({ id: 't1', source: { kind: 'album', ref: 'New Alps' } }))
+		vi.mocked(listTripPhotoFiles).mockResolvedValue([{ photoId: 'p1', fileId: 20, path: 'Photos/a.jpg' }])
+		vi.mocked(syncFilesToAlbum).mockResolvedValue({ added: 1, failed: 0 })
+		expect(await linkPhotosAlbum('New Alps', true)).toBe(true)
+		expect(createAlbum).toHaveBeenCalledWith('New Alps')
+
+		expect(await linkFolder({ createFolderPath: 'Photos/Alps' })).toBe(true)
+
+		vi.mocked(clearTripSource).mockResolvedValue(aTrip({ id: 't1', source: null }))
+		expect(await unlinkSource()).toBe(true)
+		expect(showInfo).toHaveBeenCalled()
+	})
+
+	it('handles Immich sync success, readOnly warning, and 403 create error', async () => {
+		setCurrentTrip({ kind: 'immich', ref: 'alb-1' })
+		const { syncLinkedAlbum, linkImmichAlbum } = useTripActions()
+
+		vi.mocked(syncTripImmich).mockResolvedValueOnce({ albumId: 'alb-1', albumName: 'Alps', pulled: 2, pushed: 0, skipped: 1, readOnly: true, trip: aTrip({ id: 't1', source: { kind: 'immich', ref: 'alb-1' } }) })
+		await syncLinkedAlbum()
+		expect(showWarning).toHaveBeenCalled()
+
+		vi.mocked(syncTripImmich).mockResolvedValueOnce({ albumId: 'alb-1', albumName: 'Alps', pulled: 1, pushed: 2, skipped: 0, readOnly: false, trip: aTrip({ id: 't1', source: { kind: 'immich', ref: 'alb-1' } }) })
+		expect(await linkImmichAlbum({ albumId: 'alb-1' })).toBe(true)
+		expect(showSuccess).toHaveBeenCalled()
+
+		vi.mocked(syncTripImmich).mockRejectedValueOnce(new ApiError(403, 'forbidden'))
+		expect(await linkImmichAlbum({ createAlbumName: 'Forbidden' })).toBe(false)
+		expect(showError).toHaveBeenCalled()
+	})
+
+	it('uploads photos to a stop, skips oversized files, and auto-pushes to linked album', async () => {
+		setCurrentTrip({ kind: 'album', ref: 'Alps 2026' })
+		vi.mocked(uploadTripPhoto).mockResolvedValue(aTripPhoto({ id: 'p-new', fileId: 55 }))
+		vi.mocked(listTripPhotoFiles).mockResolvedValue([{ photoId: 'p-new', fileId: 55, path: 'Tripbook/trips/t1/dish.jpg' }])
+		vi.mocked(syncFilesToAlbum).mockResolvedValue({ added: 1, failed: 0 })
+
+		const okFile = new File(['img'], 'dish.jpg', { type: 'image/jpeg' })
+		const hugeFile = { name: 'huge.jpg', size: 26 * 1024 * 1024, type: 'image/jpeg' } as File
+		const { uploadPhotos, addFilesFromPicker } = useTripActions()
+
+		await uploadPhotos([okFile, hugeFile], 'stop-1')
+		expect(showError).toHaveBeenCalled()
+		expect(uploadTripPhoto).toHaveBeenCalledWith('t1', okFile, 'stop-1')
+		expect(syncFilesToAlbum).toHaveBeenCalledWith('Alps 2026', [{ photoId: 'p-new', fileId: 55, path: 'Tripbook/trips/t1/dish.jpg' }])
+
+		vi.mocked(pickFiles).mockResolvedValue([{ id: 77, name: 'pic.jpg', path: '/pic.jpg', mime: 'image/jpeg' }])
+		vi.mocked(importPhotos).mockResolvedValue({ added: 1, restored: 0, skipped: 0, trip: aTrip({ id: 't1', source: { kind: 'album', ref: 'Alps 2026' } }) })
+		await addFilesFromPicker('stop-1')
+		expect(importPhotos).toHaveBeenCalledWith('t1', { fileIds: [77], stopId: 'stop-1' })
+	})
+})

@@ -138,7 +138,7 @@ final class TripImmichSyncTest extends TestCase {
 		$this->assertSame('alb-kyoto-1', $created['albumId']);
 		$this->assertSame(1, $created['pushed']);
 		$this->assertFalse($created['readOnly']);
-		$this->assertSame(['kind' => 'immich', 'ref' => 'alb-kyoto-1'], $created['trip']['source']);
+		$this->assertEquals(['kind' => 'immich', 'ref' => 'alb-kyoto-1'], $created['trip']['source']);
 
 		// The local TripPhoto row now also carries externalSource/externalId.
 		$photosAfterCreate = Server::get(TripPhotoRepository::class)->findLiveByTrip($this->userId, $tripId);
@@ -186,6 +186,6 @@ final class TripImmichSyncTest extends TestCase {
 		$this->assertSame(1, $res['pulled']);
 		$this->assertSame(0, $res['pushed']);
 		$this->assertTrue($res['readOnly']);
-		$this->assertSame(['kind' => 'immich', 'ref' => 'alb-ice-1'], $res['trip']['source']);
+		$this->assertEquals(['kind' => 'immich', 'ref' => 'alb-ice-1'], $res['trip']['source']);
 	}
 }

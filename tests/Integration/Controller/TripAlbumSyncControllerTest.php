@@ -60,7 +60,7 @@ final class TripAlbumSyncControllerTest extends OcsHttpTestCase {
 			'ref' => 'Dolomites 2026',
 		]);
 		$this->assertSame(200, $linkedAlbum['status'], json_encode($linkedAlbum['data']));
-		$this->assertSame(['kind' => 'album', 'ref' => 'Dolomites 2026'], $linkedAlbum['data']['source']);
+		$this->assertEquals(['kind' => 'album', 'ref' => 'Dolomites 2026'], $linkedAlbum['data']['source']);
 
 		$cleared = $this->request('DELETE', '/trips/' . $tripId . '/source');
 		$this->assertSame(200, $cleared['status']);
@@ -80,7 +80,7 @@ final class TripAlbumSyncControllerTest extends OcsHttpTestCase {
 		$this->assertSame($targetFolder->getId(), $synced['data']['folderId']);
 		$this->assertSame(1, $synced['data']['moved']);
 		$this->assertSame(1, $synced['data']['pulled']);
-		$this->assertSame(['kind' => 'folder', 'ref' => (string)$targetFolder->getId()], $synced['data']['trip']['source']);
+		$this->assertEquals(['kind' => 'folder', 'ref' => (string)$targetFolder->getId()], $synced['data']['trip']['source']);
 		$this->assertTrue($userFolder->nodeExists('SyncedTrips/Dolomites/lunch.png'));
 
 		// Subsequent direct upload goes straight into the linked folder!

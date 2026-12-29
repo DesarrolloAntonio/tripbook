@@ -5,9 +5,12 @@
 
 import axios from '@nextcloud/axios'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { albumFileIds, listAlbums } from '../../../src/api/albums.ts'
+import { addFileToAlbum, albumFileIds, createAlbum, listAlbums, syncFilesToAlbum } from '../../../src/api/albums.ts'
 
-vi.mock('@nextcloud/axios', () => ({ default: { request: vi.fn() } }))
+vi.mock('@nextcloud/axios', () => ({
+	default: { request: vi.fn() },
+	isAxiosError: (err: unknown) => typeof err === 'object' && err !== null && 'isAxiosError' in err,
+}))
 const user = vi.hoisted(() => ({ uid: 'alice' }))
 
 vi.mock('@nextcloud/auth', () => ({ getCurrentUser: () => user }))
@@ -70,5 +73,46 @@ describe('albums', () => {
 			url: 'https://cloud.example/remote.php/dav/photos/alice/albums/Alps%20%26%20more/',
 		}))
 		expect(ids).toEqual([101, 102])
+	})
+
+	it('creates an album via WebDAV MKCOL and treats 405 as idempotent', async () => {
+		request.mockResolvedValueOnce({ data: '' })
+		await createAlbum('Alps 2026')
+		expect(request).toHaveBeenCalledWith({
+			method: 'MKCOL',
+			url: 'https://cloud.example/remote.php/dav/photos/alice/albums/Alps%202026',
+		})
+
+		request.mockRejectedValueOnce({ isAxiosError: true, response: { status: 405 } })
+		await expect(createAlbum('Alps 2026')).resolves.toBeUndefined()
+		await expect(createAlbum('   ')).rejects.toThrow()
+	})
+
+	it('adds a file via WebDAV COPY (treating 409 as exists) and syncs missing files only', async () => {
+		request.mockResolvedValueOnce({ data: '' })
+		expect(await addFileToAlbum('Alps', 'Tripbook/trips/t1/dish.jpg')).toBe('added')
+		expect(request).toHaveBeenCalledWith({
+			method: 'COPY',
+			url: 'https://cloud.example/remote.php/dav/files/alice/Tripbook/trips/t1/dish.jpg',
+			headers: { Destination: 'https://cloud.example/remote.php/dav/photos/alice/albums/Alps/dish.jpg' },
+		})
+
+		request.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409 } })
+		expect(await addFileToAlbum('Alps', 'Tripbook/trips/t1/dish.jpg')).toBe('exists')
+
+		// syncFilesToAlbum skips fileId 101 (already present), copies 102, counts failure on 103.
+		request.mockResolvedValueOnce(multistatus(
+			response('/remote.php/dav/photos/alice/albums/Alps/', ''),
+			response('/remote.php/dav/photos/alice/albums/Alps/101-a.jpg', '<oc:fileid>101</oc:fileid>'),
+		))
+		request.mockResolvedValueOnce({ data: '' })
+		request.mockRejectedValueOnce(new Error('network'))
+
+		const summary = await syncFilesToAlbum('Alps', [
+			{ photoId: 'p1', fileId: 101, path: 'a.jpg' },
+			{ photoId: 'p2', fileId: 102, path: 'b.jpg' },
+			{ photoId: 'p3', fileId: 103, path: 'c.jpg' },
+		])
+		expect(summary).toEqual({ added: 1, failed: 1 })
 	})
 })
