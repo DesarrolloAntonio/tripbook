@@ -148,7 +148,7 @@ final class PushService {
 	 * @return array{status: string, version: ?int, reason: ?string, conflictFields: list<string>, server: ?array<string, mixed>}
 	 */
 	private function hydrateServer(string $userId, string $type, array $stored): array {
-		if ($type === EntityType::Booking->value && is_array($stored['server']) && array_key_exists('fileIds', $stored['server'])) {
+		if (($type === EntityType::Booking->value || $type === EntityType::Expense->value) && is_array($stored['server']) && array_key_exists('fileIds', $stored['server'])) {
 			$stored['server'] = $this->bookingAttachments->hydrateRow($userId, $stored['server']);
 		}
 		return $stored;

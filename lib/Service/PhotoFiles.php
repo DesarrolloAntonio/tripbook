@@ -127,8 +127,30 @@ final class PhotoFiles {
 	 * @throws NotPermittedException|\OCP\Files\GenericFileException
 	 */
 	public function storeBookingAttachment(string $userId, string $bookingId, string $fileName, $stream, string $sha256): File {
+		return $this->storeAttachmentIn($userId, 'bookings/' . $bookingId, $fileName, $stream, $sha256);
+	}
+
+	/**
+	 * Stores an expense receipt attachment under `<photo_folder>/expenses/<expenseId>/` idempotently.
+	 *
+	 * @param resource $stream rewound stream of the attachment bytes
+	 * @throws QuotaExceeded the user's storage is full
+	 * @throws FileLocked
+	 * @throws NotPermittedException|\OCP\Files\GenericFileException
+	 */
+	public function storeExpenseAttachment(string $userId, string $expenseId, string $fileName, $stream, string $sha256): File {
+		return $this->storeAttachmentIn($userId, 'expenses/' . $expenseId, $fileName, $stream, $sha256);
+	}
+
+	/**
+	 * @param resource $stream
+	 * @throws QuotaExceeded
+	 * @throws FileLocked
+	 * @throws NotPermittedException|\OCP\Files\GenericFileException
+	 */
+	private function storeAttachmentIn(string $userId, string $subpath, string $fileName, $stream, string $sha256): File {
 		try {
-			$folder = self::ensureFolder($this->photoFolder($userId), 'bookings/' . $bookingId);
+			$folder = self::ensureFolder($this->photoFolder($userId), $subpath);
 			$safeName = self::sanitizeAttachmentName($fileName);
 			$size = BoundedStream::size($stream);
 

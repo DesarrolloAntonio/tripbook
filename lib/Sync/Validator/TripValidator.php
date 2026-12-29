@@ -37,6 +37,8 @@ final class TripValidator implements EntityValidator {
 					'notes' => TripFields::markdownText($value),
 					'dayNotes' => $this->dayNotes($value),
 					'coverPhotoId' => $value === null || (is_string($value) && Uuid::isV7($value)) ? $value : throw new \DomainException('must be null or a lowercase UUID v7'),
+					'budgetAmount' => $value === null ? null : ExpenseValidator::positiveAmount($value),
+					'budgetCurrency' => $value === null || $value === '' ? null : ExpenseValidator::currencyCode($value),
 					'source' => throw new \DomainException('is set by the server'),
 					default => throw new \DomainException('unknown field'),
 				};
@@ -50,6 +52,9 @@ final class TripValidator implements EntityValidator {
 		if (!isset($errors['startDate']) && !isset($errors['endDate'])) {
 			$this->checkOrder($normalized, $current, $errors);
 		}
+		if (!isset($errors['budgetAmount']) && !isset($errors['budgetCurrency'])) {
+			$this->checkBudget($normalized, $current, $errors);
+		}
 
 		if ($errors !== []) {
 			throw new ValidationFailed($errors);
@@ -59,12 +64,12 @@ final class TripValidator implements EntityValidator {
 
 	#[\Override]
 	public function defaults(): array {
-		return ['startDate' => null, 'endDate' => null, 'notes' => null, 'dayNotes' => null, 'coverPhotoId' => null, 'source' => null];
+		return ['startDate' => null, 'endDate' => null, 'notes' => null, 'dayNotes' => null, 'coverPhotoId' => null, 'source' => null, 'budgetAmount' => null, 'budgetCurrency' => null];
 	}
 
 	#[\Override]
 	public function coupledFields(): array {
-		return [['startDate', 'endDate']];
+		return [['startDate', 'endDate'], ['budgetAmount', 'budgetCurrency']];
 	}
 
 	private function name(mixed $value): string {
@@ -115,5 +120,21 @@ final class TripValidator implements EntityValidator {
 		}
 		$field = array_key_exists('endDate', $normalized) ? 'endDate' : 'startDate';
 		$errors[$field] = $field === 'endDate' ? 'must not be before startDate' : 'must not be after endDate';
+	}
+
+	/**
+	 * A non-null budgetAmount requires a budgetCurrency.
+	 *
+	 * @param array<string, mixed> $normalized
+	 * @param array<string, string> $errors
+	 */
+	private function checkBudget(array $normalized, ?Trip $current, array &$errors): void {
+		/** @psalm-suppress MixedAssignment */
+		$amount = array_key_exists('budgetAmount', $normalized) ? $normalized['budgetAmount'] : $current?->budgetAmount;
+		/** @psalm-suppress MixedAssignment */
+		$currency = array_key_exists('budgetCurrency', $normalized) ? $normalized['budgetCurrency'] : $current?->budgetCurrency;
+		if ($amount !== null && $currency === null) {
+			$errors['budgetCurrency'] = 'required when budgetAmount is set';
+		}
 	}
 }

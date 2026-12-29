@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Per-trip **Budget & expenses**: optional trip budget (`budgetAmount`, `budgetCurrency`),
+  categorized expense tracking (`lodging`, `transport`, `food`, `activity`, `shopping`, `other`),
+  multi-currency totals, budget progress bar with daily average and category breakdown, zero-copy
+  **Nextcloud Files** receipt attachments with streaming download (`ETag`/`304`) and idempotent
+  raw-body upload, full offline-first sync (`expense`), and `expenses: true` capability
 - Multi-tag filtering (AND) for places and collections: select multiple tags in the Filters
   popover with individual removable chips (`GET /api/v1/places?tags[]=...`, backward-compatible
   with `?tag=...`)

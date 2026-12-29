@@ -175,5 +175,23 @@ final class MigrationUpgradeTest extends TestCase {
 		$this->assertTrue($bookings->hasColumn('deleted'));
 		$this->assertTrue($bookings->hasIndex('tripbook_bookings_trip'));
 		$this->assertTrue($bookings->hasIndex('tripbook_bookings_uv'));
+
+		$tripsTable = $schema->getTable('oc_tripbook_trips');
+		$this->assertTrue($tripsTable->hasColumn('budget_amount'));
+		$this->assertTrue($tripsTable->hasColumn('budget_currency'));
+
+		$expenses = $schema->getTable('oc_tripbook_trip_expenses');
+		$this->assertTrue($expenses->hasColumn('trip_id'));
+		$this->assertTrue($expenses->hasColumn('category'));
+		$this->assertTrue($expenses->hasColumn('title'));
+		$this->assertTrue($expenses->hasColumn('amount'));
+		$this->assertTrue($expenses->hasColumn('currency'));
+		$this->assertTrue($expenses->hasColumn('booking_id'));
+		$this->assertTrue($expenses->hasColumn('file_ids'));
+		$this->assertTrue($expenses->hasColumn('version'));
+		$this->assertTrue($expenses->hasColumn('field_versions'));
+		$this->assertTrue($expenses->hasColumn('deleted'));
+		$this->assertTrue($expenses->hasIndex('tripbook_expenses_trip'));
+		$this->assertTrue($expenses->hasIndex('tripbook_expenses_uv'));
 	}
 }

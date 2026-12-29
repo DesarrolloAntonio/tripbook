@@ -27,7 +27,8 @@ explains the semantics.
 - Entity types: `place`, `collection`, `membership` (a place in a collection), `photo`
   (see [Photos](#photos)), `category` (a category of the user's own, see
   [Categories](#categories)), `trip`, `stop`, `tripPhoto` (see [Trips](#trips)),
-  `checklistItem`, `checklistTemplate` and `booking` (see [Checklists & bookings](#checklists-and-bookings)),
+  `checklistItem`, `checklistTemplate`, `booking` (see [Checklists & bookings](#checklists-and-bookings))
+  and `expense` (see [Expenses and trip budget](#expenses-and-trip-budget)),
   plus read-only `travel` and `settings` in pulls.
 - **Skip what you do not know.** Later versions of the server may add entity types (and keys
   in `changes` and `deleted`) without changing `syncProtocol`: a client ignores the rows of a
@@ -85,10 +86,11 @@ Response:
     "checklistItems": [],
     "checklistTemplates": [],
     "bookings": [],
+    "expenses": [],
     "travel": [{"placeId": "019a7c1e-5b2d-7c3e-9f00-1a2b3c4d5e6f", "durationS": 3600, "distanceM": 90000, "status": "ok", "version": 6}],
     "settings": {"home": {"lat": 40.25, "lon": -3.75, "label": null}, "photoFolder": "Tripbook", "matchRadiusM": 300, "version": 7}
   },
-  "deleted": {"places": ["019b0000-0000-7000-8000-000000000003"], "collections": [], "memberships": [], "photos": [], "categories": [], "trips": [], "stops": [], "tripPhotos": [], "checklistItems": [], "checklistTemplates": [], "bookings": []}
+  "deleted": {"places": ["019b0000-0000-7000-8000-000000000003"], "collections": [], "memberships": [], "photos": [], "categories": [], "trips": [], "stops": [], "tripPhotos": [], "checklistItems": [], "checklistTemplates": [], "bookings": [], "expenses": []}
 }
 ```
 
@@ -132,8 +134,8 @@ is unknown as `general`.
 
 ```json
 {"cursor": 0, "hasMore": false, "reset": true, "purgedVersion": 412,
- "changes": {"places": [], "collections": [], "memberships": [], "photos": [], "categories": [], "trips": [], "stops": [], "tripPhotos": [], "checklistItems": [], "checklistTemplates": [], "bookings": [], "travel": [], "settings": null},
- "deleted": {"places": [], "collections": [], "memberships": [], "photos": [], "categories": [], "trips": [], "stops": [], "tripPhotos": [], "checklistItems": [], "checklistTemplates": [], "bookings": []}}
+ "changes": {"places": [], "collections": [], "memberships": [], "photos": [], "categories": [], "trips": [], "stops": [], "tripPhotos": [], "checklistItems": [], "checklistTemplates": [], "bookings": [], "expenses": [], "travel": [], "settings": null},
+ "deleted": {"places": [], "collections": [], "memberships": [], "photos": [], "categories": [], "trips": [], "stops": [], "tripPhotos": [], "checklistItems": [], "checklistTemplates": [], "bookings": [], "expenses": []}}
 ```
 
 `reset: true` means the client's cursor can no longer be served incrementally: it is newer
@@ -153,7 +155,7 @@ one page it would start over for ever.
 
 A daily server job physically deletes tombstones (deleted places, collections,
 memberships, photos, categories, trips, stops, trip photos, checklist items, checklist
-templates and bookings) whose last change is older than `tombstone_days` (admin setting,
+templates, bookings and expenses) whose last change is older than `tombstone_days` (admin setting,
 default 90 days) and raises the user's purge mark to the highest version it removed. A
 cursor of `0` is never reset by a purge, nor is a download that began after it (see
 [Reset](#reset)), but **a client whose last successful pull is older
@@ -222,7 +224,7 @@ Request body (JSON):
   - `mutationId`: positive integer, strictly increasing within the batch and over the
     lifetime of the `clientId` (see the client guide).
   - `type`: `place`, `collection`, `membership`, `photo`, `category`, `trip`, `stop`,
-    `tripPhoto`, `checklistItem`, `checklistTemplate` or `booking` (`tripPhoto` rows are
+    `tripPhoto`, `checklistItem`, `checklistTemplate`, `booking` or `expense` (`tripPhoto` rows are
     created by the server on photo import and can only be updated or deleted via push).
   - `id`: the entity id (lowercase UUID v7).
   - `op`: `upsert` (create or update) or `delete`.
@@ -378,6 +380,7 @@ as `changes.trips` / `changes.stops` / `changes.tripPhotos` and the same keys of
 | `notes` | `null` or a string of at most 100 000 characters (Markdown). |
 | `dayNotes` | `null` or an object mapping `YYYY-MM-DD` dates to Markdown strings (at most 366 entries, blank values dropped). |
 | `coverPhotoId` | `null` or a visible (`hidden: false`) live photo of this trip. Hiding or deleting that photo clears it, with the same version. |
+| `budgetAmount`, `budgetCurrency` | Optional per-trip budget: `budgetAmount` is `null` or a positive decimal rounded to 2 places (0.01..999 999 999.99); `budgetCurrency` is `null` or a 3-letter uppercase ISO 4217 code (e.g. `EUR`, `USD`). Setting `budgetAmount` requires `budgetCurrency`. Coupled: a conflict on one is a conflict on both. Never exposed on public trip links. |
 | `source` | **Server-managed**: `null`, or where the photos came from, set by the first import: `{"kind": "album", "ref": <album name>}` or `{"kind": "folder", "ref": <folder file id as a string>}`. |
 
 | Trip photo field | Rules |
@@ -709,11 +712,26 @@ ignore unknown keys in `changes` and `deleted`):
   upload (same sanitized name and SHA-256) reuses the existing file without creating a
   duplicate.
 
+### Expenses and trip budget
+
+Added in 0.10.0 without bumping `syncProtocol`:
+
+- **`expense`** (`changes.expenses`, `deleted.expenses`):
+  - Required on create: `tripId` (UUID v7 of a live trip of the user; immutable after create), `title` (trimmed, 1–200 chars), `amount` (positive decimal rounded to 2 places, 0.01..999 999 999.99), `currency` (3-letter uppercase ISO 4217 code, e.g. `EUR`, `USD`).
+  - Writable fields: `tripId`, `category` (`lodging`, `transport`, `food`, `activity`, `shopping`, `other`; default `other`), `title`, `amount`, `currency`, `date` (`YYYY-MM-DD` or `null`), `notes` (max 2 000), `bookingId` (optional UUID v7 of a live booking in the same trip, or `null`), `fileIds` (list of up to **10** unique positive Nextcloud file ids, default `[]`), `position` (int 0–1 000 000, default `0`).
+  - Read-only field: `attachments` — hydrated list of `{fileId, name, mime, size, etag, missing}` from Nextcloud Files. Never writable (`validation`).
+  - **Coupled conflict fields:** `amount` and `currency` are coupled — a conflict on either widens to both.
+  - **Cascades:** deleting a trip tombstones its live expenses in the same version; deleting a booking clears `bookingId` (`null`) on any live expenses linked to it in the same version. Receipt files in Nextcloud Files are **never** deleted.
+  - Limit: up to **1 000** live expenses per trip. Both trip budget fields and expenses are private and never exposed on public trip links (`/s/{token}`).
+- **Receipt download & upload:**
+  - `GET /trips/{id}/expenses/{expenseId}/attachments/{fileId}` streams the receipt with `Content-Type`, `Content-Length`, `ETag` (`If-None-Match` -> `304`), `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff` (`404` OCS JSON if missing or foreign).
+  - `PUT /trips/{id}/expenses/{expenseId}/attachments?name=<filename>` stores raw bytes (at most **25 MB**) under `<photo_folder>/expenses/<expenseId>/` idempotently (same name + SHA-256 reuses the file) and links it to the expense via `EntityWriter`.
+
 ### Capabilities
 
 `GET /ocs/v2.php/cloud/capabilities` includes `"tripbook": {"apiVersion": "1.0",
-"syncProtocol": 1, "trips": true, "checklists": true, "bookings": true}`. Check
-`syncProtocol` before syncing; `trips`, `checklists` and `bookings` advertise sync support
+"syncProtocol": 1, "trips": true, "checklists": true, "bookings": true, "expenses": true}`. Check
+`syncProtocol` before syncing; `trips`, `checklists`, `bookings` and `expenses` advertise sync support
 for those entity families.
 
 ## Client guide

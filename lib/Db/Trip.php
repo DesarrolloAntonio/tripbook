@@ -51,4 +51,12 @@ final class Trip extends SyncEntity {
 	 */
 	#[Column(name: 'source', type: ColumnType::Json, nullable: true)]
 	public ?array $source = null;
+
+	/** Optional target budget for the trip (2-decimal positive amount). */
+	#[Column(name: 'budget_amount', type: ColumnType::Float, nullable: true)]
+	public ?float $budgetAmount = null;
+
+	/** ISO 4217 3-letter uppercase currency code for the trip budget (e.g. EUR, USD). */
+	#[Column(name: 'budget_currency', type: ColumnType::String, length: 3, nullable: true)]
+	public ?string $budgetCurrency = null;
 }

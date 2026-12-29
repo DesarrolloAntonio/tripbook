@@ -179,7 +179,7 @@ final class SyncControllerTest extends TestCase {
 			static fn (array $m): array => ['id' => $m['id'], 'placeId' => $m['placeId'], 'collectionId' => $m['collectionId']],
 			$changes['memberships'],
 		));
-		$this->assertSame(['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => [], 'trips' => [], 'stops' => [], 'tripPhotos' => [], 'checklistItems' => [], 'checklistTemplates' => [], 'bookings' => []], $page['deleted']);
+		$this->assertSame(['places' => [], 'collections' => [], 'memberships' => [], 'photos' => [], 'categories' => [], 'trips' => [], 'stops' => [], 'tripPhotos' => [], 'checklistItems' => [], 'checklistTemplates' => [], 'bookings' => [], 'expenses' => []], $page['deleted']);
 
 		// Same batch again (e.g. the response was lost): nothing is applied twice.
 		$replay = $this->request('POST', '/push', ['clientId' => $clientId, 'mutations' => $batch]);
@@ -200,7 +200,7 @@ final class SyncControllerTest extends TestCase {
 		/** @var array<string, mixed> $nextPage */
 		$nextPage = $next['data'];
 		$this->assertSame(4, $nextPage['cursor']);
-		$this->assertSame(['places' => [$place], 'collections' => [], 'memberships' => [$membership], 'photos' => [], 'categories' => [], 'trips' => [], 'stops' => [], 'tripPhotos' => [], 'checklistItems' => [], 'checklistTemplates' => [], 'bookings' => []], $nextPage['deleted']);
+		$this->assertSame(['places' => [$place], 'collections' => [], 'memberships' => [$membership], 'photos' => [], 'categories' => [], 'trips' => [], 'stops' => [], 'tripPhotos' => [], 'checklistItems' => [], 'checklistTemplates' => [], 'bookings' => [], 'expenses' => []], $nextPage['deleted']);
 
 		// The other user sees nothing.
 		$other = $this->request('GET', '/pull', null, $this->otherUserId);

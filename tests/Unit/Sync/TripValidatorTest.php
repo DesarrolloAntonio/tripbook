@@ -91,7 +91,7 @@ final class TripValidatorTest extends TestCase {
 
 	public function testDefaultsAndCoupledDates(): void {
 		$validator = new TripValidator();
-		$this->assertSame(['startDate' => null, 'endDate' => null, 'notes' => null, 'dayNotes' => null, 'coverPhotoId' => null, 'source' => null], $validator->defaults());
-		$this->assertSame([['startDate', 'endDate']], $validator->coupledFields());
+		$this->assertSame(['startDate' => null, 'endDate' => null, 'notes' => null, 'dayNotes' => null, 'coverPhotoId' => null, 'source' => null, 'budgetAmount' => null, 'budgetCurrency' => null], $validator->defaults());
+		$this->assertSame([['startDate', 'endDate'], ['budgetAmount', 'budgetCurrency']], $validator->coupledFields());
 	}
 }

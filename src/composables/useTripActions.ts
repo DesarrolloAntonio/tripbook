@@ -22,6 +22,7 @@ export function useTripActions() {
 	const refreshing = ref(false)
 	const addingStop = ref(false)
 	const savingDates = ref(false)
+	const savingBudget = ref(false)
 	const savingCover = ref(false)
 
 	async function setCover(photoId: string | null): Promise<boolean> {
@@ -166,6 +167,19 @@ export function useTripActions() {
 		}
 	}
 
+	async function saveBudget(budgetAmount: number | null, budgetCurrency: string | null): Promise<boolean> {
+		savingBudget.value = true
+		try {
+			await trips.setBudget(budgetAmount, budgetCurrency)
+			return true
+		} catch (error) {
+			reportError(t('tripbook', 'Could not save the trip budget'), error)
+			return false
+		} finally {
+			savingBudget.value = false
+		}
+	}
+
 	async function saveNotes(notes: string | null): Promise<void> {
 		try {
 			await trips.setNotes(notes)
@@ -201,6 +215,7 @@ export function useTripActions() {
 		refreshing,
 		addingStop,
 		savingDates,
+		savingBudget,
 		savingCover,
 		setCover,
 		hidePhoto,
@@ -210,6 +225,7 @@ export function useTripActions() {
 		refreshPhotoMetadata,
 		importGpxFile,
 		saveDates,
+		saveBudget,
 		saveNotes,
 		saveDayNote,
 		addStop,

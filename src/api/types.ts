@@ -119,6 +119,8 @@ export interface TripFields {
 	/** Markdown notes per day, keyed by `YYYY-MM-DD`. */
 	dayNotes: Record<string, string> | null
 	coverPhotoId: string | null
+	budgetAmount: number | null
+	budgetCurrency: string | null
 }
 
 export interface Trip extends SyncedRow, TripFields {
@@ -425,6 +427,41 @@ export interface TripBookingFields {
 	confirmationCode?: string | null
 	url?: string | null
 	notes?: string | null
+	fileIds?: number[]
+	position?: number
+}
+
+export const EXPENSE_CATEGORIES = ['lodging', 'transport', 'food', 'activity', 'shopping', 'other'] as const
+
+export type ExpenseCategory = typeof EXPENSE_CATEGORIES[number]
+
+export interface TripExpense {
+	id: string
+	version: number
+	deleted: boolean
+	createdAt: string
+	updatedAt: string
+	tripId: string
+	category: ExpenseCategory
+	title: string
+	amount: number
+	currency: string
+	date: string | null
+	notes: string | null
+	bookingId: string | null
+	fileIds: number[]
+	attachments: BookingAttachment[]
+	position: number
+}
+
+export interface TripExpenseFields {
+	category?: ExpenseCategory
+	title?: string
+	amount?: number
+	currency?: string
+	date?: string | null
+	notes?: string | null
+	bookingId?: string | null
 	fileIds?: number[]
 	position?: number
 }

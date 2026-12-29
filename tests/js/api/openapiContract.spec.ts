@@ -45,6 +45,7 @@ const SCHEMA_TO_TS: Record<string, string> = {
 	CreatedStop: 'CreatedStop',
 	Deleted: 'Deleted',
 	Error: 'ErrorBody',
+	Expense: 'TripExpense',
 	GeocodeResult: 'GeocodeResult',
 	ImmichAlbum: 'ImmichAlbum',
 	ImmichStatus: 'ImmichStatus',
