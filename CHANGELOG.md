@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Per-stop & trip photo uploads and file picker: upload photos directly from your device
+  (`PUT /api/v1/trips/{id}/photos/upload?name=...&stopId=...`) or pick individual files from
+  Nextcloud Files (`POST /api/v1/trips/{id}/photos` with optional `stopId`) straight into any
+  stop or trip, even when the trip already has an album/folder source
+- Direct file upload button in web **Bookings** and **Expenses** dialogs alongside *Attach from
+  Files*
 - Per-trip **Budget & expenses**: optional trip budget (`budgetAmount`, `budgetCurrency`),
   categorized expense tracking (`lodging`, `transport`, `food`, `activity`, `shopping`, `other`),
   multi-currency totals, budget progress bar with daily average and category breakdown, zero-copy

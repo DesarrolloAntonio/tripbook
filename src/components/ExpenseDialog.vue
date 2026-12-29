@@ -6,6 +6,7 @@
 <script setup lang="ts">
 import type { BookingAttachment, ExpenseCategory, TripExpense, TripExpenseFields } from '../api/types.ts'
 
+import { showError } from '@nextcloud/dialogs'
 import { computed, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
@@ -14,9 +15,10 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
 import FileIcon from 'vue-material-design-icons/FileDocumentOutline.vue'
 import AttachIcon from 'vue-material-design-icons/Paperclip.vue'
+import UploadIcon from 'vue-material-design-icons/UploadOutline.vue'
 import CurrencyField from './CurrencyField.vue'
 import { useEscapeToClose } from '../composables/useEscapeToClose.ts'
-import { t } from '../l10n.ts'
+import { n, t } from '../l10n.ts'
 import { reportError } from '../reportError.ts'
 import { pickFiles } from '../utils/pickFiles.ts'
 
@@ -30,7 +32,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-	save: [fields: TripExpenseFields]
+	save: [fields: TripExpenseFields, pendingFiles: File[]]
 }>()
 
 useEscapeToClose(open)
@@ -41,6 +43,8 @@ interface AttachedChip {
 	missing: boolean
 }
 
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+
 const category = ref<ExpenseCategory>('food')
 const title = ref('')
 const amountInput = ref<string | number>('')
@@ -48,6 +52,8 @@ const currency = ref('EUR')
 const date = ref('')
 const notes = ref('')
 const attachments = ref<AttachedChip[]>([])
+const pendingFiles = ref<File[]>([])
+const fileInput = ref<HTMLInputElement | null>(null)
 
 const isEditing = computed(() => props.expense !== null && props.expense !== undefined)
 
@@ -99,6 +105,7 @@ function populate(expense: TripExpense | null | undefined): void {
 			name: att.name,
 			missing: att.missing,
 		}))
+		pendingFiles.value = []
 	} else {
 		category.value = 'food'
 		title.value = ''
@@ -107,6 +114,7 @@ function populate(expense: TripExpense | null | undefined): void {
 		date.value = props.defaultDate ?? ''
 		notes.value = ''
 		attachments.value = []
+		pendingFiles.value = []
 	}
 }
 
@@ -138,6 +146,35 @@ function removeAttachment(fileId: number): void {
 	attachments.value = attachments.value.filter((att) => att.fileId !== fileId)
 }
 
+function chooseUploadFiles(): void {
+	fileInput.value?.click()
+}
+
+function onUploadFilesSelected(event: Event): void {
+	const input = event.target as HTMLInputElement
+	const picked = input.files ? [...input.files] : []
+	input.value = ''
+	let tooLarge = 0
+	const accepted: File[] = []
+	for (const file of picked) {
+		if (file.size > MAX_UPLOAD_BYTES) {
+			tooLarge++
+		} else {
+			accepted.push(file)
+		}
+	}
+	if (tooLarge > 0) {
+		showError(n('tripbook', '%n file skipped (larger than 25 MB)', '%n files skipped (larger than 25 MB)', tooLarge))
+	}
+	if (accepted.length > 0) {
+		pendingFiles.value = [...pendingFiles.value, ...accepted]
+	}
+}
+
+function removePendingFile(index: number): void {
+	pendingFiles.value = pendingFiles.value.filter((_, i) => i !== index)
+}
+
 function submit(): void {
 	if (!valid.value || parsedAmount.value === null || props.saving) {
 		return
@@ -150,7 +187,7 @@ function submit(): void {
 		date: date.value || null,
 		notes: notes.value.trim() || null,
 		fileIds: attachments.value.map((att) => att.fileId),
-	})
+	}, [...pendingFiles.value])
 }
 </script>
 
@@ -216,14 +253,30 @@ function submit(): void {
 			<div class="expense-form__attachments">
 				<div class="expense-form__attachments-header">
 					<span class="expense-form__label">{{ t('tripbook', 'Receipts (Nextcloud Files)') }}</span>
-					<NcButton size="small" type="button" @click="attachFromFiles">
-						<template #icon>
-							<AttachIcon :size="18" />
-						</template>
-						{{ t('tripbook', 'Attach from Files') }}
-					</NcButton>
+					<div class="expense-form__attachments-actions">
+						<NcButton size="small" type="button" @click="chooseUploadFiles">
+							<template #icon>
+								<UploadIcon :size="18" />
+							</template>
+							{{ t('tripbook', 'Upload file') }}
+						</NcButton>
+						<NcButton size="small" type="button" @click="attachFromFiles">
+							<template #icon>
+								<AttachIcon :size="18" />
+							</template>
+							{{ t('tripbook', 'Attach from Files') }}
+						</NcButton>
+					</div>
+					<input
+						ref="fileInput"
+						type="file"
+						multiple
+						class="expense-form__file-input"
+						tabindex="-1"
+						aria-hidden="true"
+						@change="onUploadFilesSelected">
 				</div>
-				<ul v-if="attachments.length > 0" class="expense-form__file-list">
+				<ul v-if="attachments.length > 0 || pendingFiles.length > 0" class="expense-form__file-list">
 					<li v-for="att in attachments" :key="att.fileId" class="expense-form__file-chip">
 						<FileIcon :size="16" aria-hidden="true" />
 						<span class="expense-form__file-name">
@@ -237,9 +290,20 @@ function submit(): void {
 							<CloseIcon :size="14" aria-hidden="true" />
 						</button>
 					</li>
+					<li v-for="(file, index) in pendingFiles" :key="`pending-${index}-${file.name}`" class="expense-form__file-chip">
+						<UploadIcon :size="16" aria-hidden="true" />
+						<span class="expense-form__file-name">{{ file.name }}</span>
+						<button
+							type="button"
+							class="expense-form__file-remove"
+							:aria-label="t('tripbook', 'Remove attachment')"
+							@click="removePendingFile(index)">
+							<CloseIcon :size="14" aria-hidden="true" />
+						</button>
+					</li>
 				</ul>
 				<p v-else class="expense-form__hint">
-					{{ t('tripbook', 'Link receipts or invoices stored in your Files without duplicating them.') }}
+					{{ t('tripbook', 'Upload a receipt or link files already stored in your Files without duplicating them.') }}
 				</p>
 			</div>
 		</div>
@@ -310,6 +374,16 @@ function submit(): void {
 		align-items: center;
 		justify-content: space-between;
 		gap: calc(var(--default-grid-baseline) * 2);
+	}
+
+	&__attachments-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--default-grid-baseline);
+	}
+
+	&__file-input {
+		display: none;
 	}
 
 	&__file-list {

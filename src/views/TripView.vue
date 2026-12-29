@@ -74,11 +74,13 @@ const tripHeader = ref<InstanceType<typeof TripHeader> | null>(null)
 const tripDays = ref<InstanceType<typeof TripDays> | null>(null)
 const tripMap = ref<InstanceType<typeof TripMap> | null>(null)
 const gpxInput = ref<HTMLInputElement | null>(null)
+const photoUploadInput = ref<HTMLInputElement | null>(null)
+const uploadTargetStopId = ref<string | null>(null)
 
 const trip = computed(() => trips.current?.id === route.params.tripId ? trips.current : null)
 const { stops, days, browsed, route: tripRoute, figures } = useTripStops(trip)
 const { renameStop, saveStopNote, updateStop, reorderStops, deleteStop, mergeStops, splitStop, movePhoto, decidePlace } = useStopEditing()
-const { importing, importingGpx, refreshing, addingStop, savingDates, savingBudget, savingCover, setCover, hidePhoto, restorePhoto, addNewPhotos, importPhotos, refreshPhotoMetadata, importGpxFile, saveDates, saveBudget, saveNotes, saveDayNote, addStop } = useTripActions()
+const { importing, importingGpx, refreshing, addingStop, savingDates, savingBudget, savingCover, setCover, hidePhoto, restorePhoto, addNewPhotos, importPhotos, uploadPhotos, addFilesFromPicker, refreshPhotoMetadata, importGpxFile, saveDates, saveBudget, saveNotes, saveDayNote, addStop } = useTripActions()
 const tripPlaces = useTripPlacesStore()
 const { createPlaceFromStop } = usePlaceNavigation()
 const { printing, printTrip } = usePrintMode(() => tripMap.value?.prepareForPrint?.())
@@ -244,6 +246,22 @@ function chooseGpxFile(): void {
 	gpxInput.value?.click()
 }
 
+function choosePhotoFiles(stopId: string | null = null): void {
+	uploadTargetStopId.value = stopId
+	photoUploadInput.value?.click()
+}
+
+async function onPhotosSelected(event: Event): Promise<void> {
+	const input = event.target as HTMLInputElement
+	const files = input.files ? [...input.files] : []
+	input.value = ''
+	const targetStop = uploadTargetStopId.value
+	uploadTargetStopId.value = null
+	if (files.length > 0) {
+		await uploadPhotos(files, targetStop)
+	}
+}
+
 async function onGpxSelected(event: Event): Promise<void> {
 	const input = event.target as HTMLInputElement
 	const file = input.files?.[0]
@@ -302,6 +320,7 @@ async function remove(): Promise<void> {
 				@addStop="openAddStop(null)"
 				@addPhotos="showImportPhotos = true"
 				@addNewPhotos="addNewPhotos"
+				@uploadPhotos="choosePhotoFiles(null)"
 				@importGpx="chooseGpxFile"
 				@refreshMetadata="refreshPhotoMetadata"
 				@openHidden="showingHidden = true"
@@ -314,6 +333,15 @@ async function remove(): Promise<void> {
 				tabindex="-1"
 				aria-hidden="true"
 				@change="onGpxSelected">
+			<input
+				ref="photoUploadInput"
+				type="file"
+				accept="image/jpeg,image/png,image/webp,image/heic,image/*"
+				multiple
+				class="trip-view__photo-input"
+				tabindex="-1"
+				aria-hidden="true"
+				@change="onPhotosSelected">
 			<TripFigures :figures="shownFigures" :estimatedDistance="distanceEstimated" />
 			<MarkdownNote
 				class="trip-view__notes"
@@ -367,6 +395,8 @@ async function remove(): Promise<void> {
 				@open="openPhoto"
 				@focusStop="focusStopOnMap"
 				@missing="previewMissing = true"
+				@uploadStopPhotos="choosePhotoFiles($event)"
+				@addStopFiles="addFilesFromPicker($event)"
 				@addStop="openAddStop"
 				@editStop="openEditStop"
 				@reorderDay="reorderStops"
@@ -490,7 +520,8 @@ async function remove(): Promise<void> {
 		margin-top: calc(var(--default-grid-baseline) * 10);
 	}
 
-	&__file-input {
+	&__file-input,
+	&__photo-input {
 		display: none;
 	}
 

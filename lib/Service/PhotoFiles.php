@@ -143,6 +143,18 @@ final class PhotoFiles {
 	}
 
 	/**
+	 * Stores a trip photo uploaded directly from a client under `<photo_folder>/trips/<tripId>/` idempotently.
+	 *
+	 * @param resource $stream rewound stream of the image bytes
+	 * @throws QuotaExceeded the user's storage is full
+	 * @throws FileLocked
+	 * @throws NotPermittedException|\OCP\Files\GenericFileException
+	 */
+	public function storeTripPhoto(string $userId, string $tripId, string $fileName, $stream, string $sha256): File {
+		return $this->storeAttachmentIn($userId, 'trips/' . $tripId, $fileName, $stream, $sha256);
+	}
+
+	/**
 	 * @param resource $stream
 	 * @throws QuotaExceeded
 	 * @throws FileLocked

@@ -118,12 +118,28 @@ describe('TripStop', () => {
 	it('offers only the merges that there are', async () => {
 		const first = mountStop(before, null, geysir)
 		await openMenu(first)
-		expect(menuEntries()).toEqual(['Add note', 'Edit date and location', 'Save as place', 'Merge with the next stop', 'Delete stop'])
+		expect(menuEntries()).toEqual(['Upload photos', 'Add photos from Files', 'Add note', 'Edit date and location', 'Save as place', 'Merge with the next stop', 'Delete stop'])
 		first.unmount()
 
 		const alone = mountStop(geysir)
 		await openMenu(alone)
-		expect(menuEntries()).toEqual(['Add note', 'Edit date and location', 'Save as place', 'Delete stop'])
+		expect(menuEntries()).toEqual(['Upload photos', 'Add photos from Files', 'Add note', 'Edit date and location', 'Save as place', 'Delete stop'])
+	})
+
+	it('shows inline Upload photos and From Files buttons on stops without photos', async () => {
+		const [emptyStop] = stopsOf([aStop({ id: 'restaurant', name: 'Trattoria' })], [])
+		const wrapper = mountStop(emptyStop!)
+
+		const uploadBtn = wrapper.findAll('.trip-stop__photo-actions button').find((b) => b.text().includes('Upload photos'))
+		const filesBtn = wrapper.findAll('.trip-stop__photo-actions button').find((b) => b.text().includes('From Files'))
+		expect(uploadBtn).toBeDefined()
+		expect(filesBtn).toBeDefined()
+
+		await uploadBtn!.trigger('click')
+		await filesBtn!.trigger('click')
+		expect(wrapper.emitted('uploadPhotos')).toHaveLength(1)
+		expect(wrapper.emitted('addFiles')).toHaveLength(1)
+		wrapper.unmount()
 	})
 
 	it('emits reorder and edit actions from the menu', async () => {

@@ -25,7 +25,7 @@ import DeleteIcon from 'vue-material-design-icons/TrashCanOutline.vue'
 import WalletIcon from 'vue-material-design-icons/WalletOutline.vue'
 import CurrencyField from './CurrencyField.vue'
 import ExpenseDialog from './ExpenseDialog.vue'
-import { createExpense, deleteExpense, listExpenses, updateExpense } from '../api/expenses.ts'
+import { createExpense, deleteExpense, listExpenses, updateExpense, uploadExpenseAttachment } from '../api/expenses.ts'
 import { t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { reportError } from '../reportError.ts'
@@ -294,18 +294,27 @@ function clearBudget(): void {
 	editingBudget.value = false
 }
 
-async function saveExpense(fields: TripExpenseFields): Promise<void> {
+async function saveExpense(fields: TripExpenseFields, pendingFiles: File[] = []): Promise<void> {
 	if (saving.value) {
 		return
 	}
 	saving.value = true
 	try {
+		let saved: TripExpense
 		if (editing.value !== null) {
-			const updated = await updateExpense(props.tripId, editing.value.id, fields)
-			expenses.value = expenses.value.map((e) => e.id === updated.id ? updated : e)
+			saved = await updateExpense(props.tripId, editing.value.id, fields)
+			expenses.value = expenses.value.map((e) => e.id === saved.id ? saved : e)
 		} else {
-			const created = await createExpense(props.tripId, fields)
-			expenses.value = [...expenses.value, created]
+			saved = await createExpense(props.tripId, fields)
+			expenses.value = [...expenses.value, saved]
+		}
+		for (const file of pendingFiles) {
+			try {
+				saved = await uploadExpenseAttachment(props.tripId, saved.id, file)
+				expenses.value = expenses.value.map((e) => e.id === saved.id ? saved : e)
+			} catch (error) {
+				reportError(t('tripbook', 'Could not upload “{name}”', { name: file.name }), error)
+			}
 		}
 		expanded.value = true
 		dialogOpen.value = false

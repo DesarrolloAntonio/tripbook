@@ -46,6 +46,8 @@ const emit = defineEmits<{
 	focusStop: [stopId: string]
 	/** A photo has no preview. */
 	missing: []
+	uploadStopPhotos: [stopId: string]
+	addStopFiles: [stopId: string]
 	addStop: [date: string | null]
 	editStop: [stop: Stop]
 	reorderDay: [stopIds: string[]]
@@ -200,9 +202,12 @@ defineExpose({ revealStop, unfold })
 							:place="placeOfStop(stop.stop, props.places)"
 							:canMoveUp="index > 0"
 							:canMoveDown="index < day.stops.length - 1"
+							:printing="props.printAll"
 							@open="emit('open', $event)"
 							@focusStop="emit('focusStop', stop.stop.id)"
 							@missing="emit('missing')"
+							@uploadPhotos="emit('uploadStopPhotos', stop.stop.id)"
+							@addFiles="emit('addStopFiles', stop.stop.id)"
 							@editDetails="emit('editStop', stop)"
 							@moveUp="moveStopInDay(day, index, -1)"
 							@moveDown="moveStopInDay(day, index, 1)"

@@ -13,13 +13,20 @@ use OCA\Tripbook\Db\StopRepository;
 use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Db\TripShareRepository;
+use OCA\Tripbook\Exception\FileLocked;
 use OCA\Tripbook\Exception\NotFound;
+use OCA\Tripbook\Exception\QuotaExceeded;
+use OCA\Tripbook\Exception\TooLarge;
+use OCA\Tripbook\Exception\UnreadableStream;
 use OCA\Tripbook\Exception\UpstreamFailed;
 use OCA\Tripbook\Exception\ValidationFailed;
 use OCA\Tripbook\ResponseDefinitions;
+use OCA\Tripbook\Service\BoundedStream;
 use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\GpxExporter;
 use OCA\Tripbook\Service\GpxImporter;
+use OCA\Tripbook\Service\PhotoFiles;
+use OCA\Tripbook\Service\PhotoService;
 use OCA\Tripbook\Service\RestEntities;
 use OCA\Tripbook\Service\StopNames;
 use OCA\Tripbook\Service\StopPositions;
@@ -258,10 +265,11 @@ final class TripController extends OCSController {
 	 * @param ?string $immichFrom Inclusive start date YYYY-MM-DD for an Immich date-range import
 	 * @param ?string $immichTo Inclusive end date YYYY-MM-DD for an Immich date-range import
 	 * @param bool $onlyNew When true, hidden photos already in the trip stay hidden
+	 * @param ?string $stopId Optional live stop id of this trip to assign `fileIds` to directly
 	 * @return DataResponse<Http::STATUS_OK, TripbookTripImport, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_BAD_GATEWAY, TripbookError, array{}>
 	 *
 	 * 200: Imported; the counts and the trip after the import
-	 * 400: Missing or ambiguous photo source, invalid date range, Immich not connected, or too many files
+	 * 400: Missing or ambiguous photo source, invalid date range, invalid stopId, Immich not connected, or too many files
 	 * 404: Unknown, deleted or other user's trip, folder, or Immich album
 	 * 502: Immich did not answer
 	 */
@@ -277,6 +285,7 @@ final class TripController extends OCSController {
 		?string $immichFrom = null,
 		?string $immichTo = null,
 		bool $onlyNew = false,
+		?string $stopId = null,
 	): DataResponse {
 		$hasImmichRange = $immichFrom !== null || $immichTo !== null;
 		$sources = (int)($fileIds !== null) + (int)($folderId !== null) + (int)($immichAlbumId !== null) + (int)$hasImmichRange;
@@ -286,10 +295,13 @@ final class TripController extends OCSController {
 		if ($hasImmichRange && ($immichFrom === null || $immichTo === null)) {
 			return RestEntities::error(Http::STATUS_BAD_REQUEST, ['immichFrom' => 'send both immichFrom and immichTo']);
 		}
+		if ($stopId !== null && $fileIds === null) {
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, ['stopId' => 'can only be used with fileIds']);
+		}
 		$userId = $this->currentUser->id();
 		try {
 			if ($fileIds !== null) {
-				$result = $this->importer->importFiles($userId, $id, array_map(intval(...), $fileIds), $album, $onlyNew);
+				$result = $this->importer->importFiles($userId, $id, array_map(intval(...), $fileIds), $album, $onlyNew, $stopId);
 			} elseif ($folderId !== null) {
 				$result = $this->importer->importFolder($userId, $id, $folderId, $onlyNew);
 			} elseif ($immichAlbumId !== null) {
@@ -311,6 +323,94 @@ final class TripController extends OCSController {
 		/** @var TripbookSyncTrip $row Serializer rows have the documented shape */
 		$row = Serializer::toArray($trip);
 		return new DataResponse(['added' => $result->added, 'restored' => $result->restored, 'skipped' => $result->skipped, 'trip' => $row]);
+	}
+
+	/**
+	 * Upload a photo directly to a trip (or a specific stop)
+	 *
+	 * Accepts raw image bytes (JPEG, PNG, WebP or HEIC, at most 25 MB), stores the file
+	 * idempotently under `<photo_folder>/trips/<tripId>/`, reads EXIF capture date and
+	 * coordinates, and links it to the trip (or directly to `stopId` when provided).
+	 *
+	 * @param string $id Trip id
+	 * @param string $name Original file name (query parameter)
+	 * @param ?string $stopId Optional live stop id of this trip to assign the uploaded photo to
+	 * @return DataResponse<Http::STATUS_CREATED, TripbookSyncTripPhoto, array{ETag: string}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_REQUEST_ENTITY_TOO_LARGE|Http::STATUS_UNSUPPORTED_MEDIA_TYPE|Http::STATUS_LOCKED|Http::STATUS_INSUFFICIENT_STORAGE, TripbookError, array{}>
+	 *
+	 * 201: Stored and linked; returns the TripPhoto row and `ETag`
+	 * 400: Missing/invalid name, empty/unreadable body, or invalid stopId
+	 * 404: Unknown, deleted or other user's trip
+	 * 413: Body larger than 25 MB
+	 * 415: Body is not a JPEG, PNG, WebP or HEIC image
+	 * 423: Target file is locked; try again later
+	 * 507: The user's storage is full
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 200, period: 600)]
+	#[RequestHeader(name: 'content-length', description: 'Size of the body in bytes, at most 26214400')]
+	#[ApiRoute(verb: 'PUT', url: '/api/v1/trips/{id}/photos/upload')]
+	public function uploadPhoto(string $id, string $name = '', ?string $stopId = null): DataResponse {
+		$trimmedName = trim($name);
+		if ($trimmedName === '' || mb_strlen($trimmedName) > 200) {
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, ['name' => 'must be between 1 and 200 characters']);
+		}
+
+		$length = $this->request->getHeader('content-length');
+		if ($length !== '' && (int)$length > PhotoService::MAX_BYTES) {
+			return RestEntities::error(Http::STATUS_REQUEST_ENTITY_TOO_LARGE, ['body' => 'must be at most ' . PhotoService::MAX_BYTES . ' bytes']);
+		}
+
+		/** @psalm-suppress NoInterfaceProperties IRequest documents it: @property-read array|resource $put */
+		$body = $this->request->put;
+		if (!is_resource($body)) {
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, ['body' => 'must be the image bytes']);
+		}
+
+		try {
+			$content = BoundedStream::copy($body, PhotoService::MAX_BYTES);
+		} catch (TooLarge) {
+			return RestEntities::error(Http::STATUS_REQUEST_ENTITY_TOO_LARGE, ['body' => 'must be at most ' . PhotoService::MAX_BYTES . ' bytes']);
+		} catch (UnreadableStream) {
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, ['body' => 'must be readable']);
+		}
+
+		try {
+			if (BoundedStream::size($content) === 0) {
+				return RestEntities::error(Http::STATUS_BAD_REQUEST, ['body' => 'must not be empty']);
+			}
+			$mime = PhotoFiles::typeOf($content);
+			if ($mime === null) {
+				return RestEntities::error(Http::STATUS_UNSUPPORTED_MEDIA_TYPE, ['body' => 'must be a JPEG, PNG, WebP or HEIC image']);
+			}
+			$ctx = hash_init('sha256');
+			hash_update_stream($ctx, $content);
+			$sha256 = hash_final($ctx);
+			rewind($content);
+
+			$targetStop = $stopId !== null && trim($stopId) !== '' ? trim($stopId) : null;
+			/** @var TripbookSyncTripPhoto $photo */
+			$photo = $this->importer->uploadPhoto(
+				$this->currentUser->id(),
+				$id,
+				$trimmedName,
+				$mime,
+				$content,
+				$sha256,
+				$targetStop,
+			);
+			return new DataResponse($photo, Http::STATUS_CREATED, ['ETag' => '"' . $photo['version'] . '"']);
+		} catch (NotFound) {
+			return RestEntities::notFound();
+		} catch (ValidationFailed $e) {
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, $e->errors);
+		} catch (QuotaExceeded|FileLocked $e) {
+			return RestEntities::fileNotWritable($e);
+		} finally {
+			/** @psalm-suppress RedundantCondition psalm cannot know whether Files closed the stream */
+			if (is_resource($content)) {
+				fclose($content);
+			}
+		}
 	}
 
 	/**

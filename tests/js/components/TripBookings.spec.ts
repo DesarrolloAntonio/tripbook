@@ -8,7 +8,7 @@ import type { TripBooking } from '../../../src/api/types.ts'
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import TripBookings from '../../../src/components/TripBookings.vue'
-import { createBooking, deleteBooking, listBookings, updateBooking } from '../../../src/api/bookings.ts'
+import { createBooking, deleteBooking, listBookings, updateBooking, uploadBookingAttachment } from '../../../src/api/bookings.ts'
 import { pickFiles } from '../../../src/utils/pickFiles.ts'
 
 vi.mock('@nextcloud/dialogs')
@@ -128,5 +128,33 @@ describe('TripBookings', () => {
 		await flushPromises()
 		expect(deleteBooking).toHaveBeenCalledWith('trip-1', 'b-new')
 		expect(wrapper.findAll('.trip-bookings__card')).toHaveLength(0)
+	})
+
+	it('uploads pending attachment files when saving a booking', async () => {
+		const wrapper = await mountBookings([])
+		const created = aBooking({ id: 'b-up', title: 'Hotel Rome', fileIds: [], attachments: [] })
+		const withDoc = aBooking({
+			id: 'b-up',
+			title: 'Hotel Rome',
+			fileIds: [91],
+			attachments: [{ fileId: 91, name: 'voucher.pdf', mime: 'application/pdf', size: 512, etag: 'etag-2', missing: false }],
+		})
+		vi.mocked(createBooking).mockResolvedValue(created)
+		vi.mocked(uploadBookingAttachment).mockResolvedValue(withDoc)
+
+		const addBtn = wrapper.findAll('button').find((b) => b.text().includes('Add booking'))
+		await addBtn!.trigger('click')
+		await flushPromises()
+
+		const file = new File(['pdf-bytes'], 'voucher.pdf', { type: 'application/pdf' })
+		await wrapper.findComponent({ name: 'BookingDialog' }).vm.$emit('save', {
+			kind: 'lodging',
+			title: 'Hotel Rome',
+			fileIds: [],
+		}, [file])
+		await flushPromises()
+
+		expect(uploadBookingAttachment).toHaveBeenCalledWith('trip-1', 'b-up', file)
+		expect(wrapper.find('.trip-bookings__file-link').text()).toContain('voucher.pdf')
 	})
 })

@@ -48,6 +48,7 @@ const emit = defineEmits<{
 	addStop: []
 	addPhotos: []
 	addNewPhotos: []
+	uploadPhotos: []
 	importGpx: []
 	refreshMetadata: []
 	openHidden: []
@@ -159,7 +160,6 @@ defineExpose({ focusChangeCover })
 						{{ t('tripbook', 'Add new photos') }}
 					</NcActionButton>
 					<NcActionButton
-						v-else
 						:disabled="props.importing"
 						closeAfterClick
 						@click="emit('addPhotos')">
@@ -167,6 +167,15 @@ defineExpose({ focusChangeCover })
 							<AddPhotosIcon :size="ICON_SIZE" />
 						</template>
 						{{ t('tripbook', 'Add photos') }}
+					</NcActionButton>
+					<NcActionButton
+						:disabled="props.importing"
+						closeAfterClick
+						@click="emit('uploadPhotos')">
+						<template #icon>
+							<ImportGpxIcon :size="ICON_SIZE" />
+						</template>
+						{{ t('tripbook', 'Upload photos') }}
 					</NcActionButton>
 					<NcActionButton
 						v-if="props.photos.length > 0"

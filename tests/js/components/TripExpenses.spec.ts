@@ -8,7 +8,7 @@ import type { TripExpense } from '../../../src/api/types.ts'
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import TripExpenses from '../../../src/components/TripExpenses.vue'
-import { createExpense, deleteExpense, listExpenses, updateExpense } from '../../../src/api/expenses.ts'
+import { createExpense, deleteExpense, listExpenses, updateExpense, uploadExpenseAttachment } from '../../../src/api/expenses.ts'
 import { pickFiles } from '../../../src/utils/pickFiles.ts'
 
 vi.mock('@nextcloud/dialogs')
@@ -191,5 +191,35 @@ describe('TripExpenses', () => {
 		await flushPromises()
 		expect(deleteExpense).toHaveBeenCalledWith('trip-1', 'e-new')
 		expect(wrapper.findAll('.trip-expenses__card')).toHaveLength(0)
+	})
+
+	it('uploads pending receipt files when saving an expense', async () => {
+		const wrapper = await mountExpenses([])
+		const created = anExpense({ id: 'e-up', title: 'Trattoria', fileIds: [], attachments: [] })
+		const withReceipt = anExpense({
+			id: 'e-up',
+			title: 'Trattoria',
+			fileIds: [88],
+			attachments: [{ fileId: 88, name: 'bill.jpg', mime: 'image/jpeg', size: 256, etag: 'etag-1', missing: false }],
+		})
+		vi.mocked(createExpense).mockResolvedValue(created)
+		vi.mocked(uploadExpenseAttachment).mockResolvedValue(withReceipt)
+
+		const addBtn = wrapper.findAll('button').find((b) => b.text().includes('Add expense'))
+		await addBtn!.trigger('click')
+		await flushPromises()
+
+		const file = new File(['jpg-bytes'], 'bill.jpg', { type: 'image/jpeg' })
+		await wrapper.findComponent({ name: 'ExpenseDialog' }).vm.$emit('save', {
+			category: 'food',
+			title: 'Trattoria',
+			amount: 48,
+			currency: 'EUR',
+			fileIds: [],
+		}, [file])
+		await flushPromises()
+
+		expect(uploadExpenseAttachment).toHaveBeenCalledWith('trip-1', 'e-up', file)
+		expect(wrapper.find('.trip-expenses__file-link').text()).toContain('bill.jpg')
 	})
 })
