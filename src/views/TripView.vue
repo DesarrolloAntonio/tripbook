@@ -27,6 +27,7 @@ import TripCoverDialog from '../components/TripCoverDialog.vue'
 import TripDatesDialog from '../components/TripDatesDialog.vue'
 import TripDayBar from '../components/TripDayBar.vue'
 import TripDays from '../components/TripDays.vue'
+import TripExpenses from '../components/TripExpenses.vue'
 import TripFigures from '../components/TripFigures.vue'
 import TripHeader from '../components/TripHeader.vue'
 import TripMap from '../components/TripMap.vue'
@@ -77,7 +78,7 @@ const gpxInput = ref<HTMLInputElement | null>(null)
 const trip = computed(() => trips.current?.id === route.params.tripId ? trips.current : null)
 const { stops, days, browsed, route: tripRoute, figures } = useTripStops(trip)
 const { renameStop, saveStopNote, updateStop, reorderStops, deleteStop, mergeStops, splitStop, movePhoto, decidePlace } = useStopEditing()
-const { importing, importingGpx, refreshing, addingStop, savingDates, savingCover, setCover, hidePhoto, restorePhoto, addNewPhotos, importPhotos, refreshPhotoMetadata, importGpxFile, saveDates, saveNotes, saveDayNote, addStop } = useTripActions()
+const { importing, importingGpx, refreshing, addingStop, savingDates, savingBudget, savingCover, setCover, hidePhoto, restorePhoto, addNewPhotos, importPhotos, refreshPhotoMetadata, importGpxFile, saveDates, saveBudget, saveNotes, saveDayNote, addStop } = useTripActions()
 const tripPlaces = useTripPlacesStore()
 const { createPlaceFromStop } = usePlaceNavigation()
 const { printing, printTrip } = usePrintMode(() => tripMap.value?.prepareForPrint?.())
@@ -321,6 +322,15 @@ async function remove(): Promise<void> {
 				:addLabel="t('tripbook', 'Add trip notes')"
 				@save="saveNotes" />
 			<TripBookings :tripId="trip.id" :defaultStartDate="trip.startDate" :printing="printing" />
+			<TripExpenses
+				:tripId="trip.id"
+				:defaultDate="trip.startDate"
+				:budgetAmount="trip.budgetAmount"
+				:budgetCurrency="trip.budgetCurrency"
+				:daysCount="figures.days"
+				:savingBudget="savingBudget"
+				:printing="printing"
+				@saveBudget="saveBudget" />
 			<TripChecklist :tripId="trip.id" :printing="printing" />
 			<TripDayBar
 				v-if="days.length > 1"

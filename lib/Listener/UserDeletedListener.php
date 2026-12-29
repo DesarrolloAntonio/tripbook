@@ -36,6 +36,7 @@ final class UserDeletedListener implements IEventListener {
 		'tripbook_trip_checklists',
 		'tripbook_checklist_templates',
 		'tripbook_trip_bookings',
+		'tripbook_trip_expenses',
 		'tripbook_trip_photos',
 		'tripbook_stops',
 		'tripbook_travel',

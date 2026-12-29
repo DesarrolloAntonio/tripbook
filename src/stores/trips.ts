@@ -251,6 +251,10 @@ export const useTripsStore = defineStore('trips', () => {
 		await updateCurrent({ startDate, endDate })
 	}
 
+	async function setBudget(budgetAmount: number | null, budgetCurrency: string | null): Promise<void> {
+		await updateCurrent({ budgetAmount, budgetCurrency })
+	}
+
 	/** Creates an empty trip to build by hand from places, optionally with planned dates. */
 	async function createEmpty(name: string, dates?: { startDate?: string | null, endDate?: string | null }): Promise<string> {
 		const fields: Partial<TripFields> & Pick<TripFields, 'name'> = { name }
@@ -397,6 +401,7 @@ export const useTripsStore = defineStore('trips', () => {
 		setNotes,
 		setDayNote,
 		setDates,
+		setBudget,
 		showStop,
 	}
 })

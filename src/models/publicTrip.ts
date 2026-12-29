@@ -24,6 +24,8 @@ export function adaptPublicTrip(publicTrip: PublicTrip): {
 		notes: publicTrip.notes,
 		dayNotes: publicTrip.dayNotes,
 		coverPhotoId: publicTrip.coverPhotoId,
+		budgetAmount: null,
+		budgetCurrency: null,
 		source: null,
 	}
 	const placeNames = new Map<string, string>()

@@ -136,6 +136,8 @@ namespace OCA\Tripbook;
  *     dayNotes: ?array<string, string>,
  *     coverPhotoId: ?string,
  *     source: ?array{kind: string, ref: string},
+ *     budgetAmount: ?float,
+ *     budgetCurrency: ?string,
  * }
  *
  * @psalm-type TripbookSyncTripPhoto = array{
@@ -400,6 +402,25 @@ namespace OCA\Tripbook;
  *     position: int,
  * }
  *
+ * @psalm-type TripbookExpense = array{
+ *     id: string,
+ *     version: int,
+ *     deleted: bool,
+ *     createdAt: string,
+ *     updatedAt: string,
+ *     tripId: string,
+ *     category: 'lodging'|'transport'|'food'|'activity'|'shopping'|'other',
+ *     title: string,
+ *     amount: float,
+ *     currency: string,
+ *     date: ?string,
+ *     notes: ?string,
+ *     bookingId: ?string,
+ *     fileIds: list<int>,
+ *     attachments: list<TripbookBookingAttachment>,
+ *     position: int,
+ * }
+ *
  * @psalm-type TripbookSyncPullPage = array{
  *     cursor: int,
  *     hasMore: bool,
@@ -417,6 +438,7 @@ namespace OCA\Tripbook;
  *         checklistItems: list<TripbookChecklistItem>,
  *         checklistTemplates: list<TripbookChecklistTemplate>,
  *         bookings: list<TripbookBooking>,
+ *         expenses: list<TripbookExpense>,
  *         travel: list<TripbookSyncTravel>,
  *         settings: ?TripbookSyncSettings,
  *     },
@@ -432,6 +454,7 @@ namespace OCA\Tripbook;
  *         checklistItems: list<string>,
  *         checklistTemplates: list<string>,
  *         bookings: list<string>,
+ *         expenses: list<string>,
  *     },
  * }
  *
@@ -439,7 +462,7 @@ namespace OCA\Tripbook;
  *
  * @psalm-type TripbookSyncMutation = array{
  *     mutationId: int,
- *     type: 'place'|'collection'|'membership'|'photo'|'category'|'trip'|'stop'|'tripPhoto'|'checklistItem'|'checklistTemplate'|'booking',
+ *     type: 'place'|'collection'|'membership'|'photo'|'category'|'trip'|'stop'|'tripPhoto'|'checklistItem'|'checklistTemplate'|'booking'|'expense',
  *     id: string,
  *     op: 'upsert'|'delete',
  *     baseVersion?: ?int,
@@ -456,7 +479,7 @@ namespace OCA\Tripbook;
  *     version: ?int,
  *     reason: ?string,
  *     conflictFields: list<string>,
- *     server: TripbookSyncPlace|TripbookSyncCollection|TripbookSyncMembership|TripbookSyncPhoto|TripbookSyncCategory|TripbookSyncTrip|TripbookSyncStop|TripbookSyncTripPhoto|TripbookChecklistItem|TripbookChecklistTemplate|TripbookBooking|TripbookSyncValidationErrors|null,
+ *     server: TripbookSyncPlace|TripbookSyncCollection|TripbookSyncMembership|TripbookSyncPhoto|TripbookSyncCategory|TripbookSyncTrip|TripbookSyncStop|TripbookSyncTripPhoto|TripbookChecklistItem|TripbookChecklistTemplate|TripbookBooking|TripbookExpense|TripbookSyncValidationErrors|null,
  *     replayed: bool,
  * }
  *

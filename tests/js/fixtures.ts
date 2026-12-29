@@ -121,6 +121,8 @@ export function aTrip(overrides: Partial<Trip> = {}): Trip {
 		notes: null,
 		dayNotes: null,
 		coverPhotoId: null,
+		budgetAmount: null,
+		budgetCurrency: null,
 		source: null,
 		...overrides,
 	}

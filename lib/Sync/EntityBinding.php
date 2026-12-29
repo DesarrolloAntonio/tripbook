@@ -19,6 +19,7 @@ use OCA\Tripbook\Db\SyncEntity;
 use OCA\Tripbook\Db\SyncRepository;
 use OCA\Tripbook\Db\Trip;
 use OCA\Tripbook\Db\TripBooking;
+use OCA\Tripbook\Db\TripExpense;
 use OCA\Tripbook\Db\TripPhoto;
 use OCA\Tripbook\Sync\Validator\EntityValidator;
 
@@ -27,7 +28,7 @@ use OCA\Tripbook\Sync\Validator\EntityValidator;
  */
 final readonly class EntityBinding {
 	/**
-	 * @param SyncRepository<Place>|SyncRepository<Collection>|SyncRepository<Membership>|SyncRepository<Photo>|SyncRepository<Category>|SyncRepository<Trip>|SyncRepository<TripPhoto>|SyncRepository<Stop>|SyncRepository<ChecklistItem>|SyncRepository<ChecklistTemplate>|SyncRepository<TripBooking> $repository
+	 * @param SyncRepository<Place>|SyncRepository<Collection>|SyncRepository<Membership>|SyncRepository<Photo>|SyncRepository<Category>|SyncRepository<Trip>|SyncRepository<TripPhoto>|SyncRepository<Stop>|SyncRepository<ChecklistItem>|SyncRepository<ChecklistTemplate>|SyncRepository<TripBooking>|SyncRepository<TripExpense> $repository
 	 * @param \Closure():SyncEntity $factory new, empty entity
 	 * @param list<DeleteCascade> $deleteCascades
 	 * @param list<WriteHook> $writeHooks run after a create or a change of a live row
