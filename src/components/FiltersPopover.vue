@@ -83,6 +83,7 @@ onMounted(() => tags.reload())
 				:modelValue="filter.tags ?? []"
 				:options="tagOptions"
 				multiple
+				keepOpen
 				:inputLabel="t('tripbook', 'Tags')"
 				:placeholder="t('tripbook', 'Choose tags')"
 				@update:modelValue="applyTags" />
