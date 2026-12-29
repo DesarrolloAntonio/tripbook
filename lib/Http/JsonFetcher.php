@@ -57,6 +57,72 @@ class JsonFetcher {
 	}
 
 	/**
+	 * Sends a JSON POST or PUT to an admin-configured service and returns the raw HTTP status and
+	 * decoded JSON body (or null on transport error) so callers can distinguish 403 from 5xx.
+	 *
+	 * @param 'POST'|'PUT' $method
+	 * @param array<string, mixed> $body
+	 * @param array<string, string> $headers
+	 * @return array{status: int, data: array<array-key, mixed>|null}|null
+	 */
+	public function sendToConfiguredService(string $method, string $url, array $body, array $headers = []): ?array {
+		try {
+			$options = [
+				'timeout' => self::TIMEOUT_SECONDS,
+				'allow_redirects' => false,
+				'nextcloud' => ['allow_local_address' => true],
+				'headers' => ['User-Agent' => UserAgent::of($this->apps), ...$headers],
+				'json' => $body,
+				'http_errors' => false,
+			];
+			$client = $this->clients->newClient();
+			$response = $method === 'PUT'
+				? $client->put($url, $options)
+				: $client->post($url, $options);
+			/** @var mixed $decoded */
+			$decoded = json_decode((string)$response->getBody(), true, 16);
+			return [
+				'status' => $response->getStatusCode(),
+				'data' => is_array($decoded) ? $decoded : null,
+			];
+		} catch (\Throwable $e) {
+			$this->logFailure(self::describe($e));
+			return null;
+		}
+	}
+
+	/**
+	 * Sends a multipart/form-data POST to an admin-configured service (e.g. Immich asset upload)
+	 * with redirects disabled and returns the HTTP status and decoded JSON body.
+	 *
+	 * @param list<array{name: string, contents: mixed, filename?: string, headers?: array<string, string>}> $multipart
+	 * @param array<string, string> $headers
+	 * @return array{status: int, data: array<array-key, mixed>|null}|null
+	 */
+	public function postMultipartToConfiguredService(string $url, array $multipart, array $headers = [], int $timeoutSeconds = 60): ?array {
+		try {
+			$client = $this->clients->newClient();
+			$response = $client->post($url, [
+				'timeout' => $timeoutSeconds,
+				'allow_redirects' => false,
+				'nextcloud' => ['allow_local_address' => true],
+				'headers' => ['User-Agent' => UserAgent::of($this->apps), ...$headers],
+				'multipart' => $multipart,
+				'http_errors' => false,
+			]);
+			/** @var mixed $decoded */
+			$decoded = json_decode((string)$response->getBody(), true, 16);
+			return [
+				'status' => $response->getStatusCode(),
+				'data' => is_array($decoded) ? $decoded : null,
+			];
+		} catch (\Throwable $e) {
+			$this->logFailure(self::describe($e));
+			return null;
+		}
+	}
+
+	/**
 	 * For fixed public hosts (Wikimedia): local addresses stay blocked.
 	 *
 	 * @param array<string, string> $headers

@@ -107,12 +107,15 @@ final class TripPhotoImporter {
 	 * @throws QuotaExceeded|FileLocked|\OCP\Files\NotPermittedException|\OCP\Files\GenericFileException
 	 */
 	public function uploadPhoto(string $userId, string $tripId, string $fileName, string $mime, $stream, string $sha256, ?string $stopId = null): array {
-		$this->liveTrip($userId, $tripId);
+		$trip = $this->liveTrip($userId, $tripId);
 		if ($stopId !== null && $this->stopIn($userId, $tripId, $stopId) === null) {
 			throw new ValidationFailed(['stopId' => 'must be a live stop of this trip']);
 		}
 		$safeName = self::ensureImageExtension($fileName, $mime);
-		$file = $this->photoFiles->storeTripPhoto($userId, $tripId, $safeName, $stream, $sha256);
+		$linkedFolder = $this->writableLinkedFolder($userId, $trip);
+		$file = $linkedFolder !== null
+			? $this->photoFiles->storeTripPhotoInFolder($linkedFolder, $safeName, $stream, $sha256)
+			: $this->photoFiles->storeTripPhoto($userId, $tripId, $safeName, $stream, $sha256);
 		$this->importFiles($userId, $tripId, [$file->getId()], null, false, $stopId);
 		$known = $this->photos->findLiveByTripAndFiles($userId, $tripId, [$file->getId()]);
 		$photo = $known[$file->getId()] ?? null;
@@ -120,6 +123,161 @@ final class TripPhotoImporter {
 			throw new ValidationFailed(['body' => 'could not register uploaded image']);
 		}
 		return Serializer::toArray($photo);
+	}
+
+	/**
+	 * Lists all visible local Nextcloud Files photos of a trip with their relative Files path
+	 * (used by WebDAV clients to add them to a Nextcloud Photos album without copying).
+	 *
+	 * @return list<array{photoId: string, fileId: int, path: string}>
+	 * @throws NotFound unknown/deleted trip
+	 */
+	public function listPhotoFiles(string $userId, string $tripId): array {
+		$this->liveTrip($userId, $tripId);
+		$userFolder = $this->rootFolder->getUserFolder($userId);
+		$items = [];
+		foreach ($this->photos->findLiveByTrip($userId, $tripId) as $photo) {
+			if ($photo->hidden || $photo->fileId === null) {
+				continue;
+			}
+			$node = self::nodeById($userFolder, $photo->fileId);
+			if (!$node instanceof File) {
+				continue;
+			}
+			$rel = $userFolder->getRelativePath($node->getPath());
+			if ($rel === null) {
+				continue;
+			}
+			$trimmed = ltrim($rel, '/');
+			if ($trimmed === '') {
+				continue;
+			}
+			$items[] = [
+				'photoId' => $photo->id,
+				'fileId' => $photo->fileId,
+				'path' => $trimmed,
+			];
+		}
+		return $items;
+	}
+
+	/**
+	 * Sets, changes, or clears the linked album/folder source of a trip.
+	 *
+	 * @param array{kind: string, ref: string}|null $source
+	 * @return array<string, mixed> serialized Trip row
+	 * @throws NotFound unknown/deleted trip or unknown folder
+	 * @throws ValidationFailed invalid kind or ref
+	 */
+	public function setSource(string $userId, string $tripId, ?array $source): array {
+		$normalized = null;
+		if ($source !== null) {
+			$kind = $source['kind'];
+			$ref = trim($source['ref']);
+			if (!in_array($kind, [self::SOURCE_ALBUM, self::SOURCE_FOLDER, self::SOURCE_IMMICH], true)) {
+				throw new ValidationFailed(['kind' => 'must be album, folder or immich']);
+			}
+			if ($ref === '' || mb_strlen($ref) > 255) {
+				throw new ValidationFailed(['ref' => 'must be between 1 and 255 characters']);
+			}
+			if ($kind === self::SOURCE_FOLDER) {
+				if (!ctype_digit($ref) || (int)$ref <= 0) {
+					throw new ValidationFailed(['ref' => 'must be a positive folder file id']);
+				}
+				$node = self::nodeById($this->rootFolder->getUserFolder($userId), (int)$ref);
+				if (!$node instanceof Folder) {
+					throw new NotFound('Folder ' . $ref . ' not found');
+				}
+			}
+			$normalized = ['kind' => $kind, 'ref' => $ref];
+		}
+
+		$this->connection->beginTransaction();
+		try {
+			$trip = $this->liveTrip($userId, $tripId);
+			$sameSource = $trip->source === null
+				? $normalized === null
+				: ($normalized !== null && ($trip->source['kind'] ?? null) === $normalized['kind'] && ($trip->source['ref'] ?? null) === $normalized['ref']);
+			if ($sameSource) {
+				$this->connection->rollBack();
+				return Serializer::toArray($trip);
+			}
+			$version = $this->clock->next($userId);
+			$trip->source = $normalized;
+			$this->stamper->stamp($trip, $version, ['source']);
+			$this->trips->update($trip);
+		} catch (\Throwable $e) {
+			$this->connection->rollBack();
+			throw $e;
+		}
+		$this->connection->commit();
+		return Serializer::toArray($trip);
+	}
+
+	/**
+	 * Links (or reuses) a Nextcloud Files folder, moves any Tripbook-uploaded photos of this trip
+	 * into it (keeping their fileIds intact), and imports new images from the folder.
+	 *
+	 * @return array{folderId: int, folderPath: string, pulled: int, moved: int, trip: array<string, mixed>}
+	 * @throws NotFound unknown/deleted trip or folder
+	 * @throws ValidationFailed invalid folder path or no folder linked
+	 * @throws QuotaExceeded|NotPermittedException
+	 */
+	public function syncFolder(string $userId, string $tripId, ?int $folderId = null, ?string $createFolderPath = null): array {
+		$trip = $this->liveTrip($userId, $tripId);
+		$userFolder = $this->rootFolder->getUserFolder($userId);
+
+		if ($createFolderPath !== null && trim($createFolderPath) !== '') {
+			$cleanPath = self::validateRelativeFolderPath($createFolderPath);
+			$folder = $this->photoFiles->ensureUserFolder($userId, $cleanPath);
+		} else {
+			$targetId = $folderId;
+			if ($targetId === null && $trip->source !== null && $trip->source['kind'] === self::SOURCE_FOLDER && ctype_digit($trip->source['ref'])) {
+				$targetId = (int)$trip->source['ref'];
+			}
+			if ($targetId === null || $targetId <= 0) {
+				throw new ValidationFailed(['folderId' => 'choose a folder or link one first']);
+			}
+			$node = self::nodeById($userFolder, $targetId);
+			if (!$node instanceof Folder) {
+				throw new NotFound('Folder ' . $targetId . ' not found');
+			}
+			$folder = $node;
+		}
+
+		$this->setSource($userId, $tripId, ['kind' => self::SOURCE_FOLDER, 'ref' => (string)$folder->getId()]);
+		$moved = $this->photoFiles->moveTripUploadsToFolder($userId, $tripId, $folder);
+		$result = $this->importFolder($userId, $tripId, $folder->getId(), true);
+		$updatedTrip = $this->liveTrip($userId, $tripId);
+		$rel = ltrim((string)$userFolder->getRelativePath($folder->getPath()), '/');
+		return [
+			'folderId' => $folder->getId(),
+			'folderPath' => $rel === '' ? '/' : '/' . $rel,
+			'pulled' => $result->added + $result->restored,
+			'moved' => $moved,
+			'trip' => Serializer::toArray($updatedTrip),
+		];
+	}
+
+	private function writableLinkedFolder(string $userId, Trip $trip): ?Folder {
+		if ($trip->source === null || $trip->source['kind'] !== self::SOURCE_FOLDER || !ctype_digit($trip->source['ref'])) {
+			return null;
+		}
+		$node = self::nodeById($this->rootFolder->getUserFolder($userId), (int)$trip->source['ref']);
+		return $node instanceof Folder && $node->isCreatable() ? $node : null;
+	}
+
+	private static function validateRelativeFolderPath(string $raw): string {
+		$trimmed = trim($raw, " \t\n\r\0\x0B/");
+		if ($trimmed === '' || mb_strlen($trimmed) > 255) {
+			throw new ValidationFailed(['createFolderPath' => 'must be a relative folder path of 1-255 characters']);
+		}
+		foreach (explode('/', $trimmed) as $segment) {
+			if ($segment === '' || $segment === '.' || $segment === '..') {
+				throw new ValidationFailed(['createFolderPath' => 'must not contain empty, "." or ".." segments']);
+			}
+		}
+		return $trimmed;
 	}
 
 	private static function ensureImageExtension(string $rawName, string $mime): string {

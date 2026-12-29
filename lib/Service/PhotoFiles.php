@@ -155,6 +155,67 @@ final class PhotoFiles {
 	}
 
 	/**
+	 * Stores a trip photo directly into a user-chosen Nextcloud Files folder idempotently.
+	 *
+	 * @param resource $stream rewound stream of the image bytes
+	 * @throws QuotaExceeded the user's storage is full
+	 * @throws FileLocked
+	 * @throws NotPermittedException|\OCP\Files\GenericFileException
+	 */
+	public function storeTripPhotoInFolder(Folder $folder, string $fileName, $stream, string $sha256): File {
+		return $this->storeInFolder($folder, $fileName, $stream, $sha256);
+	}
+
+	/**
+	 * Creates (if missing) and returns a relative folder under the user's home Files.
+	 *
+	 * @throws QuotaExceeded
+	 * @throws NotPermittedException
+	 */
+	public function ensureUserFolder(string $userId, string $relativePath): Folder {
+		return self::ensureFolder($this->userFolder($userId), $relativePath);
+	}
+
+	/**
+	 * Moves files previously uploaded to `<photo_folder>/trips/<tripId>/` into `$targetFolder`.
+	 * Moving within Nextcloud Files preserves each file's `fileId` so TripPhoto references stay valid.
+	 */
+	public function moveTripUploadsToFolder(string $userId, string $tripId, Folder $targetFolder): int {
+		$path = ($this->states->find($userId)?->photoFolder ?? 'Tripbook') . '/trips/' . $tripId;
+		$userFolder = $this->userFolder($userId);
+		if (!$userFolder->nodeExists($path)) {
+			return 0;
+		}
+		try {
+			$sourceFolder = $userFolder->get($path);
+		} catch (NotFoundException|NotPermittedException) {
+			return 0;
+		}
+		if (!$sourceFolder instanceof Folder || $sourceFolder->getId() === $targetFolder->getId()) {
+			return 0;
+		}
+		$moved = 0;
+		foreach ($sourceFolder->getDirectoryListing() as $node) {
+			if (!$node instanceof File || !self::isImage($node)) {
+				continue;
+			}
+			try {
+				$targetName = $targetFolder->getNonExistingName($node->getName());
+				$targetPath = rtrim($targetFolder->getPath(), '/') . '/' . $targetName;
+				$node->move($targetPath);
+				$moved++;
+			} catch (\Throwable $e) {
+				$this->logger->warning('Could not move uploaded trip photo {name} into linked folder: {message}', [
+					'app' => 'tripbook',
+					'name' => $node->getName(),
+					'message' => $e->getMessage(),
+				]);
+			}
+		}
+		return $moved;
+	}
+
+	/**
 	 * @param resource $stream
 	 * @throws QuotaExceeded
 	 * @throws FileLocked
@@ -163,6 +224,22 @@ final class PhotoFiles {
 	private function storeAttachmentIn(string $userId, string $subpath, string $fileName, $stream, string $sha256): File {
 		try {
 			$folder = self::ensureFolder($this->photoFolder($userId), $subpath);
+		} catch (NotEnoughSpaceException $e) {
+			throw new QuotaExceeded('No room for file ' . $fileName, 0, $e);
+		} catch (LockedException $e) {
+			throw new FileLocked('File ' . $fileName . ' is locked', 0, $e);
+		}
+		return $this->storeInFolder($folder, $fileName, $stream, $sha256);
+	}
+
+	/**
+	 * @param resource $stream
+	 * @throws QuotaExceeded
+	 * @throws FileLocked
+	 * @throws NotPermittedException|\OCP\Files\GenericFileException
+	 */
+	private function storeInFolder(Folder $folder, string $fileName, $stream, string $sha256): File {
+		try {
 			$safeName = self::sanitizeAttachmentName($fileName);
 			$size = BoundedStream::size($stream);
 
@@ -189,9 +266,9 @@ final class PhotoFiles {
 			self::assertFits($folder, $size);
 			return $folder->newFile($safeName, $stream);
 		} catch (NotEnoughSpaceException $e) {
-			throw new QuotaExceeded('No room for booking attachment ' . $fileName, 0, $e);
+			throw new QuotaExceeded('No room for file ' . $fileName, 0, $e);
 		} catch (LockedException $e) {
-			throw new FileLocked('Booking attachment ' . $fileName . ' is locked', 0, $e);
+			throw new FileLocked('File ' . $fileName . ' is locked', 0, $e);
 		}
 	}
 

@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Bidirectional **Album & folder sync** for trips (**Nextcloud Photos** albums, **Nextcloud
+  Files** folders, and **Immich** albums): link an existing album/folder, create a new one
+  during or after a trip, automatically keep newly uploaded stop/trip photos in sync on both
+  sides without duplicating or deleting photos, and show clear permission guidance when an
+  Immich API key is read-only
 - Per-stop & trip photo uploads and file picker: upload photos directly from your device
   (`PUT /api/v1/trips/{id}/photos/upload?name=...&stopId=...`) or pick individual files from
   Nextcloud Files (`POST /api/v1/trips/{id}/photos` with optional `stopId`) straight into any

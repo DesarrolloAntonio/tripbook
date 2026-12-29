@@ -14,6 +14,7 @@ use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Db\TripShareRepository;
 use OCA\Tripbook\Exception\FileLocked;
+use OCA\Tripbook\Exception\ImmichForbidden;
 use OCA\Tripbook\Exception\NotFound;
 use OCA\Tripbook\Exception\QuotaExceeded;
 use OCA\Tripbook\Exception\TooLarge;
@@ -32,6 +33,7 @@ use OCA\Tripbook\Service\StopNames;
 use OCA\Tripbook\Service\StopPositions;
 use OCA\Tripbook\Service\StopVisits;
 use OCA\Tripbook\Service\TripDetails;
+use OCA\Tripbook\Service\TripImmichSync;
 use OCA\Tripbook\Service\TripPhotoImporter;
 use OCA\Tripbook\Service\TripPlaces;
 use OCA\Tripbook\Service\TripRoute;
@@ -70,6 +72,9 @@ use OCP\L10N\IFactory;
  * @psalm-import-type TripbookTripRoute from ResponseDefinitions
  * @psalm-import-type TripbookTripPlaces from ResponseDefinitions
  * @psalm-import-type TripbookTripImport from ResponseDefinitions
+ * @psalm-import-type TripbookTripPhotoFile from ResponseDefinitions
+ * @psalm-import-type TripbookTripFolderSync from ResponseDefinitions
+ * @psalm-import-type TripbookTripImmichSync from ResponseDefinitions
  * @psalm-import-type TripbookTripPhotoRefresh from ResponseDefinitions
  * @psalm-import-type TripbookTripGpxImport from ResponseDefinitions
  * @psalm-import-type TripbookTripsMapEntry from ResponseDefinitions
@@ -103,6 +108,7 @@ final class TripController extends OCSController {
 		private readonly TripPlaces $tripPlaces,
 		private readonly IFactory $l10nFactory,
 		private readonly TripPhotoImporter $importer,
+		private readonly TripImmichSync $immichSync,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -669,5 +675,147 @@ final class TripController extends OCSController {
 	public function places(string $id): DataResponse {
 		$places = $this->tripPlaces->of($this->currentUser->id(), $id);
 		return $places === null ? RestEntities::notFound() : new DataResponse($places);
+	}
+
+	/**
+	 * List relative Nextcloud Files paths of visible local photos in a trip
+	 *
+	 * Used by WebDAV clients to add a trip's local photos to a Nextcloud Photos album without copying files.
+	 *
+	 * @param string $id Trip id
+	 * @return DataResponse<Http::STATUS_OK, list<TripbookTripPhotoFile>, array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 *
+	 * 200: Visible local trip photos with their file id and relative path
+	 * 404: Unknown, deleted or other user's trip
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/trips/{id}/photos/files')]
+	public function listPhotoFiles(string $id): DataResponse {
+		try {
+			return new DataResponse($this->importer->listPhotoFiles($this->currentUser->id(), $id));
+		} catch (NotFound) {
+			return RestEntities::notFound();
+		}
+	}
+
+	/**
+	 * Link or change the photo album / folder source of a trip
+	 *
+	 * @param string $id Trip id
+	 * @param 'album'|'folder'|'immich' $kind Source kind
+	 * @param string $ref Album name (Photos), folder file id (Files), or Immich album UUID
+	 * @return DataResponse<Http::STATUS_OK, TripbookSyncTrip, array{ETag: string}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 *
+	 * 200: Updated trip with its linked source and `ETag`
+	 * 400: Invalid kind or ref
+	 * 404: Unknown, deleted or other user's trip or folder
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'PUT', url: '/api/v1/trips/{id}/source')]
+	public function setSource(string $id, string $kind, string $ref): DataResponse {
+		try {
+			/** @var TripbookSyncTrip $trip */
+			$trip = $this->importer->setSource($this->currentUser->id(), $id, ['kind' => $kind, 'ref' => $ref]);
+			return new DataResponse($trip, Http::STATUS_OK, ['ETag' => '"' . $trip['version'] . '"']);
+		} catch (ValidationFailed $e) {
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, $e->errors);
+		} catch (NotFound) {
+			return RestEntities::notFound();
+		}
+	}
+
+	/**
+	 * Unlink the photo album / folder source from a trip
+	 *
+	 * Does not remove any photos from the trip or from external albums/folders.
+	 *
+	 * @param string $id Trip id
+	 * @return DataResponse<Http::STATUS_OK, TripbookSyncTrip, array{ETag: string}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 *
+	 * 200: Updated trip with `source: null` and `ETag`
+	 * 404: Unknown, deleted or other user's trip
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'DELETE', url: '/api/v1/trips/{id}/source')]
+	public function clearSource(string $id): DataResponse {
+		try {
+			/** @var TripbookSyncTrip $trip */
+			$trip = $this->importer->setSource($this->currentUser->id(), $id, null);
+			return new DataResponse($trip, Http::STATUS_OK, ['ETag' => '"' . $trip['version'] . '"']);
+		} catch (NotFound) {
+			return RestEntities::notFound();
+		}
+	}
+
+	/**
+	 * Synchronize a trip bidirectionally with a Nextcloud Files folder
+	 *
+	 * Links (or creates) the folder, moves any photos uploaded directly to `<photo_folder>/trips/<id>/`
+	 * into it (preserving their fileIds), and imports any new images from the folder.
+	 *
+	 * @param string $id Trip id
+	 * @param ?int $folderId Existing folder file id to link and sync (omit to sync current linked folder)
+	 * @param ?string $createFolderPath Optional relative folder path to create/reuse under Files
+	 * @return DataResponse<Http::STATUS_OK, TripbookTripFolderSync, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_LOCKED|Http::STATUS_INSUFFICIENT_STORAGE, TripbookError, array{}>
+	 *
+	 * 200: Sync summary (`folderId`, `folderPath`, `pulled`, `moved`, `trip`)
+	 * 400: Invalid path or no folder linked
+	 * 404: Unknown trip or folder
+	 * 423: Target folder/file is locked
+	 * 507: Storage full
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 30, period: 60)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/trips/{id}/sync-folder')]
+	public function syncFolder(string $id, ?int $folderId = null, ?string $createFolderPath = null): DataResponse {
+		try {
+			/** @var TripbookTripFolderSync $result */
+			$result = $this->importer->syncFolder($this->currentUser->id(), $id, $folderId, $createFolderPath);
+			return new DataResponse($result);
+		} catch (ValidationFailed $e) {
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, $e->errors);
+		} catch (NotFound) {
+			return RestEntities::notFound();
+		} catch (QuotaExceeded $e) {
+			return RestEntities::fileNotWritable($e);
+		}
+	}
+
+	/**
+	 * Synchronize a trip bidirectionally with an Immich album
+	 *
+	 * Links or creates an Immich album, pulls new album images into the trip, and pushes visible
+	 * trip photos missing from the album (uploading local Files photos with SHA-1 deduplication).
+	 * If the user's Immich API key is read-only, pulls still succeed and `readOnly: true` is returned
+	 * (or `403` when creating a brand-new album).
+	 *
+	 * @param string $id Trip id
+	 * @param ?string $albumId Existing Immich album UUID to link and sync (omit to sync current linked album)
+	 * @param ?string $createAlbumName Optional name of a new Immich album to create, link and populate
+	 * @return DataResponse<Http::STATUS_OK, TripbookTripImmichSync, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_BAD_GATEWAY, TripbookError, array{}>
+	 *
+	 * 200: Sync summary (`albumId`, `albumName`, `pulled`, `pushed`, `skipped`, `readOnly`, `trip`)
+	 * 400: Immich not configured/connected, invalid album name, or no album linked
+	 * 403: Immich API key lacks write permissions to create an album
+	 * 404: Unknown trip or Immich album
+	 * 502: Immich did not answer
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/trips/{id}/sync-immich')]
+	public function syncImmich(string $id, ?string $albumId = null, ?string $createAlbumName = null): DataResponse {
+		try {
+			/** @var TripbookTripImmichSync $result */
+			$result = $this->immichSync->sync($this->currentUser->id(), $id, $albumId, $createAlbumName);
+			return new DataResponse($result);
+		} catch (ValidationFailed $e) {
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, $e->errors);
+		} catch (ImmichForbidden) {
+			return RestEntities::error(Http::STATUS_FORBIDDEN, ['immich' => 'read_only']);
+		} catch (NotFound) {
+			return RestEntities::notFound();
+		} catch (UpstreamFailed) {
+			return RestEntities::error(Http::STATUS_BAD_GATEWAY, ['immich' => 'Could not reach Immich']);
+		}
 	}
 }

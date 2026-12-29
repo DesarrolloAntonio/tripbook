@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { CreatedStop, CreateStopFields, Stop, TripDetails, TripFields, TripGpxImport, TripPhotoImport, TripPhotoRefresh, TripPhotoSource, TripRoute, TripSummary, UpdateStopFields } from '../api/types.ts'
+import type { CreatedStop, CreateStopFields, Stop, TripDetails, TripFields, TripFolderSync, TripGpxImport, TripImmichSync, TripPhotoImport, TripPhotoRefresh, TripPhotoSource, TripRoute, TripSummary, UpdateStopFields } from '../api/types.ts'
 
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
@@ -239,6 +239,64 @@ export const useTripsStore = defineStore('trips', () => {
 		return { uploaded, failed }
 	}
 
+	/** Links or changes the album/folder source of the open trip. */
+	async function setSource(kind: 'album' | 'folder' | 'immich', refValue: string): Promise<void> {
+		const tripId = current.value?.id
+		if (tripId === undefined) {
+			throw new Error('No trip is open')
+		}
+		const updated = await api.setTripSource(tripId, kind, refValue)
+		items.value = items.value.map((item) => item.id === updated.id ? { ...item, ...updated } : item)
+		if (current.value?.id === updated.id) {
+			current.value = { ...current.value, ...updated }
+		}
+	}
+
+	/** Unlinks the album/folder source of the open trip without deleting any photos. */
+	async function clearSource(): Promise<void> {
+		const tripId = current.value?.id
+		if (tripId === undefined) {
+			throw new Error('No trip is open')
+		}
+		const updated = await api.clearTripSource(tripId)
+		items.value = items.value.map((item) => item.id === updated.id ? { ...item, ...updated } : item)
+		if (current.value?.id === updated.id) {
+			current.value = { ...current.value, ...updated }
+		}
+	}
+
+	/** Synchronizes the open trip bidirectionally with a Nextcloud Files folder. */
+	async function syncCurrentFolder(options: { folderId?: number, createFolderPath?: string } = {}): Promise<TripFolderSync> {
+		const tripId = current.value?.id
+		if (tripId === undefined) {
+			throw new Error('No trip is open')
+		}
+		const result = await api.syncTripFolder(tripId, options)
+		items.value = items.value.map((item) => item.id === result.trip.id ? { ...item, ...result.trip } : item)
+		if (result.pulled > 0) {
+			await Promise.all([open(tripId), load()])
+		} else if (current.value?.id === result.trip.id) {
+			current.value = { ...current.value, ...result.trip }
+		}
+		return result
+	}
+
+	/** Synchronizes the open trip bidirectionally with an Immich album. */
+	async function syncCurrentImmich(options: { albumId?: string, createAlbumName?: string } = {}): Promise<TripImmichSync> {
+		const tripId = current.value?.id
+		if (tripId === undefined) {
+			throw new Error('No trip is open')
+		}
+		const result = await api.syncTripImmich(tripId, options)
+		items.value = items.value.map((item) => item.id === result.trip.id ? { ...item, ...result.trip } : item)
+		if (result.pulled > 0 || result.pushed > 0) {
+			await Promise.all([open(tripId), load()])
+		} else if (current.value?.id === result.trip.id) {
+			current.value = { ...current.value, ...result.trip }
+		}
+		return result
+	}
+
 	/** Updates fields of the open trip (cover, notes, day notes). */
 	async function updateCurrent(fields: Partial<TripFields>): Promise<void> {
 		if (current.value === null) {
@@ -418,6 +476,10 @@ export const useTripsStore = defineStore('trips', () => {
 		setPhotoHidden,
 		importIntoCurrent,
 		uploadPhotosIntoCurrent,
+		setSource,
+		clearSource,
+		syncCurrentFolder,
+		syncCurrentImmich,
 		refreshPhotos,
 		importGpx,
 		setCover,

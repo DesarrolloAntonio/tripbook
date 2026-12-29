@@ -254,6 +254,30 @@ namespace OCA\Tripbook;
  *     trip: TripbookSyncTrip,
  * }
  *
+ * @psalm-type TripbookTripPhotoFile = array{
+ *     photoId: string,
+ *     fileId: int,
+ *     path: string,
+ * }
+ *
+ * @psalm-type TripbookTripFolderSync = array{
+ *     folderId: int,
+ *     folderPath: string,
+ *     pulled: int,
+ *     moved: int,
+ *     trip: TripbookSyncTrip,
+ * }
+ *
+ * @psalm-type TripbookTripImmichSync = array{
+ *     albumId: string,
+ *     albumName: string,
+ *     pulled: int,
+ *     pushed: int,
+ *     skipped: int,
+ *     readOnly: bool,
+ *     trip: TripbookSyncTrip,
+ * }
+ *
  * @psalm-type TripbookImmichStatus = array{
  *     configured: bool,
  *     connected: bool,

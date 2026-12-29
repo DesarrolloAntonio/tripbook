@@ -17,10 +17,12 @@ import CameraIcon from 'vue-material-design-icons/CameraOutline.vue'
 import ExportIcon from 'vue-material-design-icons/DownloadOutline.vue'
 import HiddenIcon from 'vue-material-design-icons/EyeOffOutline.vue'
 import AddPhotosIcon from 'vue-material-design-icons/ImagePlusOutline.vue'
+import AlbumSyncIcon from 'vue-material-design-icons/LinkVariant.vue'
 import AddStopIcon from 'vue-material-design-icons/MapMarkerPlusOutline.vue'
 import PrintIcon from 'vue-material-design-icons/PrinterOutline.vue'
 import RefreshIcon from 'vue-material-design-icons/Refresh.vue'
 import ShareIcon from 'vue-material-design-icons/ShareVariantOutline.vue'
+import SyncIcon from 'vue-material-design-icons/Sync.vue'
 import DeleteIcon from 'vue-material-design-icons/TrashCanOutline.vue'
 import ImportGpxIcon from 'vue-material-design-icons/UploadOutline.vue'
 import InlineEditableText from './InlineEditableText.vue'
@@ -48,6 +50,7 @@ const emit = defineEmits<{
 	addStop: []
 	addPhotos: []
 	addNewPhotos: []
+	albumSync: []
 	uploadPhotos: []
 	importGpx: []
 	refreshMetadata: []
@@ -130,6 +133,17 @@ defineExpose({ focusChangeCover })
 				</p>
 			</div>
 			<div class="trip-header__actions">
+				<NcButton
+					v-if="props.trip.source"
+					variant="tertiary"
+					:disabled="props.importing"
+					:aria-label="t('tripbook', 'Sync album')"
+					@click="emit('addNewPhotos')">
+					<template #icon>
+						<SyncIcon :size="ICON_SIZE" />
+					</template>
+					{{ t('tripbook', 'Sync album') }}
+				</NcButton>
 				<NcButton variant="tertiary" :aria-label="t('tripbook', 'Share trip')" @click="emit('share')">
 					<template #icon>
 						<ShareIcon :size="ICON_SIZE" />
@@ -150,12 +164,21 @@ defineExpose({ focusChangeCover })
 						{{ t('tripbook', 'Edit dates') }}
 					</NcActionButton>
 					<NcActionButton
+						:disabled="props.importing"
+						closeAfterClick
+						@click="emit('albumSync')">
+						<template #icon>
+							<AlbumSyncIcon :size="ICON_SIZE" />
+						</template>
+						{{ t('tripbook', 'Album & sync') }}
+					</NcActionButton>
+					<NcActionButton
 						v-if="props.trip.source"
 						:disabled="props.importing"
 						closeAfterClick
 						@click="emit('addNewPhotos')">
 						<template #icon>
-							<AddPhotosIcon :size="ICON_SIZE" />
+							<SyncIcon :size="ICON_SIZE" />
 						</template>
 						{{ t('tripbook', 'Add new photos') }}
 					</NcActionButton>
