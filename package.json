@@ -36,11 +36,11 @@
 		"@nextcloud/logger": "^3.0.3",
 		"@nextcloud/router": "^3.2.0",
 		"@nextcloud/vue": "^9.15.0",
-		"maplibre-gl": "^6.23.0",
+		"maplibre-gl": "^6.23.1",
 		"pinia": "^4.1.1",
 		"vue": "^3.5.48",
 		"vue-material-design-icons": "^5.4.0",
-		"vue-router": "^5.7.6"
+		"vue-router": "^5.7.7"
 	},
 	"devDependencies": {
 		"@axe-core/playwright": "^4.14.1",
@@ -64,6 +64,6 @@
 		"typescript": "^6.0.3",
 		"vite": "^7.3.6",
 		"vitest": "^5.1.2",
-		"vue-tsc": "^3.4.3"
+		"vue-tsc": "^3.4.4"
 	}
 }
