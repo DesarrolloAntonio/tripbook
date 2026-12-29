@@ -28,11 +28,12 @@ export function useNavigationFilter() {
 	const current = computed(() => placeFilterOf(route))
 
 	function isActive(filter: NavigationFilter): boolean {
-		const { status, category, tag, collection, minRating, maxDriveSeconds } = current.value
+		const { status, category, tags, collection, minRating, maxDriveSeconds } = current.value
 		return GRID_ROUTES.some((name) => name === route.name)
 			&& status === filter.status
 			&& category === filter.category
-			&& [tag, collection, minRating, maxDriveSeconds].every((other) => other === undefined)
+			&& [collection, minRating, maxDriveSeconds].every((other) => other === undefined)
+			&& (tags === undefined || tags.length === 0)
 	}
 
 	/** The grid with only this filter; the search text and the sort stay. */

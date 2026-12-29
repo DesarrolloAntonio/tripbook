@@ -67,6 +67,7 @@ final class PlaceController extends OCSController {
 	 * @param ?string $status Only this status: planned or visited
 	 * @param ?string $collection Only places with a live membership in this collection id
 	 * @param ?string $tag Only places with this tag (exact, case-insensitive)
+	 * @param ?list<string> $tags Only places carrying all of these tags (exact, case-insensitive; combined with `tag` via AND)
 	 * @param ?string $search Text found, whatever its case and accents, in the name, location text or description
 	 * @param ?int $minRating Only places rated at least this (1 to 5); unrated places never match
 	 * @param ?int $maxDriveSeconds Only places at most this many seconds from home; places without a drive time never match
@@ -81,9 +82,22 @@ final class PlaceController extends OCSController {
 	 */
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/places')]
-	public function index(?string $category = null, ?string $status = null, ?string $collection = null, ?string $tag = null, ?string $search = null, ?int $minRating = null, ?int $maxDriveSeconds = null, string $sort = PlaceFilter::SORT_NAME, ?string $order = null, int $limit = 200, int $offset = 0): DataResponse {
+	public function index(?string $category = null, ?string $status = null, ?string $collection = null, ?string $tag = null, ?array $tags = null, ?string $search = null, ?int $minRating = null, ?int $maxDriveSeconds = null, string $sort = PlaceFilter::SORT_NAME, ?string $order = null, int $limit = 200, int $offset = 0): DataResponse {
 		$errors = $this->rest->integerErrors($this->request, ['minRating', 'maxDriveSeconds', 'limit', 'offset']);
-		$filter = new PlaceFilter($category, $status, $collection, $tag, $search, $minRating, $maxDriveSeconds, $sort, $order ?? PlaceFilter::defaultOrder($sort), $limit, $offset);
+		$tagList = [];
+		if ($tags !== null) {
+			/** @var mixed $entry */
+			foreach ($tags as $entry) {
+				if (!is_string($entry)) {
+					$errors['tags'] = 'must be a list of tag strings';
+					break;
+				}
+				if (trim($entry) !== '') {
+					$tagList[] = $entry;
+				}
+			}
+		}
+		$filter = new PlaceFilter($category, $status, $collection, $tag, $search, $minRating, $maxDriveSeconds, $sort, $order ?? PlaceFilter::defaultOrder($sort), $limit, $offset, $tagList);
 		$errors += $filter->errors();
 		if ($errors !== []) {
 			return RestEntities::error(Http::STATUS_BAD_REQUEST, $errors);

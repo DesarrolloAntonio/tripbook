@@ -207,4 +207,16 @@ final class PlaceListTest extends OcsHttpTestCase {
 		$this->assertSame(['Mid', 'Best'], $this->list('?sort=travel&limit=2&offset=1')['names']);
 		$this->assertSame(['Unknown'], $this->list('?sort=travel&limit=2&offset=3')['names']);
 	}
+
+	public function testMultiTagAndFilterAndBackwardCompatibleTagParam(): void {
+		$this->createPlace('Beach Only', ['tags' => ['beach']]);
+		$this->createPlace('Family Beach', ['tags' => ['Beach', 'kids', 'parking']]);
+		$this->createPlace('Kids Mountain', ['tags' => ['mountain', 'kids']]);
+
+		$this->assertSame(['Beach Only', 'Family Beach'], $this->list('?tag=beach')['names']);
+		$this->assertSame(['Beach Only', 'Family Beach'], $this->list('?tags[]=BEACH')['names']);
+		$this->assertSame(['Family Beach'], $this->list('?tags[]=beach&tags[]=KIDS')['names']);
+		$this->assertSame(['Family Beach'], $this->list('?tag=beach&tags[]=kids')['names']);
+		$this->assertSame([], $this->list('?tags[]=beach&tags[]=mountain')['names']);
+	}
 }

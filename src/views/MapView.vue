@@ -63,7 +63,7 @@ function openPlace(id: string): Promise<unknown> {
 				:hiddenNoTravel="places.mapHiddenNoTravel"
 				:collectionFixed="collectionFixed"
 				@update:filter="applyFilter" />
-			<ActiveFilterChips :filter="filter" @remove="applyFilter(withoutFilter(filter, $event))" />
+			<ActiveFilterChips :filter="filter" @remove="(key, value) => applyFilter(withoutFilter(filter, key, value))" />
 			<NcNoteCard v-if="places.mapTruncated" type="info">
 				{{ t('tripbook', 'Showing the first {count} places; narrow the filters to see the rest.', { count: MAX_MAP_PLACES }) }}
 			</NcNoteCard>

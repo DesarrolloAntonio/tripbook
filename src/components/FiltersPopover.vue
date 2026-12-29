@@ -12,6 +12,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCounterBubble from '@nextcloud/vue/components/NcCounterBubble'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcPopover from '@nextcloud/vue/components/NcPopover'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import FilterSelect from './FilterSelect.vue'
 import { n, t } from '../l10n.ts'
 import { categoryFilterOptions, driveTimeOptions, ratingOptions, statusOptions } from '../models/filterOptions.ts'
@@ -40,8 +41,12 @@ const activeCount = computed(() => countPopoverFilters(props.filter))
 const buttonLabel = computed(() => activeCount.value === 0
 	? t('tripbook', 'Filters')
 	: n('tripbook', 'Filters, %n active', 'Filters, %n active', activeCount.value))
-const tagOptions = computed(() => tags.items.map(({ tag }) => ({ value: tag, label: tag })))
+const tagOptions = computed(() => tags.items.map(({ tag }) => tag))
 const collectionOptions = computed(() => collections.sorted.map(({ id, name }) => ({ value: id, label: name })))
+
+function applyTags(chosen: string[]): void {
+	emit('apply', { tags: chosen.length > 0 ? chosen : undefined })
+}
 
 onMounted(() => tags.reload())
 </script>
@@ -73,11 +78,14 @@ onMounted(() => tags.reload())
 				:label="t('tripbook', 'Rating')"
 				:options="ratingOptions()"
 				@update:modelValue="emit('apply', { minRating: $event })" />
-			<FilterSelect
-				:modelValue="filter.tag"
-				:label="t('tripbook', 'Tag')"
+			<NcSelect
+				class="filters-popover__tags"
+				:modelValue="filter.tags ?? []"
 				:options="tagOptions"
-				@update:modelValue="emit('apply', { tag: $event })" />
+				multiple
+				:inputLabel="t('tripbook', 'Tags')"
+				:placeholder="t('tripbook', 'Choose tags')"
+				@update:modelValue="applyTags" />
 			<FilterSelect
 				v-if="!collectionFixed"
 				:modelValue="filter.collection"

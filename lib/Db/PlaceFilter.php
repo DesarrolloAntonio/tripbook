@@ -22,7 +22,11 @@ final readonly class PlaceFilter {
 	public const string ASC = 'asc';
 	public const string DESC = 'desc';
 	public const array ORDERS = [self::ASC, self::DESC];
+	public const int MAX_FILTER_TAGS = 20;
 
+	/**
+	 * @param list<string> $tags Exact match for every tag, case-insensitive (AND).
+	 */
 	public function __construct(
 		public ?string $category = null,
 		public ?string $status = null,
@@ -41,7 +45,29 @@ final readonly class PlaceFilter {
 		public string $order = self::ASC,
 		public int $limit = 200,
 		public int $offset = 0,
+		public array $tags = [],
 	) {
+	}
+
+	/**
+	 * Normalized (lowercased, deduplicated) list of every tag a place must carry (AND).
+	 *
+	 * @return list<string>
+	 */
+	public function requiredTags(): array {
+		$all = [];
+		if ($this->tag !== null && trim($this->tag) !== '') {
+			$lower = mb_strtolower(trim($this->tag));
+			$all[$lower] = $lower;
+		}
+		foreach ($this->tags as $tag) {
+			$trimmed = trim($tag);
+			if ($trimmed !== '') {
+				$lower = mb_strtolower($trimmed);
+				$all[$lower] = $lower;
+			}
+		}
+		return array_values($all);
 	}
 
 	/** @return array<string, string> the invalid criteria, by query parameter name */
@@ -67,6 +93,9 @@ final readonly class PlaceFilter {
 		}
 		if (!in_array($this->order, self::ORDERS, true)) {
 			$errors['order'] = 'must be one of: ' . implode(', ', self::ORDERS);
+		}
+		if (count($this->tags) > self::MAX_FILTER_TAGS) {
+			$errors['tags'] = 'cannot filter by more than ' . self::MAX_FILTER_TAGS . ' tags';
 		}
 		return $errors;
 	}

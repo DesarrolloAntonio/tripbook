@@ -120,9 +120,9 @@ describe('the requests of the API modules', () => {
 	it('places are listed with their filter, a page at a time, and tell how many the drive limit hid', async () => {
 		request.mockResolvedValue({ status: 200, headers: { 'X-Tripbook-Hidden-No-Travel': '3' }, data: { ocs: { meta: {}, data: [] } } })
 
-		const page = await listPlaces({ category: 'hotel', maxDriveSeconds: 3600, tag: undefined }, 200, 400)
+		const page = await listPlaces({ category: 'hotel', maxDriveSeconds: 3600, tags: ['beach', 'kids'] }, 200, 400)
 
-		expect(sent()).toEqual({ request: 'GET /places', params: { category: 'hotel', maxDriveSeconds: 3600, limit: 200, offset: 400 } })
+		expect(sent()).toEqual({ request: 'GET /places', params: { category: 'hotel', maxDriveSeconds: 3600, tags: ['beach', 'kids'], limit: 200, offset: 400 } })
 		expect(page).toEqual({ items: [], hiddenNoTravel: 3 })
 	})
 

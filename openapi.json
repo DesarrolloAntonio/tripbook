@@ -7391,6 +7391,19 @@
                         }
                     },
                     {
+                        "name": "tags[]",
+                        "in": "query",
+                        "description": "Only places carrying all of these tags (exact, case-insensitive; combined with `tag` via AND)",
+                        "schema": {
+                            "type": "array",
+                            "nullable": true,
+                            "default": null,
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    {
                         "name": "search",
                         "in": "query",
                         "description": "Text found, whatever its case and accents, in the name, location text or description",

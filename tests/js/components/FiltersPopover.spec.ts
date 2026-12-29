@@ -73,7 +73,7 @@ describe('FiltersPopover', () => {
 		await open()
 
 		expect(filtersButton().getAttribute('aria-expanded')).toBe('true')
-		for (const label of ['Category', 'Status', 'Rating', 'Tag', 'Collection', 'Max drive time']) {
+		for (const label of ['Category', 'Status', 'Rating', 'Tags', 'Collection', 'Max drive time']) {
 			expect(panelText()).toContain(label)
 		}
 	})
@@ -92,11 +92,11 @@ describe('FiltersPopover', () => {
 		expect(panelText()).not.toContain('Collection')
 	})
 
-	it('counts the active filters on the button, but not the search', async () => {
-		await mountPopover({ filter: { search: 'paris', category: 'hotel', minRating: 4 } })
+	it('counts the active filters on the button, including multiple tags, but not the search', async () => {
+		await mountPopover({ filter: { search: 'paris', category: 'hotel', minRating: 4, tags: ['beach', 'kids'] } })
 
-		expect(filtersButton().getAttribute('aria-label')).toBe('Filters, 2 active')
-		expect(filtersButton().textContent).toContain('2')
+		expect(filtersButton().getAttribute('aria-label')).toBe('Filters, 4 active')
+		expect(filtersButton().textContent).toContain('4')
 	})
 
 	it('shows no count without active filters', async () => {

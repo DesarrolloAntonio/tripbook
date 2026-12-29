@@ -50,9 +50,20 @@ export function useTagEditing() {
 
 	/** A filter by the old tag follows it to its new name, or stops when it is gone. */
 	async function afterRewrite(tag: string, name: string | undefined): Promise<void> {
-		const filtered = route.query.tag
-		if (typeof filtered === 'string' && sameTag(filtered, tag)) {
-			await router.push({ query: { ...route.query, tag: name } })
+		const raw = route.query.tag
+		const current = typeof raw === 'string'
+			? [raw]
+			: (Array.isArray(raw) ? raw.filter((entry): entry is string => typeof entry === 'string') : [])
+		if (current.some((candidate) => sameTag(candidate, tag))) {
+			const updated: string[] = []
+			for (const candidate of current) {
+				const next = sameTag(candidate, tag) ? name : candidate
+				if (next !== undefined && !updated.some((existing) => sameTag(existing, next))) {
+					updated.push(next)
+				}
+			}
+			const nextParam = updated.length === 0 ? undefined : (updated.length === 1 ? updated[0] : updated)
+			await router.push({ query: { ...route.query, tag: nextParam } })
 		}
 		await Promise.all([tags.reload(), places.reloadAfterTagRewrite(tag)])
 	}

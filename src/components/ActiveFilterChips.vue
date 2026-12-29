@@ -20,33 +20,52 @@ const props = defineProps<{
 }>()
 
 defineEmits<{
-	remove: [key: FilterKey]
+	remove: [key: FilterKey, value?: string]
 }>()
 
 const categories = useCategoriesStore()
 const collections = useCollectionsStore()
 
-/** The label of each active filter; a filter that is not set has none. */
-const labels = computed((): Record<FilterKey, string | undefined> => {
-	const { search, category, status, minRating, tag, collection, maxDriveSeconds } = props.filter
-	return {
-		search: search === undefined ? undefined : t('tripbook', '“{search}”', { search }),
-		category: category === undefined ? undefined : categories.lookOf(category).plural,
-		status: status === undefined ? undefined : statusLabel(status),
-		minRating: minRating === undefined ? undefined : ratingLabel(minRating),
-		tag,
-		collection: collection === undefined ? undefined : collections.find(collection)?.name ?? t('tripbook', 'Collection'),
-		maxDriveSeconds: maxDriveSeconds === undefined ? undefined : driveTimeLabel(maxDriveSeconds),
-	}
-})
+interface FilterChip {
+	id: string
+	key: FilterKey
+	value?: string
+	label: string
+}
 
-const chips = computed(() => activeFilterKeys(props.filter).map((key) => ({ key, label: labels.value[key] ?? '' })))
+const chips = computed((): FilterChip[] => {
+	const { search, category, status, minRating, tags, collection, maxDriveSeconds } = props.filter
+	const result: FilterChip[] = []
+	for (const key of activeFilterKeys(props.filter)) {
+		if (key === 'tags') {
+			for (const tag of tags ?? []) {
+				result.push({ id: `tag:${tag}`, key: 'tags', value: tag, label: tag })
+			}
+			continue
+		}
+		const label = (() => {
+			switch (key) {
+				case 'search': return search === undefined ? '' : t('tripbook', '“{search}”', { search })
+				case 'category': return category === undefined ? '' : categories.lookOf(category).plural
+				case 'status': return status === undefined ? '' : statusLabel(status)
+				case 'minRating': return minRating === undefined ? '' : ratingLabel(minRating)
+				case 'collection': return collection === undefined ? '' : collections.find(collection)?.name ?? t('tripbook', 'Collection')
+				case 'maxDriveSeconds': return maxDriveSeconds === undefined ? '' : driveTimeLabel(maxDriveSeconds)
+			}
+		})()
+		result.push({ id: key, key, label })
+	}
+	return result
+})
 </script>
 
 <template>
 	<ul v-if="chips.length > 0" class="active-filters" :aria-label="t('tripbook', 'Active filters')">
-		<li v-for="chip in chips" :key="chip.key">
-			<NcChip :text="chip.label" :ariaLabelClose="t('tripbook', 'Remove filter {filter}', { filter: chip.label })" @close="$emit('remove', chip.key)" />
+		<li v-for="chip in chips" :key="chip.id">
+			<NcChip
+				:text="chip.label"
+				:ariaLabelClose="t('tripbook', 'Remove filter {filter}', { filter: chip.label })"
+				@close="chip.value !== undefined ? $emit('remove', chip.key, chip.value) : $emit('remove', chip.key)" />
 		</li>
 	</ul>
 </template>
