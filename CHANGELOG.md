@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Multi-tag filtering (AND) for places and collections: select multiple tags in the Filters
+  popover with individual removable chips (`GET /api/v1/places?tags[]=...`, backward-compatible
+  with `?tag=...`)
+
 ## [0.9.0] - 2026-12-29
 
 ### Added

@@ -79,7 +79,7 @@ async function loadMore(): Promise<void> {
 			:placeCount="stats.stats?.all ?? 0"
 			:plannedCount="stats.stats?.planned"
 			:collectionCount="collections.items.length" />
-		<ActiveFilterChips :filter="filter" @remove="apply(withoutFilter(filter, $event))" />
+		<ActiveFilterChips :filter="filter" @remove="(key, value) => apply(withoutFilter(filter, key, value))" />
 		<EmptyState v-if="isEmpty" :filtered="isFiltered" @clearFilters="clear" />
 		<PlacesGrid
 			v-else

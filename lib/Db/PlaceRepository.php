@@ -117,7 +117,7 @@ final class PlaceRepository extends SyncRepository {
 	}
 
 	private static function hasTextFilter(PlaceFilter $filter): bool {
-		return ($filter->search !== null && $filter->search !== '') || $filter->tag !== null;
+		return ($filter->search !== null && $filter->search !== '') || $filter->requiredTags() !== [];
 	}
 
 	private static function canPageInSql(PlaceFilter $filter): bool {
@@ -202,18 +202,32 @@ final class PlaceRepository extends SyncRepository {
 	 */
 	private function fetchMatchingRows(IQueryBuilder $qb, PlaceFilter $filter): array {
 		$search = $filter->search ?? '';
-		$tag = $filter->tag === null ? null : mb_strtolower($filter->tag);
+		$requiredTags = $filter->requiredTags();
 		if ($search !== '') {
 			$qb->addSelect('p.location_text', 'p.description');
 		}
-		if ($tag !== null) {
+		if ($requiredTags !== []) {
 			$qb->addSelect('p.tags');
 		}
 		return array_values(array_filter(
 			$this->fetchRows($qb),
 			static fn (array $row): bool => ($search === '' || self::mentions($row, $search))
-				&& ($tag === null || in_array($tag, array_map(mb_strtolower(...), self::tagsOf($row['tags'] ?? null)), true)),
+				&& self::hasAllTags($row['tags'] ?? null, $requiredTags),
 		));
+	}
+
+	/** @param list<string> $requiredTags lowercased */
+	private static function hasAllTags(mixed $rawTags, array $requiredTags): bool {
+		if ($requiredTags === []) {
+			return true;
+		}
+		$placeTags = array_map(mb_strtolower(...), self::tagsOf($rawTags));
+		foreach ($requiredTags as $wanted) {
+			if (!in_array($wanted, $placeTags, true)) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/** @param array<string, mixed> $row */

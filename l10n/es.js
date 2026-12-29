@@ -68,7 +68,6 @@ OC.L10N.register(
     "Category" : "Categoría",
     "Status" : "Estado",
     "Rating" : "Valoración",
-    "Tag" : "Etiqueta",
     "Sort by" : "Ordenar por",
     "Save" : "Guardar",
     "Edit {field}" : "Editar {field}",
@@ -705,6 +704,7 @@ OC.L10N.register(
     "Departure location" : "Lugar de salida",
     "Arrival location" : "Lugar de llegada",
     "For example: Madrid (MAD)" : "Por ejemplo: Madrid (MAD)",
-    "For example: Munich (MUC)" : "Por ejemplo: Múnich (MUC)"
+    "For example: Munich (MUC)" : "Por ejemplo: Múnich (MUC)",
+    "Choose tags" : "Elegir etiquetas"
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

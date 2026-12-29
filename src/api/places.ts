@@ -15,7 +15,8 @@ export interface PlaceFilter {
 	/** A built-in category or a category id. */
 	category?: CategoryKey
 	status?: PlaceStatus
-	tag?: string
+	/** Places must carry every tag in this list (AND, case-insensitive). */
+	tags?: string[]
 	/** Collection id. */
 	collection?: string
 	minRating?: number

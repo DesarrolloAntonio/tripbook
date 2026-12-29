@@ -21,7 +21,7 @@ const ENTITY_ERROR_STATUSES = [CONFLICT, PRECONDITION_FAILED]
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE'
 
-export type QueryParams = Record<string, string | number | undefined>
+export type QueryParams = Record<string, string | number | string[] | undefined>
 
 export interface OcsOptions {
 	params?: QueryParams
@@ -123,11 +123,16 @@ function requestHeaders({ ifMatch, contentType }: OcsOptions): Record<string, st
 	return headers
 }
 
-function definedParams(params: QueryParams | undefined): Record<string, string | number> | undefined {
+function definedParams(params: QueryParams | undefined): Record<string, string | number | string[]> | undefined {
 	if (params === undefined) {
 		return undefined
 	}
-	return Object.fromEntries(Object.entries(params).filter((entry): entry is [string, string | number] => entry[1] !== undefined))
+	return Object.fromEntries(
+		Object.entries(params).filter((entry): entry is [string, string | number | string[]] => {
+			const value = entry[1]
+			return value !== undefined && (!Array.isArray(value) || value.length > 0)
+		}),
+	)
 }
 
 function lowercaseHeaders(headers: object): Record<string, string> {

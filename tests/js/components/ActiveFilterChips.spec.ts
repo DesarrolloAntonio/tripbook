@@ -22,9 +22,9 @@ describe('ActiveFilterChips', () => {
 		expect(wrapper.find('li').exists()).toBe(false)
 	})
 
-	it('shows one chip per active filter', () => {
+	it('shows one chip per active filter and one chip per tag', () => {
 		const wrapper = mount(ActiveFilterChips, {
-			props: { filter: { category: 'hotel', status: 'visited', minRating: 4, maxDriveSeconds: 7200, collection: 'collection-1', tag: 'spa', search: 'old' } },
+			props: { filter: { category: 'hotel', status: 'visited', minRating: 4, maxDriveSeconds: 7200, collection: 'collection-1', tags: ['spa', 'kids'], search: 'old' } },
 		})
 
 		expect(wrapper.findAll('li').map((item) => item.text())).toEqual([
@@ -33,16 +33,19 @@ describe('ActiveFilterChips', () => {
 			'Visited',
 			'4 stars or more',
 			'spa',
+			'kids',
 			'Capitals',
 			'Up to 2 h',
 		])
 	})
 
-	it('emits the key of the removed filter', async () => {
-		const wrapper = mount(ActiveFilterChips, { props: { filter: { category: 'hotel' } } })
+	it('emits the key of a removed filter and the tag value when removing one tag', async () => {
+		const wrapper = mount(ActiveFilterChips, { props: { filter: { category: 'hotel', tags: ['spa', 'kids'] } } })
+		const buttons = wrapper.findAll('button')
 
-		await wrapper.find('button').trigger('click')
+		await buttons[0]!.trigger('click')
+		await buttons[1]!.trigger('click')
 
-		expect(wrapper.emitted('remove')).toEqual([['category']])
+		expect(wrapper.emitted('remove')).toEqual([['category'], ['tags', 'spa']])
 	})
 })

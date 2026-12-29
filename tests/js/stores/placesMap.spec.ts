@@ -140,13 +140,13 @@ describe('places store: map list', () => {
 			.mockResolvedValueOnce({ items: [aSummary({ id: 'fresh' })], hiddenNoTravel: 0 })
 		const places = usePlacesStore()
 
-		const stale = places.loadAllForMap({ tag: 'old' })
-		await places.loadAllForMap({ tag: 'new' })
+		const stale = places.loadAllForMap({ tags: ['old'] })
+		await places.loadAllForMap({ tags: ['new'] })
 		resolveStale({ items: summaries(3), hiddenNoTravel: 0 })
 		await stale
 
 		expect(places.mapItems.map((place) => place.id)).toEqual(['fresh'])
-		expect(places.isMapLoadedFor({ tag: 'new' })).toBe(true)
+		expect(places.isMapLoadedFor({ tags: ['new'] })).toBe(true)
 	})
 
 	it('reports the failure of the current load and drops that of a superseded one', async () => {
@@ -160,8 +160,8 @@ describe('places store: map list', () => {
 				rejectStale = reject
 			}))
 			.mockResolvedValueOnce({ items: [], hiddenNoTravel: 0 })
-		const stale = places.loadAllForMap({ tag: 'old' })
-		await places.loadAllForMap({ tag: 'new' })
+		const stale = places.loadAllForMap({ tags: ['old'] })
+		await places.loadAllForMap({ tags: ['new'] })
 		rejectStale(new Error('aborted'))
 
 		await expect(stale).resolves.toBeUndefined()
