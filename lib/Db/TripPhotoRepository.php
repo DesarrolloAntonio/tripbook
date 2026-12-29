@@ -70,6 +70,109 @@ final class TripPhotoRepository extends SyncRepository {
 	}
 
 	/**
+	 * File ids of deleted (tombstoned) photos of this trip matching `$fileIds`.
+	 *
+	 * @param list<int> $fileIds
+	 * @return array<int, true>
+	 */
+	public function findDeletedFileIdsByTrip(string $userId, string $tripId, array $fileIds): array {
+		$deleted = [];
+		foreach (array_chunk($fileIds, self::MAX_BATCH) as $chunk) {
+			foreach ($this->findBy(['userId' => $userId, 'tripId' => $tripId, 'fileId' => $chunk]) as $photo) {
+				if ($photo->deleted && $photo->fileId !== null) {
+					$deleted[$photo->fileId] = true;
+				}
+			}
+		}
+		return $deleted;
+	}
+
+	/**
+	 * External asset ids of deleted (tombstoned) photos of this trip matching `$externalIds`.
+	 *
+	 * @param list<string> $externalIds
+	 * @return array<string, true>
+	 */
+	public function findDeletedExternalIdsByTrip(string $userId, string $tripId, string $externalSource, array $externalIds): array {
+		$deleted = [];
+		foreach (array_chunk($externalIds, self::MAX_BATCH) as $chunk) {
+			foreach ($this->findBy(['userId' => $userId, 'tripId' => $tripId, 'externalSource' => $externalSource, 'externalId' => $chunk]) as $photo) {
+				if ($photo->deleted && $photo->externalId !== null) {
+					$deleted[$photo->externalId] = true;
+				}
+			}
+		}
+		return $deleted;
+	}
+
+	/** Clears album-sync confirmation tracking for every photo of the trip (e.g. when switching albums). */
+	public function clearSyncedAlbumKeyByTrip(string $userId, string $tripId): void {
+		$qb = $this->connection->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('synced_album_key', $qb->createNamedParameter(null))
+			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('trip_id', $qb->createNamedParameter($tripId)))
+			->executeStatement();
+	}
+
+	/**
+	 * Records that the given live trip photos (by file id) were confirmed present in `$albumKey`.
+	 *
+	 * @param list<int> $fileIds
+	 */
+	public function markSyncedAlbumKeyByFileIds(string $userId, string $tripId, array $fileIds, string $albumKey): int {
+		$marked = 0;
+		foreach (array_chunk(array_values(array_unique($fileIds)), self::MAX_BATCH) as $chunk) {
+			$qb = $this->connection->getQueryBuilder();
+			$marked += $qb->update($this->getTableName())
+				->set('synced_album_key', $qb->createNamedParameter($albumKey))
+				->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+				->andWhere($qb->expr()->eq('trip_id', $qb->createNamedParameter($tripId)))
+				->andWhere($qb->expr()->eq('deleted', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)))
+				->andWhere($qb->expr()->in('file_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
+				->executeStatement();
+		}
+		return $marked;
+	}
+
+	/**
+	 * Records that the given live trip photos (by external asset id) were confirmed present in `$albumKey`.
+	 *
+	 * @param list<string> $externalIds
+	 */
+	public function markSyncedAlbumKeyByExternalIds(string $userId, string $tripId, string $externalSource, array $externalIds, string $albumKey): void {
+		foreach (array_chunk(array_values(array_unique($externalIds)), self::MAX_BATCH) as $chunk) {
+			$qb = $this->connection->getQueryBuilder();
+			$qb->update($this->getTableName())
+				->set('synced_album_key', $qb->createNamedParameter($albumKey))
+				->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+				->andWhere($qb->expr()->eq('trip_id', $qb->createNamedParameter($tripId)))
+				->andWhere($qb->expr()->eq('deleted', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)))
+				->andWhere($qb->expr()->eq('external_source', $qb->createNamedParameter($externalSource)))
+				->andWhere($qb->expr()->in('external_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_STR_ARRAY)))
+				->executeStatement();
+		}
+	}
+
+	/**
+	 * Records that the given live trip photos (by photo id) were confirmed present in `$albumKey`.
+	 *
+	 * @param list<string> $photoIds
+	 */
+	public function markSyncedAlbumKeyByIds(string $userId, string $tripId, array $photoIds, string $albumKey): void {
+		foreach (array_chunk(array_values(array_unique($photoIds)), self::MAX_BATCH) as $chunk) {
+			$qb = $this->connection->getQueryBuilder();
+			$qb->update($this->getTableName())
+				->set('synced_album_key', $qb->createNamedParameter($albumKey))
+				->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+				->andWhere($qb->expr()->eq('trip_id', $qb->createNamedParameter($tripId)))
+				->andWhere($qb->expr()->eq('deleted', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL)))
+				->andWhere($qb->expr()->in('id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_STR_ARRAY)))
+				->executeStatement();
+		}
+	}
+
+	/**
 	 * Visible photos of each of the user's trips: how many, when the first and the last were
 	 * taken, and the id of the first photo (in taken-at order, undated last). Trips without
 	 * visible photos are absent.

@@ -44,6 +44,35 @@ class JsonFetcher {
 	}
 
 	/**
+	 * Sends a GET to an admin-configured service and returns the raw HTTP status and decoded JSON
+	 * body (or null on transport error) so callers can distinguish 404 from 5xx/unreachable.
+	 *
+	 * @param array<string, string> $headers
+	 * @return array{status: int, data: array<array-key, mixed>|null}|null
+	 */
+	public function getWithStatusFromConfiguredService(string $url, array $headers = [], bool $allowRedirects = false): ?array {
+		try {
+			$client = $this->clients->newClient();
+			$response = $client->get($url, [
+				'timeout' => self::TIMEOUT_SECONDS,
+				'allow_redirects' => $allowRedirects,
+				'nextcloud' => ['allow_local_address' => true],
+				'headers' => ['User-Agent' => UserAgent::of($this->apps), ...$headers],
+				'http_errors' => false,
+			]);
+			/** @var mixed $decoded */
+			$decoded = json_decode((string)$response->getBody(), true, 16);
+			return [
+				'status' => $response->getStatusCode(),
+				'data' => is_array($decoded) ? $decoded : null,
+			];
+		} catch (\Throwable $e) {
+			$this->logFailure(self::describe($e));
+			return null;
+		}
+	}
+
+	/**
 	 * JSON POST to an admin-configured service (e.g. Immich metadata search). Redirects are
 	 * disabled so credentials in headers can never be forwarded to another host.
 	 *

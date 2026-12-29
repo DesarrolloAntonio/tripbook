@@ -130,6 +130,8 @@ final class MigrationUpgradeTest extends TestCase {
 		$this->assertFalse($tripPhotos->getColumn('file_id')->getNotnull());
 		$this->assertTrue($tripPhotos->hasColumn('external_source'));
 		$this->assertTrue($tripPhotos->hasColumn('external_id'));
+		$this->assertTrue($tripPhotos->hasColumn('synced_album_key'));
+		$this->assertFalse($tripPhotos->getColumn('synced_album_key')->getNotnull());
 		$this->assertTrue($tripPhotos->hasIndex('tripbook_tphotos_ext'));
 
 		$tripRoutes = $schema->getTable('oc_tripbook_trip_routes');

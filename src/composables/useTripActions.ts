@@ -9,7 +9,7 @@ import { showError, showInfo, showSuccess, showWarning } from '@nextcloud/dialog
 import { ref } from 'vue'
 import { albumFileIds, createAlbum, syncFilesToAlbum } from '../api/albums.ts'
 import { ApiError } from '../api/http.ts'
-import { listTripPhotoFiles } from '../api/trips.ts'
+import { listTripPhotoFiles, markTripPhotosSynced } from '../api/trips.ts'
 import { n, t } from '../l10n.ts'
 import { reportError } from '../reportError.ts'
 import { useTripsStore } from '../stores/trips.ts'
@@ -71,7 +71,10 @@ export function useTripActions() {
 		if (source.kind === 'album') {
 			try {
 				const files = await listTripPhotoFiles(currentTrip.id)
-				await syncFilesToAlbum(source.ref, files)
+				const pushed = await syncFilesToAlbum(source.ref, files)
+				if (pushed.confirmedFileIds.length > 0) {
+					await markTripPhotosSynced(currentTrip.id, source.ref, pushed.confirmedFileIds)
+				}
 			} catch (error) {
 				reportError(t('tripbook', 'Photos were added to the trip, but could not be added to the linked Photos album'), error)
 			}
@@ -102,6 +105,9 @@ export function useTripActions() {
 					: 0
 				const files = await listTripPhotoFiles(currentTrip.id)
 				const pushed = await syncFilesToAlbum(source.ref, files)
+				if (pushed.confirmedFileIds.length > 0) {
+					await markTripPhotosSynced(currentTrip.id, source.ref, pushed.confirmedFileIds)
+				}
 				if (pulled > 0 || pushed.added > 0) {
 					showSuccess(t('tripbook', 'Album synced: {pulled} added to trip, {pushed} added to album', { pulled, pushed: pushed.added }))
 				} else {
@@ -160,6 +166,9 @@ export function useTripActions() {
 			}
 			const files = await listTripPhotoFiles(currentTrip.id)
 			const pushed = await syncFilesToAlbum(trimmed, files)
+			if (pushed.confirmedFileIds.length > 0) {
+				await markTripPhotosSynced(currentTrip.id, trimmed, pushed.confirmedFileIds)
+			}
 			if (createNew) {
 				showSuccess(n('tripbook', 'Created Photos album “{name}” with %n photo', 'Created Photos album “{name}” with %n photos', pushed.added, { name: trimmed }))
 			} else if (pulled > 0 || pushed.added > 0) {

@@ -32,7 +32,9 @@ explains the semantics.
   plus read-only `travel` and `settings` in pulls.
 - **Skip what you do not know.** Later versions of the server may add entity types (and keys
   in `changes` and `deleted`) without changing `syncProtocol`: a client ignores the rows of a
-  type it does not know.
+  type it does not know. Because the client still advances its `cursor`, an app upgrade that
+  starts supporting a previously ignored type must re-pull from `cursor=0` while keeping its
+  local outbox (see [Client guide](#client-guide)).
 
 ## Pull: `GET /pull?cursor=<int>&limit=<int>&purgedVersion=<int>`
 
@@ -824,3 +826,8 @@ for those entity families.
   never syncs.
 - **On `reset`**: wipe the local synced state (keep the outbox), set the cursor to `0`, forget
   the `purgedVersion` and pull again until `hasMore` is false; then push the outbox normally.
+- **Upgrading to support a new entity type**: because older app versions ignored unknown entity
+  types while still advancing `cursor`, any rows of that type written earlier will not appear in
+  incremental pulls. When a new app version begins supporting an entity type it previously
+  ignored, reset the pull cursor to `0` (forgetting `purgedVersion`) and pull again until
+  `hasMore` is false while keeping the local outbox.

@@ -2213,6 +2213,7 @@
                     "pushed",
                     "skipped",
                     "readOnly",
+                    "hasMore",
                     "trip"
                 ],
                 "properties": {
@@ -2235,6 +2236,9 @@
                         "format": "int64"
                     },
                     "readOnly": {
+                        "type": "boolean"
+                    },
+                    "hasMore": {
                         "type": "boolean"
                     },
                     "trip": {
@@ -2273,7 +2277,8 @@
                 "required": [
                     "photoId",
                     "fileId",
-                    "path"
+                    "path",
+                    "synced"
                 ],
                 "properties": {
                     "photoId": {
@@ -2285,6 +2290,9 @@
                     },
                     "path": {
                         "type": "string"
+                    },
+                    "synced": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -2311,6 +2319,18 @@
                     },
                     "trip": {
                         "$ref": "#/components/schemas/TripDetails"
+                    }
+                }
+            },
+            "TripPhotosMarkedSynced": {
+                "type": "object",
+                "required": [
+                    "marked"
+                ],
+                "properties": {
+                    "marked": {
+                        "type": "integer",
+                        "format": "int64"
                     }
                 }
             },
@@ -16130,6 +16150,193 @@
                 }
             }
         },
+        "/ocs/v2.php/apps/tripbook/api/v1/trips/{id}/photos/mark-synced": {
+            "post": {
+                "operationId": "trip-mark-photos-synced",
+                "summary": "Record local trip photos as confirmed in the linked Nextcloud Photos album",
+                "description": "Called after a WebDAV client confirms files exist in or were added to the linked Nextcloud Photos album, so photos later removed from that album stay in the trip without being re-added.",
+                "tags": [
+                    "trip"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "album"
+                                ],
+                                "properties": {
+                                    "album": {
+                                        "type": "string",
+                                        "description": "Linked Nextcloud Photos album name"
+                                    },
+                                    "fileIds": {
+                                        "type": "array",
+                                        "default": [],
+                                        "description": "Nextcloud file ids confirmed present in the album",
+                                        "items": {
+                                            "type": "integer",
+                                            "format": "int64"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Trip id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Number of trip photos marked as confirmed in the album",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/TripPhotosMarkedSynced"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid album name or file id list",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Error"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown, deleted or other user's trip",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Error"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/ocs/v2.php/apps/tripbook/api/v1/trips/{id}/source": {
             "put": {
                 "operationId": "trip-set-source",
@@ -16765,7 +16972,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Sync summary (`albumId`, `albumName`, `pulled`, `pushed`, `skipped`, `readOnly`, `trip`)",
+                        "description": "Sync summary (`albumId`, `albumName`, `pulled`, `pushed`, `skipped`, `readOnly`, `hasMore`, `trip`)",
                         "content": {
                             "application/json": {
                                 "schema": {

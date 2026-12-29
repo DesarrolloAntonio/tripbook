@@ -13,6 +13,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
+import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import FolderIcon from 'vue-material-design-icons/FolderOutline.vue'
 import { albumFileIds, listAlbums } from '../api/albums.ts'
@@ -236,6 +237,11 @@ async function submit(): Promise<void> {
 			<p v-if="kind === 'immich-dates' && invalidImmichDates" class="import-photos__error" role="alert">
 				{{ t('tripbook', 'End date cannot be before start date.') }}
 			</p>
+			<NcNoteCard
+				v-if="kind === 'album' || kind === 'folder' || kind === 'immich-album'"
+				type="info">
+				{{ t('tripbook', 'Linking an album or folder keeps both sides in sync when you upload or add photos, or click “Sync album” — without duplicating or deleting photos.') }}
+			</NcNoteCard>
 			<div
 				v-if="busy"
 				class="import-photos__progress"

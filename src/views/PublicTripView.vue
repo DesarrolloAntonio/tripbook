@@ -43,6 +43,7 @@ const COVER_HEIGHT = 600
 
 const folded = ref<Set<string>>(new Set())
 const coverMissing = ref(false)
+const loadedFullRoute = ref<TripRoute | null>(null)
 const dayRoutes = ref<Record<string, TripRoute>>({})
 const tripMap = ref<InstanceType<typeof TripMap> | null>(null)
 const { printing, printTrip } = usePrintMode(() => tripMap.value?.prepareForPrint?.())
@@ -52,7 +53,8 @@ const stops = computed(() => adapted.value === null ? [] : stopsOf(adapted.value
 const days = computed(() => adapted.value === null ? [] : daysWithStops(stops.value, adapted.value.photos, adapted.value.trip))
 const range = computed(() => adapted.value === null ? null : formatTripRange(tripRange(adapted.value.trip, adapted.value.photos, adapted.value.stops)))
 const allPhotos = computed(() => adapted.value?.photos ?? [])
-const fullRoute = computed<TripRoute>(() => props.trip?.route ?? straightRoute(stops.value))
+const effectiveFullRoute = computed<TripRoute | null>(() => props.trip?.route ?? loadedFullRoute.value)
+const fullRoute = computed<TripRoute>(() => effectiveFullRoute.value ?? straightRoute(stops.value))
 
 const {
 	activeDay,
@@ -83,14 +85,17 @@ const {
 
 const dayDistance = computed(() => activeDay.value === ALL_DAYS
 	? null
-	: dayDistanceSummary(stops.value, shownDays.value[0], props.trip?.route ?? null, dayRoutes.value[activeDay.value]))
+	: dayDistanceSummary(stops.value, shownDays.value[0], effectiveFullRoute.value, dayRoutes.value[activeDay.value]))
 
 const shownFigures = computed(() => {
 	if (props.trip === null || props.trip.figures === null) {
 		return null
 	}
 	if (activeDay.value === ALL_DAYS) {
-		return props.trip.figures
+		const distanceM = props.trip.figures.distanceM ?? effectiveFullRoute.value?.distanceM ?? null
+		return distanceM === props.trip.figures.distanceM
+			? props.trip.figures
+			: { ...props.trip.figures, distanceM }
 	}
 	return {
 		days: 0,
@@ -101,12 +106,19 @@ const shownFigures = computed(() => {
 })
 
 const distanceEstimated = computed(() => activeDay.value === ALL_DAYS
-	? isRouteEstimated(props.trip?.route ?? null)
+	? isRouteEstimated(effectiveFullRoute.value)
 	: (dayDistance.value?.estimated ?? false))
 
-onMounted(() => {
+onMounted(async () => {
 	if (props.trip !== null) {
 		document.title = props.trip.name
+		if (props.trip.showMap && props.trip.route === null && hasRoutablePoints(stops.value)) {
+			try {
+				loadedFullRoute.value = await getPublicTripRoute(props.trip.token)
+			} catch {
+				// Falls back to straight line between stops.
+			}
+		}
 	}
 })
 
@@ -296,7 +308,7 @@ function focusPointOnMap(lat: number, lon: number): void {
 								v-if="transferOrigin(day) !== null"
 								:from="transferOrigin(day)!"
 								:to="day.stops[0]!"
-								:routeLeg="routeLegBetween(props.trip.route, transferOrigin(day)!.stop.id, day.stops[0]!.stop.id)"
+								:routeLeg="routeLegBetween(effectiveFullRoute, transferOrigin(day)!.stop.id, day.stops[0]!.stop.id)"
 								transfer />
 							<template v-for="(stop, index) in day.stops" :key="stop.stop.id">
 								<TripLeg

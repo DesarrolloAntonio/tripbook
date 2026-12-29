@@ -99,7 +99,7 @@ A place link pasted in Talk or Text shows as a card:
   without Tripbook data; travel times are recalculated afterwards). An import
   links each photo to the file at the path its archive names, so import only
   archives you exported yourself: deleting a photo moves its file to the trash.
-- **Databases**: SQLite, MySQL/MariaDB and PostgreSQL, all tested.
+- **Databases**: SQLite, MySQL 8.4 and PostgreSQL 16 (all tested in CI; MariaDB is also supported via Nextcloud's MySQL driver).
 - Daily cleanup of old tombstones, push results, stale sync clients and
   autofill drafts; autofill requests stuck for 30 minutes are ended every
   5 minutes; all of a user's data is removed when the user is deleted.
@@ -238,12 +238,12 @@ composer, clones Nextcloud `stable35` into `~/nc35`, installs it with SQLite
 (`admin` / `admin`, development only), links this repository as
 `~/nc35/apps/tripbook`, runs `composer install` and enables the app.
 
-To run the PHP suites on MariaDB and PostgreSQL as well (all other checks use
+To run the PHP suites on MySQL / MariaDB and PostgreSQL as well (all other checks use
 SQLite):
 
 ```bash
 bash scripts/test-databases.sh                              # idempotent
-NEXTCLOUD_ROOT=~/nc35-mysql composer test:integration       # MariaDB
+NEXTCLOUD_ROOT=~/nc35-mysql composer test:integration       # MySQL / MariaDB
 NEXTCLOUD_ROOT=~/nc35-pgsql composer test:integration       # PostgreSQL
 ```
 

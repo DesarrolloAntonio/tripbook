@@ -18,7 +18,8 @@ use OCP\IDBConnection;
  * public views never serve a stale or private route.
  *
  * @psalm-import-type TripbookRouteSegment from ResponseDefinitions
- * @psalm-type StoredRoute = array{distanceM: int, segments: list<TripbookRouteSegment>, legs: list<array{kind: string, distanceM: int, durationS: ?int}>}
+ * @psalm-type ResolvedRouteRun = array{segment: TripbookRouteSegment, distanceM: int, legs: list<array{kind: string, distanceM: int, durationS: ?int}>}
+ * @psalm-type StoredRoute = array{distanceM: int, segments: list<TripbookRouteSegment>, legs: list<array{kind: string, distanceM: int, durationS: ?int}>, partial?: bool, resolvedRuns?: array<int, ResolvedRouteRun>}
  * @psalm-type StoredFullDistance = array{pointsHash: string, distanceM: int}
  */
 class TripRouteStore {
@@ -203,7 +204,29 @@ class TripRouteStore {
 		if (!is_int($distanceM) || !is_array($segments) || !array_is_list($segments) || !is_array($legs) || !array_is_list($legs)) {
 			return null;
 		}
-		/** @var StoredRoute $value */
-		return $value;
+		/** @var StoredRoute $route */
+		$route = [
+			'distanceM' => $distanceM,
+			'segments' => $segments,
+			'legs' => $legs,
+		];
+		if (($value['partial'] ?? false) === true) {
+			$route['partial'] = true;
+			if (is_array($value['resolvedRuns'] ?? null)) {
+				/** @var array<int, ResolvedRouteRun> $resolvedRuns */
+				$resolvedRuns = [];
+				/** @var array<array-key, mixed> $rawRuns */
+				$rawRuns = $value['resolvedRuns'];
+				/** @var mixed $run */
+				foreach ($rawRuns as $idx => $run) {
+					if ((is_int($idx) || ctype_digit($idx)) && is_array($run)) {
+						/** @var ResolvedRouteRun $run */
+						$resolvedRuns[(int)$idx] = $run;
+					}
+				}
+				$route['resolvedRuns'] = $resolvedRuns;
+			}
+		}
+		return $route;
 	}
 }

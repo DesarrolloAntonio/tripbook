@@ -557,6 +557,11 @@ export interface TripPhotoFile {
 	photoId: string
 	fileId: number
 	path: string
+	synced: boolean
+}
+
+export interface TripPhotosMarkedSynced {
+	marked: number
 }
 
 export interface TripFolderSync {
@@ -574,6 +579,7 @@ export interface TripImmichSync {
 	pushed: number
 	skipped: number
 	readOnly: boolean
+	hasMore: boolean
 	trip: Trip
 }
 

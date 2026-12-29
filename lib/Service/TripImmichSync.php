@@ -26,14 +26,20 @@ use Psr\Log\LoggerInterface;
 /**
  * Bidirectional synchronization between a Tripbook trip and a linked Immich album.
  *
- * - Pulls new images from the Immich album into Tripbook (`onlyNew: true`, keeping hidden photos hidden).
- * - Pushes visible Tripbook photos missing from the album: local Nextcloud Files photos are uploaded
- *   with SHA-1 checksum deduplication and linked (`externalSource='immich'`, `externalId`) on the same
- *   TripPhoto row so future syncs never duplicate them.
+ * - Reads the Immich album once per sync and pulls new images into Tripbook (`onlyNew: true`,
+ *   keeping hidden and deleted photos out).
+ * - Tracks `syncedAlbumKey` per photo so a photo previously confirmed in this album that the user
+ *   later removed from Immich stays visible in the trip and is NOT re-added to the album.
+ * - Uploads at most `MAX_UPLOADS_PER_REQUEST` local photos per call, persisting each uploaded
+ *   `externalId` immediately so interrupted syncs resume without re-uploading, and returns
+ *   `hasMore: true` when more local photos remain to push.
  * - If the user's Immich API key is read-only (HTTP 403), pulls still complete and `readOnly: true`
  *   is returned so the UI can warn the user clearly.
  */
 final class TripImmichSync {
+	/** Maximum local photos uploaded to Immich in a single HTTP request before returning `hasMore: true`. */
+	public const int MAX_UPLOADS_PER_REQUEST = 20;
+
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
 	public function __construct(
 		private readonly IDBConnection $connection,
@@ -51,7 +57,7 @@ final class TripImmichSync {
 	}
 
 	/**
-	 * @return array{albumId: string, albumName: string, pulled: int, pushed: int, skipped: int, readOnly: bool, trip: array<string, mixed>}
+	 * @return array{albumId: string, albumName: string, pulled: int, pushed: int, skipped: int, readOnly: bool, hasMore: bool, trip: array<string, mixed>}
 	 * @throws NotFound unknown/deleted trip or unknown Immich album
 	 * @throws ValidationFailed Immich not configured/connected, invalid input, or no Immich album linked
 	 * @throws ImmichForbidden creating a brand-new Immich album failed because the API key is read-only
@@ -70,6 +76,7 @@ final class TripImmichSync {
 		$trimmedCreate = $createAlbumName !== null ? trim($createAlbumName) : '';
 		$trimmedAlbumId = $albumId !== null ? trim($albumId) : '';
 		$createdNow = false;
+		$albumAssets = [];
 
 		if ($trimmedCreate !== '') {
 			if (mb_strlen($trimmedCreate) > 255) {
@@ -88,45 +95,55 @@ final class TripImmichSync {
 			} else {
 				throw new ValidationFailed(['albumId' => 'choose an Immich album or link one first']);
 			}
+			// Read the album once and reuse its assets for both pull and push.
 			$album = $this->immich->getAlbum($apiKey, $targetAlbumId);
 			if ($album === null) {
 				throw new NotFound('Immich album ' . $targetAlbumId . ' not found');
 			}
 			$albumName = $album['name'];
+			$albumAssets = $album['assets'];
 			$this->importer->setSource($userId, $tripId, ['kind' => TripPhotoImporter::SOURCE_IMMICH, 'ref' => $targetAlbumId]);
 		}
 
-		// 1. Pull new photos from the Immich album into Tripbook.
+		$albumSyncKey = TripPhotoImporter::albumSyncKey(TripPhotoImporter::SOURCE_IMMICH, $targetAlbumId);
+
+		// 1. Pull new photos from the Immich album into Tripbook (reusing the single album read).
 		$pulled = 0;
+		/** @var array<string, true> $existingAlbumAssets */
 		$existingAlbumAssets = [];
 		if (!$createdNow) {
-			$albumBeforePush = $this->immich->getAlbum($apiKey, $targetAlbumId);
-			if ($albumBeforePush === null) {
-				throw new UpstreamFailed('Could not read Immich album');
-			}
-			$albumName = $albumBeforePush['name'];
-			foreach ($albumBeforePush['assets'] as $asset) {
+			foreach ($albumAssets as $asset) {
 				$existingAlbumAssets[$asset['id']] = true;
 			}
-			$pullResult = $this->importer->importImmichAlbum($userId, $tripId, $targetAlbumId, true);
+			$pullResult = $this->importer->importImmichAssets($userId, $tripId, $targetAlbumId, $albumAssets, true);
 			$pulled = $pullResult->added + $pullResult->restored;
 		}
 
-		// 2. Push visible Tripbook photos missing from the Immich album.
+		// 2. Push visible Tripbook photos that were never confirmed in this album yet.
 		$pushed = 0;
 		$skipped = 0;
 		$readOnly = false;
-		$toAddToAlbum = [];
-		/** @var array<string, string> $linkedExternalIds photoId => immichAssetId */
-		$linkedExternalIds = [];
+		$hasMore = false;
+		$uploadsAttempted = 0;
+		/** @var array<string, string> $toAddByAssetId immichAssetId => photoId */
+		$toAddByAssetId = [];
+		/** @var list<string> $alreadyConfirmedPhotoIds */
+		$alreadyConfirmedPhotoIds = [];
 
 		foreach ($this->photos->findLiveByTrip($userId, $tripId) as $photo) {
 			if ($photo->hidden) {
 				continue;
 			}
+			// Already confirmed in this album before: if it is missing now, the user removed it
+			// from Immich — keep it visible in the trip and do NOT re-add it to the album.
+			if ($photo->syncedAlbumKey === $albumSyncKey) {
+				continue;
+			}
 			if ($photo->externalSource === TripPhoto::EXTERNAL_IMMICH && $photo->externalId !== null) {
-				if (!isset($existingAlbumAssets[$photo->externalId])) {
-					$toAddToAlbum[] = $photo->externalId;
+				if (isset($existingAlbumAssets[$photo->externalId])) {
+					$alreadyConfirmedPhotoIds[] = $photo->id;
+				} else {
+					$toAddByAssetId[$photo->externalId] = $photo->id;
 				}
 				continue;
 			}
@@ -135,6 +152,10 @@ final class TripImmichSync {
 			}
 			if ($readOnly) {
 				$skipped++;
+				continue;
+			}
+			if ($uploadsAttempted >= self::MAX_UPLOADS_PER_REQUEST) {
+				$hasMore = true;
 				continue;
 			}
 			$file = $this->photoFiles->find($userId, $photo->fileId);
@@ -147,6 +168,7 @@ final class TripImmichSync {
 				$skipped++;
 				continue;
 			}
+			$uploadsAttempted++;
 			try {
 				$ctx = hash_init('sha1');
 				hash_update_stream($ctx, $stream);
@@ -165,9 +187,11 @@ final class TripImmichSync {
 					'tripbook-' . $photo->id,
 					$sha1,
 				);
-				$linkedExternalIds[$photo->id] = $uploaded['id'];
-				if (!isset($existingAlbumAssets[$uploaded['id']])) {
-					$toAddToAlbum[] = $uploaded['id'];
+				// Persist the external link immediately so interrupted batches never re-upload.
+				$alreadyInAlbum = isset($existingAlbumAssets[$uploaded['id']]);
+				$this->linkExternalId($userId, $tripId, $photo->id, $uploaded['id'], $alreadyInAlbum ? $albumSyncKey : null);
+				if (!$alreadyInAlbum) {
+					$toAddByAssetId[$uploaded['id']] = $photo->id;
 				}
 			} catch (ImmichForbidden) {
 				$readOnly = true;
@@ -187,15 +211,28 @@ final class TripImmichSync {
 			}
 		}
 
-		if ($linkedExternalIds !== []) {
-			$this->linkExternalIds($userId, $tripId, $linkedExternalIds);
+		if ($alreadyConfirmedPhotoIds !== []) {
+			$this->photos->markSyncedAlbumKeyByIds($userId, $tripId, $alreadyConfirmedPhotoIds, $albumSyncKey);
 		}
 
-		if (!$readOnly && $toAddToAlbum !== []) {
-			$uniqueToAdd = array_values(array_unique($toAddToAlbum));
+		if (!$readOnly && $toAddByAssetId !== []) {
+			$requestedIds = array_keys($toAddByAssetId);
 			try {
-				$this->immich->addAssetsToAlbum($apiKey, $targetAlbumId, $uniqueToAdd);
-				$pushed = count($uniqueToAdd);
+				$confirmedIds = $this->immich->addAssetsToAlbum($apiKey, $targetAlbumId, $requestedIds);
+				$pushed = count($confirmedIds);
+				$failedAdds = count($requestedIds) - $pushed;
+				if ($failedAdds > 0) {
+					$skipped += $failedAdds;
+				}
+				if ($confirmedIds !== []) {
+					$this->photos->markSyncedAlbumKeyByExternalIds(
+						$userId,
+						$tripId,
+						TripPhoto::EXTERNAL_IMMICH,
+						$confirmedIds,
+						$albumSyncKey,
+					);
+				}
 			} catch (ImmichForbidden) {
 				$readOnly = true;
 			}
@@ -209,31 +246,28 @@ final class TripImmichSync {
 			'pushed' => $pushed,
 			'skipped' => $skipped,
 			'readOnly' => $readOnly,
+			'hasMore' => $hasMore && !$readOnly,
 			'trip' => Serializer::toArray($updatedTrip),
 		];
 	}
 
-	/** @param array<string, string> $linkedExternalIds photoId => immichAssetId */
-	private function linkExternalIds(string $userId, string $tripId, array $linkedExternalIds): void {
+	private function linkExternalId(string $userId, string $tripId, string $photoId, string $externalId, ?string $albumSyncKey): void {
 		$this->connection->beginTransaction();
 		try {
 			$version = $this->clock->next($userId);
 			$trip = $this->liveTrip($userId, $tripId);
-			$updatedAny = false;
-			foreach ($this->photos->findLiveByTrip($userId, $tripId) as $photo) {
-				if (!isset($linkedExternalIds[$photo->id])) {
-					continue;
-				}
-				$photo->externalSource = TripPhoto::EXTERNAL_IMMICH;
-				$photo->externalId = $linkedExternalIds[$photo->id];
-				$this->stamper->stamp($photo, $version, ['externalSource', 'externalId']);
-				$this->photos->update($photo);
-				$updatedAny = true;
-			}
-			if (!$updatedAny) {
+			$photo = $this->photos->findOwned($userId, $photoId);
+			if ($photo === null || $photo->deleted || $photo->tripId !== $tripId) {
 				$this->connection->rollBack();
 				return;
 			}
+			$photo->externalSource = TripPhoto::EXTERNAL_IMMICH;
+			$photo->externalId = $externalId;
+			if ($albumSyncKey !== null) {
+				$photo->syncedAlbumKey = $albumSyncKey;
+			}
+			$this->stamper->stamp($photo, $version, ['externalSource', 'externalId']);
+			$this->photos->update($photo);
 			$this->tripFollowsPhotos->stamp($trip, $version);
 		} catch (\Throwable $e) {
 			$this->connection->rollBack();

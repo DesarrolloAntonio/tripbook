@@ -216,26 +216,66 @@ final class TripRouteTest extends TestCase {
 		$this->assertSame($first, $second);
 	}
 
-	public function testWalkingFallsBackToDrivingWithoutCachingWhenFootServiceIsDown(): void {
-		$drive = ['distanceM' => 1_200, 'coordinates' => [[-5.9931, 37.3861], [-5.9903, 37.3831]], 'legs' => [['distanceM' => 1_200, 'durationS' => 180]]];
+	public function testWalkingStopsAskingAndDoesNotCacheWhenFootServiceIsDown(): void {
 		$walk = ['distanceM' => 650, 'coordinates' => [[-5.9931, 37.3861], [-5.9903, 37.3831]], 'legs' => [['distanceM' => 650, 'durationS' => 520]]];
-		$attempt = 0;
-		$this->osrm->expects($this->exactly(3))->method('line')
-			->willReturnCallback(static function (array $points, string $profile) use (&$attempt, $drive, $walk): ?array {
-				$attempt++;
-				if ($attempt === 1 && $profile === OsrmClient::PROFILE_FOOT) {
-					return null;
-				}
-				return $profile === OsrmClient::PROFILE_FOOT ? $walk : $drive;
-			});
+		$this->osrm->expects($this->exactly(2))->method('line')
+			->with([self::SEVILLE_CATHEDRAL, self::SEVILLE_ALCAZAR], OsrmClient::PROFILE_FOOT)
+			->willReturnOnConsecutiveCalls(null, $walk);
 
 		$stops = self::stops(self::SEVILLE_CATHEDRAL, self::SEVILLE_ALCAZAR);
 		$service = $this->route();
 
-		$this->assertSame('road', $service->between(self::USER_ID, self::TRIP_ID, $stops)['segments'][0]['kind']);
+		$this->assertSame('straight', $service->between(self::USER_ID, self::TRIP_ID, $stops)['segments'][0]['kind']);
 		$this->assertSame('foot', $service->between(self::USER_ID, self::TRIP_ID, $stops)['segments'][0]['kind']);
-		// Now stored: no 4th OSRM call.
+		// Now stored: no 3rd OSRM call.
 		$this->assertSame('foot', $service->between(self::USER_ID, self::TRIP_ID, $stops)['segments'][0]['kind']);
+	}
+
+	public function testCircuitBreakerStopsAfterFirstFailureAndReusesSavedStretches(): void {
+		// 3 stretches: walk (Seville Cathedral -> Alcazar), drive (Alcazar -> Cordoba), drive (Cordoba -> Madrid).
+		$walk = ['distanceM' => 650, 'coordinates' => [[-5.9931, 37.3861], [-5.9903, 37.3831]], 'legs' => [['distanceM' => 650, 'durationS' => 520]]];
+		$drive = ['distanceM' => 140_000, 'coordinates' => [[-5.9903, 37.3831], [-4.7794, 37.8882]], 'legs' => [['distanceM' => 140_000, 'durationS' => 5_400]]];
+		// Stretch 0 (foot) -> walk; Stretch 1 (road) -> null (service down); Stretch 2 (foot) -> skipped by circuit breaker!
+		// On the 2nd call: Stretch 0 is reused from partial cache (0 calls), Stretch 1 -> drive, Stretch 2 -> walk.
+		$calls = [];
+		$this->osrm->expects($this->exactly(4))->method('line')
+			->willReturnCallback(function (array $points, string $profile) use (&$calls, $walk, $drive): ?array {
+				$calls[] = $profile;
+				if (count($calls) === 1) {
+					return $walk;
+				}
+				if (count($calls) === 2) {
+					return null;
+				}
+				return $profile === OsrmClient::PROFILE_DRIVING ? $drive : $walk;
+			});
+
+		// Use 4 stops forming 3 stretches: foot, road, foot.
+		$madridNear = [40.4180, -3.7020];
+		$stops = self::stops(self::SEVILLE_CATHEDRAL, self::SEVILLE_ALCAZAR, self::CORDOBA, self::MADRID, $madridNear);
+		$service = $this->route();
+
+		// First attempt: resolves stretch 0 (foot), fails on stretch 1 (road), skips stretch 2 (foot)!
+		$partial = $service->between(self::USER_ID, self::TRIP_ID, $stops);
+		$this->assertSame([OsrmClient::PROFILE_FOOT, OsrmClient::PROFILE_DRIVING], $calls);
+		$this->assertSame(['foot', 'straight', 'straight'], array_column($partial['segments'], 'kind'));
+		// cachedBetween returns null while partial so public pages still complete the route later.
+		$this->assertNull($service->cachedBetween(self::USER_ID, self::TRIP_ID, $stops));
+
+		// Second attempt: reuses stretch 0 (no foot call for stretch 0!), resolves stretches 1 and 2.
+		$complete = $service->between(self::USER_ID, self::TRIP_ID, $stops);
+		$this->assertSame([OsrmClient::PROFILE_FOOT, OsrmClient::PROFILE_DRIVING, OsrmClient::PROFILE_DRIVING, OsrmClient::PROFILE_FOOT], $calls);
+		$this->assertSame(['foot', 'road', 'foot'], array_column($complete['segments'], 'kind'));
+		// Now cachedBetween returns the complete route with 0 additional OSRM calls.
+		$this->assertSame($complete, $service->cachedBetween(self::USER_ID, self::TRIP_ID, $stops));
+	}
+
+	public function testCachedBetweenNeverCallsOsrmWhenUncached(): void {
+		$this->osrm->expects($this->never())->method('line');
+		$service = $this->route();
+
+		$this->assertNull($service->cachedBetween(self::USER_ID, self::TRIP_ID, self::stops(self::REYKJAVIK, self::VIK)));
+		$this->assertSame(['distanceM' => 0, 'segments' => [], 'legs' => []], $service->cachedBetween(self::USER_ID, self::TRIP_ID, self::stops(self::REYKJAVIK)));
 	}
 
 	public function testARouteIsRememberedButNotOneDrawnWhileTheServiceWasDown(): void {

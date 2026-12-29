@@ -9,6 +9,7 @@ namespace OCA\Tripbook\Tests\Unit\Http;
 
 use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\ConfigLexicon;
+use OCA\Tripbook\Exception\UpstreamFailed;
 use OCA\Tripbook\Http\FileDownloader;
 use OCA\Tripbook\Http\ImmichClient;
 use OCA\Tripbook\Http\JsonFetcher;
@@ -74,32 +75,35 @@ final class ImmichClientTest extends TestCase {
 
 	public function testGetAlbumKeepsOnlyImagesAndNormalizesTimestampsAndCoordinates(): void {
 		$fetcher = $this->createMock(JsonFetcher::class);
-		$fetcher->method('getFromConfiguredService')->willReturn([
-			'albumName' => 'Iceland 2026',
-			'assets' => [
-				[
-					'id' => 'img-1',
-					'type' => 'IMAGE',
-					'exifInfo' => [
-						'dateTimeOriginal' => '2026-08-12T14:35:22+02:00',
-						'latitude' => 64.3104,
-						'longitude' => -20.3024,
+		$fetcher->method('getWithStatusFromConfiguredService')->willReturn([
+			'status' => 200,
+			'data' => [
+				'albumName' => 'Iceland 2026',
+				'assets' => [
+					[
+						'id' => 'img-1',
+						'type' => 'IMAGE',
+						'exifInfo' => [
+							'dateTimeOriginal' => '2026-08-12T14:35:22+02:00',
+							'latitude' => 64.3104,
+							'longitude' => -20.3024,
+						],
 					],
-				],
-				[
-					'id' => 'img-2',
-					'type' => 'IMAGE',
-					'exifInfo' => [
-						'dateTimeOriginal' => '2026-08-12T10:00:00.000Z',
-						'timeZone' => 'Europe/Madrid',
-						'latitude' => 40.4168,
-						'longitude' => null,
+					[
+						'id' => 'img-2',
+						'type' => 'IMAGE',
+						'exifInfo' => [
+							'dateTimeOriginal' => '2026-08-12T10:00:00.000Z',
+							'timeZone' => 'Europe/Madrid',
+							'latitude' => 40.4168,
+							'longitude' => null,
+						],
 					],
-				],
-				[
-					'id' => 'vid-1',
-					'type' => 'VIDEO',
-					'exifInfo' => ['dateTimeOriginal' => '2026-08-12T15:00:00Z'],
+					[
+						'id' => 'vid-1',
+						'type' => 'VIDEO',
+						'exifInfo' => ['dateTimeOriginal' => '2026-08-12T15:00:00Z'],
+					],
 				],
 			],
 		]);
@@ -115,15 +119,46 @@ final class ImmichClientTest extends TestCase {
 		], $album['assets']);
 	}
 
+	public function testGetAlbumDistinguishes404FromNetworkAndServerErrors(): void {
+		$fetcher = $this->createMock(JsonFetcher::class);
+		$fetcher->expects($this->exactly(3))
+			->method('getWithStatusFromConfiguredService')
+			->willReturnOnConsecutiveCalls(
+				['status' => 404, 'data' => ['message' => 'Not found']],
+				null,
+				['status' => 502, 'data' => null],
+			);
+
+		$client = $this->makeClient('http://nas:2283', '', $fetcher);
+		$this->assertNull($client->getAlbum('k', 'missing-album'));
+
+		try {
+			$client->getAlbum('k', 'unreachable-album');
+			$this->fail('Expected UpstreamFailed on transport error');
+		} catch (UpstreamFailed) {
+			$this->addToAssertionCount(1);
+		}
+
+		try {
+			$client->getAlbum('k', 'server-error-album');
+			$this->fail('Expected UpstreamFailed on 502');
+		} catch (UpstreamFailed) {
+			$this->addToAssertionCount(1);
+		}
+	}
+
 	public function testGetAlbumFallsBackToMetadataSearchOnImmichV3(): void {
 		$fetcher = $this->createMock(JsonFetcher::class);
 		$fetcher->expects($this->once())
-			->method('getFromConfiguredService')
-			->with('http://nas:2283/api/albums/album-v3', ['x-api-key' => 'k', 'Accept' => 'application/json'], [200], false)
+			->method('getWithStatusFromConfiguredService')
+			->with('http://nas:2283/api/albums/album-v3', ['x-api-key' => 'k', 'Accept' => 'application/json'], false)
 			->willReturn([
-				'id' => 'album-v3',
-				'albumName' => 'Japan 2026',
-				'assetCount' => 2,
+				'status' => 200,
+				'data' => [
+					'id' => 'album-v3',
+					'albumName' => 'Japan 2026',
+					'assetCount' => 2,
+				],
 			]);
 		$fetcher->expects($this->once())
 			->method('postToConfiguredService')
@@ -155,6 +190,46 @@ final class ImmichClientTest extends TestCase {
 		$this->assertSame([
 			['id' => 'img-a', 'takenAt' => '2026-04-02T10:15:00', 'latitude' => 35.6762, 'longitude' => 139.6503],
 		], $album['assets']);
+	}
+
+	public function testSearchAssetsFailsEntireSearchWhenSecondPageFails(): void {
+		$page1Items = [];
+		for ($i = 0; $i < 250; $i++) {
+			$page1Items[] = ['id' => 'img-' . $i, 'type' => 'IMAGE', 'exifInfo' => []];
+		}
+		$fetcher = $this->createMock(JsonFetcher::class);
+		$fetcher->expects($this->exactly(2))
+			->method('postToConfiguredService')
+			->willReturnOnConsecutiveCalls(
+				['assets' => ['nextPage' => '2', 'items' => $page1Items]],
+				null,
+			);
+
+		$client = $this->makeClient('http://nas:2283', '', $fetcher);
+		$this->assertNull($client->searchAssetsByDate('k', '2026-08-01', '2026-08-10'));
+	}
+
+	public function testAddAssetsToAlbumReturnsOnlyConfirmedOrDuplicateAssetIds(): void {
+		$fetcher = $this->createMock(JsonFetcher::class);
+		$fetcher->expects($this->once())
+			->method('sendToConfiguredService')
+			->with(
+				'PUT',
+				'http://nas:2283/api/albums/alb-1/assets',
+				['ids' => ['a1', 'a2', 'a3']],
+				['x-api-key' => 'k', 'Accept' => 'application/json'],
+			)
+			->willReturn([
+				'status' => 200,
+				'data' => [
+					['id' => 'a1', 'success' => true],
+					['id' => 'a2', 'success' => false, 'error' => 'duplicate'],
+					['id' => 'a3', 'success' => false, 'error' => 'not_found'],
+				],
+			]);
+
+		$client = $this->makeClient('http://nas:2283', '', $fetcher);
+		$this->assertSame(['a1', 'a2'], $client->addAssetsToAlbum('k', 'alb-1', ['a1', 'a2', 'a3']));
 	}
 
 	public function testSearchAssetsByDateUsesPostMetadataSearch(): void {
@@ -204,24 +279,27 @@ final class ImmichClientTest extends TestCase {
 
 	public function testParseDiscardsUploadTimestampFallbackAndUsesFilenameWhenAvailable(): void {
 		$fetcher = $this->createMock(JsonFetcher::class);
-		$fetcher->method('getFromConfiguredService')->willReturn([
-			'albumName' => 'Mixed',
-			'assets' => [
-				[
-					'id' => 'no-exif-no-name',
-					'type' => 'IMAGE',
-					'localDateTime' => '2026-11-16T00:43:50.000Z',
-					'fileCreatedAt' => '2026-11-16T00:43:50.000Z',
-					'originalFileName' => 'IMG_9984.HEIC',
-					'exifInfo' => [],
-				],
-				[
-					'id' => 'no-exif-with-pxl-name',
-					'type' => 'IMAGE',
-					'localDateTime' => '2026-11-16T00:43:50.000Z',
-					'fileCreatedAt' => '2026-11-16T00:43:50.000Z',
-					'originalFileName' => 'PXL_20261010_082457985.jpg',
-					'exifInfo' => [],
+		$fetcher->method('getWithStatusFromConfiguredService')->willReturn([
+			'status' => 200,
+			'data' => [
+				'albumName' => 'Mixed',
+				'assets' => [
+					[
+						'id' => 'no-exif-no-name',
+						'type' => 'IMAGE',
+						'localDateTime' => '2026-11-16T00:43:50.000Z',
+						'fileCreatedAt' => '2026-11-16T00:43:50.000Z',
+						'originalFileName' => 'IMG_9984.HEIC',
+						'exifInfo' => [],
+					],
+					[
+						'id' => 'no-exif-with-pxl-name',
+						'type' => 'IMAGE',
+						'localDateTime' => '2026-11-16T00:43:50.000Z',
+						'fileCreatedAt' => '2026-11-16T00:43:50.000Z',
+						'originalFileName' => 'PXL_20261010_082457985.jpg',
+						'exifInfo' => [],
+					],
 				],
 			],
 		]);
