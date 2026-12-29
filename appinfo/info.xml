@@ -22,6 +22,8 @@
 - Browse all trips in a cover gallery and an overview map, filter by Planned, With photos or Shared, and import or export GPX 1.1 files
 - Print or save a clean PDF itinerary, refresh EXIF metadata without losing edits, and share read-only public links with per-section privacy controls (hidden photos and locations near home are never exposed)
 - Link stops to your saved places (marking them visited) or save any stop as a new place
+- Track lodging, flights, trains, car rentals and activities per trip with confirmation codes and zero-copy Nextcloud Files attachments (PDFs, boarding passes, vouchers) — kept strictly private off public links
+- Pack and prepare with per-trip checklists grouped by category, built-in starter templates and reusable templates of your own
 
 **Find your next trip**
 - Drive time and distance from your home for every place, to filter and sort by
@@ -52,6 +54,8 @@ Map tiles come from OpenFreeMap; drive times and road or walking routes from pub
 - Explora todos tus viajes en una galería con portadas y un mapa global, filtra por Planificados, Con fotos o Compartidos, e importa o exporta archivos GPX 1.1
 - Imprime o guarda un itinerario en PDF, actualiza los metadatos EXIF sin perder cambios y comparte enlaces públicos de solo lectura eligiendo qué secciones mostrar (las fotos ocultas y las ubicaciones cerca de casa nunca se comparten)
 - Enlaza paradas con tus lugares guardados (marcándolos como visitados) o guarda cualquier parada como lugar nuevo
+- Organiza alojamientos, vuelos, trenes, coches de alquiler y actividades por viaje con códigos de confirmación y adjuntos sin copia desde Archivos de Nextcloud (PDFs, tarjetas de embarque, reservas), siempre privados fuera de los enlaces públicos
+- Prepara tu equipaje y tareas con listas de checklist agrupadas por categoría, plantillas iniciales y plantillas reutilizables propias
 
 **Elige tu próximo viaje**
 - Tiempo y distancia en coche desde casa para cada lugar, para filtrar y ordenar

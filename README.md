@@ -38,7 +38,8 @@ A place link pasted in Talk or Text shows as a card:
   map markers show; deleting one moves its places to General.
 - **Photos**: photo rows synced like any entity, image files stored in the
   user's Nextcloud Files (`Tripbook/` by default, hidden from the Photos and
-  Memories timelines) with Nextcloud previews.
+  Memories timelines) with Nextcloud previews and a full-screen lightbox viewer
+  with zoom, captions and navigation.
 - **Travel times**: drive time and distance from the user's home to each place,
   computed in background jobs with [OSRM](https://project-osrm.org/).
 - **Geocoding**: place search by name or address through
@@ -67,8 +68,22 @@ A place link pasted in Talk or Text shows as a card:
   for OsmAnd, Organic Maps or Garmin, print or save a clean PDF itinerary summary, refresh photo EXIF metadata without losing stops or notes,
   and share any trip via a revocable public
   read-only link, choosing which sections to expose (map, figures, days, notes,
-  photos); hidden photos and locations near your home are never shared. The photos stay
-  where they are.
+  photos); hidden photos, locations near your home, bookings and checklists are
+  never shared. The photos stay where they are.
+- **Bookings & documents per trip**: keep lodging, flights, trains, car rentals,
+  buses, ferries and activities chronologically inside each trip, with
+  departure/arrival locations, local times (including International Date Line
+  crossings for flights and ferries), confirmation codes with one-click copy,
+  booking links, notes and **zero-copy Nextcloud Files attachments** (link PDFs,
+  boarding passes and reservations straight from your Files without duplicating
+  them; deleting a booking or trip never deletes your files). Included in the
+  printed itinerary summary and synced offline-first (with streaming attachment
+  download and idempotent mobile upload).
+- **Checklists / packing lists & reusable templates**: organize each trip's
+  packing and preparation tasks by category with quantities and a progress bar,
+  start from built-in templates (*Weekend getaway*, *Flight & hotel*, *Outdoor &
+  hiking*), or save, edit and reuse your own templates across trips — synced
+  offline-first with mobile clients.
 - **Sync API** for offline-first clients (pull/push with per-field conflict
   detection, idempotent resends, tombstones) and a **REST API** for scripts
   and other clients. Both are OCS endpoints under
