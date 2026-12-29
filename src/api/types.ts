@@ -553,6 +553,30 @@ export interface TripPhotoImport {
 	trip: Trip
 }
 
+export interface TripPhotoFile {
+	photoId: string
+	fileId: number
+	path: string
+}
+
+export interface TripFolderSync {
+	folderId: number
+	folderPath: string
+	pulled: number
+	moved: number
+	trip: Trip
+}
+
+export interface TripImmichSync {
+	albumId: string
+	albumName: string
+	pulled: number
+	pushed: number
+	skipped: number
+	readOnly: boolean
+	trip: Trip
+}
+
 export interface Home {
 	lat: number
 	lon: number

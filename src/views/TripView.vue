@@ -21,6 +21,7 @@ import HiddenPhotosDialog from '../components/HiddenPhotosDialog.vue'
 import ImportPhotosDialog from '../components/ImportPhotosDialog.vue'
 import MarkdownNote from '../components/MarkdownNote.vue'
 import PhotoLightbox from '../components/PhotoLightbox.vue'
+import TripAlbumSyncDialog from '../components/TripAlbumSyncDialog.vue'
 import TripBookings from '../components/TripBookings.vue'
 import TripChecklist from '../components/TripChecklist.vue'
 import TripCoverDialog from '../components/TripCoverDialog.vue'
@@ -66,6 +67,7 @@ const showAddStop = ref(false)
 const addStopDate = ref<string | null>(null)
 const showEditDates = ref(false)
 const showImportPhotos = ref(false)
+const showAlbumSync = ref(false)
 const showShare = ref(false)
 const editingStop = ref<TripStop | null>(null)
 const showEditStop = ref(false)
@@ -80,7 +82,7 @@ const uploadTargetStopId = ref<string | null>(null)
 const trip = computed(() => trips.current?.id === route.params.tripId ? trips.current : null)
 const { stops, days, browsed, route: tripRoute, figures } = useTripStops(trip)
 const { renameStop, saveStopNote, updateStop, reorderStops, deleteStop, mergeStops, splitStop, movePhoto, decidePlace } = useStopEditing()
-const { importing, importingGpx, refreshing, addingStop, savingDates, savingBudget, savingCover, setCover, hidePhoto, restorePhoto, addNewPhotos, importPhotos, uploadPhotos, addFilesFromPicker, refreshPhotoMetadata, importGpxFile, saveDates, saveBudget, saveNotes, saveDayNote, addStop } = useTripActions()
+const { importing, importingGpx, refreshing, addingStop, savingDates, savingBudget, savingCover, setCover, hidePhoto, restorePhoto, addNewPhotos, syncLinkedAlbum, linkPhotosAlbum, linkFolder, linkImmichAlbum, unlinkSource, importPhotos, uploadPhotos, addFilesFromPicker, refreshPhotoMetadata, importGpxFile, saveDates, saveBudget, saveNotes, saveDayNote, addStop } = useTripActions()
 const tripPlaces = useTripPlacesStore()
 const { createPlaceFromStop } = usePlaceNavigation()
 const { printing, printTrip } = usePrintMode(() => tripMap.value?.prepareForPrint?.())
@@ -242,6 +244,30 @@ async function attachPhotos(source: TripPhotoSource): Promise<void> {
 	}
 }
 
+async function onLinkPhotosAlbum(name: string, createNew: boolean): Promise<void> {
+	if (await linkPhotosAlbum(name, createNew)) {
+		showAlbumSync.value = false
+	}
+}
+
+async function onLinkFolder(options: { folderId?: number, createFolderPath?: string }): Promise<void> {
+	if (await linkFolder(options)) {
+		showAlbumSync.value = false
+	}
+}
+
+async function onLinkImmichAlbum(options: { albumId?: string, createAlbumName?: string }): Promise<void> {
+	if (await linkImmichAlbum(options)) {
+		showAlbumSync.value = false
+	}
+}
+
+async function onUnlinkSource(): Promise<void> {
+	if (await unlinkSource()) {
+		showAlbumSync.value = false
+	}
+}
+
 function chooseGpxFile(): void {
 	gpxInput.value?.click()
 }
@@ -320,6 +346,7 @@ async function remove(): Promise<void> {
 				@addStop="openAddStop(null)"
 				@addPhotos="showImportPhotos = true"
 				@addNewPhotos="addNewPhotos"
+				@albumSync="showAlbumSync = true"
 				@uploadPhotos="choosePhotoFiles(null)"
 				@importGpx="chooseGpxFile"
 				@refreshMetadata="refreshPhotoMetadata"
@@ -472,6 +499,17 @@ async function remove(): Promise<void> {
 				:defaultStartDate="trip.startDate"
 				:defaultEndDate="trip.endDate"
 				@import="attachPhotos" />
+			<TripAlbumSyncDialog
+				v-if="showAlbumSync"
+				v-model:open="showAlbumSync"
+				:tripName="trip.name"
+				:source="trip.source"
+				:busy="importing"
+				@syncNow="syncLinkedAlbum"
+				@unlink="onUnlinkSource"
+				@linkPhotosAlbum="onLinkPhotosAlbum"
+				@linkFolder="onLinkFolder"
+				@linkImmichAlbum="onLinkImmichAlbum" />
 			<AddStopDialog
 				v-if="showAddStop"
 				v-model:open="showAddStop"

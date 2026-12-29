@@ -5,9 +5,11 @@
 
 import type { CreateStopFields, TripPhotoSource } from '../api/types.ts'
 
-import { showError, showInfo, showSuccess } from '@nextcloud/dialogs'
+import { showError, showInfo, showSuccess, showWarning } from '@nextcloud/dialogs'
 import { ref } from 'vue'
-import { albumFileIds } from '../api/albums.ts'
+import { albumFileIds, createAlbum, syncFilesToAlbum } from '../api/albums.ts'
+import { ApiError } from '../api/http.ts'
+import { listTripPhotoFiles } from '../api/trips.ts'
 import { n, t } from '../l10n.ts'
 import { reportError } from '../reportError.ts'
 import { useTripsStore } from '../stores/trips.ts'
@@ -59,32 +61,185 @@ export function useTripActions() {
 		}
 	}
 
-	async function addNewPhotos(): Promise<void> {
-		const source = trips.current?.source
-		if (source === null || source === undefined || importing.value) {
+	/** Pushes newly added local trip photos into the currently linked Photos or Immich album. */
+	async function pushLocalPhotosToLinkedAlbum(): Promise<void> {
+		const currentTrip = trips.current
+		const source = currentTrip?.source
+		if (currentTrip === null || currentTrip === undefined || source === null || source === undefined) {
+			return
+		}
+		if (source.kind === 'album') {
+			try {
+				const files = await listTripPhotoFiles(currentTrip.id)
+				await syncFilesToAlbum(source.ref, files)
+			} catch (error) {
+				reportError(t('tripbook', 'Photos were added to the trip, but could not be added to the linked Photos album'), error)
+			}
+		} else if (source.kind === 'immich') {
+			try {
+				const result = await trips.syncCurrentImmich()
+				if (result.readOnly) {
+					showWarning(t('tripbook', 'Your Immich API key is read-only: photos stay in Tripbook, but grant asset.upload, album.create and albumAsset.create in Immich to sync them into the album.'))
+				}
+			} catch (error) {
+				reportError(t('tripbook', 'Photos were added to the trip, but could not be synced to Immich'), error)
+			}
+		}
+	}
+
+	async function syncLinkedAlbum(): Promise<void> {
+		const currentTrip = trips.current
+		const source = currentTrip?.source
+		if (currentTrip === null || currentTrip === undefined || source === null || source === undefined || importing.value) {
 			return
 		}
 		importing.value = true
 		try {
-			let payload: TripPhotoSource
-			if (source.kind === 'folder') {
-				payload = { folderId: Number(source.ref), onlyNew: true }
-			} else if (source.kind === 'immich') {
-				payload = { immichAlbumId: source.ref, onlyNew: true }
-			} else {
-				payload = { fileIds: await albumFileIds(source.ref), album: source.ref, onlyNew: true }
+			if (source.kind === 'album') {
+				const ids = await albumFileIds(source.ref)
+				const pulled = ids.length > 0
+					? (await trips.importIntoCurrent({ fileIds: ids, album: source.ref, onlyNew: true })).added
+					: 0
+				const files = await listTripPhotoFiles(currentTrip.id)
+				const pushed = await syncFilesToAlbum(source.ref, files)
+				if (pulled > 0 || pushed.added > 0) {
+					showSuccess(t('tripbook', 'Album synced: {pulled} added to trip, {pushed} added to album', { pulled, pushed: pushed.added }))
+				} else {
+					showInfo(t('tripbook', 'Album is already up to date'))
+				}
+				if (pushed.failed > 0) {
+					showWarning(n('tripbook', 'Could not add %n photo to the Photos album', 'Could not add %n photos to the Photos album', pushed.failed))
+				}
+				return
 			}
-			const result = await trips.importIntoCurrent(payload)
-			if (result.added > 0) {
-				showSuccess(n('tripbook', 'Added %n photo', 'Added %n photos', result.added))
+			if (source.kind === 'folder') {
+				const result = await trips.syncCurrentFolder()
+				if (result.pulled > 0 || result.moved > 0) {
+					showSuccess(t('tripbook', 'Folder synced: {pulled} added to trip, {moved} moved to folder', { pulled: result.pulled, moved: result.moved }))
+				} else {
+					showInfo(t('tripbook', 'Folder is already up to date'))
+				}
+				return
+			}
+			const result = await trips.syncCurrentImmich()
+			if (result.readOnly) {
+				showWarning(t('tripbook', 'Synced {pulled} photo(s) from Immich. Your Immich API key is read-only: grant asset.upload, album.create and albumAsset.create in Immich to push Tripbook photos too.', { pulled: result.pulled }))
+			} else if (result.pulled > 0 || result.pushed > 0) {
+				showSuccess(t('tripbook', 'Immich album synced: {pulled} added to trip, {pushed} synced to Immich', { pulled: result.pulled, pushed: result.pushed }))
 			} else {
-				showInfo(t('tripbook', 'No new photos found'))
+				showInfo(t('tripbook', 'Album is already up to date'))
 			}
 		} catch (error) {
-			reportError(t('tripbook', 'Could not add new photos'), error)
+			reportError(t('tripbook', 'Could not sync the linked album'), error)
 		} finally {
 			importing.value = false
 		}
+	}
+
+	async function linkPhotosAlbum(albumName: string, createNew: boolean): Promise<boolean> {
+		const currentTrip = trips.current
+		if (currentTrip === null || currentTrip === undefined || importing.value) {
+			return false
+		}
+		const trimmed = albumName.trim()
+		if (trimmed === '') {
+			return false
+		}
+		importing.value = true
+		try {
+			if (createNew) {
+				await createAlbum(trimmed)
+			}
+			await trips.setSource('album', trimmed)
+			let pulled = 0
+			if (!createNew) {
+				const ids = await albumFileIds(trimmed)
+				if (ids.length > 0) {
+					pulled = (await trips.importIntoCurrent({ fileIds: ids, album: trimmed, onlyNew: true })).added
+				}
+			}
+			const files = await listTripPhotoFiles(currentTrip.id)
+			const pushed = await syncFilesToAlbum(trimmed, files)
+			if (createNew) {
+				showSuccess(n('tripbook', 'Created Photos album “{name}” with %n photo', 'Created Photos album “{name}” with %n photos', pushed.added, { name: trimmed }))
+			} else if (pulled > 0 || pushed.added > 0) {
+				showSuccess(t('tripbook', 'Album synced: {pulled} added to trip, {pushed} added to album', { pulled, pushed: pushed.added }))
+			} else {
+				showSuccess(t('tripbook', 'Linked to Photos album “{name}”', { name: trimmed }))
+			}
+			if (pushed.failed > 0) {
+				showWarning(n('tripbook', 'Could not add %n photo to the Photos album', 'Could not add %n photos to the Photos album', pushed.failed))
+			}
+			return true
+		} catch (error) {
+			reportError(t('tripbook', 'Could not link the Photos album'), error)
+			return false
+		} finally {
+			importing.value = false
+		}
+	}
+
+	async function linkFolder(options: { folderId?: number, createFolderPath?: string }): Promise<boolean> {
+		if (importing.value) {
+			return false
+		}
+		importing.value = true
+		try {
+			const result = await trips.syncCurrentFolder(options)
+			showSuccess(t('tripbook', 'Folder synced: {pulled} added to trip, {moved} moved to folder', { pulled: result.pulled, moved: result.moved }))
+			return true
+		} catch (error) {
+			reportError(t('tripbook', 'Could not sync the folder'), error)
+			return false
+		} finally {
+			importing.value = false
+		}
+	}
+
+	async function linkImmichAlbum(options: { albumId?: string, createAlbumName?: string }): Promise<boolean> {
+		if (importing.value) {
+			return false
+		}
+		importing.value = true
+		try {
+			const result = await trips.syncCurrentImmich(options)
+			if (result.readOnly) {
+				showWarning(t('tripbook', 'Linked to Immich album “{name}” ({pulled} added to trip). Your Immich API key is read-only: grant asset.upload, album.create and albumAsset.create in Immich to push Tripbook photos too.', { name: result.albumName, pulled: result.pulled }))
+			} else {
+				showSuccess(t('tripbook', 'Immich album synced: {pulled} added to trip, {pushed} synced to Immich', { pulled: result.pulled, pushed: result.pushed }))
+			}
+			return true
+		} catch (error) {
+			if (error instanceof ApiError && error.status === 403) {
+				showError(t('tripbook', 'Your Immich API key cannot create albums. Grant album.create, albumAsset.create and asset.upload in Immich settings and update your key.'))
+				return false
+			}
+			reportError(t('tripbook', 'Could not sync the Immich album'), error)
+			return false
+		} finally {
+			importing.value = false
+		}
+	}
+
+	async function unlinkSource(): Promise<boolean> {
+		if (importing.value) {
+			return false
+		}
+		importing.value = true
+		try {
+			await trips.clearSource()
+			showInfo(t('tripbook', 'Album unlinked. All photos remain in the trip and in your library.'))
+			return true
+		} catch (error) {
+			reportError(t('tripbook', 'Could not unlink the album'), error)
+			return false
+		} finally {
+			importing.value = false
+		}
+	}
+
+	async function addNewPhotos(): Promise<void> {
+		await syncLinkedAlbum()
 	}
 
 	async function importPhotos(source: TripPhotoSource): Promise<boolean> {
@@ -132,8 +287,10 @@ export function useTripActions() {
 			return
 		}
 		importing.value = true
+		let uploadedCount = 0
 		try {
 			const result = await trips.uploadPhotosIntoCurrent(valid, stopId)
+			uploadedCount = result.uploaded
 			if (result.uploaded > 0) {
 				showSuccess(n('tripbook', 'Added %n photo', 'Added %n photos', result.uploaded))
 			}
@@ -144,6 +301,9 @@ export function useTripActions() {
 			reportError(t('tripbook', 'Could not upload photos'), error)
 		} finally {
 			importing.value = false
+		}
+		if (uploadedCount > 0) {
+			await pushLocalPhotosToLinkedAlbum()
 		}
 	}
 
@@ -159,7 +319,9 @@ export function useTripActions() {
 			const source: TripPhotoSource = stopId
 				? { fileIds: picked.map((file) => file.id), stopId }
 				: { fileIds: picked.map((file) => file.id) }
-			await importPhotos(source)
+			if (await importPhotos(source)) {
+				await pushLocalPhotosToLinkedAlbum()
+			}
 		} catch (error) {
 			reportError(t('tripbook', 'Could not pick files'), error)
 		}
@@ -276,6 +438,11 @@ export function useTripActions() {
 		hidePhoto,
 		restorePhoto,
 		addNewPhotos,
+		syncLinkedAlbum,
+		linkPhotosAlbum,
+		linkFolder,
+		linkImmichAlbum,
+		unlinkSource,
 		importPhotos,
 		uploadPhotos,
 		addFilesFromPicker,

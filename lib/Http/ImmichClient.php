@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Http;
 
 use OCA\Tripbook\ConfigLexicon;
+use OCA\Tripbook\Exception\ImmichForbidden;
 use OCA\Tripbook\Exception\TooLarge;
 use OCA\Tripbook\Exception\UpstreamFailed;
 use OCA\Tripbook\Service\PhotoFacts;
@@ -283,6 +284,142 @@ class ImmichClient {
 		}
 		$url = $base . '/assets/' . rawurlencode($assetId) . '/thumbnail?size=' . rawurlencode($size);
 		return $this->downloader->downloadFromConfiguredService($url, PhotoService::MAX_BYTES, ['x-api-key' => $apiKey]);
+	}
+
+	/**
+	 * Creates a new Immich album (optionally pre-populated with asset ids).
+	 *
+	 * @param list<string> $assetIds
+	 * @return array{id: string, name: string}
+	 * @throws ImmichForbidden API key lacks `album.create` permission
+	 * @throws UpstreamFailed Immich unreachable or returned an unexpected status
+	 */
+	public function createAlbum(string $apiKey, string $albumName, array $assetIds = []): array {
+		$base = $this->apiBase();
+		if ($base === null) {
+			throw new UpstreamFailed('Immich is not configured');
+		}
+		$payload = ['albumName' => $albumName];
+		if ($assetIds !== []) {
+			$payload['assetIds'] = $assetIds;
+		}
+		$response = $this->fetcher->sendToConfiguredService('POST', $base . '/albums', $payload, $this->headers($apiKey));
+		if ($response === null) {
+			throw new UpstreamFailed('Could not create Immich album');
+		}
+		if ($response['status'] === Http::STATUS_FORBIDDEN || $response['status'] === Http::STATUS_UNAUTHORIZED) {
+			throw new ImmichForbidden('Immich API key lacks permission to create albums');
+		}
+		if (($response['status'] !== Http::STATUS_CREATED && $response['status'] !== Http::STATUS_OK) || !is_array($response['data'])) {
+			throw new UpstreamFailed('Could not create Immich album (HTTP ' . $response['status'] . ')');
+		}
+		/** @var mixed $rawId */
+		$rawId = $response['data']['id'] ?? null;
+		if (!is_string($rawId) || !self::isValidId($rawId)) {
+			throw new UpstreamFailed('Immich did not return a valid album id');
+		}
+		/** @var mixed $rawName */
+		$rawName = $response['data']['albumName'] ?? $albumName;
+		return [
+			'id' => $rawId,
+			'name' => is_string($rawName) && trim($rawName) !== '' ? trim($rawName) : $albumName,
+		];
+	}
+
+	/**
+	 * Adds existing Immich assets to an album (idempotent on Immich's side).
+	 *
+	 * @param list<string> $assetIds
+	 * @throws ImmichForbidden API key lacks `albumAsset.create` permission
+	 * @throws UpstreamFailed Immich unreachable or returned an unexpected status
+	 */
+	public function addAssetsToAlbum(string $apiKey, string $albumId, array $assetIds): void {
+		if ($assetIds === []) {
+			return;
+		}
+		$base = $this->apiBase();
+		if ($base === null || !self::isValidId($albumId)) {
+			throw new UpstreamFailed('Immich is not configured or album id is invalid');
+		}
+		foreach (array_chunk(array_values(array_unique($assetIds)), 200) as $chunk) {
+			$response = $this->fetcher->sendToConfiguredService(
+				'PUT',
+				$base . '/albums/' . rawurlencode($albumId) . '/assets',
+				['ids' => $chunk],
+				$this->headers($apiKey),
+			);
+			if ($response === null) {
+				throw new UpstreamFailed('Could not add assets to Immich album');
+			}
+			if ($response['status'] === Http::STATUS_FORBIDDEN || $response['status'] === Http::STATUS_UNAUTHORIZED) {
+				throw new ImmichForbidden('Immich API key lacks permission to add assets to albums');
+			}
+			if ($response['status'] !== Http::STATUS_OK && $response['status'] !== Http::STATUS_CREATED) {
+				throw new UpstreamFailed('Could not add assets to Immich album (HTTP ' . $response['status'] . ')');
+			}
+		}
+	}
+
+	/**
+	 * Uploads a local image file to Immich, using SHA-1 checksum deduplication so existing
+	 * assets are reused without duplicating them.
+	 *
+	 * @param resource $stream rewound readable stream of the image file
+	 * @return array{id: string, duplicate: bool}
+	 * @throws ImmichForbidden API key lacks `asset.upload` permission
+	 * @throws UpstreamFailed Immich unreachable or returned an unexpected status
+	 */
+	public function uploadAsset(
+		string $apiKey,
+		string $fileName,
+		string $mime,
+		$stream,
+		string $fileCreatedAt,
+		string $fileModifiedAt,
+		string $deviceAssetId,
+		string $sha1,
+	): array {
+		$base = $this->apiBase();
+		if ($base === null) {
+			throw new UpstreamFailed('Immich is not configured');
+		}
+		$multipart = [
+			['name' => 'deviceAssetId', 'contents' => $deviceAssetId],
+			['name' => 'deviceId', 'contents' => 'tripbook'],
+			['name' => 'fileCreatedAt', 'contents' => $fileCreatedAt],
+			['name' => 'fileModifiedAt', 'contents' => $fileModifiedAt],
+			[
+				'name' => 'assetData',
+				'contents' => $stream,
+				'filename' => $fileName,
+				'headers' => ['Content-Type' => $mime],
+			],
+		];
+		$response = $this->fetcher->postMultipartToConfiguredService(
+			$base . '/assets',
+			$multipart,
+			[...$this->headers($apiKey), 'x-immich-checksum' => $sha1],
+		);
+		if ($response === null) {
+			throw new UpstreamFailed('Could not upload asset to Immich');
+		}
+		if ($response['status'] === Http::STATUS_FORBIDDEN || $response['status'] === Http::STATUS_UNAUTHORIZED) {
+			throw new ImmichForbidden('Immich API key lacks permission to upload assets');
+		}
+		if (($response['status'] !== Http::STATUS_CREATED && $response['status'] !== Http::STATUS_OK) || !is_array($response['data'])) {
+			throw new UpstreamFailed('Could not upload asset to Immich (HTTP ' . $response['status'] . ')');
+		}
+		/** @var mixed $rawId */
+		$rawId = $response['data']['id'] ?? null;
+		if (!is_string($rawId) || !self::isValidId($rawId)) {
+			throw new UpstreamFailed('Immich did not return a valid asset id');
+		}
+		/** @var mixed $status */
+		$status = $response['data']['status'] ?? null;
+		return [
+			'id' => $rawId,
+			'duplicate' => $response['status'] === Http::STATUS_OK || $status === 'duplicate',
+		];
 	}
 
 	/** Normalized Immich API root ending in `/api`, or null when unconfigured. */

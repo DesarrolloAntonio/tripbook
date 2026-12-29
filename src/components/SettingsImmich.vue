@@ -90,7 +90,7 @@ onMounted(load)
 			{{ t('tripbook', 'Connect your personal Immich API key to import trip albums or date ranges without copying photos into Nextcloud Files.') }}
 		</p>
 		<p class="settings-immich__hint">
-			{{ t('tripbook', 'Recommended read-only permissions in Immich: album.read, asset.read and asset.view.') }}
+			{{ t('tripbook', 'Recommended read-only permissions in Immich: album.read, asset.read and asset.view. To create albums and sync uploaded Tripbook photos back to Immich, also grant asset.upload, album.create and albumAsset.create.') }}
 		</p>
 
 		<NcNoteCard v-if="status?.connected" type="success">

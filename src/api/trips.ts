@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { CreatedStop, CreateStopFields, Deleted, Stop, StopNaming, StopPlace, Trip, TripDetails, TripFields, TripGpxImport, TripPhoto, TripPhotoImport, TripPhotoRefresh, TripPhotoSource, TripPlaces, TripRoute, TripShare, TripShareOptions, TripsMapEntry, TripsStats, TripSummary, UpdateStopFields } from './types.ts'
+import type { CreatedStop, CreateStopFields, Deleted, Stop, StopNaming, StopPlace, Trip, TripDetails, TripFields, TripFolderSync, TripGpxImport, TripImmichSync, TripPhoto, TripPhotoFile, TripPhotoImport, TripPhotoRefresh, TripPhotoSource, TripPlaces, TripRoute, TripShare, TripShareOptions, TripsMapEntry, TripsStats, TripSummary, UpdateStopFields } from './types.ts'
 
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
@@ -57,6 +57,31 @@ export function uploadTripPhoto(id: string, file: File, stopId?: string | null):
 		body: file,
 		contentType: file.type || 'application/octet-stream',
 	})
+}
+
+/** Lists visible local Files photos of the trip with their relative paths for WebDAV album sync. */
+export function listTripPhotoFiles(id: string): Promise<TripPhotoFile[]> {
+	return ocsData('GET', path`/trips/${id}/photos/files`)
+}
+
+/** Links or changes the photo album/folder source of a trip. */
+export function setTripSource(id: string, kind: 'album' | 'folder' | 'immich', ref: string): Promise<Trip> {
+	return ocsData('PUT', path`/trips/${id}/source`, { body: { kind, ref } })
+}
+
+/** Unlinks the photo album/folder source of a trip without touching any photos. */
+export function clearTripSource(id: string): Promise<Trip> {
+	return ocsData('DELETE', path`/trips/${id}/source`)
+}
+
+/** Synchronizes a trip bidirectionally with a Nextcloud Files folder. */
+export function syncTripFolder(id: string, options: { folderId?: number, createFolderPath?: string } = {}): Promise<TripFolderSync> {
+	return ocsData('POST', path`/trips/${id}/sync-folder`, { body: options })
+}
+
+/** Synchronizes a trip bidirectionally with an Immich album. */
+export function syncTripImmich(id: string, options: { albumId?: string, createAlbumName?: string } = {}): Promise<TripImmichSync> {
+	return ocsData('POST', path`/trips/${id}/sync-immich`, { body: options })
 }
 
 /** Re-reads EXIF capture dates and coordinates from Files for the trip's photos. */
