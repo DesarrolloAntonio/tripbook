@@ -202,6 +202,18 @@ final class TripImmichSyncTest extends TestCase {
 		$third = $service->sync($this->userId, $tripId);
 		$this->assertSame(1, $third['pushed']);
 		$this->assertSame([['asset-1'], ['asset-2']], $addedBatches);
+
+		// 4. A photo deleted from the trip does NOT reappear on subsequent syncs even when still in the album.
+		$albumAssets = [
+			['id' => 'asset-2', 'takenAt' => '2026-04-02T12:00:00', 'latitude' => 34.69, 'longitude' => 135.50],
+		];
+		$livePhotos = Server::get(TripPhotoRepository::class)->findLiveByTrip($this->userId, $tripId);
+		$photo2 = array_values(array_filter($livePhotos, static fn (TripPhoto $p): bool => $p->externalId === 'asset-2'))[0];
+		Server::get(EntityWriter::class)->apply($this->userId, new Mutation(EntityType::TripPhoto->value, $photo2->id, Mutation::DELETE, null, []));
+
+		$fourth = $service->sync($this->userId, $tripId);
+		$this->assertSame(0, $fourth['pulled']);
+		$this->assertCount(1, Server::get(TripPhotoRepository::class)->findLiveByTrip($this->userId, $tripId));
 	}
 
 	public function testBatchingCapsUploadsPerRequestAndReturnsHasMoreWhilePersistingIncrementally(): void {
