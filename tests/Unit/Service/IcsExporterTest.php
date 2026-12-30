@@ -165,4 +165,47 @@ final class IcsExporterTest extends TestCase {
 		$this->assertSame('alps-road-trip-2026.ics', IcsExporter::filename('Alps Road Trip (2026)!'));
 		$this->assertSame('trip.ics', IcsExporter::filename('   !!!   '));
 	}
+
+	public function testPreservesEndTimeInDescriptionWhenStartTimeIsMissing(): void {
+		$trip = self::trip('Vienna', '2026-08-12', '2026-08-15');
+		$hotel = self::booking('b-checkout', 'lodging', 'Hotel Sacher');
+		$hotel->startDate = '2026-08-12';
+		$hotel->startTime = null;
+		$hotel->endDate = '2026-08-15';
+		$hotel->endTime = '11:00';
+		$hotel->notes = 'Late check-out confirmed';
+
+		$unfolded = self::unfold(IcsExporter::build($trip, [$hotel], [], [], [], new \DateTimeImmutable(self::NOW)));
+		$this->assertStringContainsString("DTSTART;VALUE=DATE:20260812\r\nDTEND;VALUE=DATE:20260815\r\n", $unfolded);
+		$this->assertStringContainsString("DESCRIPTION:Ends: 2026-08-15 11:00\\nLate check-out confirmed\r\n", $unfolded);
+	}
+
+	public function testExportsBookingWithOnlyEndDateAsAllDayEvent(): void {
+		$trip = self::trip('Road Trip', null, null);
+		$dropoff = self::booking('b-end-only', 'car', 'Return rental car');
+		$dropoff->startDate = null;
+		$dropoff->startTime = null;
+		$dropoff->endDate = '2026-08-14';
+		$dropoff->endTime = '18:30';
+
+		$unfolded = self::unfold(IcsExporter::build($trip, [$dropoff], [], [], [], new \DateTimeImmutable(self::NOW)));
+		$this->assertStringContainsString("UID:booking-b-end-only@tripbook\r\n", $unfolded);
+		$this->assertStringContainsString("DTSTART;VALUE=DATE:20260814\r\nDTEND;VALUE=DATE:20260815\r\n", $unfolded);
+		$this->assertStringContainsString("DESCRIPTION:Ends: 2026-08-14 18:30\r\n", $unfolded);
+	}
+
+	public function testUndatedTripWithInternationalDateLineFlightDoesNotStartEarly(): void {
+		$trip = self::trip('Tokyo -> Honolulu', null, null);
+		$idlFlight = self::booking('b-idl-only', 'flight', 'JL784 Tokyo -> Honolulu');
+		$idlFlight->startDate = '2026-09-10';
+		$idlFlight->startTime = '21:30';
+		$idlFlight->endDate = '2026-09-09';
+		$idlFlight->endTime = '10:15';
+
+		$unfolded = self::unfold(IcsExporter::build($trip, [$idlFlight], [], [], [], new \DateTimeImmutable(self::NOW)));
+		$this->assertStringContainsString(
+			"UID:trip-019b0000-0000-7000-8000-000000000001@tripbook\r\nDTSTAMP:20260801T120000Z\r\nDTSTART;VALUE=DATE:20260910\r\nDTEND;VALUE=DATE:20260911\r\n",
+			$unfolded,
+		);
+	}
 }

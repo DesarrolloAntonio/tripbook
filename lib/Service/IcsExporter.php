@@ -20,7 +20,8 @@ use OCA\Tripbook\Db\TripPhoto;
  *
  * Times are exported as RFC 5545 floating local wall-clock times (matching Tripbook's booking
  * contract) so a flight departing at 09:30 always shows as 09:30 without timezone shifts.
- * Deterministic UIDs ensure re-importing the same trip updates events instead of duplicating them.
+ * Deterministic UIDs avoid duplicating events when re-importing the same trip (note that Nextcloud
+ * Calendar leaves existing events untouched by default instead of overwriting them).
  */
 final class IcsExporter {
 	public const string CONTENT_TYPE = 'text/calendar';
@@ -94,9 +95,14 @@ final class IcsExporter {
 			$lines[] = 'END:VEVENT';
 		}
 
-		// 2. Bookings (lodging, flights, trains, car rentals, ferries, activities…).
+		// 2. Bookings (lodging, flights, trains, car rentals, activities…).
 		foreach ($bookings as $booking) {
-			if ($booking->deleted || $booking->startDate === null || !self::isIsoDate($booking->startDate)) {
+			if ($booking->deleted) {
+				continue;
+			}
+			$hasStart = $booking->startDate !== null && self::isIsoDate($booking->startDate);
+			$hasEnd = $booking->endDate !== null && self::isIsoDate($booking->endDate);
+			if (!$hasStart && !$hasEnd) {
 				continue;
 			}
 			foreach (self::bookingEvent($booking, $dtstamp) as $line) {
@@ -161,19 +167,19 @@ final class IcsExporter {
 	 * @return list<string>
 	 */
 	private static function bookingEvent(TripBooking $booking, string $dtstamp): array {
-		$startDate = (string)$booking->startDate;
+		$startDate = ($booking->startDate !== null && self::isIsoDate($booking->startDate)) ? $booking->startDate : null;
 		$endDate = ($booking->endDate !== null && self::isIsoDate($booking->endDate)) ? $booking->endDate : null;
 		$startTime = self::validTime($booking->startTime);
 		$endTime = self::validTime($booking->endTime);
 
-		$idlNote = null;
+		$timeNote = null;
 		$lines = [
 			'BEGIN:VEVENT',
 			'UID:booking-' . $booking->id . '@tripbook',
 			'DTSTAMP:' . $dtstamp,
 		];
 
-		if ($startTime !== null) {
+		if ($startDate !== null && $startTime !== null) {
 			$startDt = self::localDateTime($startDate, $startTime);
 			$lines[] = 'DTSTART:' . $startDt->format('Ymd\THis');
 			if ($endDate !== null && $endTime !== null) {
@@ -184,7 +190,7 @@ final class IcsExporter {
 					// International Date Line crossing (local arrival earlier than departure): keep valid
 					// RFC 5545 DTEND > DTSTART and preserve the exact local arrival in DESCRIPTION.
 					$endDt = $startDt->modify('+1 hour');
-					$idlNote = 'Local arrival: ' . $endDate . ' ' . $endTime;
+					$timeNote = 'Local arrival: ' . $endDate . ' ' . $endTime;
 				}
 			} elseif ($endTime !== null) {
 				$candidate = self::localDateTime($startDate, $endTime);
@@ -195,7 +201,7 @@ final class IcsExporter {
 				$endDt = $startDt->modify('+1 hour');
 			}
 			$lines[] = 'DTEND:' . $endDt->format('Ymd\THis');
-		} else {
+		} elseif ($startDate !== null) {
 			$lines[] = 'DTSTART;VALUE=DATE:' . self::compactDate($startDate);
 			if ($endDate !== null && $endDate > $startDate) {
 				// For lodging, check-out date is already exclusive (nights are startDate..endDate-1).
@@ -204,6 +210,17 @@ final class IcsExporter {
 				$exclusiveEnd = self::addDays($startDate, 1);
 			}
 			$lines[] = 'DTEND;VALUE=DATE:' . self::compactDate($exclusiveEnd);
+			if ($endTime !== null) {
+				$timeNote = 'Ends: ' . ($endDate !== null ? $endDate . ' ' : '') . $endTime;
+			}
+		} else {
+			// End-date-only booking: export as an all-day event on that end date.
+			$onlyEnd = (string)$endDate;
+			$lines[] = 'DTSTART;VALUE=DATE:' . self::compactDate($onlyEnd);
+			$lines[] = 'DTEND;VALUE=DATE:' . self::compactDate(self::addDays($onlyEnd, 1));
+			if ($endTime !== null) {
+				$timeNote = 'Ends: ' . $onlyEnd . ' ' . $endTime;
+			}
 		}
 
 		$lines[] = 'SUMMARY:' . self::escapeText($booking->title);
@@ -222,8 +239,8 @@ final class IcsExporter {
 		if ($code !== null) {
 			$descParts[] = 'Confirmation: ' . $code;
 		}
-		if ($idlNote !== null) {
-			$descParts[] = $idlNote;
+		if ($timeNote !== null) {
+			$descParts[] = $timeNote;
 		}
 		$notes = self::nonEmpty($booking->notes);
 		if ($notes !== null) {
@@ -262,11 +279,14 @@ final class IcsExporter {
 			if ($booking->deleted) {
 				continue;
 			}
-			if ($booking->startDate !== null && self::isIsoDate($booking->startDate)) {
-				$dates[] = $booking->startDate;
+			$bStart = ($booking->startDate !== null && self::isIsoDate($booking->startDate)) ? $booking->startDate : null;
+			$bEnd = ($booking->endDate !== null && self::isIsoDate($booking->endDate)) ? $booking->endDate : null;
+			if ($bStart !== null) {
+				$dates[] = $bStart;
 			}
-			if ($booking->endDate !== null && self::isIsoDate($booking->endDate)) {
-				$dates[] = $booking->endDate;
+			// Never let an IDL booking's endDate earlier than its startDate pull the trip start backwards.
+			if ($bEnd !== null && ($bStart === null || $bEnd >= $bStart)) {
+				$dates[] = $bEnd;
 			}
 		}
 		foreach ($stops as $stop) {
