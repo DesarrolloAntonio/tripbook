@@ -11,13 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-30
+
 ### Added
 
 - Bidirectional **Album & folder sync** for trips (**Nextcloud Photos** albums, **Nextcloud
-  Files** folders, and **Immich** albums): link an existing album/folder, create a new one
-  during or after a trip, automatically keep newly uploaded stop/trip photos in sync on both
-  sides without duplicating or deleting photos, and show clear permission guidance when an
-  Immich API key is read-only
+  Files** folders, and **Immich** albums): link an existing album/folder or create a new one
+  during or after a trip, sync newly uploaded stop/trip photos on both sides when uploading,
+  adding photos, or clicking **Sync now** without duplicating or deleting photos, and show clear
+  permission guidance when an Immich API key is read-only
 - Per-stop & trip photo uploads and file picker: upload photos directly from your device
   (`PUT /api/v1/trips/{id}/photos/upload?name=...&stopId=...`) or pick individual files from
   Nextcloud Files (`POST /api/v1/trips/{id}/photos` with optional `stopId`) straight into any
@@ -26,12 +28,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Files*
 - Per-trip **Budget & expenses**: optional trip budget (`budgetAmount`, `budgetCurrency`),
   categorized expense tracking (`lodging`, `transport`, `food`, `activity`, `shopping`, `other`),
-  multi-currency totals, budget progress bar with daily average and category breakdown, zero-copy
-  **Nextcloud Files** receipt attachments with streaming download (`ETag`/`304`) and idempotent
-  raw-body upload, full offline-first sync (`expense`), and `expenses: true` capability
+  multi-currency totals with a currency selector supporting custom ISO codes, budget progress
+  bar with daily average and category breakdown, zero-copy **Nextcloud Files** receipt
+  attachments with streaming download (`ETag`/`304`) and idempotent raw-body upload, full
+  offline-first sync (`expense`), and `expenses: true` capability
 - Multi-tag filtering (AND) for places and collections: select multiple tags in the Filters
-  popover with individual removable chips (`GET /api/v1/places?tags[]=...`, backward-compatible
-  with `?tag=...`)
+  popover (which stays open while selecting) with individual removable chips
+  (`GET /api/v1/places?tags[]=...`, backward-compatible with `?tag=...`)
+
+### Fixed
+
+- Album sync now tracks per-photo album confirmation (`synced_album_key`): photos removed by
+  the user from a linked Nextcloud Photos or Immich album remain visible in the trip and are
+  not re-added on subsequent syncs, and photos deleted from a trip do not reappear on
+  incremental (`onlyNew`) syncs
+- Immich sync reads the album once, uploads local photos in incremental batches of 20
+  (`hasMore`), inspects per-asset `addAssetsToAlbum` results, distinguishes missing albums
+  (including Immich v4 HTTP 400 not-found responses) from upstream errors, and fails the full
+  search if any metadata page fails
+- Public trip pages no longer block on OSRM when a route is uncached (loading `/s/{token}/route`
+  asynchronously instead), stop querying OSRM after the first service failure while caching
+  already-resolved stretches, add `AnonRateLimit` to all public routes, and load only the places
+  referenced by the trip's stops for photo previews
+- Sync `EntityWriter` now compares JSON objects ignoring key order (preventing false conflicts
+  and wasted versions on MySQL 8 and reordered `dayNotes`), `setSource` acquires the version
+  lock before reading the trip row, and booking/expense file existence checks run outside DB
+  transactions
 
 ## [0.9.0] - 2026-12-29
 

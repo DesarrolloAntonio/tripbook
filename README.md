@@ -25,7 +25,7 @@ A place link pasted in Talk or Text shows as a card:
 ## What it does
 
 - **Web interface**: a grid of place cards with search, filters (category,
-  status, rating, tag, collection, maximum drive time) and sorting; a map of the
+  status, rating, multiple tags with AND matching, collection, maximum drive time) and sorting; a map of the
   places with clusters; a sidebar with the details and photos of a place; a form
   to create and edit places, with a search for the location and a map to pick it
   on; collections and categories in the navigation; and a settings dialog for the home point,
@@ -58,9 +58,8 @@ A place link pasted in Talk or Text shows as a card:
   when you add photos later from an album, folder or Immich), they appear day by day with a
   day filter above the map, grouped into stops (named after what is there, and yours
   to rename, merge, split, add and delete), with figures (days, distance, stops,
-  photos). Write Markdown notes for the trip, each day and each stop, choose the
-  cover photo, hide unwanted photos without touching Files or Immich, and pull newly added
-  photos from the same source. A stop near one of your places asks whether you were
+  photos). Write Markdown notes for the trip, each day and each stop, upload photos directly from your device or pick files from Nextcloud Files into any trip or stop, choose the
+  cover photo, hide unwanted photos without touching Files or Immich, and link or create a **Nextcloud Photos** album, **Nextcloud Files** folder or **Immich** album for bidirectional sync when uploading/adding photos or clicking **Sync now** (without duplicating or deleting photos, and respecting photos removed from the linked album). A stop near one of your places asks whether you were
   there — saying yes links the stop and marks the place visited, and a place lists
   the trips it was visited in — or you can save any stop as a new place with its
   photo. Browse all your trips in the Trips overview gallery (`/trips`) with cover
@@ -68,14 +67,22 @@ A place link pasted in Talk or Text shows as a card:
   for OsmAnd, Organic Maps or Garmin, print or save a clean PDF itinerary summary, refresh photo EXIF metadata without losing stops or notes,
   and share any trip via a revocable public
   read-only link, choosing which sections to expose (map, figures, days, notes,
-  photos); hidden photos, locations near your home, bookings and checklists are
+  photos); hidden photos, locations near your home, bookings, checklists, budget and expenses are
   never shared. The photos stay where they are.
+- **Budget & expenses per trip**: set an optional trip budget in any currency
+  (with a curated dropdown plus custom ISO 4217 codes), log categorized expenses
+  (*lodging*, *transport*, *food*, *activity*, *shopping*, *other*) with
+  multi-currency totals, budget progress bar, daily average, category breakdown,
+  optional link to a booking, and **zero-copy Nextcloud Files receipt
+  attachments** (link existing files or upload directly). Kept strictly private
+  off public links and synced offline-first with streaming download and
+  idempotent upload.
 - **Bookings & documents per trip**: keep lodging, flights, trains, car rentals,
   buses, ferries and activities chronologically inside each trip, with
   departure/arrival locations, local times (including International Date Line
   crossings for flights and ferries), confirmation codes with one-click copy,
   booking links, notes and **zero-copy Nextcloud Files attachments** (link PDFs,
-  boarding passes and reservations straight from your Files without duplicating
+  boarding passes and reservations straight from your Files or upload directly without duplicating
   them; deleting a booking or trip never deletes your files). Included in the
   printed itinerary summary and synced offline-first (with streaming attachment
   download and idempotent mobile upload).
@@ -127,10 +134,11 @@ administration settings (**Administration settings > Tripbook**). The page's con
 connect to the style host and `map_extra_domains` (and load images and fonts from
 them), and load Wikimedia Commons images; nothing else.
 
-### Immich integration (zero-copy)
+### Immich integration (zero-copy & bidirectional album sync)
 
 Tripbook can import trip photos directly from a self-hosted [Immich](https://immich.app/)
-instance (v1.106+, v2.x and v3.x) **without copying image files into Nextcloud Files**:
+instance (v1.106+, v2.x, v3.x and v4.x) **without copying image files into Nextcloud Files**,
+and optionally sync trips bidirectionally with Immich albums:
 
 1. **Administrator setup** (**Administration settings > Tripbook**): set **Immich server URL**
    (`immich_url`) to the address reachable from the Nextcloud server (a LAN IP or Docker hostname
@@ -138,15 +146,20 @@ instance (v1.106+, v2.x and v3.x) **without copying image files into Nextcloud F
    (`immich_public_url`) if you want an **Open in Immich** button in the photo lightbox pointing to
    the browser-accessible address.
 2. **User setup** (**Tripbook > Settings > Immich**): each user creates a personal API key in
-   Immich with read-only permissions (`album.read`, `asset.read`, `asset.view`) and saves it in
+   Immich with read-only permissions (`album.read`, `asset.read`, `asset.view`) — or also
+   `album.create`, `albumAsset.create` and `asset.upload` if they want to create Immich albums
+   and push Tripbook-uploaded photos into Immich with SHA-1 deduplication — and saves it in
    Tripbook. The key is validated before saving, stored encrypted at rest with Nextcloud's instance
    secret (`ICrypto`), and never sent back to the browser. Connected accounts display the detected
    Immich server version and warn if it is older than `1.106`.
-3. **Zero-copy imports & previews**: importing an **Immich album** or **Immich date range** stores
-   only the Immich asset ID, capture timestamp and GPS coordinates in Tripbook's database.
-   Thumbnails and lightbox previews are fetched server-side from Immich and cached in Nextcloud's
-   `IAppData` (pruned after 30 days by the daily cleanup job), so both private trips and public
-   shared links display photos without exposing Immich credentials or internal LAN URLs to visitors.
+3. **Zero-copy imports, previews & bidirectional sync**: importing an **Immich album** or
+   **Immich date range** stores only the Immich asset ID, capture timestamp and GPS coordinates
+   in Tripbook's database. Thumbnails and lightbox previews are fetched server-side from Immich
+   and cached in Nextcloud's `IAppData` (pruned after 30 days by the daily cleanup job), so both
+   private trips and public shared links display photos without exposing Immich credentials or
+   internal LAN URLs to visitors. When pushing local photos to a linked Immich album, uploads run
+   in incremental batches of 20 with SHA-1 deduplication, and photos later removed from the album
+   in Immich remain visible in the trip without being re-added.
 
 ### HEIC photos
 
@@ -203,8 +216,10 @@ The server sends data to these external services:
   Where that data goes depends on the provider the admin chose (a local model,
   or a hosted service such as OpenAI). No user data beyond the search is sent.
 - **Immich** (only when `immich_url` is configured by the admin and the user has
-  connected a personal API key) receives authenticated read-only requests from the
-  Nextcloud server to list albums, query asset metadata/EXIF and download thumbnails.
+  connected a personal API key) receives authenticated requests from the
+  Nextcloud server to list albums, query asset metadata/EXIF, download thumbnails,
+  and — when the user triggers bidirectional album sync with write permissions —
+  create albums and upload Tripbook photos.
   HTTP redirects are disabled so API keys are never forwarded to another host, and
   browsers never talk to `immich_url` directly.
 
