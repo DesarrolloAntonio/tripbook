@@ -9,11 +9,15 @@ namespace OCA\Tripbook\UserMigration;
 
 use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\Db\CategoryRepository;
+use OCA\Tripbook\Db\ChecklistItemRepository;
+use OCA\Tripbook\Db\ChecklistTemplateRepository;
 use OCA\Tripbook\Db\CollectionRepository;
 use OCA\Tripbook\Db\MembershipRepository;
 use OCA\Tripbook\Db\PhotoRepository;
 use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Db\StopRepository;
+use OCA\Tripbook\Db\TripBookingRepository;
+use OCA\Tripbook\Db\TripExpenseRepository;
 use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Exception\ValidationFailed;
@@ -41,12 +45,13 @@ use Symfony\Component\Console\Output\OutputInterface;
  * TripPhotoFileLinker for the photos of trips, which only exist with their file), because the
  * files migrator imports the Files after this migrator.
  *
+ * @psalm-import-type AttachmentRecord from AttachmentFileLinker
  * @psalm-import-type TripPhotoRecord from TripPhotoFileLinker
  */
 final class UserDataImporter {
 	private const string ID = 'id';
 
-	/** @var array<string, CategoryRepository|CollectionRepository|PlaceRepository|MembershipRepository|PhotoRepository|TripRepository|StopRepository|TripPhotoRepository> entity type => repository */
+	/** @var array<string, CategoryRepository|CollectionRepository|PlaceRepository|MembershipRepository|PhotoRepository|TripRepository|StopRepository|TripPhotoRepository|ChecklistItemRepository|ChecklistTemplateRepository|TripBookingRepository|TripExpenseRepository> entity type => repository */
 	private readonly array $repositories;
 
 	/** @psalm-suppress PossiblyUnusedMethod built by the DI container */
@@ -57,6 +62,7 @@ final class UserDataImporter {
 		private readonly SettingsService $settings,
 		private readonly PhotoFileLinker $photoLinker,
 		private readonly TripPhotoFileLinker $tripPhotoLinker,
+		private readonly AttachmentFileLinker $attachmentLinker,
 		private readonly PlaceRepository $places,
 		CollectionRepository $collections,
 		MembershipRepository $memberships,
@@ -65,6 +71,10 @@ final class UserDataImporter {
 		TripRepository $trips,
 		StopRepository $stops,
 		TripPhotoRepository $tripPhotos,
+		ChecklistItemRepository $checklistItems,
+		ChecklistTemplateRepository $checklistTemplates,
+		TripBookingRepository $bookings,
+		TripExpenseRepository $expenses,
 	) {
 		$this->repositories = [
 			EntityType::Category->value => $categories,
@@ -75,6 +85,10 @@ final class UserDataImporter {
 			EntityType::Trip->value => $trips,
 			EntityType::Stop->value => $stops,
 			EntityType::TripPhoto->value => $tripPhotos,
+			EntityType::ChecklistTemplate->value => $checklistTemplates,
+			EntityType::ChecklistItem->value => $checklistItems,
+			EntityType::Booking->value => $bookings,
+			EntityType::Expense->value => $expenses,
 		];
 	}
 
@@ -92,6 +106,9 @@ final class UserDataImporter {
 		}
 		$this->assertIdsFree($records);
 		[$records[EntityType::Photo->value], $paths] = $this->withoutPaths($records[EntityType::Photo->value]);
+		[$records[EntityType::Booking->value], $bookingAttachments] = $this->withoutAttachmentPaths(EntityType::Booking->value, $records[EntityType::Booking->value]);
+		[$records[EntityType::Expense->value], $expenseAttachments] = $this->withoutAttachmentPaths(EntityType::Expense->value, $records[EntityType::Expense->value]);
+		$attachments = [...$bookingAttachments, ...$expenseAttachments];
 		$tripPhotos = array_values(array_filter(array_map($this->tripPhotoRecord(...), $records[EntityType::TripPhoto->value])));
 		$tripCovers = $this->tripCovers($records[EntityType::Trip->value]);
 		$settings = array_intersect_key($this->readObject($source, ExportLayout::SETTINGS), array_flip(ExportLayout::SETTINGS_KEYS));
@@ -99,17 +116,23 @@ final class UserDataImporter {
 		$this->write($userId, $settings, $records);
 		$this->photoLinker->queue($userId, $paths);
 		$this->tripPhotoLinker->queue($userId, $tripPhotos, $tripCovers);
+		$this->attachmentLinker->queue($userId, $attachments);
 
 		$output->writeln(sprintf(
-			'Imported %d categories, %d collections, %d places, %d memberships, %d photos and %d trips; %d photos and %d trip photos will get their files in background jobs once the import is finished.',
+			'Imported %d categories, %d collections, %d places, %d memberships, %d photos, %d trips, %d checklist templates, %d checklist items, %d bookings and %d expenses; %d photos, %d trip photos and %d attachment groups will get their files in background jobs once the import is finished.',
 			count($records[EntityType::Category->value]),
 			count($records[EntityType::Collection->value]),
 			count($records[EntityType::Place->value]),
 			count($records[EntityType::Membership->value]),
 			count($records[EntityType::Photo->value]),
 			count($records[EntityType::Trip->value]),
+			count($records[EntityType::ChecklistTemplate->value]),
+			count($records[EntityType::ChecklistItem->value]),
+			count($records[EntityType::Booking->value]),
+			count($records[EntityType::Expense->value]),
 			count($paths),
 			count($tripPhotos),
+			count($attachments),
 		));
 	}
 
@@ -118,6 +141,7 @@ final class UserDataImporter {
 		return match ($type) {
 			EntityType::Category => $version >= ExportLayout::FIRST_VERSION_WITH_CATEGORIES,
 			EntityType::Trip, EntityType::Stop, EntityType::TripPhoto => $version >= ExportLayout::FIRST_VERSION_WITH_TRIPS,
+			EntityType::ChecklistTemplate, EntityType::ChecklistItem, EntityType::Booking, EntityType::Expense => $version >= ExportLayout::FIRST_VERSION_WITH_TRIP_DETAILS,
 			default => true,
 		};
 	}
@@ -205,6 +229,47 @@ final class UserDataImporter {
 			$fields[] = $photo;
 		}
 		return [$fields, $paths];
+	}
+
+	/**
+	 * Splits attachment paths off booking or expense records so rows are created without source
+	 * server file ids and linked once Files are imported.
+	 *
+	 * @param 'booking'|'expense' $type
+	 * @param list<array<string, mixed>> $rows
+	 * @return array{list<array<string, mixed>>, list<AttachmentRecord>}
+	 * @throws UserMigrationException
+	 */
+	private function withoutAttachmentPaths(string $type, array $rows): array {
+		$clean = [];
+		$attachments = [];
+		foreach ($rows as $row) {
+			$id = $this->idOf($row);
+			/** @psalm-suppress MixedAssignment */
+			$rawPaths = $row[ExportLayout::ATTACHMENT_PATHS] ?? [];
+			unset($row[ExportLayout::ATTACHMENT_PATHS]);
+			foreach (ExportLayout::ATTACHMENT_FILE_COLUMNS as $col) {
+				unset($row[$col]);
+			}
+			if (!is_array($rawPaths) || !array_is_list($rawPaths)) {
+				throw new UserMigrationException('The ' . $type . ' ' . $id . ' of the export has malformed filePaths');
+			}
+			$paths = [];
+			/** @psalm-suppress MixedAssignment */
+			foreach ($rawPaths as $path) {
+				if (!is_string($path) || $path === '') {
+					throw new UserMigrationException('The ' . $type . ' ' . $id . ' of the export has malformed filePaths');
+				}
+				if (!in_array($path, $paths, true)) {
+					$paths[] = $path;
+				}
+			}
+			if ($paths !== []) {
+				$attachments[] = ['type' => $type, 'id' => $id, 'paths' => $paths];
+			}
+			$clean[] = $row;
+		}
+		return [$clean, $attachments];
 	}
 
 	/**

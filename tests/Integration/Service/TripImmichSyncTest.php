@@ -67,12 +67,28 @@ final class TripImmichSyncTest extends TestCase {
 		return $id;
 	}
 
-	private function addLocalPhoto(string $tripId, string $name): void {
+	private function addLocalPhoto(string $tripId, string $name, ?string $extraBytes = null): TripPhoto {
 		$bytes = base64_decode(self::PNG_BASE64, true);
 		$this->assertIsString($bytes);
+		if ($extraBytes !== null) {
+			$bytes .= $extraBytes;
+		}
 		$folder = Server::get(IRootFolder::class)->getUserFolder($this->userId);
 		$file = $folder->newFile($name, $bytes);
 		Server::get(TripPhotoImporter::class)->importFiles($this->userId, $tripId, [$file->getId()]);
+		$photos = Server::get(TripPhotoRepository::class)->findLiveByTripAndFiles($this->userId, $tripId, [$file->getId()]);
+		$this->assertArrayHasKey($file->getId(), $photos);
+		return $photos[$file->getId()];
+	}
+
+	private static function pngBytes(string $extra = ''): string {
+		$bytes = base64_decode(self::PNG_BASE64, true);
+		self::assertIsString($bytes);
+		return $bytes . $extra;
+	}
+
+	private static function immichChecksum(string $bytes): string {
+		return base64_encode(sha1($bytes, true));
 	}
 
 	private function syncServiceWith(ImmichClient $immich): TripImmichSync {
@@ -279,5 +295,135 @@ final class TripImmichSyncTest extends TestCase {
 		$this->assertSame(0, $res['pushed']);
 		$this->assertTrue($res['readOnly']);
 		$this->assertEquals(['kind' => 'immich', 'ref' => 'alb-ice-1'], $res['trip']['source']);
+	}
+
+	public function testSyncLinksSingleLocalPhotoAlreadyInAlbumBySha1WithoutDuplicatingAndImportsAlbumOnlyPhoto(): void {
+		$tripId = $this->createTrip('Lisbon');
+		$localPhoto = $this->addLocalPhoto($tripId, 'tram.png', 'tram-bytes');
+		$localChecksum = self::immichChecksum(self::pngBytes('tram-bytes'));
+		$albumOnlyChecksum = self::immichChecksum(self::pngBytes('bridge-bytes'));
+
+		$immich = $this->createMock(ImmichClient::class);
+		$immich->method('isConfigured')->willReturn(true);
+		$immich->method('getAlbum')
+			->with('test-immich-key', 'alb-lisbon')
+			->willReturn([
+				'name' => 'Lisbon',
+				'assets' => [
+					['id' => 'asset-tram', 'takenAt' => '2026-06-10T10:00:00', 'latitude' => 38.71, 'longitude' => -9.14, 'checksum' => $localChecksum],
+					['id' => 'asset-bridge', 'takenAt' => '2026-06-10T12:00:00', 'latitude' => 38.69, 'longitude' => -9.18, 'checksum' => $albumOnlyChecksum],
+				],
+			]);
+		$immich->method('uploadAsset')->willReturn(['id' => 'asset-tram', 'duplicate' => true]);
+		$immich->expects($this->never())->method('addAssetsToAlbum');
+
+		$res = $this->syncServiceWith($immich)->sync($this->userId, $tripId, 'alb-lisbon');
+		$this->assertSame(1, $res['pulled'], 'Only the album-only photo should be imported');
+		$this->assertSame(0, $res['pushed']);
+
+		$photos = Server::get(TripPhotoRepository::class)->findLiveByTrip($this->userId, $tripId);
+		$this->assertCount(2, $photos, 'Must not create a duplicate row for the local photo already in the album');
+
+		$byId = [];
+		foreach ($photos as $p) {
+			$byId[$p->id] = $p;
+		}
+		$this->assertSame('asset-tram', $byId[$localPhoto->id]->externalId);
+		$this->assertNotNull($byId[$localPhoto->id]->fileId);
+		$this->assertSame(TripPhotoImporter::albumSyncKey(TripPhotoImporter::SOURCE_IMMICH, 'alb-lisbon'), $byId[$localPhoto->id]->syncedAlbumKey);
+	}
+
+	public function testSyncLinksMoreThanTwentyLocalPhotosAlreadyInAlbumWithoutDuplicating(): void {
+		$tripId = $this->createTrip('Big Dedup');
+		$total = TripImmichSync::MAX_UPLOADS_PER_REQUEST + 5;
+		$assets = [];
+		$uploadIdx = 0;
+		for ($i = 1; $i <= $total; $i++) {
+			$extra = 'big-photo-' . $i;
+			$this->addLocalPhoto($tripId, 'p-' . $i . '.png', $extra);
+			$assets[] = [
+				'id' => 'asset-big-' . $i,
+				'takenAt' => '2026-07-01T10:00:00',
+				'latitude' => null,
+				'longitude' => null,
+				'checksum' => self::immichChecksum(self::pngBytes($extra)),
+			];
+		}
+
+		$immich = $this->createMock(ImmichClient::class);
+		$immich->method('isConfigured')->willReturn(true);
+		$immich->method('getAlbum')->willReturn(['name' => 'Big Dedup', 'assets' => $assets]);
+		$immich->method('uploadAsset')->willReturnCallback(static function () use (&$uploadIdx): array {
+			$uploadIdx++;
+			return ['id' => 'asset-big-' . $uploadIdx, 'duplicate' => true];
+		});
+		$immich->expects($this->never())->method('addAssetsToAlbum');
+
+		$res = $this->syncServiceWith($immich)->sync($this->userId, $tripId, 'alb-big-dedup');
+		$this->assertSame(0, $res['pulled']);
+		$this->assertSame(0, $res['pushed']);
+		$this->assertFalse($res['hasMore']);
+		$this->assertSame(0, $uploadIdx, 'Already-in-album photos must be linked by SHA-1 without uploading');
+
+		$photos = Server::get(TripPhotoRepository::class)->findLiveByTrip($this->userId, $tripId);
+		$this->assertCount($total, $photos);
+		foreach ($photos as $photo) {
+			$this->assertSame(TripPhoto::EXTERNAL_IMMICH, $photo->externalSource);
+			$this->assertNotNull($photo->externalId);
+		}
+	}
+
+	public function testSyncWithReadOnlyKeyLinksLocalPhotoAlreadyInAlbumWithoutDuplicating(): void {
+		$tripId = $this->createTrip('ReadOnly Dedup');
+		$localAlreadyInAlbum = $this->addLocalPhoto($tripId, 'shared.png', 'shared-bytes');
+		$this->addLocalPhoto($tripId, 'local-only.png', 'local-only-bytes');
+
+		$immich = $this->createMock(ImmichClient::class);
+		$immich->method('isConfigured')->willReturn(true);
+		$immich->method('getAlbum')->willReturn([
+			'name' => 'ReadOnly Album',
+			'assets' => [
+				['id' => 'asset-shared', 'takenAt' => '2026-07-05T10:00:00', 'latitude' => null, 'longitude' => null, 'checksum' => self::immichChecksum(self::pngBytes('shared-bytes'))],
+				['id' => 'asset-remote-only', 'takenAt' => '2026-07-05T11:00:00', 'latitude' => null, 'longitude' => null, 'checksum' => self::immichChecksum(self::pngBytes('remote-only-bytes'))],
+			],
+		]);
+		$immich->method('uploadAsset')->willThrowException(new ImmichForbidden('read only'));
+
+		$res = $this->syncServiceWith($immich)->sync($this->userId, $tripId, 'alb-ro-dedup');
+		$this->assertSame(1, $res['pulled']);
+		$this->assertSame(0, $res['pushed']);
+		$this->assertTrue($res['readOnly']);
+
+		$photos = Server::get(TripPhotoRepository::class)->findLiveByTrip($this->userId, $tripId);
+		$this->assertCount(3, $photos, 'Must have local shared (linked), local-only, and remote-only — no duplicate');
+		$reloaded = Server::get(TripPhotoRepository::class)->findOwned($this->userId, $localAlreadyInAlbum->id);
+		$this->assertSame('asset-shared', $reloaded?->externalId);
+	}
+
+	public function testSyncLinksHiddenLocalPhotoAlreadyInAlbumKeepingItHiddenWithoutDuplicating(): void {
+		$tripId = $this->createTrip('Hidden Dedup');
+		$hiddenPhoto = $this->addLocalPhoto($tripId, 'blurry.png', 'blurry-bytes');
+		Server::get(EntityWriter::class)->apply($this->userId, new Mutation(EntityType::TripPhoto->value, $hiddenPhoto->id, Mutation::UPSERT, $hiddenPhoto->version, ['hidden' => true]));
+
+		$immich = $this->createMock(ImmichClient::class);
+		$immich->method('isConfigured')->willReturn(true);
+		$immich->method('getAlbum')->willReturn([
+			'name' => 'Hidden Album',
+			'assets' => [
+				['id' => 'asset-blurry', 'takenAt' => '2026-07-09T10:00:00', 'latitude' => null, 'longitude' => null, 'checksum' => self::immichChecksum(self::pngBytes('blurry-bytes'))],
+			],
+		]);
+		$immich->method('uploadAsset')->willReturn(['id' => 'asset-blurry', 'duplicate' => true]);
+		$immich->expects($this->never())->method('addAssetsToAlbum');
+
+		$res = $this->syncServiceWith($immich)->sync($this->userId, $tripId, 'alb-hidden');
+		$this->assertSame(0, $res['pulled']);
+		$this->assertSame(0, $res['pushed']);
+
+		$photos = Server::get(TripPhotoRepository::class)->findLiveByTrip($this->userId, $tripId);
+		$this->assertCount(1, $photos, 'Hidden local photo must not be duplicated when present in the album');
+		$this->assertTrue($photos[0]->hidden, 'Hidden local photo must stay hidden');
+		$this->assertSame('asset-blurry', $photos[0]->externalId);
+		$this->assertSame(TripPhotoImporter::albumSyncKey(TripPhotoImporter::SOURCE_IMMICH, 'alb-hidden'), $photos[0]->syncedAlbumKey);
 	}
 }

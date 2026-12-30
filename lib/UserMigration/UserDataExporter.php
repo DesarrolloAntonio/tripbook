@@ -8,12 +8,18 @@ declare(strict_types=1);
 namespace OCA\Tripbook\UserMigration;
 
 use OCA\Tripbook\Db\CategoryRepository;
+use OCA\Tripbook\Db\ChecklistItemRepository;
+use OCA\Tripbook\Db\ChecklistTemplateRepository;
 use OCA\Tripbook\Db\CollectionRepository;
 use OCA\Tripbook\Db\MembershipRepository;
 use OCA\Tripbook\Db\Photo;
 use OCA\Tripbook\Db\PhotoRepository;
 use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Db\StopRepository;
+use OCA\Tripbook\Db\TripBooking;
+use OCA\Tripbook\Db\TripBookingRepository;
+use OCA\Tripbook\Db\TripExpense;
+use OCA\Tripbook\Db\TripExpenseRepository;
 use OCA\Tripbook\Db\TripPhoto;
 use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
@@ -48,13 +54,19 @@ final class UserDataExporter {
 		private readonly TripRepository $trips,
 		private readonly StopRepository $stops,
 		private readonly TripPhotoRepository $tripPhotos,
+		private readonly ChecklistItemRepository $checklistItems,
+		private readonly ChecklistTemplateRepository $checklistTemplates,
+		private readonly TripBookingRepository $bookings,
+		private readonly TripExpenseRepository $expenses,
 	) {
 	}
 
 	public function estimateKib(string $userId): int {
 		$records = $this->places->countLive($userId) + $this->collections->countLive($userId)
 			+ $this->memberships->countLive($userId) + $this->photos->countLive($userId) + $this->categories->countLive($userId)
-			+ $this->trips->countLive($userId) + $this->stops->countLive($userId) + $this->tripPhotos->countLive($userId);
+			+ $this->trips->countLive($userId) + $this->stops->countLive($userId) + $this->tripPhotos->countLive($userId)
+			+ $this->checklistItems->countLive($userId) + $this->checklistTemplates->countLive($userId)
+			+ $this->bookings->countLive($userId) + $this->expenses->countLive($userId);
 		return $records * self::KIB_PER_RECORD;
 	}
 
@@ -74,6 +86,10 @@ final class UserDataExporter {
 			$this->records($this->trips->findAllLive($userId)),
 		);
 		$records[EntityType::Stop->value] = $this->records($this->stops->findAllLive($userId));
+		$records[EntityType::ChecklistTemplate->value] = $this->records($this->checklistTemplates->findAllLive($userId));
+		$records[EntityType::ChecklistItem->value] = $this->records($this->checklistItems->findAllLive($userId));
+		$records[EntityType::Booking->value] = array_map(fn (TripBooking $booking): array => $this->attachmentRecord($userId, $booking), $this->bookings->findAllLive($userId));
+		$records[EntityType::Expense->value] = array_map(fn (TripExpense $expense): array => $this->attachmentRecord($userId, $expense), $this->expenses->findAllLive($userId));
 		$records[EntityType::TripPhoto->value] = array_map(fn (TripPhoto $photo): array => $this->tripPhotoRecord($userId, $photo), $this->tripPhotos->findAllLive($userId));
 		foreach (ExportLayout::TYPES as $type) {
 			$this->write($destination, ExportLayout::entities($type), $records[$type->value]);
@@ -110,6 +126,25 @@ final class UserDataExporter {
 	private function tripPhotoRecord(string $userId, TripPhoto $photo): array {
 		$record = array_diff_key($this->records([$photo])[0], array_flip(ExportLayout::TRIP_PHOTO_FILE_COLUMNS));
 		$record[ExportLayout::PHOTO_PATH] = $this->photoFiles->relativePath($userId, $photo->fileId);
+		return $record;
+	}
+
+	/**
+	 * The booking or expense data with attachment paths in the user's Files instead of source
+	 * server file ids (files gone from Files are omitted).
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function attachmentRecord(string $userId, TripBooking|TripExpense $entity): array {
+		$record = array_diff_key($this->records([$entity])[0], array_flip(ExportLayout::ATTACHMENT_FILE_COLUMNS));
+		$paths = [];
+		foreach ($entity->fileIds as $fileId) {
+			$path = $this->photoFiles->relativePath($userId, $fileId);
+			if ($path !== null && !in_array($path, $paths, true)) {
+				$paths[] = $path;
+			}
+		}
+		$record[ExportLayout::ATTACHMENT_PATHS] = $paths;
 		return $record;
 	}
 

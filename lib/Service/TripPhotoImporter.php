@@ -369,7 +369,7 @@ final class TripPhotoImporter {
 	/**
 	 * Imports pre-fetched image references of an Immich album without reading the album again.
 	 *
-	 * @param list<array{id: string, takenAt: ?string, latitude: ?float, longitude: ?float}> $assets
+	 * @param list<array{id: string, takenAt: ?string, latitude: ?float, longitude: ?float, checksum?: ?string}> $assets
 	 * @throws NotFound unknown trip
 	 * @throws ValidationFailed the album holds more than MAX_FILES images
 	 */
@@ -402,7 +402,7 @@ final class TripPhotoImporter {
 	}
 
 	/**
-	 * @param list<array{id: string, takenAt: ?string, latitude: ?float, longitude: ?float}> $assets
+	 * @param list<array{id: string, takenAt: ?string, latitude: ?float, longitude: ?float, checksum?: ?string}> $assets
 	 * @param array{kind: string, ref: string}|null $source
 	 */
 	private function storeExternal(string $userId, string $tripId, string $externalSource, array $assets, ?array $source, bool $onlyNew): ImportResult {
