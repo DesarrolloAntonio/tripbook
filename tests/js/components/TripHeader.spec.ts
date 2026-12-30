@@ -121,4 +121,19 @@ describe('TripHeader', () => {
 		expect(wrapper.emitted('print')).toHaveLength(1)
 		wrapper.unmount()
 	})
+
+	it('offers Export calendar (.ics) link in Trip actions', async () => {
+		const wrapper = mount(TripHeader, {
+			props: { trip: aTrip({ id: 'trip-42' }), photos },
+			attachTo: '#content-vue',
+		})
+
+		await wrapper.get('button[aria-label="Trip actions"]').trigger('click')
+		await vi.waitFor(() => {
+			const link = [...document.querySelectorAll('a')].find((a) => a.textContent?.trim() === 'Export calendar (.ics)')
+			expect(link).toBeDefined()
+			expect(link?.getAttribute('href')).toContain('/trips/trip-42/ics')
+		})
+		wrapper.unmount()
+	})
 })

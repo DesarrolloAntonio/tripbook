@@ -224,4 +224,55 @@ final class TripBookingControllerTest extends OcsHttpTestCase {
 		$pullAfterTripDelete = $this->request('GET', '/sync/pull?cursor=' . $cursorBeforeTripDelete)['data'];
 		$this->assertSame([$recreatedId], $pullAfterTripDelete['deleted']['bookings']);
 	}
+
+	public function testExportsTripBookingsAndDatedStopsAsIcs(): void {
+		$trip = $this->request('POST', '/trips', [
+			'name' => 'Lisbon Getaway',
+			'startDate' => '2026-08-12',
+			'endDate' => '2026-08-15',
+		])['data'];
+		$tripId = (string)$trip['id'];
+
+		$booking = $this->request('POST', '/trips/' . $tripId . '/bookings', [
+			'kind' => 'flight',
+			'title' => 'IB3162',
+			'startDate' => '2026-08-12',
+			'startTime' => '09:30',
+			'endDate' => '2026-08-12',
+			'endTime' => '10:45',
+			'location' => 'Madrid (MAD)',
+			'endLocation' => 'Lisbon (LIS)',
+			'provider' => 'Iberia',
+			'confirmationCode' => 'XYZ-999',
+			'notes' => 'Window seat',
+		])['data'];
+		$bookingId = (string)$booking['id'];
+
+		$stop = $this->request('POST', '/trips/' . $tripId . '/stops', [
+			'name' => 'Castelo de São Jorge',
+			'date' => '2026-08-13',
+			'latitude' => 38.7139,
+			'longitude' => -9.1394,
+			'note' => 'Arrive early',
+		])['data'];
+		$stopId = (string)$stop['stop']['id'];
+
+		$ics = $this->binary('/trips/' . $tripId . '/ics');
+		$this->assertSame(200, $ics['status']);
+		$this->assertStringContainsString('text/calendar', $ics['headers']['content-type'] ?? '');
+		$this->assertStringContainsString('attachment;', $ics['headers']['content-disposition'] ?? '');
+		$this->assertStringContainsString('lisbon-getaway.ics', $ics['headers']['content-disposition'] ?? '');
+
+		$unfolded = str_replace("\r\n ", '', $ics['body']);
+		$this->assertStringContainsString("BEGIN:VCALENDAR\r\n", $unfolded);
+		$this->assertStringContainsString('UID:trip-' . $tripId . '@tripbook', $unfolded);
+		$this->assertStringContainsString('UID:booking-' . $bookingId . '@tripbook', $unfolded);
+		$this->assertStringContainsString('UID:stop-' . $stopId . '@tripbook', $unfolded);
+		$this->assertStringContainsString('LOCATION:Madrid (MAD) -> Lisbon (LIS)', $unfolded);
+		$this->assertStringContainsString('Confirmation: XYZ-999', $unfolded);
+		$this->assertStringContainsString('GEO:38.713900;-9.139400', $unfolded);
+
+		// Another user cannot download this private calendar.
+		$this->assertSame(404, $this->binary('/trips/' . $tripId . '/ics', $this->otherUserId)['status']);
+	}
 }

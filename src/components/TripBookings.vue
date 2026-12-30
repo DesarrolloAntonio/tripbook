@@ -15,6 +15,7 @@ import FlightIcon from 'vue-material-design-icons/Airplane.vue'
 import LodgingIcon from 'vue-material-design-icons/BedOutline.vue'
 import OtherIcon from 'vue-material-design-icons/BookmarkOutline.vue'
 import BusIcon from 'vue-material-design-icons/Bus.vue'
+import CalendarExportIcon from 'vue-material-design-icons/CalendarExportOutline.vue'
 import CarIcon from 'vue-material-design-icons/Car.vue'
 import CollapseIcon from 'vue-material-design-icons/ChevronDown.vue'
 import ExpandIcon from 'vue-material-design-icons/ChevronRight.vue'
@@ -29,6 +30,7 @@ import TrainIcon from 'vue-material-design-icons/Train.vue'
 import DeleteIcon from 'vue-material-design-icons/TrashCanOutline.vue'
 import BookingDialog from './BookingDialog.vue'
 import { createBooking, deleteBooking, listBookings, updateBooking, uploadBookingAttachment } from '../api/bookings.ts'
+import { tripIcsUrl } from '../api/trips.ts'
 import { t } from '../l10n.ts'
 import { ICON_SIZE } from '../models/ui.ts'
 import { reportError } from '../reportError.ts'
@@ -200,6 +202,18 @@ async function copyCode(code: string): Promise<void> {
 				<span v-if="totalCount > 0" class="trip-bookings__count">{{ totalCount }}</span>
 			</button>
 			<div v-if="!props.printing" class="trip-bookings__header-actions">
+				<NcButton
+					v-if="totalCount > 0"
+					:href="tripIcsUrl(props.tripId)"
+					download
+					size="small"
+					variant="tertiary"
+					:title="t('tripbook', 'Export calendar (.ics)')">
+					<template #icon>
+						<CalendarExportIcon :size="18" />
+					</template>
+					{{ t('tripbook', 'Export .ics') }}
+				</NcButton>
 				<NcButton size="small" variant="tertiary" @click="openCreate">
 					<template #icon>
 						<PlusIcon :size="18" />
@@ -350,6 +364,9 @@ async function copyCode(code: string): Promise<void> {
 	}
 
 	&__header-actions {
+		display: flex;
+		align-items: center;
+		gap: var(--default-grid-baseline);
 		margin-inline-start: auto;
 	}
 

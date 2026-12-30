@@ -12,6 +12,7 @@ import NcActionLink from '@nextcloud/vue/components/NcActionLink'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
+import CalendarExportIcon from 'vue-material-design-icons/CalendarExportOutline.vue'
 import CalendarIcon from 'vue-material-design-icons/CalendarRangeOutline.vue'
 import CameraIcon from 'vue-material-design-icons/CameraOutline.vue'
 import ExportIcon from 'vue-material-design-icons/DownloadOutline.vue'
@@ -26,7 +27,7 @@ import SyncIcon from 'vue-material-design-icons/Sync.vue'
 import DeleteIcon from 'vue-material-design-icons/TrashCanOutline.vue'
 import ImportGpxIcon from 'vue-material-design-icons/UploadOutline.vue'
 import InlineEditableText from './InlineEditableText.vue'
-import { tripGpxUrl, tripPhotoPreviewUrl } from '../api/trips.ts'
+import { tripGpxUrl, tripIcsUrl, tripPhotoPreviewUrl } from '../api/trips.ts'
 import { t } from '../l10n.ts'
 import { groupByDay, tripRange } from '../models/trip.ts'
 import { ICON_SIZE } from '../models/ui.ts'
@@ -236,6 +237,15 @@ defineExpose({ focusChangeCover })
 							<ExportIcon :size="ICON_SIZE" />
 						</template>
 						{{ t('tripbook', 'Export GPX') }}
+					</NcActionLink>
+					<NcActionLink
+						:href="tripIcsUrl(props.trip.id)"
+						download
+						closeAfterClick>
+						<template #icon>
+							<CalendarExportIcon :size="ICON_SIZE" />
+						</template>
+						{{ t('tripbook', 'Export calendar (.ics)') }}
 					</NcActionLink>
 					<NcActionButton closeAfterClick @click="emit('print')">
 						<template #icon>

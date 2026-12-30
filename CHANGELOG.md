@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Export trips, private bookings (flights, trains, lodging, car rentals, activities…) and dated
+  stops as an RFC 5545 **iCalendar (`.ics`)** file (`GET /api/v1/trips/{id}/ics`) ready to import
+  into Nextcloud Calendar, Apple Calendar or Google Calendar
+
 ## [0.10.0] - 2026-12-30
 
 ### Added
