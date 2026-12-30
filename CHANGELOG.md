@@ -17,6 +17,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stops as an RFC 5545 **iCalendar (`.ics`)** file (`GET /api/v1/trips/{id}/ics`) ready to import
   into Nextcloud Calendar, Apple Calendar or Google Calendar
 
+### Fixed
+
+- **User migration (`user:export` / `user:import`)**: bumped export schema to v4 (keeping v1–v3
+  importable) so checklist templates, checklist items, bookings and expenses are exported and
+  imported with their Files attachments linked in the background (preserving any existing
+  attachments), and `TripPhotoFileLinker` preserves Immich `externalSource`/`externalId` links
+  both when a local file is present and when it is missing
+- **Immich album sync**: pre-match local photos without `externalId` (including hidden ones)
+  against album SHA-1 checksums (base64 → hex) before importing so photos already in the album
+  are linked instead of duplicated — even with >20 photos or a read-only API key
+
 ## [0.10.0] - 2026-12-30
 
 ### Added

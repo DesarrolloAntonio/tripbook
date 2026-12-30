@@ -60,42 +60,37 @@ final class TripPhotoFileLinker {
 	public function link(string $userId, array $photos, array $covers): void {
 		$found = [];
 		foreach ($photos as $photo) {
-			$externalSource = $photo['externalSource'] ?? null;
-			$externalId = $photo['externalId'] ?? null;
-			if ($photo['path'] === null) {
-				if ($externalSource === null || $externalId === null) {
-					continue;
+			$rawSource = $photo['externalSource'] ?? null;
+			$rawExternalId = $photo['externalId'] ?? null;
+			$hasExternal = $rawSource !== null && $rawExternalId !== null;
+			$externalSource = $hasExternal ? $rawSource : null;
+			$externalId = $hasExternal ? $rawExternalId : null;
+
+			$fileId = null;
+			if ($photo['path'] !== null) {
+				$file = $this->photoFiles->findByPath($userId, $photo['path']);
+				if ($file !== null && PhotoFiles::isImage($file)) {
+					$fileId = $file->getId();
+				} else {
+					$this->logger->warning('Imported trip photo {photoId} of {userId} has no local file: {path} is not an image in Files', [
+						'app' => 'tripbook',
+						'photoId' => $photo['id'],
+						'userId' => $userId,
+						'path' => $photo['path'],
+					]);
 				}
-				$found[] = [
-					'id' => $photo['id'],
-					'tripId' => $photo['tripId'],
-					'fileId' => null,
-					'externalSource' => $externalSource,
-					'externalId' => $externalId,
-					'takenAt' => $photo['takenAt'],
-					'latitude' => $photo['latitude'],
-					'longitude' => $photo['longitude'],
-					'hidden' => $photo['hidden'],
-					'stopId' => $photo['stopId'],
-				];
+			}
+
+			if ($fileId === null && !$hasExternal) {
 				continue;
 			}
-			$file = $this->photoFiles->findByPath($userId, $photo['path']);
-			if ($file === null || !PhotoFiles::isImage($file)) {
-				$this->logger->warning('Imported trip photo {photoId} of {userId} is left out: {path} is not an image in Files', [
-					'app' => 'tripbook',
-					'photoId' => $photo['id'],
-					'userId' => $userId,
-					'path' => $photo['path'],
-				]);
-				continue;
-			}
+
 			$found[] = [
 				'id' => $photo['id'],
 				'tripId' => $photo['tripId'],
-				'fileId' => $file->getId(),
-				'externalSource' => null,
-				'externalId' => null,
+				'fileId' => $fileId,
+				'externalSource' => $externalSource,
+				'externalId' => $externalId,
 				'takenAt' => $photo['takenAt'],
 				'latitude' => $photo['latitude'],
 				'longitude' => $photo['longitude'],

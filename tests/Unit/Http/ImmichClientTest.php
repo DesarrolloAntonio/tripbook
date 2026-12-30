@@ -83,6 +83,7 @@ final class ImmichClientTest extends TestCase {
 					[
 						'id' => 'img-1',
 						'type' => 'IMAGE',
+						'checksum' => '2jmj7l5rSw0yVb/vlWAYkK/YBwk=',
 						'exifInfo' => [
 							'dateTimeOriginal' => '2026-08-12T14:35:22+02:00',
 							'latitude' => 64.3104,
@@ -114,7 +115,7 @@ final class ImmichClientTest extends TestCase {
 		$this->assertNotNull($album);
 		$this->assertSame('Iceland 2026', $album['name']);
 		$this->assertSame([
-			['id' => 'img-1', 'takenAt' => '2026-08-12T14:35:22', 'latitude' => 64.3104, 'longitude' => -20.3024],
+			['id' => 'img-1', 'takenAt' => '2026-08-12T14:35:22', 'latitude' => 64.3104, 'longitude' => -20.3024, 'checksum' => '2jmj7l5rSw0yVb/vlWAYkK/YBwk='],
 			['id' => 'img-2', 'takenAt' => '2026-08-12T12:00:00', 'latitude' => null, 'longitude' => null],
 		], $album['assets']);
 	}

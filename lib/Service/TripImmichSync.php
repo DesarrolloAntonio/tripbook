@@ -20,6 +20,7 @@ use OCA\Tripbook\Sync\RowStamper;
 use OCA\Tripbook\Sync\Serializer;
 use OCA\Tripbook\Sync\TripFollowsPhotos;
 use OCA\Tripbook\Sync\VersionClock;
+use OCP\Files\File;
 use OCP\IDBConnection;
 use Psr\Log\LoggerInterface;
 
@@ -107,14 +108,50 @@ final class TripImmichSync {
 
 		$albumSyncKey = TripPhotoImporter::albumSyncKey(TripPhotoImporter::SOURCE_IMMICH, $targetAlbumId);
 
-		// 1. Pull new photos from the Immich album into Tripbook (reusing the single album read).
+		// 1. Pre-match local photos without externalId (including hidden ones) against album
+		//    checksums BEFORE importing, so photos already in the album are linked instead of
+		//    duplicated (works even with > MAX_UPLOADS_PER_REQUEST photos or read-only keys).
 		$pulled = 0;
 		/** @var array<string, true> $existingAlbumAssets */
 		$existingAlbumAssets = [];
+		/** @var array<string, string> $localSha1ByPhotoId photoId => lowercase 40-char hex SHA-1 */
+		$localSha1ByPhotoId = [];
 		if (!$createdNow) {
+			/** @var array<string, string> $assetIdBySha1 lowercase hex SHA-1 => immich asset id */
+			$assetIdBySha1 = [];
 			foreach ($albumAssets as $asset) {
 				$existingAlbumAssets[$asset['id']] = true;
+				$hex = self::checksumToHex($asset['checksum'] ?? null);
+				if ($hex !== null && !isset($assetIdBySha1[$hex])) {
+					$assetIdBySha1[$hex] = $asset['id'];
+				}
 			}
+
+			if ($assetIdBySha1 !== []) {
+				/** @var array<string, string> $matchedExternalByPhotoId photoId => immich asset id */
+				$matchedExternalByPhotoId = [];
+				foreach ($this->photos->findLiveByTrip($userId, $tripId) as $photo) {
+					if ($photo->externalId !== null || $photo->fileId === null) {
+						continue;
+					}
+					$file = $this->photoFiles->find($userId, $photo->fileId);
+					if ($file === null || !PhotoFiles::isImage($file)) {
+						continue;
+					}
+					$sha1 = self::sha1Hex($file);
+					if ($sha1 === null) {
+						continue;
+					}
+					$localSha1ByPhotoId[$photo->id] = $sha1;
+					if (isset($assetIdBySha1[$sha1])) {
+						$matchedExternalByPhotoId[$photo->id] = $assetIdBySha1[$sha1];
+					}
+				}
+				if ($matchedExternalByPhotoId !== []) {
+					$this->linkExternalIds($userId, $tripId, $matchedExternalByPhotoId, $albumSyncKey);
+				}
+			}
+
 			$pullResult = $this->importer->importImmichAssets($userId, $tripId, $targetAlbumId, $albumAssets, true);
 			$pulled = $pullResult->added + $pullResult->restored;
 		}
@@ -170,10 +207,14 @@ final class TripImmichSync {
 			}
 			$uploadsAttempted++;
 			try {
-				$ctx = hash_init('sha1');
-				hash_update_stream($ctx, $stream);
-				$sha1 = hash_final($ctx);
-				rewind($stream);
+				if (isset($localSha1ByPhotoId[$photo->id])) {
+					$sha1 = $localSha1ByPhotoId[$photo->id];
+				} else {
+					$ctx = hash_init('sha1');
+					hash_update_stream($ctx, $stream);
+					$sha1 = hash_final($ctx);
+					rewind($stream);
+				}
 
 				$mtimeIso = gmdate('Y-m-d\TH:i:s\Z', max(0, $file->getMTime()));
 				$createdIso = $photo->takenAt !== null ? $photo->takenAt . 'Z' : $mtimeIso;
@@ -252,28 +293,88 @@ final class TripImmichSync {
 	}
 
 	private function linkExternalId(string $userId, string $tripId, string $photoId, string $externalId, ?string $albumSyncKey): void {
+		$this->linkExternalIds($userId, $tripId, [$photoId => $externalId], $albumSyncKey);
+	}
+
+	/**
+	 * Links one or more live trip photos to Immich asset ids in a single transaction, optionally
+	 * recording that they are already confirmed in `$albumSyncKey`. Hidden status is preserved.
+	 *
+	 * @param array<string, string> $externalIdsByPhotoId photoId => immichAssetId
+	 */
+	private function linkExternalIds(string $userId, string $tripId, array $externalIdsByPhotoId, ?string $albumSyncKey): void {
+		if ($externalIdsByPhotoId === []) {
+			return;
+		}
 		$this->connection->beginTransaction();
 		try {
 			$version = $this->clock->next($userId);
 			$trip = $this->liveTrip($userId, $tripId);
-			$photo = $this->photos->findOwned($userId, $photoId);
-			if ($photo === null || $photo->deleted || $photo->tripId !== $tripId) {
+			$photos = $this->photos->findOwnedByIds($userId, array_keys($externalIdsByPhotoId));
+			$updated = 0;
+			foreach ($externalIdsByPhotoId as $photoId => $externalId) {
+				$photo = $photos[$photoId] ?? null;
+				if ($photo === null || $photo->deleted || $photo->tripId !== $tripId) {
+					continue;
+				}
+				$photo->externalSource = TripPhoto::EXTERNAL_IMMICH;
+				$photo->externalId = $externalId;
+				if ($albumSyncKey !== null) {
+					$photo->syncedAlbumKey = $albumSyncKey;
+				}
+				$this->stamper->stamp($photo, $version, ['externalSource', 'externalId']);
+				$this->photos->update($photo);
+				$updated++;
+			}
+			if ($updated === 0) {
 				$this->connection->rollBack();
 				return;
 			}
-			$photo->externalSource = TripPhoto::EXTERNAL_IMMICH;
-			$photo->externalId = $externalId;
-			if ($albumSyncKey !== null) {
-				$photo->syncedAlbumKey = $albumSyncKey;
-			}
-			$this->stamper->stamp($photo, $version, ['externalSource', 'externalId']);
-			$this->photos->update($photo);
 			$this->tripFollowsPhotos->stamp($trip, $version);
 		} catch (\Throwable $e) {
 			$this->connection->rollBack();
 			throw $e;
 		}
 		$this->connection->commit();
+	}
+
+	/**
+	 * Converts an Immich SHA-1 checksum (base64-encoded 20-byte digest, or already 40-char hex)
+	 * to lowercase hexadecimal matching `hash_final()` of a `sha1` context.
+	 */
+	private static function checksumToHex(?string $checksum): ?string {
+		if ($checksum === null) {
+			return null;
+		}
+		$trimmed = trim($checksum);
+		if ($trimmed === '') {
+			return null;
+		}
+		if (preg_match('/^[0-9a-fA-F]{40}\z/', $trimmed) === 1) {
+			return strtolower($trimmed);
+		}
+		$decoded = base64_decode($trimmed, true);
+		if (!is_string($decoded) || strlen($decoded) !== 20) {
+			return null;
+		}
+		return bin2hex($decoded);
+	}
+
+	private static function sha1Hex(File $file): ?string {
+		$stream = $file->fopen('rb');
+		if ($stream === false) {
+			return null;
+		}
+		try {
+			$ctx = hash_init('sha1');
+			hash_update_stream($ctx, $stream);
+			return hash_final($ctx);
+		} finally {
+			/** @psalm-suppress RedundantCondition */
+			if (is_resource($stream)) {
+				fclose($stream);
+			}
+		}
 	}
 
 	/** @throws NotFound */

@@ -7,13 +7,19 @@ declare(strict_types=1);
 
 namespace OCA\Tripbook\Tests\Integration\UserMigration;
 
+use OCA\Tripbook\BackgroundJob\LinkAttachmentFiles;
 use OCA\Tripbook\BackgroundJob\LinkPhotoFiles;
 use OCA\Tripbook\BackgroundJob\LinkTripPhotoFiles;
 use OCA\Tripbook\BackgroundJob\RecalculateTravel;
+use OCA\Tripbook\Db\ChecklistItemRepository;
+use OCA\Tripbook\Db\ChecklistTemplateRepository;
 use OCA\Tripbook\Db\PhotoRepository;
 use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Db\StopRepository;
+use OCA\Tripbook\Db\TripBookingRepository;
+use OCA\Tripbook\Db\TripExpenseRepository;
 use OCA\Tripbook\Db\TripPhoto;
+use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Service\PhotoFiles;
 use OCA\Tripbook\Service\PhotoService;
@@ -41,7 +47,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Output\BufferedOutput;
 
 final class TripbookMigratorTest extends TestCase {
-	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_trips', 'tripbook_trip_photos', 'tripbook_stops', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users'];
+	private const array TABLES = ['tripbook_memberships', 'tripbook_collections', 'tripbook_categories', 'tripbook_trips', 'tripbook_trip_photos', 'tripbook_stops', 'tripbook_trip_checklists', 'tripbook_checklist_templates', 'tripbook_trip_bookings', 'tripbook_trip_expenses', 'tripbook_photos', 'tripbook_places', 'tripbook_travel', 'tripbook_users'];
 
 	private IDBConnection $connection;
 	private EntityWriter $writer;
@@ -214,7 +220,7 @@ final class TripbookMigratorTest extends TestCase {
 		// The job list hands out one shared instance per class, re-armed for each row, so read
 		// every row first and start them afterwards.
 		$queued = [];
-		foreach ([LinkPhotoFiles::class, LinkTripPhotoFiles::class] as $class) {
+		foreach ([LinkPhotoFiles::class, LinkTripPhotoFiles::class, LinkAttachmentFiles::class] as $class) {
 			foreach ($jobs->getJobsIterator($class, null, 0) as $job) {
 				$argument = $job->getArgument();
 				if (is_array($argument) && ($argument['userId'] ?? null) === $this->target->getUID()) {
@@ -491,5 +497,165 @@ final class TripbookMigratorTest extends TestCase {
 		$archive->setMigratorVersions([$this->migrator->getId() => $this->migrator->getVersion() + 1]);
 
 		$this->assertFalse($this->migrator->canImport($archive));
+	}
+
+	public function testEveryEntityTypeIsExportedOrIntentionallyExcluded(): void {
+		foreach (EntityType::cases() as $type) {
+			$exported = in_array($type, ExportLayout::TYPES, true);
+			$excluded = in_array($type, ExportLayout::EXCLUDED_TYPES, true);
+			$this->assertTrue(
+				$exported !== $excluded,
+				'EntityType::' . $type->name . ' must be in either ExportLayout::TYPES or ExportLayout::EXCLUDED_TYPES',
+			);
+		}
+	}
+
+	public function testRoundTripPreservesChecklistsTemplatesBookingsExpensesAndAttachments(): void {
+		$sizeBefore = $this->migrator->getEstimatedExportSize($this->source);
+		$uid = $this->source->getUID();
+		$sourceFolder = $this->rootFolder->getUserFolder($uid);
+		$bookingFileId = $sourceFolder->newFolder('BookingDocs')->newFile('ticket.pdf', '%PDF-1.4 ticket')->getId();
+		$expenseFileId = $sourceFolder->newFolder('ExpenseDocs')->newFile('receipt.pdf', '%PDF-1.4 receipt')->getId();
+
+		$templateId = Uuid::v7();
+		$itemId = Uuid::v7();
+		$bookingId = Uuid::v7();
+		$expenseId = Uuid::v7();
+
+		$this->write($uid, EntityType::ChecklistTemplate->value, $templateId, [
+			'name' => 'Winter pack',
+			'items' => [['category' => 'Clothes', 'label' => 'Gloves', 'quantity' => 2]],
+		]);
+		$this->write($uid, EntityType::ChecklistItem->value, $itemId, [
+			'tripId' => $this->ids['trip'],
+			'category' => 'Gear',
+			'label' => 'Headlamp',
+			'quantity' => 1,
+			'checked' => true,
+			'position' => 0,
+		]);
+		$this->write($uid, EntityType::Booking->value, $bookingId, [
+			'tripId' => $this->ids['trip'],
+			'kind' => 'flight',
+			'title' => 'FI529',
+			'startDate' => '2026-08-12',
+			'startTime' => '09:00',
+			'confirmationCode' => 'ICE-42',
+			'fileIds' => [$bookingFileId],
+			'position' => 0,
+		]);
+		$this->write($uid, EntityType::Expense->value, $expenseId, [
+			'tripId' => $this->ids['trip'],
+			'category' => 'transport',
+			'title' => 'Flight ticket',
+			'amount' => 320.5,
+			'currency' => 'EUR',
+			'date' => '2026-08-12',
+			'bookingId' => $bookingId,
+			'fileIds' => [$expenseFileId],
+			'position' => 0,
+		]);
+		$this->assertSame($sizeBefore + 8, $this->migrator->getEstimatedExportSize($this->source));
+
+		$archive = $this->export();
+		$this->copyFiles('Trips', 'Iceland', 'BookingDocs', 'ExpenseDocs');
+		$this->deleteSource();
+
+		$this->import($archive);
+
+		// Before background link jobs run, bookings & expenses exist without fileIds.
+		$targetUid = $this->target->getUID();
+		$importedBooking = Server::get(TripBookingRepository::class)->findOwned($targetUid, $bookingId);
+		$importedExpense = Server::get(TripExpenseRepository::class)->findOwned($targetUid, $expenseId);
+		$this->assertNotNull($importedBooking);
+		$this->assertNotNull($importedExpense);
+		$this->assertSame([], $importedBooking->fileIds);
+		$this->assertSame([], $importedExpense->fileIds);
+		$this->assertSame($bookingId, $importedExpense->bookingId);
+
+		// Add an attachment on the target before the background linker runs: the linker must
+		// preserve it rather than replacing it.
+		$existingFileId = $this->rootFolder->getUserFolder($targetUid)->newFile('extra.pdf', '%PDF-1.4 extra')->getId();
+		$this->assertSame(
+			'applied',
+			$this->writer->apply($targetUid, new Mutation(EntityType::Booking->value, $bookingId, Mutation::UPSERT, $importedBooking->version, ['fileIds' => [$existingFileId]]))->status,
+		);
+
+		$this->runLinkJobs();
+
+		$template = Server::get(ChecklistTemplateRepository::class)->findOwned($targetUid, $templateId);
+		$item = Server::get(ChecklistItemRepository::class)->findOwned($targetUid, $itemId);
+		$booking = Server::get(TripBookingRepository::class)->findOwned($targetUid, $bookingId);
+		$expense = Server::get(TripExpenseRepository::class)->findOwned($targetUid, $expenseId);
+
+		$this->assertSame('Winter pack', $template?->name);
+		$this->assertSame([['category' => 'Clothes', 'label' => 'Gloves', 'quantity' => 2]], $template?->items);
+		$this->assertSame('Headlamp', $item?->label);
+		$this->assertTrue($item?->checked);
+		$this->assertSame('ICE-42', $booking?->confirmationCode);
+		$this->assertCount(2, $booking?->fileIds ?? [], 'Existing attachments must be preserved when imported attachments are linked');
+		$this->assertSame($existingFileId, $booking->fileIds[0]);
+		$this->assertSame('BookingDocs/ticket.pdf', Server::get(PhotoFiles::class)->relativePath($targetUid, $booking->fileIds[1]));
+		$this->assertSame(320.5, $expense?->amount);
+		$this->assertCount(1, $expense?->fileIds ?? []);
+		$this->assertSame('ExpenseDocs/receipt.pdf', Server::get(PhotoFiles::class)->relativePath($targetUid, $expense->fileIds[0]));
+	}
+
+	public function testAnExportOfVersion3WithoutPlanningEntitiesIsStillImported(): void {
+		$this->assertSame(4, ExportLayout::SCHEMA_VERSION);
+		$archive = $this->export();
+		$this->copyFiles('Trips', 'Iceland');
+		$this->deleteSource();
+		$archive->setMigratorVersions([$this->migrator->getId() => 3]);
+		foreach ([EntityType::ChecklistTemplate, EntityType::ChecklistItem, EntityType::Booking, EntityType::Expense] as $v4Type) {
+			unset($archive->files[ExportLayout::entities($v4Type)]);
+		}
+
+		$this->import($archive);
+		$this->runLinkJobs();
+
+		$targetUid = $this->target->getUID();
+		$this->assertCount(2, Server::get(PlaceRepository::class)->findAllLive($targetUid));
+		$this->assertCount(1, Server::get(TripRepository::class)->findAllLive($targetUid));
+		$this->assertSame([], Server::get(TripBookingRepository::class)->findAllLive($targetUid));
+	}
+
+	public function testTripPhotoLinkerPreservesImmichLinkWithAndWithoutLocalFile(): void {
+		$uid = $this->source->getUID();
+		$repo = Server::get(TripPhotoRepository::class);
+		$sourcePhotos = Server::get(TripPhotos::class)->ofTrip($uid, $this->ids['trip']);
+
+		// Attach Immich external links to two local photos: one whose file arrives, one whose file is missing.
+		$withFile = $sourcePhotos[0];
+		$withFile->externalSource = TripPhoto::EXTERNAL_IMMICH;
+		$withFile->externalId = 'immich-asset-with-file';
+		$repo->update($withFile);
+
+		$missingFile = $sourcePhotos[1];
+		$missingFile->externalSource = TripPhoto::EXTERNAL_IMMICH;
+		$missingFile->externalId = 'immich-asset-missing-file';
+		$repo->update($missingFile);
+
+		$archive = $this->export();
+		$this->copyFiles('Trips', 'Iceland');
+		$this->deleteSource();
+		// Remove the second photo's local file in target Files before link jobs run.
+		$this->rootFolder->getUserFolder($this->target->getUID())->get('Iceland/day2-geotagged.jpg')->delete();
+
+		$this->import($archive);
+		$this->runLinkJobs();
+
+		$targetUid = $this->target->getUID();
+		$restoredWithFile = $repo->findOwned($targetUid, $withFile->id);
+		$this->assertNotNull($restoredWithFile);
+		$this->assertNotNull($restoredWithFile->fileId);
+		$this->assertSame(TripPhoto::EXTERNAL_IMMICH, $restoredWithFile->externalSource);
+		$this->assertSame('immich-asset-with-file', $restoredWithFile->externalId);
+
+		$restoredMissingFile = $repo->findOwned($targetUid, $missingFile->id);
+		$this->assertNotNull($restoredMissingFile, 'Immich-linked photo whose local file is missing must not be discarded');
+		$this->assertNull($restoredMissingFile->fileId);
+		$this->assertSame(TripPhoto::EXTERNAL_IMMICH, $restoredMissingFile->externalSource);
+		$this->assertSame('immich-asset-missing-file', $restoredMissingFile->externalId);
 	}
 }

@@ -25,7 +25,7 @@ use OCP\IAppConfig;
  * or logs API keys.
  *
  * @psalm-type ImmichAlbum = array{id: string, name: string, assetCount: int, startDate: ?string, endDate: ?string, thumbnailAssetId: ?string}
- * @psalm-type ImmichAssetFacts = array{id: string, takenAt: ?string, latitude: ?float, longitude: ?float}
+ * @psalm-type ImmichAssetFacts = array{id: string, takenAt: ?string, latitude: ?float, longitude: ?float, checksum?: ?string}
  */
 class ImmichClient {
 	public const string SIZE_THUMBNAIL = 'thumbnail';
@@ -537,12 +537,19 @@ class ImmichClient {
 			$lat = null;
 			$lon = null;
 		}
-		return [
+		/** @var mixed $rawChecksum */
+		$rawChecksum = $asset['checksum'] ?? null;
+		$checksum = is_string($rawChecksum) && trim($rawChecksum) !== '' ? trim($rawChecksum) : null;
+		$parsed = [
 			'id' => $rawId,
 			'takenAt' => $takenAt,
 			'latitude' => $lat,
 			'longitude' => $lon,
 		];
+		if ($checksum !== null) {
+			$parsed['checksum'] = $checksum;
+		}
+		return $parsed;
 	}
 
 	/**
