@@ -154,7 +154,7 @@ class ImmichClient {
 		if ($response === null) {
 			throw new UpstreamFailed('Could not reach Immich');
 		}
-		if ($response['status'] === Http::STATUS_NOT_FOUND) {
+		if ($response['status'] === Http::STATUS_NOT_FOUND || self::isNotFoundBadRequest($response)) {
 			return null;
 		}
 		if ($response['status'] !== Http::STATUS_OK || !is_array($response['data'])) {
@@ -480,6 +480,21 @@ class ImmichClient {
 
 	private static function isValidId(string $id): bool {
 		return $id !== '' && strlen($id) <= 128 && preg_match('/^[a-zA-Z0-9_-]+$/', $id) === 1;
+	}
+
+	/**
+	 * Immich v4 answers `GET /albums/{id}` for a missing or inaccessible album with HTTP 400
+	 * (`{"message": "Not found or no album.read access"}`) instead of 404.
+	 *
+	 * @param array{status: int, data: array<array-key, mixed>|null} $response
+	 */
+	private static function isNotFoundBadRequest(array $response): bool {
+		if ($response['status'] !== Http::STATUS_BAD_REQUEST || !is_array($response['data'])) {
+			return false;
+		}
+		/** @var mixed $message */
+		$message = $response['data']['message'] ?? null;
+		return is_string($message) && stripos($message, 'not found') !== false;
 	}
 
 	/** @return ImmichAssetFacts|null */

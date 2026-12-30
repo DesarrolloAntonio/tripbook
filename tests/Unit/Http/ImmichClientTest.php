@@ -121,16 +121,18 @@ final class ImmichClientTest extends TestCase {
 
 	public function testGetAlbumDistinguishes404FromNetworkAndServerErrors(): void {
 		$fetcher = $this->createMock(JsonFetcher::class);
-		$fetcher->expects($this->exactly(3))
+		$fetcher->expects($this->exactly(4))
 			->method('getWithStatusFromConfiguredService')
 			->willReturnOnConsecutiveCalls(
 				['status' => 404, 'data' => ['message' => 'Not found']],
+				['status' => 400, 'data' => ['message' => 'Not found or no album.read access']],
 				null,
 				['status' => 502, 'data' => null],
 			);
 
 		$client = $this->makeClient('http://nas:2283', '', $fetcher);
 		$this->assertNull($client->getAlbum('k', 'missing-album'));
+		$this->assertNull($client->getAlbum('k', 'missing-album-v4'));
 
 		try {
 			$client->getAlbum('k', 'unreachable-album');
