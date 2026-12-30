@@ -6,17 +6,21 @@
 <script setup lang="ts">
 import { computed, ref, watchEffect } from 'vue'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
+import NcButton from '@nextcloud/vue/components/NcButton'
+import FileImportIcon from 'vue-material-design-icons/FileImportOutline.vue'
 import ActiveFilterChips from '../components/ActiveFilterChips.vue'
 import CardSizeMenu from '../components/CardSizeMenu.vue'
 import CollectionHeader from '../components/CollectionHeader.vue'
 import EmptyState from '../components/EmptyState.vue'
 import FiltersBar from '../components/FiltersBar.vue'
+import ImportPlacesDialog from '../components/ImportPlacesDialog.vue'
 import PlacesBanner from '../components/PlacesBanner.vue'
 import PlacesGrid from '../components/PlacesGrid.vue'
 import { usePlaceFilterEditing } from '../composables/usePlaceFilterEditing.ts'
 import { useRoutePlaceQuery } from '../composables/useRoutePlaceQuery.ts'
 import { t } from '../l10n.ts'
 import { activeFilterKeys, withoutFilter } from '../models/placeQuery.ts'
+import { ICON_SIZE } from '../models/ui.ts'
 import { reportError } from '../reportError.ts'
 import { useCollectionsStore } from '../stores/collections.ts'
 import { usePlacesStore } from '../stores/places.ts'
@@ -31,6 +35,7 @@ const settings = useSettingsStore()
 const { filter, collectionId, collectionFixed, apply, clear } = usePlaceFilterEditing()
 useRoutePlaceQuery()
 
+const importOpen = ref(false)
 const collection = computed(() => collectionId.value === undefined ? undefined : collections.find(collectionId.value))
 const isEmpty = computed(() => places.loaded && places.items.length === 0)
 const isFiltered = computed(() => activeFilterKeys(filter.value).length > 0)
@@ -57,6 +62,14 @@ async function loadMore(): Promise<void> {
 		reportError(t('tripbook', 'Could not load more places'), error)
 	}
 }
+
+async function onPlacesImported(): Promise<void> {
+	try {
+		await Promise.all([places.loadPage(true), stats.load(), collections.load()])
+	} catch (error) {
+		reportError(t('tripbook', 'Could not reload places'), error)
+	}
+}
 </script>
 
 <template>
@@ -69,6 +82,15 @@ async function loadMore(): Promise<void> {
 			:collectionFixed="collectionFixed"
 			@update:filter="apply">
 			<template #view>
+				<NcButton
+					variant="tertiary"
+					:aria-label="t('tripbook', 'Import places')"
+					:title="t('tripbook', 'Import places')"
+					@click="importOpen = true">
+					<template #icon>
+						<FileImportIcon :size="ICON_SIZE" />
+					</template>
+				</NcButton>
 				<CardSizeMenu />
 			</template>
 		</FiltersBar>
@@ -80,7 +102,11 @@ async function loadMore(): Promise<void> {
 			:plannedCount="stats.stats?.planned"
 			:collectionCount="collections.items.length" />
 		<ActiveFilterChips :filter="filter" @remove="(key, value) => apply(withoutFilter(filter, key, value))" />
-		<EmptyState v-if="isEmpty" :filtered="isFiltered" @clearFilters="clear" />
+		<EmptyState
+			v-if="isEmpty"
+			:filtered="isFiltered"
+			@clearFilters="clear"
+			@import="importOpen = true" />
 		<PlacesGrid
 			v-else
 			:places="places.items"
@@ -88,5 +114,10 @@ async function loadMore(): Promise<void> {
 			:loading="places.loading"
 			:hasMore="places.hasMore"
 			@reachEnd="loadMore" />
+		<ImportPlacesDialog
+			v-if="importOpen"
+			v-model:open="importOpen"
+			:defaultCollectionId="collectionId ?? null"
+			@imported="onPlacesImported" />
 	</NcAppContent>
 </template>

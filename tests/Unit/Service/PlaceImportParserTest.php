@@ -1,0 +1,181 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Tripbook\Tests\Unit\Service;
+
+use OCA\Tripbook\Exception\ValidationFailed;
+use OCA\Tripbook\Service\PlaceImportParser;
+use PHPUnit\Framework\TestCase;
+
+final class PlaceImportParserTest extends TestCase {
+	public function testParsesGoogleTakeoutAndGenericGeoJson(): void {
+		$json = json_encode([
+			'type' => 'FeatureCollection',
+			'features' => [
+				[
+					'type' => 'Feature',
+					'geometry' => ['type' => 'Point', 'coordinates' => [-3.692127, 40.413782]],
+					'properties' => [
+						'google_maps_url' => 'https://www.google.com/maps/place/Museo+del+Prado',
+						'location' => [
+							'name' => 'Museo Nacional del Prado',
+							'address' => 'C. de Ruiz de Alarcón, 23, Madrid',
+						],
+						'Comment' => 'Book tickets ahead',
+					],
+				],
+				[
+					'type' => 'Feature',
+					'geometry' => ['type' => 'Point', 'coordinates' => [0, 0]],
+					'properties' => [
+						'Title' => 'Unlocated Spot',
+						'tags' => ['wishlist', 'art', 'Wishlist'],
+						'rating' => 5,
+						'status' => 'visited',
+						'category' => 'place',
+					],
+				],
+				[
+					'type' => 'Feature',
+					'geometry' => ['type' => 'Polygon', 'coordinates' => [[[-3.68, 40.41], [-3.68, 40.42], [-3.69, 40.42], [-3.69, 40.41]]]],
+					'properties' => [
+						'name' => 'Retiro Park',
+					],
+				],
+				[
+					'type' => 'Feature',
+					'geometry' => ['type' => 'Point', 'coordinates' => [10.0, 20.0]],
+					'properties' => [],
+				],
+			],
+		], JSON_THROW_ON_ERROR);
+
+		$result = PlaceImportParser::parse($json, 'Saved Places.json');
+		$this->assertSame('geojson', $result['format']);
+		$this->assertSame(1, $result['skippedInvalid']);
+		$this->assertCount(3, $result['places']);
+
+		$first = $result['places'][0];
+		$this->assertSame('Museo Nacional del Prado', $first['name']);
+		$this->assertSame(40.413782, $first['latitude']);
+		$this->assertSame(-3.692127, $first['longitude']);
+		$this->assertSame('C. de Ruiz de Alarcón, 23, Madrid', $first['locationText']);
+		$this->assertSame('Book tickets ahead', $first['description']);
+		$this->assertSame('https://www.google.com/maps/place/Museo+del+Prado', $first['link']);
+
+		$second = $result['places'][1];
+		$this->assertNull($second['latitude'], 'Google Takeout [0, 0] placeholder becomes null');
+		$this->assertNull($second['longitude']);
+		$this->assertSame(['wishlist', 'art'], $second['tags']);
+		$this->assertSame(5, $second['rating']);
+		$this->assertSame('visited', $second['status']);
+		$this->assertSame('place', $second['category']);
+
+		$third = $result['places'][2];
+		$this->assertSame('Retiro Park', $third['name']);
+		$this->assertSame(40.415, $third['latitude']);
+		$this->assertSame(-3.685, $third['longitude']);
+	}
+
+	public function testParsesKmlPlacemarksAndStripsHtmlAndRejectsXxe(): void {
+		$kml = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <Placemark>
+      <name>Alhambra</name>
+      <address>Calle Real de la Alhambra, Granada</address>
+      <description><![CDATA[<p>Nasrid Palaces<br/>Book early</p>]]></description>
+      <ExtendedData>
+        <Data name="url"><value>https://www.alhambra-patronato.es</value></Data>
+        <Data name="tags"><value>unesco, history</value></Data>
+      </ExtendedData>
+      <Point><coordinates>-3.5881,37.1761,730</coordinates></Point>
+    </Placemark>
+  </Document>
+</kml>
+XML;
+
+		$result = PlaceImportParser::parse($kml, 'spain.kml');
+		$this->assertSame('kml', $result['format']);
+		$this->assertCount(1, $result['places']);
+		$p = $result['places'][0];
+		$this->assertSame('Alhambra', $p['name']);
+		$this->assertSame(37.1761, $p['latitude']);
+		$this->assertSame(-3.5881, $p['longitude']);
+		$this->assertSame("Nasrid Palaces\nBook early", $p['description']);
+		$this->assertSame('https://www.alhambra-patronato.es', $p['link']);
+		$this->assertSame(['unesco', 'history'], $p['tags']);
+
+		$xxe = '<?xml version="1.0"?><!DOCTYPE kml [<!ENTITY x SYSTEM "file:///etc/passwd">]><kml/>';
+		$this->expectException(ValidationFailed::class);
+		PlaceImportParser::parse($xxe, 'bad.kml');
+	}
+
+	public function testParsesGpxWaypoints(): void {
+		$gpx = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+  <wpt lat="46.5472" lon="7.9821">
+    <name>Lauterbrunnen</name>
+    <desc>Valley of 72 waterfalls</desc>
+    <link href="https://lauterbrunnen.example"/>
+  </wpt>
+</gpx>
+XML;
+
+		$result = PlaceImportParser::parse($gpx, 'alps.gpx');
+		$this->assertSame('gpx', $result['format']);
+		$this->assertCount(1, $result['places']);
+		$this->assertSame('Lauterbrunnen', $result['places'][0]['name']);
+		$this->assertSame(46.5472, $result['places'][0]['latitude']);
+		$this->assertSame(7.9821, $result['places'][0]['longitude']);
+		$this->assertSame('Valley of 72 waterfalls', $result['places'][0]['description']);
+		$this->assertSame('https://lauterbrunnen.example', $result['places'][0]['link']);
+	}
+
+	public function testParsesGoogleTakeoutCsvWithBomAndSemicolonSpanishCsv(): void {
+		$takeoutCsv = "\xEF\xBB\xBFTitle,Note,URL,Tags,Comment\n"
+			. "\"Café Central\",\"Try strudel\",\"https://www.google.com/maps/place/Cafe+Central/@48.2104,16.3654,17z\",\"coffee;vienna\",\"\"\n"
+			. "\"No Coords Bakery\",\"\",\"https://bakery.example\",\"food\",\"Best croissants\"\n";
+
+		$res1 = PlaceImportParser::parse($takeoutCsv, 'Favorites.csv');
+		$this->assertSame('csv', $res1['format']);
+		$this->assertCount(2, $res1['places']);
+		$this->assertSame('Café Central', $res1['places'][0]['name']);
+		$this->assertSame(48.2104, $res1['places'][0]['latitude']);
+		$this->assertSame(16.3654, $res1['places'][0]['longitude']);
+		$this->assertSame(['coffee', 'vienna'], $res1['places'][0]['tags']);
+		$this->assertSame('Try strudel', $res1['places'][0]['description']);
+
+		$this->assertSame('No Coords Bakery', $res1['places'][1]['name']);
+		$this->assertNull($res1['places'][1]['latitude']);
+		$this->assertSame('Best croissants', $res1['places'][1]['description']);
+
+		$esCsv = "Nombre;Latitud;Longitud;Etiquetas;Estado;Valoración\n"
+			. "Mirador de San Nicolás;37.1811;-3.5927;vistas,atardecer;visited;5\n";
+		$res2 = PlaceImportParser::parse($esCsv, 'lugares.csv');
+		$this->assertSame('csv', $res2['format']);
+		$this->assertCount(1, $res2['places']);
+		$this->assertSame('Mirador de San Nicolás', $res2['places'][0]['name']);
+		$this->assertSame('visited', $res2['places'][0]['status']);
+		$this->assertSame(5, $res2['places'][0]['rating']);
+		$this->assertSame(['vistas', 'atardecer'], $res2['places'][0]['tags']);
+	}
+
+	public function testRejectsEmptyOrUnrecognizedInput(): void {
+		try {
+			PlaceImportParser::parse('   ');
+			$this->fail('Expected ValidationFailed');
+		} catch (ValidationFailed) {
+			$this->addToAssertionCount(1);
+		}
+
+		$this->expectException(ValidationFailed::class);
+		PlaceImportParser::parse("foo,bar\n1,2\n", 'random.csv');
+	}
+}

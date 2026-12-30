@@ -3,7 +3,20 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { CategoryKey, Deleted, Place, PlaceFields, PlaceSort, PlaceStatus, PlaceSummary, PlaceVisit, SortOrder } from './types.ts'
+import type {
+	CategoryKey,
+	Deleted,
+	Place,
+	PlaceFields,
+	PlaceImportPayload,
+	PlaceImportPreview,
+	PlaceImportResult,
+	PlaceSort,
+	PlaceStatus,
+	PlaceSummary,
+	PlaceVisit,
+	SortOrder,
+} from './types.ts'
 
 import { ocs, ocsData, path } from './http.ts'
 
@@ -61,4 +74,14 @@ export function deletePlace(id: string): Promise<Deleted> {
 /** The stops of the user's trips that were at the place, the latest first. */
 export function listPlaceVisits(id: string): Promise<PlaceVisit[]> {
 	return ocsData('GET', path`/places/${id}/visits`)
+}
+
+/** Parses a GeoJSON, Google Maps Takeout, KML, GPX or CSV file and flags probable duplicates. */
+export function previewPlaceImport(content: string, fileName?: string): Promise<PlaceImportPreview> {
+	return ocsData('POST', '/places/import/preview', { body: { content, fileName: fileName ?? null } })
+}
+
+/** Creates the selected imported places through EntityWriter and optionally links a collection. */
+export function importPlaces(payload: PlaceImportPayload): Promise<PlaceImportResult> {
+	return ocsData('POST', '/places/import', { body: payload })
 }

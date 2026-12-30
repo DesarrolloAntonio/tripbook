@@ -669,6 +669,45 @@ export interface AutofillStarted {
 	id: string
 }
 
+export type PlaceImportFormat = 'geojson' | 'kml' | 'gpx' | 'csv'
+
+export interface PlaceImportCandidate {
+	name: string
+	description: string | null
+	latitude: number | null
+	longitude: number | null
+	locationText: string | null
+	category: string | null
+	status: PlaceStatus | null
+	rating: number | null
+	link: string | null
+	tags: string[]
+	duplicate: boolean
+	duplicateOf: string | null
+}
+
+export interface PlaceImportPreview {
+	format: PlaceImportFormat
+	places: PlaceImportCandidate[]
+	total: number
+	duplicateCount: number
+	skippedInvalid: number
+}
+
+export interface PlaceImportPayload {
+	places: Array<Omit<PlaceImportCandidate, 'duplicate' | 'duplicateOf'>>
+	status?: PlaceStatus
+	category?: CategoryKey
+	collectionId?: string | null
+	tags?: string[]
+}
+
+export interface PlaceImportResult {
+	created: number
+	skipped: number
+	placeIds: string[]
+}
+
 /** The body of a 4xx response that is not an entity. */
 export interface ErrorBody {
 	message: string

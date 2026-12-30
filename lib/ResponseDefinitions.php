@@ -566,6 +566,35 @@ namespace OCA\Tripbook;
  *     id: string,
  * }
  *
+ * @psalm-type TripbookPlaceImportCandidate = array{
+ *     name: string,
+ *     description: ?string,
+ *     latitude: ?float,
+ *     longitude: ?float,
+ *     locationText: ?string,
+ *     category: ?string,
+ *     status: ?string,
+ *     rating: ?int,
+ *     link: ?string,
+ *     tags: list<string>,
+ *     duplicate: bool,
+ *     duplicateOf: ?string,
+ * }
+ *
+ * @psalm-type TripbookPlaceImportPreview = array{
+ *     format: 'geojson'|'kml'|'gpx'|'csv',
+ *     places: list<TripbookPlaceImportCandidate>,
+ *     total: int,
+ *     duplicateCount: int,
+ *     skippedInvalid: int,
+ * }
+ *
+ * @psalm-type TripbookPlaceImportResult = array{
+ *     created: int,
+ *     skipped: int,
+ *     placeIds: list<string>,
+ * }
+ *
  * @psalm-type TripbookError = array{
  *     message: string,
  *     errors: array<string, string>,

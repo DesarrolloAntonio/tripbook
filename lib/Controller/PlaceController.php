@@ -11,16 +11,20 @@ use OCA\Tripbook\AppInfo\Application;
 use OCA\Tripbook\Db\PlaceFilter;
 use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Exception\NotFound;
+use OCA\Tripbook\Exception\ValidationFailed;
 use OCA\Tripbook\ResponseDefinitions;
 use OCA\Tripbook\Service\CurrentUser;
+use OCA\Tripbook\Service\PlaceImporter;
 use OCA\Tripbook\Service\PlaceListing;
 use OCA\Tripbook\Service\RestEntities;
 use OCA\Tripbook\Service\StopVisits;
 use OCA\Tripbook\Sync\EntityType;
+use OCA\Tripbook\Sync\Validator\PlaceValidator;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\RequestHeader;
+use OCP\AppFramework\Http\Attribute\UserRateLimit;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\OCSController;
 use OCP\IRequest;
@@ -38,6 +42,8 @@ use OCP\IRequest;
  * @psalm-import-type TripbookPlaceListItem from ResponseDefinitions
  * @psalm-import-type TripbookDeleted from ResponseDefinitions
  * @psalm-import-type TripbookPlaceVisit from ResponseDefinitions
+ * @psalm-import-type TripbookPlaceImportPreview from ResponseDefinitions
+ * @psalm-import-type TripbookPlaceImportResult from ResponseDefinitions
  * @psalm-import-type TripbookError from ResponseDefinitions
  *
  * @psalm-suppress UnusedClass routed by the framework (#[ApiRoute])
@@ -53,6 +59,7 @@ final class PlaceController extends OCSController {
 		private readonly PlaceRepository $places,
 		private readonly PlaceListing $listing,
 		private readonly StopVisits $visits,
+		private readonly PlaceImporter $importer,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -205,6 +212,85 @@ final class PlaceController extends OCSController {
 			return new DataResponse($this->visits->of($this->currentUser->id(), $id));
 		} catch (NotFound) {
 			return RestEntities::notFound();
+		}
+	}
+
+	/**
+	 * Preview places from an uploaded GeoJSON, Google Maps Takeout, KML, GPX or CSV file
+	 *
+	 * Parses the file and compares each entry against the user's live places to flag probable
+	 * duplicates without writing anything. At most 20 requests per minute and user (more gives 429).
+	 *
+	 * @param string $content Raw UTF-8 text of the GeoJSON, KML, GPX or CSV file (at most 5 MB)
+	 * @param ?string $fileName Optional original filename used as a format hint
+	 * @return DataResponse<Http::STATUS_OK, TripbookPlaceImportPreview, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, TripbookError, array{}>
+	 *
+	 * 200: Parsed places with duplicate flags
+	 * 400: Empty, oversized, malformed or unsupported file
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/places/import/preview')]
+	public function previewImport(string $content = '', ?string $fileName = null): DataResponse {
+		try {
+			return new DataResponse($this->importer->preview($this->currentUser->id(), $content, $fileName));
+		} catch (ValidationFailed $e) {
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, $e->errors);
+		}
+	}
+
+	/**
+	 * Import a batch of places
+	 *
+	 * Creates the selected places through EntityWriter (so sync versions and travel times update
+	 * normally) and optionally links all of them to a collection and extra tags. At most 20
+	 * requests per minute and user (more gives 429).
+	 *
+	 * @param list<array<string, mixed>> $places Places to create (at most 500)
+	 * @param 'planned'|'visited' $status Default status for entries without one
+	 * @param string $category Default built-in or custom category id for entries without one
+	 * @param ?string $collectionId Optional collection id to add every imported place into
+	 * @param list<string> $tags Optional extra tags applied to every imported place
+	 * @return DataResponse<Http::STATUS_CREATED, TripbookPlaceImportResult, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, TripbookError, array{}>
+	 *
+	 * 201: Summary of created and skipped places
+	 * 400: Invalid batch parameters (empty list, >500 places, unknown category or collection)
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/places/import')]
+	public function import(
+		array $places = [],
+		string $status = PlaceValidator::STATUS_PLANNED,
+		string $category = PlaceValidator::CATEGORY_GENERAL,
+		?string $collectionId = null,
+		array $tags = [],
+	): DataResponse {
+		$rows = [];
+		/** @var mixed $entry */
+		foreach ($places as $entry) {
+			if (!is_array($entry)) {
+				return RestEntities::error(Http::STATUS_BAD_REQUEST, ['places' => 'every entry must be an object']);
+			}
+			/** @var array<string, mixed> $entry */
+			$rows[] = $entry;
+		}
+		$extraTags = [];
+		/** @var mixed $tag */
+		foreach ($tags as $tag) {
+			if (!is_string($tag)) {
+				return RestEntities::error(Http::STATUS_BAD_REQUEST, ['tags' => 'must be a list of strings']);
+			}
+			$extraTags[] = $tag;
+		}
+		$cleanCollection = ($collectionId !== null && trim($collectionId) !== '') ? trim($collectionId) : null;
+		try {
+			return new DataResponse(
+				$this->importer->import($this->currentUser->id(), $rows, $status, $category, $cleanCollection, $extraTags),
+				Http::STATUS_CREATED,
+			);
+		} catch (ValidationFailed $e) {
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, $e->errors);
 		}
 	}
 }

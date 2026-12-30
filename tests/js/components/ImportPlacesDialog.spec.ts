@@ -1,0 +1,132 @@
+/*!
+ * SPDX-FileCopyrightText: 2026 Tripbook contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import ImportPlacesDialog from '../../../src/components/ImportPlacesDialog.vue'
+import { importPlaces, previewPlaceImport } from '../../../src/api/places.ts'
+import { useCategoriesStore } from '../../../src/stores/categories.ts'
+import { useCollectionsStore } from '../../../src/stores/collections.ts'
+
+vi.mock('@nextcloud/dialogs')
+vi.mock('../../../src/api/places.ts')
+
+function buttonContaining(label: string): HTMLButtonElement | undefined {
+	return [...document.querySelectorAll('button')].find((b) => b.textContent?.includes(label))
+}
+
+describe('ImportPlacesDialog', () => {
+	beforeEach(() => {
+		vi.resetAllMocks()
+		setActivePinia(createPinia())
+		document.body.replaceChildren(Object.assign(document.createElement('div'), { id: 'content-vue' }))
+		useCategoriesStore().items = []
+		useCollectionsStore().items = [
+			{
+				id: 'col-1',
+				version: 1,
+				deleted: false,
+				createdAt: '2026-08-01T00:00:00Z',
+				updatedAt: '2026-08-01T00:00:00Z',
+				name: 'Summer',
+				description: null,
+			},
+		]
+	})
+
+	it('previews a chosen file, skips duplicates by default, and imports selected places', async () => {
+		vi.mocked(previewPlaceImport).mockResolvedValue({
+			format: 'geojson',
+			total: 2,
+			duplicateCount: 1,
+			skippedInvalid: 0,
+			places: [
+				{
+					name: 'Prado Museum',
+					description: null,
+					latitude: 40.4138,
+					longitude: -3.6921,
+					locationText: 'Madrid',
+					category: null,
+					status: null,
+					rating: null,
+					link: null,
+					tags: [],
+					duplicate: true,
+					duplicateOf: 'Prado Museum',
+				},
+				{
+					name: 'Retiro Park',
+					description: 'Green oasis',
+					latitude: 40.4153,
+					longitude: -3.6838,
+					locationText: null,
+					category: null,
+					status: null,
+					rating: null,
+					link: null,
+					tags: ['park'],
+					duplicate: false,
+					duplicateOf: null,
+				},
+			],
+		})
+		vi.mocked(importPlaces).mockResolvedValue({ created: 1, skipped: 0, placeIds: ['p-new'] })
+
+		const wrapper = mount(ImportPlacesDialog, {
+			props: { open: true, defaultCollectionId: 'col-1' },
+			attachTo: '#content-vue',
+		})
+		await flushPromises()
+
+		const file = new File(['{"type":"FeatureCollection","features":[]}'], 'Saved Places.json', { type: 'application/json' })
+		Object.defineProperty(file, 'text', { value: () => Promise.resolve('{"type":"FeatureCollection","features":[]}') })
+		const input = document.querySelector<HTMLInputElement>('input[type="file"]')!
+		Object.defineProperty(input, 'files', { value: [file], configurable: true })
+		input.dispatchEvent(new Event('change'))
+		await flushPromises()
+
+		expect(previewPlaceImport).toHaveBeenCalledWith('{"type":"FeatureCollection","features":[]}', 'Saved Places.json')
+		expect(document.body.textContent).toContain('GeoJSON')
+		expect(document.body.textContent).toContain('1 of 2 selected')
+		expect(document.body.textContent).toContain('Already exists')
+
+		// Select all -> 2 of 2 selected, then Skip duplicates -> back to 1 of 2.
+		buttonContaining('Select all')?.click()
+		await flushPromises()
+		expect(document.body.textContent).toContain('2 of 2 selected')
+
+		buttonContaining('Skip duplicates')?.click()
+		await flushPromises()
+		expect(document.body.textContent).toContain('1 of 2 selected')
+
+		buttonContaining('Import 1 place')?.click()
+		await flushPromises()
+
+		expect(importPlaces).toHaveBeenCalledWith({
+			places: [
+				{
+					name: 'Retiro Park',
+					description: 'Green oasis',
+					latitude: 40.4153,
+					longitude: -3.6838,
+					locationText: null,
+					category: null,
+					status: null,
+					rating: null,
+					link: null,
+					tags: ['park'],
+				},
+			],
+			status: 'planned',
+			category: 'general',
+			collectionId: 'col-1',
+			tags: [],
+		})
+		expect(wrapper.emitted('imported')).toEqual([[1]])
+		wrapper.unmount()
+	})
+})
