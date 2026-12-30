@@ -68,6 +68,8 @@ describe('TripBookings', () => {
 		const wrapper = await mountBookings([booking])
 
 		expect(wrapper.find('.trip-bookings__count').text()).toBe('1')
+		const exportLink = wrapper.findAll('a').find((a) => a.text().includes('Export .ics'))
+		expect(exportLink?.attributes('href')).toContain('/trips/trip-1/ics')
 		await wrapper.find('.trip-bookings__toggle').trigger('click')
 
 		expect(wrapper.text()).toContain('IB3162 MAD → LIS')

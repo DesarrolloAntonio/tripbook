@@ -99,7 +99,7 @@ final class SyncContractTest extends TestCase {
 			$this->assertNotEmpty($attrs, 'SyncController::' . $method . ' must declare #[UserRateLimit]');
 		}
 		$trip = new \ReflectionClass(TripController::class);
-		foreach (['importPhotos', 'refreshPhotos', 'nameStops', 'route', 'gpx'] as $method) {
+		foreach (['importPhotos', 'refreshPhotos', 'nameStops', 'route', 'gpx', 'ics'] as $method) {
 			$attrs = $trip->getMethod($method)->getAttributes(UserRateLimit::class);
 			$this->assertNotEmpty($attrs, 'TripController::' . $method . ' must declare #[UserRateLimit]');
 		}

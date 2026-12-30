@@ -209,6 +209,11 @@ export function tripGpxUrl(tripId: string): string {
 	return apiUrl(path`/trips/${tripId}/gpx`)
 }
 
+/** Download URL for a trip's iCalendar (.ics) file (trip dates, bookings and dated stops). */
+export function tripIcsUrl(tripId: string): string {
+	return apiUrl(path`/trips/${tripId}/ics`)
+}
+
 /** Imports waypoints or route points from a GPX XML file as ordered stops of the trip. */
 export function importTripGpx(tripId: string, xml: string): Promise<TripGpxImport> {
 	return ocsData('POST', path`/trips/${tripId}/gpx`, { body: { xml } })

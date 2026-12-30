@@ -8,8 +8,10 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Controller;
 
 use OCA\Tripbook\AppInfo\Application;
+use OCA\Tripbook\Db\Place;
 use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Db\StopRepository;
+use OCA\Tripbook\Db\TripBookingRepository;
 use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Db\TripShareRepository;
@@ -26,6 +28,7 @@ use OCA\Tripbook\Service\BoundedStream;
 use OCA\Tripbook\Service\CurrentUser;
 use OCA\Tripbook\Service\GpxExporter;
 use OCA\Tripbook\Service\GpxImporter;
+use OCA\Tripbook\Service\IcsExporter;
 use OCA\Tripbook\Service\PhotoFiles;
 use OCA\Tripbook\Service\PhotoService;
 use OCA\Tripbook\Service\RestEntities;
@@ -98,6 +101,7 @@ final class TripController extends OCSController {
 		private readonly TripPhotoRepository $tripPhotoRepository,
 		private readonly StopRepository $stops,
 		private readonly PlaceRepository $places,
+		private readonly TripBookingRepository $bookings,
 		private readonly TripShareRepository $shares,
 		private readonly TripDetails $details,
 		private readonly TripStops $tripStops,
@@ -622,6 +626,53 @@ final class TripController extends OCSController {
 			GpxExporter::build($trip->name, $trip->notes, $waypoints, $route),
 			GpxExporter::filename($trip->name),
 			GpxExporter::CONTENT_TYPE,
+		);
+	}
+
+	/**
+	 * Export a trip as iCalendar (.ics)
+	 *
+	 * Downloads an RFC 5545 `.ics` calendar file containing the trip date span, private bookings
+	 * (lodging, flights, trains, car rentals, activities with confirmation codes and notes) and
+	 * dated stops, ready to import into Nextcloud Calendar, Apple Calendar or Google Calendar.
+	 * At most 30 requests per minute and user (more gives 429).
+	 *
+	 * @param string $id Trip id
+	 * @return DataDownloadResponse<Http::STATUS_OK, 'text/calendar', array{}>|DataResponse<Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 *
+	 * 200: iCalendar (.ics) file
+	 * 404: Unknown, deleted or other user's trip
+	 */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	#[UserRateLimit(limit: 30, period: 60)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/trips/{id}/ics')]
+	public function ics(string $id): DataDownloadResponse|DataResponse {
+		$userId = $this->currentUser->id();
+		$trip = $this->trips->findOwned($userId, $id);
+		if ($trip === null || $trip->deleted) {
+			return RestEntities::notFound();
+		}
+		$bookings = $this->bookings->findLiveByTrip($userId, $id);
+		$stops = $this->stops->findLiveByTrip($userId, $id);
+		$photos = $this->tripPhotoRepository->findLiveByTrip($userId, $id);
+		/** @var array<string, true> $placeIds */
+		$placeIds = [];
+		foreach ($stops as $stop) {
+			if ($stop->placeId !== null) {
+				$placeIds[$stop->placeId] = true;
+			}
+		}
+		$places = $placeIds === []
+			? []
+			: array_values(array_filter(
+				$this->places->findOwnedByIds($userId, array_keys($placeIds)),
+				static fn (Place $place): bool => !$place->deleted,
+			));
+		return new DataDownloadResponse(
+			IcsExporter::build($trip, $bookings, $stops, $photos, $places),
+			IcsExporter::filename($trip->name),
+			IcsExporter::CONTENT_TYPE,
 		);
 	}
 
