@@ -26,6 +26,7 @@ import { ICON_SIZE } from '../models/ui.ts'
 import { importProblem, reportError } from '../reportError.ts'
 import { useCategoriesStore } from '../stores/categories.ts'
 import { useCollectionsStore } from '../stores/collections.ts'
+import { readTextFile } from '../utils/readTextFile.ts'
 
 const open = defineModel<boolean>('open', { required: true })
 
@@ -181,7 +182,7 @@ async function handleFile(file: File): Promise<void> {
 	try {
 		const result = archive
 			? await previewPlaceImport(arrayBufferToBase64(await file.arrayBuffer()), file.name, 'base64')
-			: await previewPlaceImport(await file.text(), file.name)
+			: await previewPlaceImport(await readTextFile(file), file.name)
 		preview.value = result
 		const initial = new Set<number>()
 		result.places.forEach((candidate, idx) => {
@@ -343,6 +344,10 @@ async function submitImport(): Promise<void> {
 						{{ n('tripbook', '%n invalid entry omitted', '%n invalid entries omitted', preview.skippedInvalid) }}
 					</span>
 				</div>
+
+				<NcNoteCard v-if="preview.skippedFiles.length > 0" type="warning">
+					{{ n('tripbook', 'Could not read %n file of the archive: {files}', 'Could not read %n files of the archive: {files}', preview.skippedFiles.length, { files: preview.skippedFiles.join(', ') }) }}
+				</NcNoteCard>
 
 				<div class="import-places__options">
 					<div class="import-places__option">

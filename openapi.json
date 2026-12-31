@@ -842,7 +842,8 @@
                     "places",
                     "total",
                     "duplicateCount",
-                    "skippedInvalid"
+                    "skippedInvalid",
+                    "skippedFiles"
                 ],
                 "properties": {
                     "format": {
@@ -873,6 +874,12 @@
                     "skippedInvalid": {
                         "type": "integer",
                         "format": "int64"
+                    },
+                    "skippedFiles": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 }
             },

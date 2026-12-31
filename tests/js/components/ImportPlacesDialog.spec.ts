@@ -20,6 +20,11 @@ function buttonContaining(label: string): HTMLButtonElement | undefined {
 	return [...document.querySelectorAll('button')].find((b) => b.textContent?.includes(label))
 }
 
+/** jsdom has no `File.arrayBuffer()`. */
+function withBytes(file: File, text: string): void {
+	Object.defineProperty(file, 'arrayBuffer', { value: () => Promise.resolve(new TextEncoder().encode(text).buffer) })
+}
+
 describe('ImportPlacesDialog', () => {
 	beforeEach(() => {
 		vi.resetAllMocks()
@@ -45,6 +50,7 @@ describe('ImportPlacesDialog', () => {
 			total: 2,
 			duplicateCount: 1,
 			skippedInvalid: 0,
+			skippedFiles: [],
 			places: [
 				{
 					name: 'Prado Museum',
@@ -85,7 +91,7 @@ describe('ImportPlacesDialog', () => {
 		await flushPromises()
 
 		const file = new File(['{"type":"FeatureCollection","features":[]}'], 'Saved Places.json', { type: 'application/json' })
-		Object.defineProperty(file, 'text', { value: () => Promise.resolve('{"type":"FeatureCollection","features":[]}') })
+		withBytes(file, '{"type":"FeatureCollection","features":[]}')
 		const input = document.querySelector<HTMLInputElement>('input[type="file"]')!
 		Object.defineProperty(input, 'files', { value: [file], configurable: true })
 		input.dispatchEvent(new Event('change'))
@@ -139,6 +145,7 @@ describe('ImportPlacesDialog', () => {
 			total: 1,
 			duplicateCount: 0,
 			skippedInvalid: 0,
+			skippedFiles: [],
 			places: [
 				{
 					name: 'Retiro Park',
@@ -165,7 +172,7 @@ describe('ImportPlacesDialog', () => {
 		await flushPromises()
 
 		const file = new File(['Name\nRetiro Park\n'], 'places.csv', { type: 'text/csv' })
-		Object.defineProperty(file, 'text', { value: () => Promise.resolve('Name\nRetiro Park\n') })
+		withBytes(file, 'Name\nRetiro Park\n')
 		const input = document.querySelector<HTMLInputElement>('input[type="file"]')!
 		Object.defineProperty(input, 'files', { value: [file], configurable: true })
 		input.dispatchEvent(new Event('change'))
@@ -185,6 +192,7 @@ describe('ImportPlacesDialog', () => {
 			total: 1,
 			duplicateCount: 0,
 			skippedInvalid: 0,
+			skippedFiles: ['Quiero ir.csv'],
 			places: [
 				{
 					name: 'Prado Museum',
@@ -219,6 +227,7 @@ describe('ImportPlacesDialog', () => {
 
 		expect(previewPlaceImport).toHaveBeenCalledWith('UEsDBA==', 'takeout-2026.zip', 'base64')
 		expect(document.body.textContent).toContain('Google Takeout')
+		expect(document.body.textContent).toContain('Could not read 1 file of the archive: Quiero ir.csv')
 		wrapper.unmount()
 	})
 

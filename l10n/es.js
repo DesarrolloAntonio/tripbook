@@ -812,6 +812,7 @@ OC.L10N.register(
     "_%n place found_::_%n places found_" : ["%n lugar encontrado","%n lugares encontrados","%n lugares encontrados"],
     "_%n probable duplicate skipped by default_::_%n probable duplicates skipped by default_" : ["%n posible duplicado omitido por defecto","%n posibles duplicados omitidos por defecto","%n posibles duplicados omitidos por defecto"],
     "_%n invalid entry omitted_::_%n invalid entries omitted_" : ["%n entrada inválida omitida","%n entradas inválidas omitidas","%n entradas inválidas omitidas"],
+    "_Could not read %n file of the archive: {files}_::_Could not read %n files of the archive: {files}_" : ["No se pudo leer %n archivo del ZIP: {files}","No se pudieron leer %n archivos del ZIP: {files}","No se pudieron leer %n archivos del ZIP: {files}"],
     "Default status" : "Estado por defecto",
     "Default category" : "Categoría por defecto",
     "Extra tags (comma-separated)" : "Etiquetas adicionales (separadas por comas)",

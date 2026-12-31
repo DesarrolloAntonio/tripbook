@@ -587,6 +587,7 @@ namespace OCA\Tripbook;
  *     total: int,
  *     duplicateCount: int,
  *     skippedInvalid: int,
+ *     skippedFiles: list<string>,
  * }
  *
  * @psalm-type TripbookPlaceImportResult = array{

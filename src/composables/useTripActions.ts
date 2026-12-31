@@ -14,6 +14,7 @@ import { n, t } from '../l10n.ts'
 import { importProblem, reportError } from '../reportError.ts'
 import { useTripsStore } from '../stores/trips.ts'
 import { pickFiles } from '../utils/pickFiles.ts'
+import { readTextFile } from '../utils/readTextFile.ts'
 
 const MAX_GPX_BYTES = 2 * 1024 * 1024
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024
@@ -368,7 +369,7 @@ export function useTripActions() {
 		}
 		importingGpx.value = true
 		try {
-			const xml = await file.text()
+			const xml = await readTextFile(file)
 			const result = await trips.importGpx(xml)
 			if (result !== null) {
 				showSuccess(n('tripbook', 'Imported %n stop from GPX', 'Imported %n stops from GPX', result.added))
