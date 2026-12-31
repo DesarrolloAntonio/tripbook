@@ -133,6 +133,7 @@ final class PlaceImportParser {
 	 * @return ?ParsedPlace
 	 */
 	private static function parseGeoJsonFeature(array $feature): ?array {
+		/** @var mixed $geometry */
 		$geometry = $feature['geometry'] ?? null;
 		if (is_array($geometry) && in_array($geometry['type'] ?? null, ['LineString', 'MultiLineString'], true)) {
 			// A route is not a place.
