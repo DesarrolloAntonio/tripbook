@@ -20,9 +20,10 @@ import { importPlaces, previewPlaceImport } from '../api/places.ts'
 import { BUILT_IN_CATEGORIES } from '../api/types.ts'
 import { useEscapeToClose } from '../composables/useEscapeToClose.ts'
 import { n, t } from '../l10n.ts'
+import { logger } from '../logger.ts'
 import { categoryLook } from '../models/category.ts'
 import { ICON_SIZE } from '../models/ui.ts'
-import { reportError } from '../reportError.ts'
+import { importProblem, reportError } from '../reportError.ts'
 import { useCategoriesStore } from '../stores/categories.ts'
 import { useCollectionsStore } from '../stores/collections.ts'
 
@@ -117,6 +118,7 @@ const selectedCollectionOption = computed({
 })
 
 const selectedCount = computed(() => selectedIndices.value.size)
+const withoutCoordinates = computed(() => preview.value?.places.filter((candidate) => candidate.latitude === null).length ?? 0)
 
 const formatLabel = computed(() => {
 	switch (preview.value?.format) {
@@ -189,8 +191,8 @@ async function handleFile(file: File): Promise<void> {
 		})
 		selectedIndices.value = initial
 	} catch (error) {
-		parseError.value = t('tripbook', 'Could not read places from this file. Check that it is a valid Google Takeout ZIP, GeoJSON, KML, KMZ, GPX or CSV file.')
-		reportError(parseError.value, error)
+		parseError.value = importProblem(error, t('tripbook', 'Could not read places from this file. Check that it is a valid Google Takeout ZIP, GeoJSON, KML, KMZ, GPX or CSV file.'))
+		logger.error('Could not preview the file to import', { error })
 	} finally {
 		parsing.value = false
 	}
@@ -347,7 +349,6 @@ async function submitImport(): Promise<void> {
 						<NcSelect
 							v-model="selectedStatusOption"
 							:inputLabel="t('tripbook', 'Default status')"
-							labelOutside
 							:options="statusOptions"
 							:clearable="false"
 							:searchable="false"
@@ -357,7 +358,6 @@ async function submitImport(): Promise<void> {
 						<NcSelect
 							v-model="selectedCategoryOption"
 							:inputLabel="t('tripbook', 'Default category')"
-							labelOutside
 							:options="categoryOptions"
 							:clearable="false"
 							label="label" />
@@ -366,7 +366,6 @@ async function submitImport(): Promise<void> {
 						<NcSelect
 							v-model="selectedCollectionOption"
 							:inputLabel="t('tripbook', 'Add to collection')"
-							labelOutside
 							:options="collectionOptions"
 							:clearable="false"
 							label="label" />
@@ -378,6 +377,10 @@ async function submitImport(): Promise<void> {
 							:placeholder="t('tripbook', 'e.g. google-maps, summer')" />
 					</div>
 				</div>
+
+				<p v-if="withoutCoordinates > 0" class="import-places__hint">
+					{{ n('tripbook', '%n place has no coordinates and will not be on the map until you add them.', '%n places have no coordinates and will not be on the map until you add them.', withoutCoordinates) }}
+				</p>
 
 				<div class="import-places__list-header">
 					<span class="import-places__selected-count">
@@ -413,6 +416,9 @@ async function submitImport(): Promise<void> {
 								<span class="import-places__item-name">{{ candidate.name }}</span>
 								<span v-if="candidate.duplicate" class="import-places__dup-badge">
 									{{ t('tripbook', 'Already exists') }}
+								</span>
+								<span v-if="candidate.latitude === null" class="import-places__no-coordinates">
+									{{ t('tripbook', 'No coordinates') }}
 								</span>
 							</span>
 						</NcCheckboxRadioSwitch>
@@ -510,6 +516,12 @@ async function submitImport(): Promise<void> {
 		display: flex;
 		flex-direction: column;
 		gap: var(--default-grid-baseline);
+
+		// NcSelect asks for more width than a column has and would cover the next one.
+		:deep(.v-select.select) {
+			width: 100%;
+			min-width: 0;
+		}
 	}
 
 	&__list-header {
@@ -573,9 +585,14 @@ async function submitImport(): Promise<void> {
 		padding: 1px 6px;
 		border-radius: var(--border-radius-pill);
 		background: var(--color-warning);
-		color: var(--color-main-background);
+		color: var(--color-warning-text);
 		font-size: 11px;
 		font-weight: 600;
+	}
+
+	&__no-coordinates {
+		color: var(--color-text-maxcontrast);
+		font-size: var(--font-size-small);
 	}
 
 	&__item-meta {
