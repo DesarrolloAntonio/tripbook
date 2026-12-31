@@ -77,8 +77,49 @@ const buttons = computed(() => [
 		:open="open"
 		:name="t('tripbook', 'Import GPX')"
 		:message="message"
+		size="normal"
+		class="gpx-duplicate-dialog-modal"
+		dialogClasses="gpx-duplicate-dialog"
 		:buttons="buttons"
 		:noClose="Boolean(props.importing)"
 		:closeOnClickOutside="!props.importing"
 		@update:open="onOpenChange" />
 </template>
+
+<style lang="scss">
+// NcDialog teleports to body, so layout rules for its modal/actions must be unscoped
+// and scoped by the dialog's own classes.
+.dialog.gpx-duplicate-dialog {
+	.dialog__actions {
+		flex-wrap: wrap;
+
+		.button-vue {
+			flex-shrink: 0;
+		}
+	}
+
+	@media (max-width: 512px) {
+		.dialog__actions {
+			flex-direction: column-reverse;
+			align-items: stretch;
+			padding-inline: 2px 14px;
+
+			.button-vue {
+				width: 100%;
+			}
+		}
+	}
+}
+
+@media (max-width: 512px) {
+	.dialog__modal.gpx-duplicate-dialog-modal .modal-wrapper.modal-wrapper--normal .modal-container {
+		width: calc(100% - 24px);
+		max-width: 400px;
+		height: auto;
+		max-height: 90%;
+		position: relative;
+		top: unset;
+		border-radius: var(--border-radius-container);
+	}
+}
+</style>

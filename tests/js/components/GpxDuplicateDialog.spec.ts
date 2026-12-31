@@ -23,6 +23,8 @@ describe('GpxDuplicateDialog', () => {
 		})
 
 		expect(document.body.textContent).toContain('2 of these stops are already in the trip')
+		expect(document.querySelector('.modal-wrapper--normal')).not.toBeNull()
+		expect(document.querySelector('.dialog.gpx-duplicate-dialog')).not.toBeNull()
 		const addNew = buttonNamed('Add only new ones')
 		const addAll = buttonNamed('Add all')
 		const cancel = buttonNamed('Cancel')
