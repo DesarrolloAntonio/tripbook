@@ -148,12 +148,16 @@ final class PlaceImportParser {
 		$isTakeout = self::isGoogleTakeoutFeature($props);
 
 		[$lat, $lon] = self::extractGeoJsonCoords($geometry, $isTakeout);
-		if ($lat === null && is_array($location['Geo Coordinates'] ?? null)) {
-			[$lat, $lon] = self::pairCoords(
-				$location['Geo Coordinates']['Latitude'] ?? null,
-				$location['Geo Coordinates']['Longitude'] ?? null,
-				$isTakeout,
-			);
+		if ($lat === null) {
+			/** @var mixed $geoCoords */
+			$geoCoords = $location['Geo Coordinates'] ?? $location['geo_coordinates'] ?? null;
+			if (is_array($geoCoords)) {
+				[$lat, $lon] = self::pairCoords(
+					$geoCoords['Latitude'] ?? $geoCoords['latitude'] ?? null,
+					$geoCoords['Longitude'] ?? $geoCoords['longitude'] ?? null,
+					$isTakeout,
+				);
+			}
 		}
 		if ($lat === null) {
 			[$lat, $lon] = self::pairCoords(
@@ -833,11 +837,16 @@ final class PlaceImportParser {
 	}
 
 	/**
-	 * Extracts coordinates embedded in a Google Maps or geo URL (`@lat,lon` or `?q=lat,lon`).
+	 * Extracts explicit coordinates embedded in a Google Maps or geo URL (`!3d<lat>!4d<lon>` pin
+	 * coordinates first, then `@lat,lon` viewport or `?q=lat,lon`). Never invents coordinates
+	 * from opaque FTID/S2 cell tokens (`!1s0x...:0x...`).
 	 *
 	 * @return array{?float, ?float}
 	 */
 	private static function coordsFromUrl(string $url): array {
+		if (preg_match('/!3d(-?\d{1,2}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)/', $url, $m) === 1) {
+			return self::pairCoords($m[1], $m[2]);
+		}
 		if (preg_match('/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/', $url, $m) === 1) {
 			return self::pairCoords($m[1], $m[2]);
 		}
@@ -1369,14 +1378,46 @@ final class PlaceImportParser {
 		];
 	}
 
+	/**
+	 * Extracts the canonical unsigned decimal Google Maps CID from `?cid=`, `?ludocid=`, or the
+	 * 64-bit hex suffix of an FTID (`!1s0x<cell>:0x<hexCid>` or `ftid=0x<cell>:0x<hexCid>`), so
+	 * `Saved Places.json` (`?cid=...`) and `Save(d)/*.csv` (`data=!4m...!1s0x...:0x...`) entries
+	 * for the same place merge deterministically and inherit coordinates.
+	 */
 	private static function googleMapsCid(?string $url): ?string {
 		if ($url === null) {
 			return null;
 		}
-		if (preg_match('/[?&]cid=(\d+)/i', $url, $m) === 1) {
-			return $m[1];
+		if (preg_match('/[?&](?:cid|ludocid)=(\d+)/i', $url, $m) === 1) {
+			$trimmed = ltrim($m[1], '0');
+			return $trimmed === '' ? null : $trimmed;
+		}
+		if (preg_match('/(?:!1s|[?&]ftid=)0x[0-9a-f]+(?::|%3a)0x([0-9a-f]{1,16})(?![0-9a-f])/i', $url, $m) === 1) {
+			$hex = ltrim(strtolower($m[1]), '0');
+			return $hex === '' ? null : self::hexToUnsignedDecimal($hex);
 		}
 		return null;
+	}
+
+	/** Exact unsigned base-16 to base-10 conversion for 64-bit CIDs without float precision loss. */
+	private static function hexToUnsignedDecimal(string $hex): string {
+		$dec = '0';
+		$len = strlen($hex);
+		for ($i = 0; $i < $len; $i++) {
+			$carry = (int)hexdec($hex[$i]);
+			$next = '';
+			for ($j = strlen($dec) - 1; $j >= 0; $j--) {
+				$val = ((int)$dec[$j]) * 16 + $carry;
+				$next = ($val % 10) . $next;
+				$carry = intdiv($val, 10);
+			}
+			while ($carry > 0) {
+				$next = ($carry % 10) . $next;
+				$carry = intdiv($carry, 10);
+			}
+			$dec = $next;
+		}
+		return $dec;
 	}
 
 	private static function canonicalUrl(?string $url): ?string {

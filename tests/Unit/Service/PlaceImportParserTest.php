@@ -673,4 +673,99 @@ XML;
 			array_column($archive['places'], 'name'),
 		);
 	}
+
+	public function testEmptySitioCsvIsValidAndSilentAndRealSpanishTakeoutFoldersAndHexCidsMerge(): void {
+		// 17295021474934382781 === 0xf0044266043760bd (exceeds signed PHP_INT_MAX, tests exact 64-bit unsigned conversion).
+		$savedPlacesJson = json_encode([
+			'type' => 'FeatureCollection',
+			'features' => [
+				[
+					'type' => 'Feature',
+					'geometry' => ['type' => 'Point', 'coordinates' => [-3.6838, 40.4153]],
+					'properties' => [
+						'Google Maps URL' => 'http://maps.google.com/?cid=17295021474934382781',
+						'Location' => [
+							'Address' => 'Plaza de la Independencia, Madrid',
+							'Business Name' => 'Retiro',
+						],
+						'Title' => 'Retiro',
+					],
+				],
+				[
+					'type' => 'Feature',
+					'geometry' => ['type' => 'Point', 'coordinates' => [-3.7038, 40.4168]],
+					'properties' => [
+						'Location' => [
+							'BusinessName' => 'Puerta del Sol',
+							'Address' => 'Madrid',
+						],
+					],
+				],
+			],
+		], JSON_THROW_ON_ERROR);
+
+		$wantToGoCsv = "Título,Nota,URL,Etiquetas,Comentario\n"
+			// Different display name than JSON, matched strictly by hex FTID -> unsigned 64-bit decimal CID.
+			. "\"Parque del Retiro\",\"Dar un paseo\",\"https://www.google.com/maps/place/Parque+del+Retiro/data=!4m2!3m1!1s0xd42289a4a865227:0xf0044266043760bd\",\"\",\"\"\n"
+			// Pin coordinates in !3d/!4d take precedence over viewport @lat,lon.
+			. "\"Palacio Real\",\"\",\"https://www.google.com/maps/place/Palacio+Real/@40.4200,-3.7100,15z/data=!4m6!3m5!1s0xd42287e9d8d91d7:0x1111111111111111!8m2!3d40.4180!4d-3.7143\",\"\",\"\"\n"
+			// Bare FTID without coords anywhere: must keep place, address/note and link, never invent coords.
+			. "\"Café Sin Coordenadas\",\"Reservar\",\"https://www.google.com/maps/place/Cafe/data=!4m2!3m1!1s0xd42287e9d8d91d7:0x2222222222222222\",\"\",\"\"\n";
+
+		$favoritesCsv = "Sitio,Dirección,URL\n"
+			. "\"Starbucks\",\"Calle Gran Vía 1\",\"https://www.google.com/maps/place/Starbucks/data=!4m2!3m1!1s0xd42287e9d8d91d7:0x3333333333333333\"\n"
+			. "\"Starbucks\",\"Passeig de Gràcia 2\",\"https://www.google.com/maps/place/Starbucks/data=!4m2!3m1!1s0x12a4a2f1602b4819:0x4444444444444444\"\n";
+
+		$zipBytes = self::makeZip([
+			'Takeout/Maps (Tus sitios)/Sitios guardados.json' => $savedPlacesJson,
+			'Takeout/Save/Quiero ir.csv' => $wantToGoCsv,
+			'Takeout/Save/Favoritos.csv' => $favoritesCsv,
+			// Header-only followed places CSV must be treated as valid & empty (NOT reported in skippedFiles).
+			'Takeout/Maps/Los sitios locales que has seguido/Los sitios locales que has seguido.csv' => "Sitio,Dirección,URL\n",
+		]);
+
+		$result = PlaceImportParser::parseArchive($zipBytes, 'takeout.zip');
+		$this->assertSame('takeout', $result['format']);
+		$this->assertSame([], $result['skippedFiles']);
+
+		$byName = [];
+		foreach ($result['places'] as $place) {
+			$byName[$place['name']][] = $place;
+		}
+
+		// Retiro merged with "Parque del Retiro" via exact 64-bit hex CID match: keeps coords + gets CSV note/tag/status.
+		$this->assertArrayNotHasKey('Parque del Retiro', $byName);
+		$this->assertCount(1, $byName['Retiro']);
+		$retiro = $byName['Retiro'][0];
+		$this->assertSame(40.4153, $retiro['latitude']);
+		$this->assertSame(-3.6838, $retiro['longitude']);
+		$this->assertSame('Plaza de la Independencia, Madrid', $retiro['locationText']);
+		$this->assertSame('Dar un paseo', $retiro['description']);
+		$this->assertSame('planned', $retiro['status']);
+		$this->assertSame(['Quiero ir'], $retiro['tags']);
+
+		// BusinessName without space parsed cleanly.
+		$this->assertCount(1, $byName['Puerta del Sol']);
+		$this->assertSame(40.4168, $byName['Puerta del Sol'][0]['latitude']);
+
+		// !3d/!4d pin coordinates extracted accurately (not camera viewport @40.4200,-3.7100).
+		$this->assertCount(1, $byName['Palacio Real']);
+		$this->assertSame(40.418, $byName['Palacio Real'][0]['latitude']);
+		$this->assertSame(-3.7143, $byName['Palacio Real'][0]['longitude']);
+
+		// Bare FTID entry keeps name, note and link without inventing coordinates.
+		$this->assertCount(1, $byName['Café Sin Coordenadas']);
+		$noCoords = $byName['Café Sin Coordenadas'][0];
+		$this->assertNull($noCoords['latitude']);
+		$this->assertNull($noCoords['longitude']);
+		$this->assertSame('Reservar', $noCoords['description']);
+		$this->assertSame('https://www.google.com/maps/place/Cafe/data=!4m2!3m1!1s0xd42287e9d8d91d7:0x2222222222222222', $noCoords['link']);
+
+		// Same-name entries with distinct hex CIDs stay separate and preserve addresses & links.
+		$this->assertCount(2, $byName['Starbucks']);
+		$this->assertSame('Calle Gran Vía 1', $byName['Starbucks'][0]['locationText']);
+		$this->assertNull($byName['Starbucks'][0]['latitude']);
+		$this->assertSame('Passeig de Gràcia 2', $byName['Starbucks'][1]['locationText']);
+		$this->assertNull($byName['Starbucks'][1]['latitude']);
+	}
 }
