@@ -6,6 +6,7 @@
 <script setup lang="ts">
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
+import FileImportIcon from 'vue-material-design-icons/FileImportOutline.vue'
 import MapMarkerIcon from 'vue-material-design-icons/MapMarkerOutline.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
@@ -18,6 +19,7 @@ defineProps<{
 
 defineEmits<{
 	clearFilters: []
+	import: []
 }>()
 
 const { newPlaceLocation } = usePlaceNavigation()
@@ -34,12 +36,29 @@ const { newPlaceLocation } = usePlaceNavigation()
 			<NcButton v-if="filtered" @click="$emit('clearFilters')">
 				{{ t('tripbook', 'Clear filters') }}
 			</NcButton>
-			<NcButton v-else variant="primary" :to="newPlaceLocation()">
-				<template #icon>
-					<PlusIcon />
-				</template>
-				{{ t('tripbook', 'New place') }}
-			</NcButton>
+			<div v-else class="empty-state__actions">
+				<NcButton variant="primary" :to="newPlaceLocation()">
+					<template #icon>
+						<PlusIcon />
+					</template>
+					{{ t('tripbook', 'New place') }}
+				</NcButton>
+				<NcButton variant="secondary" @click="$emit('import')">
+					<template #icon>
+						<FileImportIcon />
+					</template>
+					{{ t('tripbook', 'Import places') }}
+				</NcButton>
+			</div>
 		</template>
 	</NcEmptyContent>
 </template>
+
+<style scoped lang="scss">
+.empty-state__actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: calc(var(--default-grid-baseline) * 2);
+}
+</style>

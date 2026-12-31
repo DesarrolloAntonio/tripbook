@@ -1,0 +1,103 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Tripbook\Tests\Integration\Controller;
+
+final class PlaceImportControllerTest extends OcsHttpTestCase {
+	public function testPreviewFlagsDuplicatesAndImportCreatesPlacesWithCollectionAndSyncs(): void {
+		$existing = $this->request('POST', '/places', [
+			'name' => 'Prado Museum',
+			'latitude' => 40.4138,
+			'longitude' => -3.6921,
+			'link' => 'https://www.museodelprado.es',
+		]);
+		$this->assertSame(201, $existing['status']);
+
+		$collectionRes = $this->request('POST', '/collections', ['name' => 'Madrid Favorites']);
+		$this->assertSame(201, $collectionRes['status']);
+		$collection = $collectionRes['data'];
+		$otherCollection = $this->request('POST', '/collections', ['name' => 'Other'], [], $this->otherUserId)['data'];
+		$categoryRes = $this->request('POST', '/categories', ['name' => 'Viewpoints', 'icon' => 'binoculars', 'color' => 'teal']);
+		$this->assertSame(201, $categoryRes['status']);
+		$category = $categoryRes['data'];
+
+		$geojson = json_encode([
+			'type' => 'FeatureCollection',
+			'features' => [
+				[
+					'type' => 'Feature',
+					'geometry' => ['type' => 'Point', 'coordinates' => [-3.69215, 40.41382]],
+					'properties' => ['name' => 'Prado Museum'],
+				],
+				[
+					'type' => 'Feature',
+					'geometry' => ['type' => 'Point', 'coordinates' => [-3.6838, 40.4153]],
+					'properties' => ['name' => 'Retiro Park', 'tags' => ['park']],
+				],
+				[
+					'type' => 'Feature',
+					'geometry' => ['type' => 'Point', 'coordinates' => [-3.6838, 40.4153]],
+					'properties' => ['name' => 'Retiro Park'],
+				],
+			],
+		], JSON_THROW_ON_ERROR);
+
+		$preview = $this->request('POST', '/places/import/preview', [
+			'content' => $geojson,
+			'fileName' => 'Saved Places.json',
+		]);
+		$this->assertSame(200, $preview['status'], json_encode($preview['data']));
+		$this->assertSame('geojson', $preview['data']['format']);
+		$this->assertSame(3, $preview['data']['total']);
+		$this->assertSame(2, $preview['data']['duplicateCount']);
+		$this->assertTrue($preview['data']['places'][0]['duplicate']);
+		$this->assertSame('Prado Museum', $preview['data']['places'][0]['duplicateOf']);
+		$this->assertFalse($preview['data']['places'][1]['duplicate']);
+		$this->assertTrue($preview['data']['places'][2]['duplicate']);
+
+		// Rejects another user's collection or unknown category.
+		$badCol = $this->request('POST', '/places/import', [
+			'places' => [$preview['data']['places'][1]],
+			'collectionId' => $otherCollection['id'],
+		]);
+		$this->assertSame(400, $badCol['status']);
+		$badCat = $this->request('POST', '/places/import', [
+			'places' => [$preview['data']['places'][1]],
+			'category' => 'not-a-category',
+		]);
+		$this->assertSame(400, $badCat['status']);
+
+		// Import the non-duplicate place with custom category, collection, and extra tag.
+		$cursorBefore = (int)$this->request('GET', '/sync/pull?cursor=0')['data']['cursor'];
+		$imported = $this->request('POST', '/places/import', [
+			'places' => [$preview['data']['places'][1]],
+			'status' => 'visited',
+			'category' => $category['id'],
+			'collectionId' => $collection['id'],
+			'tags' => ['madrid'],
+		]);
+		$this->assertSame(201, $imported['status'], json_encode($imported['data']));
+		$this->assertSame(1, $imported['data']['created']);
+		$this->assertSame(0, $imported['data']['skipped']);
+		$this->assertCount(1, $imported['data']['placeIds']);
+		$newPlaceId = (string)$imported['data']['placeIds'][0];
+
+		// Verify the imported place is in the collection with merged tags, status, category, and in /sync/pull.
+		$listed = $this->request('GET', '/places?collection=' . $collection['id'])['data'];
+		$this->assertCount(1, $listed);
+		$this->assertSame($newPlaceId, $listed[0]['id']);
+		$this->assertSame('visited', $listed[0]['status']);
+		$this->assertSame($category['id'], $listed[0]['category']);
+		$this->assertSame(['park', 'madrid'], $listed[0]['tags']);
+
+		$pull = $this->request('GET', '/sync/pull?cursor=' . $cursorBefore)['data'];
+		$this->assertCount(1, $pull['changes']['places']);
+		$this->assertSame($newPlaceId, $pull['changes']['places'][0]['id']);
+		$this->assertCount(1, $pull['changes']['memberships']);
+		$this->assertSame($collection['id'], $pull['changes']['memberships'][0]['collectionId']);
+	}
+}

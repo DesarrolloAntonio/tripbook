@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Bulk place import** from **Google Maps Takeout** (GeoJSON `Saved Places.json` and saved-list
+  CSVs), **KML**, **GPX** waypoints and generic **GeoJSON / CSV** files
+  (`POST /api/v1/places/import/preview` and `POST /api/v1/places/import`), with live preview,
+  automatic duplicate detection, default status/category, extra tags and optional collection
+  assignment
 - Export trips, private bookings (flights, trains, lodging, car rentals, activities…) and dated
   stops as an RFC 5545 **iCalendar (`.ics`)** file (`GET /api/v1/trips/{id}/ics`) ready to import
   into Nextcloud Calendar, Apple Calendar or Google Calendar

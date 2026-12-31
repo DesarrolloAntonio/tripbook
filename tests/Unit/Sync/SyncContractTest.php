@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace OCA\Tripbook\Tests\Unit\Sync;
 
 use OCA\Tripbook\Controller\ImmichController;
+use OCA\Tripbook\Controller\PlaceController;
 use OCA\Tripbook\Controller\PublicTripController;
 use OCA\Tripbook\Controller\SyncController;
 use OCA\Tripbook\Controller\TripController;
@@ -107,6 +108,11 @@ final class SyncContractTest extends TestCase {
 		foreach (['saveCredentials', 'albums'] as $method) {
 			$attrs = $immich->getMethod($method)->getAttributes(UserRateLimit::class);
 			$this->assertNotEmpty($attrs, 'ImmichController::' . $method . ' must declare #[UserRateLimit]');
+		}
+		$place = new \ReflectionClass(PlaceController::class);
+		foreach (['previewImport', 'import'] as $method) {
+			$attrs = $place->getMethod($method)->getAttributes(UserRateLimit::class);
+			$this->assertNotEmpty($attrs, 'PlaceController::' . $method . ' must declare #[UserRateLimit]');
 		}
 		$publicTrip = new \ReflectionClass(PublicTripController::class);
 		foreach (['show', 'photoPreview', 'route', 'gpx'] as $method) {

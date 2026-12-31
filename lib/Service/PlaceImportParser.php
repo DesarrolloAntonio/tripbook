@@ -1,0 +1,803 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 Tripbook contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Tripbook\Service;
+
+use OCA\Tripbook\Exception\ValidationFailed;
+use OCA\Tripbook\Sync\Validator\PlaceValidator;
+use OCA\Tripbook\Sync\Validator\UrlField;
+
+/**
+ * Pure parser for importing places from GeoJSON (including Google Maps Takeout `Saved Places.json`),
+ * KML (Google My Maps, Organic Maps, OsmAnd), GPX waypoints, and CSV (Google Takeout saved lists or
+ * generic spreadsheets with comma, semicolon or tab separators).
+ *
+ * @psalm-type ParsedPlace = array{
+ *     name: string,
+ *     description: ?string,
+ *     latitude: ?float,
+ *     longitude: ?float,
+ *     locationText: ?string,
+ *     category: ?string,
+ *     status: ?string,
+ *     rating: ?int,
+ *     link: ?string,
+ *     tags: list<string>,
+ * }
+ */
+final class PlaceImportParser {
+	public const int MAX_BYTES = 5 * 1024 * 1024;
+	public const int MAX_PLACES = 500;
+	private const int MAX_NAME_LENGTH = 255;
+
+	/**
+	 * @return array{format: 'geojson'|'kml'|'gpx'|'csv', places: list<ParsedPlace>, skippedInvalid: int}
+	 * @throws ValidationFailed invalid, unsupported, empty or oversized input
+	 */
+	public static function parse(string $content, ?string $fileName = null): array {
+		if (strlen($content) > self::MAX_BYTES) {
+			throw new ValidationFailed(['content' => 'File is too large (maximum 5 MB)']);
+		}
+		// Strip UTF-8 BOM if present.
+		if (str_starts_with($content, "\xEF\xBB\xBF")) {
+			$content = substr($content, 3);
+		}
+		if (!mb_check_encoding($content, 'UTF-8')) {
+			throw new ValidationFailed(['content' => 'File must be valid UTF-8 text']);
+		}
+		$trimmed = trim($content);
+		if ($trimmed === '') {
+			throw new ValidationFailed(['content' => 'File content is empty']);
+		}
+
+		$ext = $fileName !== null ? strtolower(pathinfo($fileName, PATHINFO_EXTENSION)) : '';
+
+		if ($trimmed[0] === '{' || $trimmed[0] === '[' || $ext === 'json' || $ext === 'geojson') {
+			return self::parseGeoJson($trimmed);
+		}
+		if ($trimmed[0] === '<' || $ext === 'kml' || $ext === 'gpx' || $ext === 'xml') {
+			return self::parseXml($trimmed);
+		}
+		return self::parseCsv($trimmed);
+	}
+
+	/**
+	 * @return array{format: 'geojson', places: list<ParsedPlace>, skippedInvalid: int}
+	 * @throws ValidationFailed
+	 */
+	private static function parseGeoJson(string $json): array {
+		try {
+			/** @var mixed $decoded */
+			$decoded = json_decode($json, true, 64, JSON_THROW_ON_ERROR);
+		} catch (\JsonException) {
+			throw new ValidationFailed(['content' => 'Not a valid JSON / GeoJSON file']);
+		}
+		if (!is_array($decoded)) {
+			throw new ValidationFailed(['content' => 'JSON root must be an object or array']);
+		}
+
+		if (($decoded['type'] ?? null) === 'FeatureCollection' && is_array($decoded['features'] ?? null)) {
+			/** @var array<array-key, mixed> $features */
+			$features = $decoded['features'];
+		} elseif (($decoded['type'] ?? null) === 'Feature') {
+			$features = [$decoded];
+		} elseif (array_is_list($decoded)) {
+			$features = $decoded;
+		} else {
+			throw new ValidationFailed(['content' => 'Unsupported JSON structure; expected a GeoJSON FeatureCollection or Feature']);
+		}
+
+		$places = [];
+		$skipped = 0;
+		/** @var mixed $feature */
+		foreach ($features as $feature) {
+			if (!is_array($feature)) {
+				$skipped++;
+				continue;
+			}
+			$parsed = self::parseGeoJsonFeature($feature);
+			if ($parsed === null) {
+				$skipped++;
+				continue;
+			}
+			$places[] = $parsed;
+			if (count($places) > self::MAX_PLACES) {
+				throw new ValidationFailed(['content' => 'At most ' . self::MAX_PLACES . ' places per import']);
+			}
+		}
+
+		if ($places === []) {
+			throw new ValidationFailed(['content' => 'No valid places found in this GeoJSON file']);
+		}
+		return ['format' => 'geojson', 'places' => $places, 'skippedInvalid' => $skipped];
+	}
+
+	/**
+	 * @param array<array-key, mixed> $feature
+	 * @return ?ParsedPlace
+	 */
+	private static function parseGeoJsonFeature(array $feature): ?array {
+		/** @var array<string, mixed> $props */
+		$props = is_array($feature['properties'] ?? null) ? $feature['properties'] : $feature;
+		/** @var array<string, mixed> $location */
+		$location = is_array($props['location'] ?? null)
+			? $props['location']
+			: (is_array($props['Location'] ?? null) ? $props['Location'] : []);
+
+		[$lat, $lon] = self::extractGeoJsonCoords($feature['geometry'] ?? null);
+		if ($lat === null && is_array($location['Geo Coordinates'] ?? null)) {
+			[$lat, $lon] = self::pairCoords(
+				$location['Geo Coordinates']['Latitude'] ?? null,
+				$location['Geo Coordinates']['Longitude'] ?? null,
+			);
+		}
+		if ($lat === null) {
+			[$lat, $lon] = self::pairCoords(
+				$props['latitude'] ?? $props['lat'] ?? $location['latitude'] ?? null,
+				$props['longitude'] ?? $props['lon'] ?? $props['lng'] ?? $location['longitude'] ?? null,
+			);
+		}
+
+		$link = self::firstUrl([
+			$props['google_maps_url'] ?? null,
+			$props['Google Maps URL'] ?? null,
+			$props['url'] ?? null,
+			$props['link'] ?? null,
+			$props['website'] ?? null,
+		]);
+		if ($lat === null && $link !== null) {
+			[$lat, $lon] = self::coordsFromUrl($link);
+		}
+
+		$address = self::firstString([
+			$location['address'] ?? null,
+			$location['Address'] ?? null,
+			$props['locationText'] ?? null,
+			$props['location_text'] ?? null,
+			$props['address'] ?? null,
+			is_string($props['location'] ?? null) ? $props['location'] : null,
+		]);
+
+		$name = self::firstString([
+			$location['name'] ?? null,
+			$location['Business Name'] ?? null,
+			$props['Title'] ?? null,
+			$props['title'] ?? null,
+			$props['name'] ?? null,
+			$props['Name'] ?? null,
+			$props['label'] ?? null,
+			$address,
+		]);
+		if ($name === null) {
+			return null;
+		}
+
+		$description = self::firstString([
+			$props['Comment'] ?? null,
+			$props['comment'] ?? null,
+			$props['description'] ?? null,
+			$props['Description'] ?? null,
+			$props['notes'] ?? null,
+			$props['note'] ?? null,
+			$props['Note'] ?? null,
+		]);
+
+		return self::normalizePlace([
+			'name' => $name,
+			'description' => $description,
+			'latitude' => $lat,
+			'longitude' => $lon,
+			'locationText' => $address,
+			'category' => $props['category'] ?? null,
+			'status' => $props['status'] ?? null,
+			'rating' => $props['rating'] ?? null,
+			'link' => $link,
+			'tags' => self::extractTags($props['tags'] ?? $props['Tags'] ?? null),
+		]);
+	}
+
+	/**
+	 * @return array{?float, ?float}
+	 */
+	private static function extractGeoJsonCoords(mixed $geometry): array {
+		if (!is_array($geometry)) {
+			return [null, null];
+		}
+		/** @var mixed $type */
+		$type = $geometry['type'] ?? null;
+		$coords = $geometry['coordinates'] ?? null;
+		if (!is_array($coords)) {
+			return [null, null];
+		}
+		if ($type === 'Point' && count($coords) >= 2) {
+			return self::pairCoords($coords[1], $coords[0]);
+		}
+		if (($type === 'MultiPoint' || $type === 'LineString') && isset($coords[0]) && is_array($coords[0]) && count($coords[0]) >= 2) {
+			return self::pairCoords($coords[0][1], $coords[0][0]);
+		}
+		if ($type === 'Polygon' && isset($coords[0]) && is_array($coords[0])) {
+			return self::centroidOfRing($coords[0]);
+		}
+		if ($type === 'MultiPolygon' && isset($coords[0][0]) && is_array($coords[0][0])) {
+			return self::centroidOfRing($coords[0][0]);
+		}
+		return [null, null];
+	}
+
+	/**
+	 * @param array<array-key, mixed> $ring
+	 * @return array{?float, ?float}
+	 */
+	private static function centroidOfRing(array $ring): array {
+		$sumLat = 0.0;
+		$sumLon = 0.0;
+		$count = 0;
+		/** @var mixed $pt */
+		foreach ($ring as $pt) {
+			if (!is_array($pt) || count($pt) < 2) {
+				continue;
+			}
+			[$lat, $lon] = self::pairCoords($pt[1], $pt[0]);
+			if ($lat !== null && $lon !== null) {
+				$sumLat += $lat;
+				$sumLon += $lon;
+				$count++;
+			}
+		}
+		return $count > 0 ? self::pairCoords($sumLat / $count, $sumLon / $count) : [null, null];
+	}
+
+	/**
+	 * @param non-empty-string $xml
+	 * @return array{format: 'kml'|'gpx', places: list<ParsedPlace>, skippedInvalid: int}
+	 * @throws ValidationFailed
+	 */
+	private static function parseXml(string $xml): array {
+		if (stripos($xml, '<!DOCTYPE') !== false || stripos($xml, '<!ENTITY') !== false) {
+			throw new ValidationFailed(['content' => 'XML document type declarations are not allowed']);
+		}
+		$previous = libxml_use_internal_errors(true);
+		libxml_clear_errors();
+		$dom = new \DOMDocument();
+		$loaded = $dom->loadXML($xml, LIBXML_NONET | LIBXML_NOCDATA);
+		libxml_clear_errors();
+		libxml_use_internal_errors($previous);
+		if (!$loaded || $dom->documentElement === null) {
+			throw new ValidationFailed(['content' => 'Not a valid KML or GPX file']);
+		}
+
+		$root = strtolower((string)$dom->documentElement->localName);
+		if ($root === 'kml') {
+			return self::parseKml($dom);
+		}
+		if ($root === 'gpx') {
+			return self::parseGpx($dom);
+		}
+		throw new ValidationFailed(['content' => 'Unsupported XML format; expected KML or GPX']);
+	}
+
+	/**
+	 * @return array{format: 'kml', places: list<ParsedPlace>, skippedInvalid: int}
+	 * @throws ValidationFailed
+	 */
+	private static function parseKml(\DOMDocument $dom): array {
+		$nodes = $dom->getElementsByTagNameNS('*', 'Placemark');
+		if ($nodes->length === 0) {
+			$nodes = $dom->getElementsByTagName('Placemark');
+		}
+
+		$places = [];
+		$skipped = 0;
+		foreach ($nodes as $node) {
+			if (!$node instanceof \DOMElement) {
+				continue;
+			}
+			$extended = self::kmlExtendedData($node);
+			$name = self::childText($node, 'name') ?? self::firstString([$extended['name'] ?? null, $extended['title'] ?? null]);
+			$address = self::childText($node, 'address') ?? self::firstString([$extended['address'] ?? null, $extended['location'] ?? null]);
+			if ($name === null) {
+				$name = $address;
+			}
+			if ($name === null) {
+				$skipped++;
+				continue;
+			}
+			$rawDesc = self::childText($node, 'description');
+			$description = $rawDesc !== null ? self::stripHtml($rawDesc) : null;
+			[$lat, $lon] = self::kmlCoordinates($node);
+			$link = self::firstUrl([
+				$extended['url'] ?? null,
+				$extended['link'] ?? null,
+				$extended['website'] ?? null,
+				$extended['google_maps_url'] ?? null,
+			]);
+			$tags = self::extractTags($extended['tags'] ?? null);
+
+			$parsed = self::normalizePlace([
+				'name' => $name,
+				'description' => $description,
+				'latitude' => $lat,
+				'longitude' => $lon,
+				'locationText' => $address,
+				'category' => $extended['category'] ?? null,
+				'status' => $extended['status'] ?? null,
+				'rating' => $extended['rating'] ?? null,
+				'link' => $link,
+				'tags' => $tags,
+			]);
+			if ($parsed === null) {
+				$skipped++;
+				continue;
+			}
+			$places[] = $parsed;
+			if (count($places) > self::MAX_PLACES) {
+				throw new ValidationFailed(['content' => 'At most ' . self::MAX_PLACES . ' places per import']);
+			}
+		}
+
+		if ($places === []) {
+			throw new ValidationFailed(['content' => 'No placemarks found in this KML file']);
+		}
+		return ['format' => 'kml', 'places' => $places, 'skippedInvalid' => $skipped];
+	}
+
+	/**
+	 * @return array{?float, ?float}
+	 */
+	private static function kmlCoordinates(\DOMElement $placemark): array {
+		$coordNodes = $placemark->getElementsByTagNameNS('*', 'coordinates');
+		if ($coordNodes->length === 0) {
+			$coordNodes = $placemark->getElementsByTagName('coordinates');
+		}
+		foreach ($coordNodes as $coordNode) {
+			if (!$coordNode instanceof \DOMNode) {
+				continue;
+			}
+			$raw = trim($coordNode->textContent);
+			if ($raw === '') {
+				continue;
+			}
+			$tuples = preg_split('/\s+/', $raw);
+			if ($tuples === false) {
+				continue;
+			}
+			$parts = explode(',', $tuples[0]);
+			if (count($parts) >= 2) {
+				[$lat, $lon] = self::pairCoords($parts[1], $parts[0]);
+				if ($lat !== null && $lon !== null) {
+					return [$lat, $lon];
+				}
+			}
+		}
+		return [null, null];
+	}
+
+	/** @return array<string, string> lowercase key => trimmed text */
+	private static function kmlExtendedData(\DOMElement $placemark): array {
+		$data = [];
+		$nodes = $placemark->getElementsByTagNameNS('*', 'Data');
+		if ($nodes->length === 0) {
+			$nodes = $placemark->getElementsByTagName('Data');
+		}
+		foreach ($nodes as $node) {
+			if (!$node instanceof \DOMElement) {
+				continue;
+			}
+			$key = strtolower(trim($node->getAttribute('name')));
+			$value = self::childText($node, 'value');
+			if ($key !== '' && $value !== null) {
+				$data[$key] = $value;
+			}
+		}
+		return $data;
+	}
+
+	/**
+	 * @return array{format: 'gpx', places: list<ParsedPlace>, skippedInvalid: int}
+	 * @throws ValidationFailed
+	 */
+	private static function parseGpx(\DOMDocument $dom): array {
+		$nodes = $dom->getElementsByTagNameNS('*', 'wpt');
+		if ($nodes->length === 0) {
+			$nodes = $dom->getElementsByTagName('wpt');
+		}
+
+		$places = [];
+		$skipped = 0;
+		foreach ($nodes as $node) {
+			if (!$node instanceof \DOMElement) {
+				continue;
+			}
+			[$lat, $lon] = self::pairCoords($node->getAttribute('lat'), $node->getAttribute('lon'));
+			$name = self::childText($node, 'name');
+			if ($name === null) {
+				$skipped++;
+				continue;
+			}
+			$description = self::childText($node, 'desc') ?? self::childText($node, 'cmt');
+			$link = null;
+			foreach ($node->childNodes as $child) {
+				if ($child instanceof \DOMElement && $child->localName === 'link') {
+					$link = UrlField::validOrNull(trim($child->getAttribute('href')));
+					if ($link !== null) {
+						break;
+					}
+				}
+			}
+			$parsed = self::normalizePlace([
+				'name' => $name,
+				'description' => $description,
+				'latitude' => $lat,
+				'longitude' => $lon,
+				'locationText' => null,
+				'category' => null,
+				'status' => null,
+				'rating' => null,
+				'link' => $link,
+				'tags' => [],
+			]);
+			if ($parsed === null) {
+				$skipped++;
+				continue;
+			}
+			$places[] = $parsed;
+			if (count($places) > self::MAX_PLACES) {
+				throw new ValidationFailed(['content' => 'At most ' . self::MAX_PLACES . ' places per import']);
+			}
+		}
+
+		if ($places === []) {
+			throw new ValidationFailed(['content' => 'No waypoints found in this GPX file']);
+		}
+		return ['format' => 'gpx', 'places' => $places, 'skippedInvalid' => $skipped];
+	}
+
+	/**
+	 * @return array{format: 'csv', places: list<ParsedPlace>, skippedInvalid: int}
+	 * @throws ValidationFailed
+	 */
+	private static function parseCsv(string $csv): array {
+		$stream = fopen('php://temp', 'r+b');
+		if ($stream === false) {
+			throw new ValidationFailed(['content' => 'Could not read CSV content']);
+		}
+		try {
+			fwrite($stream, $csv);
+			rewind($stream);
+
+			$firstLine = fgets($stream);
+			if ($firstLine === false) {
+				throw new ValidationFailed(['content' => 'CSV file is empty']);
+			}
+			$delimiter = self::detectCsvDelimiter($firstLine);
+			rewind($stream);
+
+			$rawHeaders = fgetcsv($stream, 0, $delimiter, '"', '');
+			if ($rawHeaders === false || $rawHeaders === [null]) {
+				throw new ValidationFailed(['content' => 'CSV file has no header row']);
+			}
+			$headers = array_map(
+				static fn (?string $h): string => self::normalizeHeader((string)$h),
+				$rawHeaders,
+			);
+			if (!self::hasRecognizedCsvHeader($headers)) {
+				throw new ValidationFailed(['content' => 'Unrecognized file format; expected GeoJSON, KML, GPX or CSV with a name/title column']);
+			}
+
+			$places = [];
+			$skipped = 0;
+			while (($row = fgetcsv($stream, 0, $delimiter, '"', '')) !== false) {
+				if ($row === [null] || (count($row) === 1 && trim((string)$row[0]) === '')) {
+					continue;
+				}
+				$assoc = [];
+				foreach ($headers as $idx => $col) {
+					if ($col !== '' && isset($row[$idx])) {
+						$assoc[$col] = trim($row[$idx]);
+					}
+				}
+				$parsed = self::parseCsvRow($assoc);
+				if ($parsed === null) {
+					$skipped++;
+					continue;
+				}
+				$places[] = $parsed;
+				if (count($places) > self::MAX_PLACES) {
+					throw new ValidationFailed(['content' => 'At most ' . self::MAX_PLACES . ' places per import']);
+				}
+			}
+
+			if ($places === []) {
+				throw new ValidationFailed(['content' => 'No valid places found in this CSV file']);
+			}
+			return ['format' => 'csv', 'places' => $places, 'skippedInvalid' => $skipped];
+		} finally {
+			fclose($stream);
+		}
+	}
+
+	private static function detectCsvDelimiter(string $headerLine): string {
+		$counts = [
+			',' => substr_count($headerLine, ','),
+			';' => substr_count($headerLine, ';'),
+			"\t" => substr_count($headerLine, "\t"),
+		];
+		arsort($counts);
+		$best = array_key_first($counts);
+		return $counts[$best] > 0 ? $best : ',';
+	}
+
+	private static function normalizeHeader(string $raw): string {
+		$clean = strtolower(trim($raw));
+		$clean = strtr($clean, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ñ' => 'n']);
+		return (string)preg_replace('/[\s-]+/', '_', $clean);
+	}
+
+	/** @param list<string> $headers */
+	private static function hasRecognizedCsvHeader(array $headers): bool {
+		foreach ($headers as $h) {
+			if (in_array($h, ['name', 'title', 'place', 'nombre', 'lugar'], true)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * @param array<string, string> $row
+	 * @return ?ParsedPlace
+	 */
+	private static function parseCsvRow(array $row): ?array {
+		$address = self::firstString([
+			$row['address'] ?? null,
+			$row['location'] ?? null,
+			$row['locationtext'] ?? null,
+			$row['location_text'] ?? null,
+			$row['direccion'] ?? null,
+			$row['ubicacion'] ?? null,
+		]);
+		$name = self::firstString([
+			$row['title'] ?? null,
+			$row['name'] ?? null,
+			$row['place'] ?? null,
+			$row['nombre'] ?? null,
+			$row['lugar'] ?? null,
+			$address,
+		]);
+		if ($name === null) {
+			return null;
+		}
+		$link = self::firstUrl([
+			$row['url'] ?? null,
+			$row['link'] ?? null,
+			$row['website'] ?? null,
+			$row['google_maps_url'] ?? null,
+			$row['enlace'] ?? null,
+		]);
+		[$lat, $lon] = self::pairCoords(
+			$row['latitude'] ?? $row['lat'] ?? $row['latitud'] ?? null,
+			$row['longitude'] ?? $row['lon'] ?? $row['lng'] ?? $row['longitud'] ?? null,
+		);
+		if ($lat === null && $link !== null) {
+			[$lat, $lon] = self::coordsFromUrl($link);
+		}
+		$descriptionParts = [];
+		foreach (['description', 'descripcion', 'note', 'notes', 'notas', 'comment', 'comentario'] as $key) {
+			$val = self::firstString([$row[$key] ?? null]);
+			if ($val !== null && !in_array($val, $descriptionParts, true)) {
+				$descriptionParts[] = $val;
+			}
+		}
+		$description = $descriptionParts === [] ? null : implode("\n", $descriptionParts);
+
+		return self::normalizePlace([
+			'name' => $name,
+			'description' => $description,
+			'latitude' => $lat,
+			'longitude' => $lon,
+			'locationText' => $address,
+			'category' => $row['category'] ?? $row['categoria'] ?? null,
+			'status' => $row['status'] ?? $row['estado'] ?? null,
+			'rating' => $row['rating'] ?? $row['valoracion'] ?? null,
+			'link' => $link,
+			'tags' => self::extractTags($row['tags'] ?? $row['tag'] ?? $row['etiquetas'] ?? null),
+		]);
+	}
+
+	/**
+	 * @param array{
+	 *     name: string,
+	 *     description: ?string,
+	 *     latitude: ?float,
+	 *     longitude: ?float,
+	 *     locationText: ?string,
+	 *     category: mixed,
+	 *     status: mixed,
+	 *     rating: mixed,
+	 *     link: ?string,
+	 *     tags: list<string>,
+	 * } $raw
+	 * @return ?ParsedPlace
+	 */
+	private static function normalizePlace(array $raw): ?array {
+		$name = trim($raw['name']);
+		if ($name === '') {
+			return null;
+		}
+		if (mb_strlen($name) > self::MAX_NAME_LENGTH) {
+			$name = mb_substr($name, 0, self::MAX_NAME_LENGTH);
+		}
+
+		$description = $raw['description'] !== null ? trim($raw['description']) : null;
+		if ($description === '') {
+			$description = null;
+		} elseif ($description !== null && mb_strlen($description) > PlaceValidator::MAX_DESCRIPTION_LENGTH) {
+			$description = mb_substr($description, 0, PlaceValidator::MAX_DESCRIPTION_LENGTH);
+		}
+
+		$locationText = $raw['locationText'] !== null ? trim($raw['locationText']) : null;
+		if ($locationText === '') {
+			$locationText = null;
+		} elseif ($locationText !== null && mb_strlen($locationText) > PlaceValidator::MAX_LOCATION_TEXT_LENGTH) {
+			$locationText = mb_substr($locationText, 0, PlaceValidator::MAX_LOCATION_TEXT_LENGTH);
+		}
+
+		$category = null;
+		if (is_string($raw['category'])) {
+			$cat = strtolower(trim($raw['category']));
+			if (in_array($cat, PlaceValidator::CATEGORIES, true)) {
+				$category = $cat;
+			}
+		}
+
+		$status = null;
+		if (is_string($raw['status'])) {
+			$st = strtolower(trim($raw['status']));
+			if (in_array($st, PlaceValidator::STATUSES, true)) {
+				$status = $st;
+			}
+		}
+
+		$rating = null;
+		if (is_int($raw['rating']) || (is_string($raw['rating']) && ctype_digit(trim($raw['rating'])))) {
+			$r = (int)$raw['rating'];
+			if ($r >= PlaceValidator::MIN_RATING && $r <= PlaceValidator::MAX_RATING) {
+				$rating = $r;
+			}
+		}
+
+		return [
+			'name' => $name,
+			'description' => $description,
+			'latitude' => $raw['latitude'],
+			'longitude' => $raw['longitude'],
+			'locationText' => $locationText,
+			'category' => $category,
+			'status' => $status,
+			'rating' => $rating,
+			'link' => $raw['link'],
+			'tags' => $raw['tags'],
+		];
+	}
+
+	/**
+	 * @return array{?float, ?float}
+	 */
+	private static function pairCoords(mixed $rawLat, mixed $rawLon): array {
+		if (!is_int($rawLat) && !is_float($rawLat) && !(is_string($rawLat) && is_numeric(trim($rawLat)))) {
+			return [null, null];
+		}
+		if (!is_int($rawLon) && !is_float($rawLon) && !(is_string($rawLon) && is_numeric(trim($rawLon)))) {
+			return [null, null];
+		}
+		$lat = round((float)$rawLat, PlaceValidator::COORDINATE_DECIMALS);
+		$lon = round((float)$rawLon, PlaceValidator::COORDINATE_DECIMALS);
+		if (!is_finite($lat) || !is_finite($lon) || abs($lat) > PlaceValidator::MAX_LATITUDE || abs($lon) > PlaceValidator::MAX_LONGITUDE) {
+			return [null, null];
+		}
+		// Google Takeout uses [0, 0] as a placeholder for saved entries without coordinates.
+		if ($lat === 0.0 && $lon === 0.0) {
+			return [null, null];
+		}
+		return [$lat, $lon];
+	}
+
+	/**
+	 * Extracts coordinates embedded in a Google Maps or geo URL (`@lat,lon` or `?q=lat,lon`).
+	 *
+	 * @return array{?float, ?float}
+	 */
+	private static function coordsFromUrl(string $url): array {
+		if (preg_match('/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/', $url, $m) === 1) {
+			return self::pairCoords($m[1], $m[2]);
+		}
+		if (preg_match('/[?&](?:q|ll|query)=(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/', $url, $m) === 1) {
+			return self::pairCoords($m[1], $m[2]);
+		}
+		return [null, null];
+	}
+
+	/** @param list<mixed> $candidates */
+	private static function firstString(array $candidates): ?string {
+		/** @var mixed $candidate */
+		foreach ($candidates as $candidate) {
+			if (is_string($candidate)) {
+				$trimmed = trim($candidate);
+				if ($trimmed !== '') {
+					return $trimmed;
+				}
+			}
+		}
+		return null;
+	}
+
+	/** @param list<mixed> $candidates */
+	private static function firstUrl(array $candidates): ?string {
+		foreach ($candidates as $candidate) {
+			if (!is_string($candidate)) {
+				continue;
+			}
+			$valid = UrlField::validOrNull(trim($candidate));
+			if ($valid !== null) {
+				return $valid;
+			}
+		}
+		return null;
+	}
+
+	/** @return list<string> */
+	private static function extractTags(mixed $raw): array {
+		$items = [];
+		if (is_array($raw)) {
+			/** @var mixed $entry */
+			foreach ($raw as $entry) {
+				if (is_string($entry)) {
+					$items[] = $entry;
+				}
+			}
+		} elseif (is_string($raw) && trim($raw) !== '') {
+			$split = preg_split('/[,;|]+/', $raw);
+			if ($split !== false) {
+				$items = $split;
+			}
+		}
+		$tags = [];
+		$seen = [];
+		foreach ($items as $item) {
+			$tag = trim($item);
+			if ($tag === '' || mb_strlen($tag) > PlaceValidator::MAX_TAG_LENGTH) {
+				continue;
+			}
+			$key = mb_strtolower($tag);
+			if (!isset($seen[$key])) {
+				$seen[$key] = true;
+				$tags[] = $tag;
+				if (count($tags) >= PlaceValidator::MAX_TAGS) {
+					break;
+				}
+			}
+		}
+		return $tags;
+	}
+
+	private static function childText(\DOMElement $element, string $tag): ?string {
+		foreach ($element->childNodes as $child) {
+			if ($child instanceof \DOMElement && $child->localName === $tag) {
+				$text = trim($child->textContent);
+				return $text === '' ? null : $text;
+			}
+		}
+		return null;
+	}
+
+	private static function stripHtml(string $raw): ?string {
+		$withBreaks = (string)preg_replace('/<(?:br|\/p|\/div|\/li)\b[^>]*>/i', "\n", $raw);
+		$plain = html_entity_decode(strip_tags($withBreaks), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+		$lines = array_values(array_filter(array_map('trim', explode("\n", $plain)), static fn (string $l): bool => $l !== ''));
+		return $lines === [] ? null : implode("\n", $lines);
+	}
+}
