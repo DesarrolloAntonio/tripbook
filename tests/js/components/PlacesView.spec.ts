@@ -100,6 +100,9 @@ describe('PlacesView', () => {
 
 		expect(wrapper.findAll('a[href^="/place/"]')).toHaveLength(1)
 		expect(wrapper.text()).toContain('Eiffel Tower')
+		const importButton = buttonNamed(wrapper, 'Import')
+		expect(importButton).toBeDefined()
+		expect(importButton!.attributes('title')).toBe('Import places')
 	})
 
 	it('removes a filter from the URL when its chip is closed', async () => {

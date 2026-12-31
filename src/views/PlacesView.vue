@@ -7,7 +7,7 @@
 import { computed, ref, watchEffect } from 'vue'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcButton from '@nextcloud/vue/components/NcButton'
-import FileImportIcon from 'vue-material-design-icons/FileImportOutline.vue'
+import UploadIcon from 'vue-material-design-icons/UploadOutline.vue'
 import ActiveFilterChips from '../components/ActiveFilterChips.vue'
 import CardSizeMenu from '../components/CardSizeMenu.vue'
 import CollectionHeader from '../components/CollectionHeader.vue'
@@ -83,13 +83,13 @@ async function onPlacesImported(): Promise<void> {
 			@update:filter="apply">
 			<template #view>
 				<NcButton
-					variant="tertiary"
-					:aria-label="t('tripbook', 'Import places')"
+					variant="secondary"
 					:title="t('tripbook', 'Import places')"
 					@click="importOpen = true">
 					<template #icon>
-						<FileImportIcon :size="ICON_SIZE" />
+						<UploadIcon :size="ICON_SIZE" />
 					</template>
+					{{ t('tripbook', 'Import') }}
 				</NcButton>
 				<CardSizeMenu />
 			</template>

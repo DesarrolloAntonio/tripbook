@@ -6,9 +6,9 @@
 <script setup lang="ts">
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
-import FileImportIcon from 'vue-material-design-icons/FileImportOutline.vue'
 import MapMarkerIcon from 'vue-material-design-icons/MapMarkerOutline.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
+import UploadIcon from 'vue-material-design-icons/UploadOutline.vue'
 import { usePlaceNavigation } from '../composables/usePlaceNavigation.ts'
 import { t } from '../l10n.ts'
 
@@ -45,7 +45,7 @@ const { newPlaceLocation } = usePlaceNavigation()
 				</NcButton>
 				<NcButton variant="secondary" @click="$emit('import')">
 					<template #icon>
-						<FileImportIcon />
+						<UploadIcon />
 					</template>
 					{{ t('tripbook', 'Import places') }}
 				</NcButton>
