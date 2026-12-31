@@ -828,6 +828,10 @@
     "_%n of these stops is already in the trip_::_%n of these stops are already in the trip_" : ["%n de estas paradas ya está en el viaje","%n de estas paradas ya están en el viaje","%n de estas paradas ya están en el viaje"],
     "Add only new ones" : "Añadir solo las nuevas",
     "Add all" : "Añadir todas",
-    "No new stops to import" : "No hay paradas nuevas para importar"
+    "No new stops to import" : "No hay paradas nuevas para importar",
+    "No saved places were found in this archive. In Google Takeout, select “Maps (your places)” and “Saved”." : "No se encontraron lugares guardados en este archivo. En Google Takeout, marca «Maps (tus sitios)» y «Guardado».",
+    "This archive is too large (maximum 10 MB)." : "Este archivo ZIP es demasiado grande (máximo 10 MB).",
+    "This archive has too many files (maximum 200). Export only Maps (your places) and Saved in Google Takeout." : "Este archivo ZIP tiene demasiados archivos (máximo 200). Exporta solo «Maps (tus sitios)» y «Guardado» en Google Takeout.",
+    "This archive is too large when unpacked (maximum 15 MB). Export only Maps (your places) and Saved in Google Takeout." : "Este archivo ZIP supera los 15 MB al descomprimirlo. Exporta solo «Maps (tus sitios)» y «Guardado» en Google Takeout."
 },"pluralForm" :"nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

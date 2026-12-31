@@ -24,6 +24,8 @@ describe('importProblem', () => {
 
 	it('falls back for any other failure', () => {
 		expect(importProblem(new ApiError(400, undefined, undefined, { xml: 'No waypoints found in this GPX file' }), 'Failed')).toBe('This GPX file has no waypoints.')
+		expect(importProblem(new ApiError(400, undefined, undefined, { content: 'No saved places found in this archive' }), 'Failed')).toContain('Maps (your places)')
+		expect(importProblem(new ApiError(400, undefined, undefined, { content: 'Archive contains too many entries (maximum 200)' }), 'Failed')).toContain('200')
 		expect(importProblem(new ApiError(400, undefined, undefined, { xml: 'toString' }), 'Failed')).toBe('Failed')
 		expect(importProblem(new ApiError(500), 'Failed')).toBe('Failed')
 		expect(importProblem(new Error('offline'), 'Failed')).toBe('Failed')
