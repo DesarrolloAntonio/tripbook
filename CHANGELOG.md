@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Immich album sync**: pre-match local photos without `externalId` (including hidden ones)
   against album SHA-1 checksums (base64 → hex) before importing so photos already in the album
   are linked instead of duplicated — even with >20 photos or a read-only API key
+- Importing a GPX file into a trip says why it was refused: too many waypoints, none, or one with
+  wrong coordinates
 
 ## [0.10.0] - 2026-12-30
 

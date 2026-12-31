@@ -11,7 +11,7 @@ import { albumFileIds, createAlbum, syncFilesToAlbum } from '../api/albums.ts'
 import { ApiError } from '../api/http.ts'
 import { listTripPhotoFiles, markTripPhotosSynced } from '../api/trips.ts'
 import { n, t } from '../l10n.ts'
-import { reportError } from '../reportError.ts'
+import { importProblem, reportError } from '../reportError.ts'
 import { useTripsStore } from '../stores/trips.ts'
 import { pickFiles } from '../utils/pickFiles.ts'
 
@@ -374,7 +374,7 @@ export function useTripActions() {
 				showSuccess(n('tripbook', 'Imported %n stop from GPX', 'Imported %n stops from GPX', result.added))
 			}
 		} catch (error) {
-			reportError(t('tripbook', 'Could not import the GPX file'), error)
+			reportError(importProblem(error, t('tripbook', 'Could not import the GPX file')), error)
 		} finally {
 			importingGpx.value = false
 		}

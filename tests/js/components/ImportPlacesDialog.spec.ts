@@ -3,11 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { showSuccess, showWarning } from '@nextcloud/dialogs'
+import { showError, showSuccess, showWarning } from '@nextcloud/dialogs'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ImportPlacesDialog from '../../../src/components/ImportPlacesDialog.vue'
+import { ApiError } from '../../../src/api/http.ts'
 import { importPlaces, previewPlaceImport } from '../../../src/api/places.ts'
 import { useCategoriesStore } from '../../../src/stores/categories.ts'
 import { useCollectionsStore } from '../../../src/stores/collections.ts'
@@ -218,6 +219,54 @@ describe('ImportPlacesDialog', () => {
 
 		expect(previewPlaceImport).toHaveBeenCalledWith('UEsDBA==', 'takeout-2026.zip', 'base64')
 		expect(document.body.textContent).toContain('Google Takeout')
+		wrapper.unmount()
+	})
+
+	/** Opens the dialog and chooses a file. */
+	async function choose(name: string) {
+		const wrapper = mount(ImportPlacesDialog, { props: { open: true }, attachTo: '#content-vue' })
+		await flushPromises()
+		const file = new File(['x'], name)
+		Object.defineProperty(file, 'text', { value: () => Promise.resolve('x') })
+		Object.defineProperty(file, 'arrayBuffer', { value: () => Promise.resolve(new Uint8Array([120]).buffer) })
+		const input = document.querySelector<HTMLInputElement>('input[type="file"]')!
+		Object.defineProperty(input, 'files', { value: [file], configurable: true })
+		input.dispatchEvent(new Event('change'))
+		await flushPromises()
+		return wrapper
+	}
+
+	it('says why a file was refused, once', async () => {
+		vi.mocked(previewPlaceImport).mockRejectedValue(new ApiError(400, undefined, undefined, { content: 'At most 500 places per import' }))
+		const wrapper = await choose('places.csv')
+		expect(document.body.textContent).toContain('This file has more than 500 places.')
+		expect(document.body.textContent).not.toContain('Check that it is a valid')
+		expect(showError).not.toHaveBeenCalled()
+
+		vi.mocked(previewPlaceImport).mockRejectedValue(new ApiError(400, undefined, undefined, { content: 'Not a valid KML or GPX file' }))
+		wrapper.unmount()
+		const other = await choose('places.kml')
+		expect(document.body.textContent).toContain('Check that it is a valid')
+		other.unmount()
+	})
+
+	it('tells which places have no coordinates and labels every selector', async () => {
+		const place = { description: null, locationText: null, category: null, status: null, rating: null, link: null, tags: [], duplicate: false, duplicateOf: null }
+		vi.mocked(previewPlaceImport).mockResolvedValue({
+			format: 'csv',
+			total: 2,
+			duplicateCount: 0,
+			skippedInvalid: 0,
+			skippedFiles: [],
+			places: [{ ...place, name: 'Ramen', latitude: null, longitude: null }, { ...place, name: 'Prado', latitude: 40.4, longitude: -3.6 }],
+		} as Awaited<ReturnType<typeof previewPlaceImport>>)
+		const wrapper = await choose('Want to go.csv')
+		expect(document.body.textContent).toContain('1 place has no coordinates')
+		const rows = [...document.querySelectorAll('.import-places__item')].map((row) => row.textContent?.includes('No coordinates'))
+		expect(rows).toEqual([true, false])
+		for (const label of ['Default status', 'Default category', 'Add to collection']) {
+			expect(document.body.textContent).toContain(label)
+		}
 		wrapper.unmount()
 	})
 })
