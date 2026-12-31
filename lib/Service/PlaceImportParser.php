@@ -37,10 +37,17 @@ final class PlaceImportParser {
 	public const int MAX_ARCHIVE_ENTRIES = 200;
 	private const int MAX_ARCHIVE_UNCOMPRESSED_TOTAL = 15 * 1024 * 1024;
 	private const float MERGE_NAME_RADIUS_M = 150.0;
+	private const string TOO_MANY_PLACES = 'At most ' . self::MAX_PLACES . ' places per import';
+	/** Why a readable file gave no place: an empty list in an archive is nothing to tell the user about. */
+	private const array NOTHING_IN_FILE = [
+		'No valid places found in this CSV file',
+		'No placemarks found in this KML file',
+		'No waypoints found in this GPX file',
+	];
 	private const array PLANNED_LIST_NAMES = ['want to go', 'quiero ir', 'por visitar', 'wishlist', 'to visit'];
 
 	/**
-	 * @return array{format: 'geojson'|'kml'|'gpx'|'csv', places: list<ParsedPlace>, skippedInvalid: int}
+	 * @return array{format: 'geojson'|'kml'|'gpx'|'csv', places: list<ParsedPlace>, skippedInvalid: int, skippedFiles: list<string>}
 	 * @throws ValidationFailed invalid, unsupported, empty or oversized input
 	 */
 	public static function parse(string $content, ?string $fileName = null): array {
@@ -71,7 +78,7 @@ final class PlaceImportParser {
 	}
 
 	/**
-	 * @return array{format: 'geojson', places: list<ParsedPlace>, skippedInvalid: int}
+	 * @return array{format: 'geojson', places: list<ParsedPlace>, skippedInvalid: int, skippedFiles: list<string>}
 	 * @throws ValidationFailed
 	 */
 	private static function parseGeoJson(string $json): array {
@@ -111,14 +118,14 @@ final class PlaceImportParser {
 			}
 			$places[] = $parsed;
 			if (count($places) > self::MAX_PLACES) {
-				throw new ValidationFailed(['content' => 'At most ' . self::MAX_PLACES . ' places per import']);
+				throw new ValidationFailed(['content' => self::TOO_MANY_PLACES]);
 			}
 		}
 
 		if ($places === []) {
 			throw new ValidationFailed(['content' => 'No valid places found in this GeoJSON file']);
 		}
-		return ['format' => 'geojson', 'places' => $places, 'skippedInvalid' => $skipped];
+		return ['format' => 'geojson', 'places' => $places, 'skippedInvalid' => $skipped, 'skippedFiles' => []];
 	}
 
 	/**
@@ -126,6 +133,11 @@ final class PlaceImportParser {
 	 * @return ?ParsedPlace
 	 */
 	private static function parseGeoJsonFeature(array $feature): ?array {
+		$geometry = $feature['geometry'] ?? null;
+		if (is_array($geometry) && in_array($geometry['type'] ?? null, ['LineString', 'MultiLineString'], true)) {
+			// A route is not a place.
+			return null;
+		}
 		/** @var array<string, mixed> $props */
 		$props = is_array($feature['properties'] ?? null) ? $feature['properties'] : $feature;
 		/** @var array<string, mixed> $location */
@@ -134,7 +146,7 @@ final class PlaceImportParser {
 			: (is_array($props['Location'] ?? null) ? $props['Location'] : []);
 		$isTakeout = self::isGoogleTakeoutFeature($props);
 
-		[$lat, $lon] = self::extractGeoJsonCoords($feature['geometry'] ?? null, $isTakeout);
+		[$lat, $lon] = self::extractGeoJsonCoords($geometry, $isTakeout);
 		if ($lat === null && is_array($location['Geo Coordinates'] ?? null)) {
 			[$lat, $lon] = self::pairCoords(
 				$location['Geo Coordinates']['Latitude'] ?? null,
@@ -241,7 +253,7 @@ final class PlaceImportParser {
 		if ($type === 'Point' && count($coords) >= 2) {
 			return self::pairCoords($coords[1], $coords[0], $ignoreZeroPair);
 		}
-		if (($type === 'MultiPoint' || $type === 'LineString') && isset($coords[0]) && is_array($coords[0]) && count($coords[0]) >= 2) {
+		if ($type === 'MultiPoint' && isset($coords[0]) && is_array($coords[0]) && count($coords[0]) >= 2) {
 			return self::pairCoords($coords[0][1], $coords[0][0], $ignoreZeroPair);
 		}
 		if ($type === 'Polygon' && isset($coords[0]) && is_array($coords[0])) {
@@ -258,6 +270,10 @@ final class PlaceImportParser {
 	 * @return array{?float, ?float}
 	 */
 	private static function centroidOfRing(array $ring, bool $ignoreZeroPair = false): array {
+		// The last point of a ring repeats the first one: counted twice, it would pull the centre.
+		if (count($ring) > 1 && ($ring[array_key_first($ring)] ?? null) === ($ring[array_key_last($ring)] ?? null)) {
+			array_pop($ring);
+		}
 		$sumLat = 0.0;
 		$sumLon = 0.0;
 		$count = 0;
@@ -278,7 +294,7 @@ final class PlaceImportParser {
 
 	/**
 	 * @param non-empty-string $xml
-	 * @return array{format: 'kml'|'gpx', places: list<ParsedPlace>, skippedInvalid: int}
+	 * @return array{format: 'kml'|'gpx', places: list<ParsedPlace>, skippedInvalid: int, skippedFiles: list<string>}
 	 * @throws ValidationFailed
 	 */
 	private static function parseXml(string $xml): array {
@@ -306,7 +322,7 @@ final class PlaceImportParser {
 	}
 
 	/**
-	 * @return array{format: 'kml', places: list<ParsedPlace>, skippedInvalid: int}
+	 * @return array{format: 'kml', places: list<ParsedPlace>, skippedInvalid: int, skippedFiles: list<string>}
 	 * @throws ValidationFailed
 	 */
 	private static function parseKml(\DOMDocument $dom): array {
@@ -333,7 +349,12 @@ final class PlaceImportParser {
 			}
 			$rawDesc = self::childText($node, 'description');
 			$description = $rawDesc !== null ? self::stripHtml($rawDesc) : null;
-			[$lat, $lon] = self::kmlCoordinates($node);
+			$position = self::kmlPosition($node);
+			if ($position === null) {
+				$skipped++;
+				continue;
+			}
+			[$lat, $lon] = $position;
 			$link = self::firstUrl([
 				$extended['url'] ?? null,
 				$extended['link'] ?? null,
@@ -360,45 +381,53 @@ final class PlaceImportParser {
 			}
 			$places[] = $parsed;
 			if (count($places) > self::MAX_PLACES) {
-				throw new ValidationFailed(['content' => 'At most ' . self::MAX_PLACES . ' places per import']);
+				throw new ValidationFailed(['content' => self::TOO_MANY_PLACES]);
 			}
 		}
 
 		if ($places === []) {
 			throw new ValidationFailed(['content' => 'No placemarks found in this KML file']);
 		}
-		return ['format' => 'kml', 'places' => $places, 'skippedInvalid' => $skipped];
+		return ['format' => 'kml', 'places' => $places, 'skippedInvalid' => $skipped, 'skippedFiles' => []];
 	}
 
 	/**
-	 * @return array{?float, ?float}
+	 * Where a placemark is: its point or, for an area, the centre of its outline.
+	 *
+	 * @return ?array{?float, ?float} `[null, null]` without coordinates, null when it is only a route
 	 */
-	private static function kmlCoordinates(\DOMElement $placemark): array {
-		$coordNodes = $placemark->getElementsByTagNameNS('*', 'coordinates');
-		if ($coordNodes->length === 0) {
-			$coordNodes = $placemark->getElementsByTagName('coordinates');
-		}
-		foreach ($coordNodes as $coordNode) {
-			if (!$coordNode instanceof \DOMNode) {
-				continue;
-			}
-			$raw = trim($coordNode->textContent);
-			if ($raw === '') {
-				continue;
-			}
-			$tuples = preg_split('/\s+/', $raw);
-			if ($tuples === false) {
-				continue;
-			}
-			$parts = explode(',', $tuples[0]);
-			if (count($parts) >= 2) {
-				[$lat, $lon] = self::pairCoords($parts[1], $parts[0]);
-				if ($lat !== null && $lon !== null) {
-					return [$lat, $lon];
-				}
+	private static function kmlPosition(\DOMElement $placemark): ?array {
+		foreach (self::kmlTuples($placemark, 'Point') as $tuple) {
+			[$lat, $lon] = self::pairCoords($tuple[1], $tuple[0]);
+			if ($lat !== null && $lon !== null) {
+				return [$lat, $lon];
 			}
 		}
-		return [null, null];
+		$outline = self::kmlTuples($placemark, 'outerBoundaryIs');
+		if ($outline !== []) {
+			return self::centroidOfRing($outline);
+		}
+		return self::kmlTuples($placemark, 'LineString') === [] ? [null, null] : null;
+	}
+
+	/**
+	 * @return list<array{string, string}> longitude and latitude of each point of the first
+	 *                                     geometry `$tag` of the placemark
+	 */
+	private static function kmlTuples(\DOMElement $placemark, string $tag): array {
+		$geometry = $placemark->getElementsByTagNameNS('*', $tag)->item(0) ?? $placemark->getElementsByTagName($tag)->item(0);
+		if (!$geometry instanceof \DOMElement) {
+			return [];
+		}
+		$tuples = [];
+		$parts = preg_split('/\s+/', trim($geometry->textContent), -1, PREG_SPLIT_NO_EMPTY);
+		foreach ($parts === false ? [] : $parts as $part) {
+			$numbers = explode(',', $part);
+			if (isset($numbers[1])) {
+				$tuples[] = [$numbers[0], $numbers[1]];
+			}
+		}
+		return $tuples;
 	}
 
 	/** @return array<string, string> lowercase key => trimmed text */
@@ -436,7 +465,7 @@ final class PlaceImportParser {
 	}
 
 	/**
-	 * @return array{format: 'gpx', places: list<ParsedPlace>, skippedInvalid: int}
+	 * @return array{format: 'gpx', places: list<ParsedPlace>, skippedInvalid: int, skippedFiles: list<string>}
 	 * @throws ValidationFailed
 	 */
 	private static function parseGpx(\DOMDocument $dom): array {
@@ -485,18 +514,18 @@ final class PlaceImportParser {
 			}
 			$places[] = $parsed;
 			if (count($places) > self::MAX_PLACES) {
-				throw new ValidationFailed(['content' => 'At most ' . self::MAX_PLACES . ' places per import']);
+				throw new ValidationFailed(['content' => self::TOO_MANY_PLACES]);
 			}
 		}
 
 		if ($places === []) {
 			throw new ValidationFailed(['content' => 'No waypoints found in this GPX file']);
 		}
-		return ['format' => 'gpx', 'places' => $places, 'skippedInvalid' => $skipped];
+		return ['format' => 'gpx', 'places' => $places, 'skippedInvalid' => $skipped, 'skippedFiles' => []];
 	}
 
 	/**
-	 * @return array{format: 'csv', places: list<ParsedPlace>, skippedInvalid: int}
+	 * @return array{format: 'csv', places: list<ParsedPlace>, skippedInvalid: int, skippedFiles: list<string>}
 	 * @throws ValidationFailed
 	 */
 	private static function parseCsv(string $csv): array {
@@ -541,7 +570,7 @@ final class PlaceImportParser {
 			$places = [];
 			$skipped = 0;
 			while (($row = fgetcsv($stream, 0, $delimiter, '"', '')) !== false) {
-				if ($row === [null] || (count($row) === 1 && trim((string)$row[0]) === '')) {
+				if (trim(implode('', array_map(strval(...), $row))) === '') {
 					continue;
 				}
 				$assoc = [];
@@ -557,14 +586,14 @@ final class PlaceImportParser {
 				}
 				$places[] = $parsed;
 				if (count($places) > self::MAX_PLACES) {
-					throw new ValidationFailed(['content' => 'At most ' . self::MAX_PLACES . ' places per import']);
+					throw new ValidationFailed(['content' => self::TOO_MANY_PLACES]);
 				}
 			}
 
 			if ($places === []) {
 				throw new ValidationFailed(['content' => 'No valid places found in this CSV file']);
 			}
-			return ['format' => 'csv', 'places' => $places, 'skippedInvalid' => $skipped];
+			return ['format' => 'csv', 'places' => $places, 'skippedInvalid' => $skipped, 'skippedFiles' => []];
 		} finally {
 			fclose($stream);
 		}
@@ -596,15 +625,20 @@ final class PlaceImportParser {
 	}
 
 	private static function normalizeHeader(string $raw): string {
-		$clean = strtolower(trim($raw));
+		$clean = mb_strtolower(trim($raw));
 		$clean = strtr($clean, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ñ' => 'n']);
 		return (string)preg_replace('/[\s-]+/', '_', $clean);
+	}
+
+	/** Spreadsheets in Spanish, German, French… write `40,4168`. */
+	private static function withDecimalPoint(?string $number): ?string {
+		return $number === null ? null : preg_replace('/^([+-]?\d+),(\d+)$/', '$1.$2', $number);
 	}
 
 	/** @param list<string> $headers */
 	private static function hasRecognizedCsvHeader(array $headers): bool {
 		foreach ($headers as $h) {
-			if (in_array($h, ['name', 'title', 'place', 'nombre', 'lugar'], true)) {
+			if (in_array($h, ['name', 'title', 'place', 'nombre', 'titulo', 'lugar'], true)) {
 				return true;
 			}
 		}
@@ -629,6 +663,7 @@ final class PlaceImportParser {
 			$row['name'] ?? null,
 			$row['place'] ?? null,
 			$row['nombre'] ?? null,
+			$row['titulo'] ?? null,
 			$row['lugar'] ?? null,
 			$address,
 		]);
@@ -643,14 +678,14 @@ final class PlaceImportParser {
 			$row['enlace'] ?? null,
 		]);
 		[$lat, $lon] = self::pairCoords(
-			$row['latitude'] ?? $row['lat'] ?? $row['latitud'] ?? null,
-			$row['longitude'] ?? $row['lon'] ?? $row['lng'] ?? $row['longitud'] ?? null,
+			self::withDecimalPoint($row['latitude'] ?? $row['lat'] ?? $row['latitud'] ?? null),
+			self::withDecimalPoint($row['longitude'] ?? $row['lon'] ?? $row['lng'] ?? $row['longitud'] ?? null),
 		);
 		if ($lat === null && $link !== null) {
 			[$lat, $lon] = self::coordsFromUrl($link);
 		}
 		$descriptionParts = [];
-		foreach (['description', 'descripcion', 'note', 'notes', 'notas', 'comment', 'comentario'] as $key) {
+		foreach (['description', 'descripcion', 'note', 'notes', 'nota', 'notas', 'comment', 'comentario'] as $key) {
 			$val = self::firstString([$row[$key] ?? null]);
 			if ($val !== null && !in_array($val, $descriptionParts, true)) {
 				$descriptionParts[] = $val;
@@ -863,7 +898,7 @@ final class PlaceImportParser {
 	 * addresses with `Saved/*.csv` notes, comments and list tags without duplicating entries) or
 	 * a `.kmz` archive (`doc.kml`).
 	 *
-	 * @return array{format: 'kmz'|'takeout', places: list<ParsedPlace>, skippedInvalid: int}
+	 * @return array{format: 'kmz'|'takeout', places: list<ParsedPlace>, skippedInvalid: int, skippedFiles: list<string>}
 	 * @throws ValidationFailed invalid, oversized, unsupported or empty archive
 	 */
 	public static function parseArchive(string $zipBytes, ?string $fileName = null): array {
@@ -900,7 +935,7 @@ final class PlaceImportParser {
 	}
 
 	/**
-	 * @return array{format: 'kmz'|'takeout', places: list<ParsedPlace>, skippedInvalid: int}
+	 * @return array{format: 'kmz'|'takeout', places: list<ParsedPlace>, skippedInvalid: int, skippedFiles: list<string>}
 	 * @throws ValidationFailed
 	 */
 	private static function extractFromZip(\ZipArchive $zip, ?string $fileName): array {
@@ -912,6 +947,8 @@ final class PlaceImportParser {
 		$kmlEntries = [];
 		/** @var list<array{name: string, content: string}> $gpxEntries */
 		$gpxEntries = [];
+		/** @var list<string> $skippedFiles */
+		$skippedFiles = [];
 
 		if ($zip->numFiles > self::MAX_ARCHIVE_ENTRIES) {
 			throw new ValidationFailed(['content' => 'Archive contains too many entries (maximum ' . self::MAX_ARCHIVE_ENTRIES . ')']);
@@ -980,21 +1017,22 @@ final class PlaceImportParser {
 			foreach ($orderedKml as $entry) {
 				try {
 					$parsed = self::parse($entry['content'], $entry['name']);
-				} catch (ValidationFailed) {
+				} catch (ValidationFailed $e) {
+					$skippedFiles = [...$skippedFiles, ...self::unreadFile($entry['name'], $e)];
 					continue;
 				}
 				$skipped += $parsed['skippedInvalid'];
 				foreach ($parsed['places'] as $place) {
 					self::mergeArchivePlace($places, $place);
 					if (count($places) > self::MAX_PLACES) {
-						throw new ValidationFailed(['content' => 'At most ' . self::MAX_PLACES . ' places per import']);
+						throw new ValidationFailed(['content' => self::TOO_MANY_PLACES]);
 					}
 				}
 			}
 			if ($places === []) {
 				throw new ValidationFailed(['content' => 'No placemarks found in this KMZ archive']);
 			}
-			return ['format' => 'kmz', 'places' => $places, 'skippedInvalid' => $skipped];
+			return ['format' => 'kmz', 'places' => $places, 'skippedInvalid' => $skipped, 'skippedFiles' => $skippedFiles];
 		}
 
 		/** @var list<ParsedPlace> $places */
@@ -1005,15 +1043,17 @@ final class PlaceImportParser {
 		foreach ($jsonEntries as $entry) {
 			try {
 				$parsed = self::parse($entry['content'], $entry['name']);
-			} catch (ValidationFailed) {
-				// Ignore non-place JSON files inside a full Google Takeout export.
+			} catch (ValidationFailed $e) {
+				// A full Google Takeout export has many JSON files that are not about places: skip
+				// them without a word, but not a list of places that is too long.
+				self::unreadFile($entry['name'], $e);
 				continue;
 			}
 			$skipped += $parsed['skippedInvalid'];
 			foreach ($parsed['places'] as $place) {
 				self::mergeArchivePlace($places, $place);
 				if (count($places) > self::MAX_PLACES) {
-					throw new ValidationFailed(['content' => 'At most ' . self::MAX_PLACES . ' places per import']);
+					throw new ValidationFailed(['content' => self::TOO_MANY_PLACES]);
 				}
 			}
 		}
@@ -1028,7 +1068,8 @@ final class PlaceImportParser {
 		foreach ($csvEntries as $entry) {
 			try {
 				$parsed = self::parse($entry['content'], $entry['name']);
-			} catch (ValidationFailed) {
+			} catch (ValidationFailed $e) {
+				$skippedFiles = [...$skippedFiles, ...self::unreadFile($entry['name'], $e)];
 				continue;
 			}
 			$skipped += $parsed['skippedInvalid'];
@@ -1072,7 +1113,7 @@ final class PlaceImportParser {
 				$allowNameFallback = count($csvIdentitiesByName[$nameKey] ?? []) === 1;
 				self::mergeArchivePlace($places, $place, $allowNameFallback);
 				if (count($places) > self::MAX_PLACES) {
-					throw new ValidationFailed(['content' => 'At most ' . self::MAX_PLACES . ' places per import']);
+					throw new ValidationFailed(['content' => self::TOO_MANY_PLACES]);
 				}
 			}
 		}
@@ -1081,14 +1122,15 @@ final class PlaceImportParser {
 		foreach ([...$kmlEntries, ...$gpxEntries] as $entry) {
 			try {
 				$parsed = self::parse($entry['content'], $entry['name']);
-			} catch (ValidationFailed) {
+			} catch (ValidationFailed $e) {
+				$skippedFiles = [...$skippedFiles, ...self::unreadFile($entry['name'], $e)];
 				continue;
 			}
 			$skipped += $parsed['skippedInvalid'];
 			foreach ($parsed['places'] as $place) {
 				self::mergeArchivePlace($places, $place);
 				if (count($places) > self::MAX_PLACES) {
-					throw new ValidationFailed(['content' => 'At most ' . self::MAX_PLACES . ' places per import']);
+					throw new ValidationFailed(['content' => self::TOO_MANY_PLACES]);
 				}
 			}
 		}
@@ -1096,7 +1138,22 @@ final class PlaceImportParser {
 		if ($places === []) {
 			throw new ValidationFailed(['content' => 'No saved places found in this archive']);
 		}
-		return ['format' => 'takeout', 'places' => $places, 'skippedInvalid' => $skipped];
+		return ['format' => 'takeout', 'places' => $places, 'skippedInvalid' => $skipped, 'skippedFiles' => $skippedFiles];
+	}
+
+	/**
+	 * The name of an archive entry that could not be read, for the user to know, or nothing when
+	 * the entry is just an empty list.
+	 *
+	 * @return list<string>
+	 * @throws ValidationFailed the entry has too many places: leaving them out would lose them silently
+	 */
+	private static function unreadFile(string $entryName, ValidationFailed $reason): array {
+		$message = $reason->errors['content'] ?? '';
+		if ($message === self::TOO_MANY_PLACES) {
+			throw $reason;
+		}
+		return in_array($message, self::NOTHING_IN_FILE, true) ? [] : [basename($entryName)];
 	}
 
 	/**

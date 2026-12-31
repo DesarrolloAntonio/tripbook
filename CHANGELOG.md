@@ -18,13 +18,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **KML / KMZ**, **GPX** waypoints and generic **GeoJSON / CSV** files
   (`POST /api/v1/places/import/preview` and `POST /api/v1/places/import`), with live preview,
   automatic duplicate detection, default status/category, extra tags and optional collection
-  assignment
+  assignment. Reads what spreadsheets write (decimal commas, Windows-1252, UTF-16) and Spanish
+  headers, places areas at their centre, leaves routes out and names the lists of an archive that
+  could not be read
 - Export trips, private bookings (flights, trains, lodging, car rentals, activities…) and dated
   stops as an RFC 5545 **iCalendar (`.ics`)** file (`GET /api/v1/trips/{id}/ics`) ready to import
   into Nextcloud Calendar, Apple Calendar or Google Calendar
 
 ### Fixed
 
+- Importing a GPX file into a trip keeps the accents of files that are not in UTF-8
 - **User migration (`user:export` / `user:import`)**: bumped export schema to v4 (keeping v1–v3
   importable) so checklist templates, checklist items, bookings and expenses are exported and
   imported with their Files attachments linked in the background (preserving any existing

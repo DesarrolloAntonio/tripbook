@@ -692,6 +692,8 @@ export interface PlaceImportPreview {
 	total: number
 	duplicateCount: number
 	skippedInvalid: number
+	/** Lists of places inside an archive that could not be read. */
+	skippedFiles: string[]
 }
 
 export interface PlaceImportPayload {

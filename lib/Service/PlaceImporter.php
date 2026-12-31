@@ -106,6 +106,7 @@ final class PlaceImporter {
 			'total' => count($previewPlaces),
 			'duplicateCount' => $duplicateCount,
 			'skippedInvalid' => $parsed['skippedInvalid'],
+			'skippedFiles' => $parsed['skippedFiles'],
 		];
 	}
 

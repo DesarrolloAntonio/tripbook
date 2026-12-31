@@ -525,4 +525,110 @@ XML;
 		$this->assertSame('https://cafecentral-vienna.example', $result['places'][2]['link']);
 		$this->assertSame('http://maps.google.com/?cid=7002', $result['places'][3]['link']);
 	}
+
+	public function testReadsCoordinatesWithADecimalComma(): void {
+		$semicolons = PlaceImportParser::parse("Nombre;Latitud;Longitud\nPuerta del Sol;40,4168;-3,7038\n", 'excel.csv');
+		$this->assertSame(40.4168, $semicolons['places'][0]['latitude']);
+		$this->assertSame(-3.7038, $semicolons['places'][0]['longitude']);
+
+		$quoted = PlaceImportParser::parse("Name,Latitude,Longitude\nPuerta del Sol,\"40,4168\",\"-3,7038\"\n", 'quoted.csv');
+		$this->assertSame(40.4168, $quoted['places'][0]['latitude']);
+		$this->assertSame(-3.7038, $quoted['places'][0]['longitude']);
+	}
+
+	public function testReadsSpanishTakeoutHeadersAndAccentedCapitals(): void {
+		$takeout = PlaceImportParser::parse("Título,Nota,URL,Etiquetas,Comentario\nRamen,Sin picante,https://ramen.example,cena,Me lo dijo Ana\n", 'Quiero ir.csv');
+		$this->assertSame('Ramen', $takeout['places'][0]['name']);
+		$this->assertSame("Sin picante\nMe lo dijo Ana", $takeout['places'][0]['description']);
+		$this->assertSame(['cena'], $takeout['places'][0]['tags']);
+
+		$capitals = PlaceImportParser::parse("NOMBRE;DESCRIPCIÓN;CATEGORÍA;UBICACIÓN\nParador;Con piscina;hotel;Cuenca\n", 'lugares.csv');
+		$this->assertSame('Con piscina', $capitals['places'][0]['description']);
+		$this->assertSame('hotel', $capitals['places'][0]['category']);
+		$this->assertSame('Cuenca', $capitals['places'][0]['locationText']);
+	}
+
+	public function testBlankCsvRowsAreNotCountedAsInvalid(): void {
+		$result = PlaceImportParser::parse("Title,Note,URL,Tags,Comment\n,,,,\nRamen,,,,\n,Only a note,,,\n", 'Want to go.csv');
+		$this->assertCount(1, $result['places']);
+		$this->assertSame(1, $result['skippedInvalid'], 'Only the row that has a note but no name');
+	}
+
+	public function testClosingPointOfARingDoesNotMoveItsCentre(): void {
+		$ring = [[1, 41], [1, 42], [2, 42], [2, 41], [1, 41]];
+		foreach (['Polygon' => [$ring], 'MultiPolygon' => [[$ring]]] as $type => $coordinates) {
+			$json = json_encode([
+				'type' => 'Feature',
+				'geometry' => ['type' => $type, 'coordinates' => $coordinates],
+				'properties' => ['name' => 'Square'],
+			], JSON_THROW_ON_ERROR);
+			$place = PlaceImportParser::parse($json, 'area.geojson')['places'][0];
+			$this->assertSame([41.5, 1.5], [$place['latitude'], $place['longitude']], $type);
+		}
+	}
+
+	public function testMyMapsAreasUseTheirCentreAndRoutesAreNotPlaces(): void {
+		$kml = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document>
+  <Placemark><name>Café</name><Point><coordinates>-8.6109,41.1496,0</coordinates></Point></Placemark>
+  <Placemark><name>Directions to Braga</name><LineString><coordinates>-8.6109,41.1496,0 -8.4265,41.5454,0</coordinates></LineString></Placemark>
+  <Placemark><name>Old town</name><Polygon>
+    <outerBoundaryIs><LinearRing><coordinates>-8,41,0 -8,42,0 -7,42,0 -7,41,0 -8,41,0</coordinates></LinearRing></outerBoundaryIs>
+  </Polygon></Placemark>
+  <Placemark><name>Trail with a car park</name><MultiGeometry>
+    <LineString><coordinates>1,1 2,2</coordinates></LineString><Point><coordinates>3,4</coordinates></Point>
+  </MultiGeometry></Placemark>
+  <Placemark><name>Only an address</name><address>Rua Augusta 1, Lisboa</address></Placemark>
+</Document></kml>
+XML;
+		$result = PlaceImportParser::parse($kml, 'my-maps.kml');
+		$this->assertSame(['Café', 'Old town', 'Trail with a car park', 'Only an address'], array_column($result['places'], 'name'));
+		$this->assertSame(1, $result['skippedInvalid']);
+		$this->assertSame([41.5, -7.5], [$result['places'][1]['latitude'], $result['places'][1]['longitude']]);
+		$this->assertSame([4.0, 3.0], [$result['places'][2]['latitude'], $result['places'][2]['longitude']]);
+		$this->assertNull($result['places'][3]['latitude']);
+	}
+
+	public function testGeoJsonRoutesAreNotPlaces(): void {
+		$json = json_encode(['type' => 'FeatureCollection', 'features' => [
+			['type' => 'Feature', 'geometry' => ['type' => 'LineString', 'coordinates' => [[1, 41], [2, 42]]], 'properties' => ['name' => 'Route']],
+			['type' => 'Feature', 'geometry' => ['type' => 'Point', 'coordinates' => [1, 41]], 'properties' => ['name' => 'Start']],
+		]], JSON_THROW_ON_ERROR);
+		$result = PlaceImportParser::parse($json, 'route.geojson');
+		$this->assertSame(['Start'], array_column($result['places'], 'name'));
+		$this->assertSame(1, $result['skippedInvalid']);
+	}
+
+	public function testArchiveNamesTheListsItCouldNotRead(): void {
+		$zipBytes = self::makeZip([
+			'Takeout/Saved/Want to go.csv' => "Title,Note,URL,Tags,Comment\nRamen,,,,\n",
+			'Takeout/Saved/Empty list.csv' => "Title,Note,URL,Tags,Comment\n",
+			'Takeout/Saved/Unknown language.csv' => "Otsikko,Muistiinpano\nRavintola,Hyvä\n",
+			'Takeout/My settings/preferences.json' => '{"theme": "dark"}',
+		]);
+		$result = PlaceImportParser::parseArchive($zipBytes, 'takeout.zip');
+		$this->assertCount(1, $result['places']);
+		$this->assertSame(['Unknown language.csv'], $result['skippedFiles']);
+
+		$this->assertSame([], PlaceImportParser::parse("Name\nRamen\n", 'one.csv')['skippedFiles']);
+	}
+
+	public function testArchiveWithAFileOverTheLimitIsRejectedInsteadOfLosingThatFile(): void {
+		$features = array_map(static fn (int $i): array => [
+			'type' => 'Feature',
+			'geometry' => ['type' => 'Point', 'coordinates' => [$i / 10, 10]],
+			'properties' => ['name' => 'Place ' . $i],
+		], range(0, PlaceImportParser::MAX_PLACES));
+		$zipBytes = self::makeZip([
+			'Takeout/Maps (your places)/Saved Places.json' => json_encode(['type' => 'FeatureCollection', 'features' => $features], JSON_THROW_ON_ERROR),
+			'Takeout/Saved/Want to go.csv' => "Title,Note,URL,Tags,Comment\nRamen,,,,\n",
+		]);
+		try {
+			PlaceImportParser::parseArchive($zipBytes, 'takeout.zip');
+			$this->fail('Expected ValidationFailed');
+		} catch (ValidationFailed $e) {
+			$this->assertSame(['content' => 'At most 500 places per import'], $e->errors);
+		}
+	}
 }
