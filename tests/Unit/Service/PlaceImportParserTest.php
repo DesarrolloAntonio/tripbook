@@ -32,7 +32,7 @@ final class PlaceImportParserTest extends TestCase {
 					'type' => 'Feature',
 					'geometry' => ['type' => 'Point', 'coordinates' => [0, 0]],
 					'properties' => [
-						'Title' => 'Unlocated Spot',
+						'Title' => 'Null Island Buoy',
 						'tags' => ['wishlist', 'art', 'Wishlist'],
 						'rating' => 5,
 						'status' => 'visited',
@@ -68,8 +68,8 @@ final class PlaceImportParserTest extends TestCase {
 		$this->assertSame('https://www.google.com/maps/place/Museo+del+Prado', $first['link']);
 
 		$second = $result['places'][1];
-		$this->assertNull($second['latitude'], 'Google Takeout [0, 0] placeholder becomes null');
-		$this->assertNull($second['longitude']);
+		$this->assertSame(0.0, $second['latitude'], 'Generic GeoJSON preserves (0, 0) coordinates');
+		$this->assertSame(0.0, $second['longitude']);
 		$this->assertSame(['wishlist', 'art'], $second['tags']);
 		$this->assertSame(5, $second['rating']);
 		$this->assertSame('visited', $second['status']);
@@ -96,13 +96,24 @@ final class PlaceImportParserTest extends TestCase {
       </ExtendedData>
       <Point><coordinates>-3.5881,37.1761,730</coordinates></Point>
     </Placemark>
+    <Placemark>
+      <name>Mezquita</name>
+      <ExtendedData>
+        <SchemaData schemaUrl="#PlacesSchema">
+          <SimpleData name="address">C. Cardenal Herrero, 1, Córdoba</SimpleData>
+          <SimpleData name="url">https://mezquita-catedraldecordoba.es</SimpleData>
+          <SimpleData name="tags">architecture;andalusia</SimpleData>
+        </SchemaData>
+      </ExtendedData>
+      <Point><coordinates>-4.7794,37.8789,0</coordinates></Point>
+    </Placemark>
   </Document>
 </kml>
 XML;
 
 		$result = PlaceImportParser::parse($kml, 'spain.kml');
 		$this->assertSame('kml', $result['format']);
-		$this->assertCount(1, $result['places']);
+		$this->assertCount(2, $result['places']);
 		$p = $result['places'][0];
 		$this->assertSame('Alhambra', $p['name']);
 		$this->assertSame(37.1761, $p['latitude']);
@@ -110,6 +121,12 @@ XML;
 		$this->assertSame("Nasrid Palaces\nBook early", $p['description']);
 		$this->assertSame('https://www.alhambra-patronato.es', $p['link']);
 		$this->assertSame(['unesco', 'history'], $p['tags']);
+
+		$p2 = $result['places'][1];
+		$this->assertSame('Mezquita', $p2['name']);
+		$this->assertSame('C. Cardenal Herrero, 1, Córdoba', $p2['locationText']);
+		$this->assertSame('https://mezquita-catedraldecordoba.es', $p2['link']);
+		$this->assertSame(['architecture', 'andalusia'], $p2['tags']);
 
 		$xxe = '<?xml version="1.0"?><!DOCTYPE kml [<!ENTITY x SYSTEM "file:///etc/passwd">]><kml/>';
 		$this->expectException(ValidationFailed::class);
@@ -177,5 +194,56 @@ XML;
 
 		$this->expectException(ValidationFailed::class);
 		PlaceImportParser::parse("foo,bar\n1,2\n", 'random.csv');
+	}
+
+	public function testParsesRealisticGoogleTakeoutJsonAndCsvFixtures(): void {
+		$jsonFixture = file_get_contents(__DIR__ . '/../../fixtures/import/google-takeout-saved-places.json');
+		$this->assertIsString($jsonFixture);
+		$jsonResult = PlaceImportParser::parse($jsonFixture, 'Saved Places.json');
+		$this->assertSame('geojson', $jsonResult['format']);
+		$this->assertCount(3, $jsonResult['places']);
+
+		$this->assertSame('Museo Nacional del Prado', $jsonResult['places'][0]['name']);
+		$this->assertSame(40.4137818, $jsonResult['places'][0]['latitude']);
+		$this->assertSame('Free entry last two hours', $jsonResult['places'][0]['description']);
+
+		// Takeout [0, 0] placeholder becomes null.
+		$this->assertSame('Café Novelty', $jsonResult['places'][1]['name']);
+		$this->assertNull($jsonResult['places'][1]['latitude']);
+		$this->assertNull($jsonResult['places'][1]['longitude']);
+		$this->assertSame('Plaza Mayor, Salamanca, Spain', $jsonResult['places'][1]['locationText']);
+
+		// Legacy Takeout structure.
+		$this->assertSame('Festung Hohensalzburg', $jsonResult['places'][2]['name']);
+		$this->assertSame(47.795, $jsonResult['places'][2]['latitude']);
+		$this->assertSame(13.0455, $jsonResult['places'][2]['longitude']);
+
+		$csvFixture = file_get_contents(__DIR__ . '/../../fixtures/import/google-takeout-list.csv');
+		$this->assertIsString($csvFixture);
+		$csvResult = PlaceImportParser::parse($csvFixture, 'Want to go.csv');
+		$this->assertSame('csv', $csvResult['format']);
+		$this->assertCount(2, $csvResult['places']);
+		$this->assertSame('Mirador de San Nicolás', $csvResult['places'][0]['name']);
+		$this->assertSame(37.1811, $csvResult['places'][0]['latitude']);
+		$this->assertSame(-3.5927, $csvResult['places'][0]['longitude']);
+		$this->assertSame('Sunset view, bring jacket', $csvResult['places'][0]['description']);
+		$this->assertSame(['views', 'granada'], $csvResult['places'][0]['tags']);
+
+		$this->assertSame('Mercado de San Miguel', $csvResult['places'][1]['name']);
+		$this->assertNull($csvResult['places'][1]['latitude']);
+		$this->assertSame("Tapas, vermouth, oysters\nBusy at noon", $csvResult['places'][1]['description']);
+	}
+
+	public function testCsvDelimiterDetectionIgnoresCommasInsideQuotedHeaders(): void {
+		// Multiple commas inside a quoted column header must not override the unquoted ';' delimiter.
+		$csv = "Name;\"Notes, tips, details, more\";Lat;Lon\n"
+			. "\"Plaza, Mayor\";\"Good coffee, cheap\";40.4155;-3.7074\n";
+
+		$result = PlaceImportParser::parse($csv, 'quoted.csv');
+		$this->assertSame('csv', $result['format']);
+		$this->assertCount(1, $result['places']);
+		$this->assertSame('Plaza, Mayor', $result['places'][0]['name']);
+		$this->assertSame(40.4155, $result['places'][0]['latitude']);
+		$this->assertSame(-3.7074, $result['places'][0]['longitude']);
 	}
 }

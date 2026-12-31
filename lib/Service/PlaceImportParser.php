@@ -127,18 +127,21 @@ final class PlaceImportParser {
 		$location = is_array($props['location'] ?? null)
 			? $props['location']
 			: (is_array($props['Location'] ?? null) ? $props['Location'] : []);
+		$isTakeout = self::isGoogleTakeoutFeature($props);
 
-		[$lat, $lon] = self::extractGeoJsonCoords($feature['geometry'] ?? null);
+		[$lat, $lon] = self::extractGeoJsonCoords($feature['geometry'] ?? null, $isTakeout);
 		if ($lat === null && is_array($location['Geo Coordinates'] ?? null)) {
 			[$lat, $lon] = self::pairCoords(
 				$location['Geo Coordinates']['Latitude'] ?? null,
 				$location['Geo Coordinates']['Longitude'] ?? null,
+				$isTakeout,
 			);
 		}
 		if ($lat === null) {
 			[$lat, $lon] = self::pairCoords(
 				$props['latitude'] ?? $props['lat'] ?? $location['latitude'] ?? null,
 				$props['longitude'] ?? $props['lon'] ?? $props['lng'] ?? $location['longitude'] ?? null,
+				$isTakeout,
 			);
 		}
 
@@ -201,9 +204,26 @@ final class PlaceImportParser {
 	}
 
 	/**
+	 * Whether a GeoJSON feature's properties match a Google Maps Takeout export (which emits
+	 * `[0, 0]` as a placeholder when an entry has no coordinates).
+	 *
+	 * @param array<string, mixed> $props
+	 */
+	private static function isGoogleTakeoutFeature(array $props): bool {
+		if (isset($props['google_maps_url']) || isset($props['Google Maps URL']) || isset($props['Published'])) {
+			return true;
+		}
+		if (is_array($props['Location'] ?? null)) {
+			return true;
+		}
+		return is_array($props['location'] ?? null)
+			&& (isset($props['location']['country_code']) || isset($props['location']['address']));
+	}
+
+	/**
 	 * @return array{?float, ?float}
 	 */
-	private static function extractGeoJsonCoords(mixed $geometry): array {
+	private static function extractGeoJsonCoords(mixed $geometry, bool $ignoreZeroPair = false): array {
 		if (!is_array($geometry)) {
 			return [null, null];
 		}
@@ -214,16 +234,16 @@ final class PlaceImportParser {
 			return [null, null];
 		}
 		if ($type === 'Point' && count($coords) >= 2) {
-			return self::pairCoords($coords[1], $coords[0]);
+			return self::pairCoords($coords[1], $coords[0], $ignoreZeroPair);
 		}
 		if (($type === 'MultiPoint' || $type === 'LineString') && isset($coords[0]) && is_array($coords[0]) && count($coords[0]) >= 2) {
-			return self::pairCoords($coords[0][1], $coords[0][0]);
+			return self::pairCoords($coords[0][1], $coords[0][0], $ignoreZeroPair);
 		}
 		if ($type === 'Polygon' && isset($coords[0]) && is_array($coords[0])) {
-			return self::centroidOfRing($coords[0]);
+			return self::centroidOfRing($coords[0], $ignoreZeroPair);
 		}
 		if ($type === 'MultiPolygon' && isset($coords[0][0]) && is_array($coords[0][0])) {
-			return self::centroidOfRing($coords[0][0]);
+			return self::centroidOfRing($coords[0][0], $ignoreZeroPair);
 		}
 		return [null, null];
 	}
@@ -232,7 +252,7 @@ final class PlaceImportParser {
 	 * @param array<array-key, mixed> $ring
 	 * @return array{?float, ?float}
 	 */
-	private static function centroidOfRing(array $ring): array {
+	private static function centroidOfRing(array $ring, bool $ignoreZeroPair = false): array {
 		$sumLat = 0.0;
 		$sumLon = 0.0;
 		$count = 0;
@@ -241,14 +261,14 @@ final class PlaceImportParser {
 			if (!is_array($pt) || count($pt) < 2) {
 				continue;
 			}
-			[$lat, $lon] = self::pairCoords($pt[1], $pt[0]);
+			[$lat, $lon] = self::pairCoords($pt[1], $pt[0], $ignoreZeroPair);
 			if ($lat !== null && $lon !== null) {
 				$sumLat += $lat;
 				$sumLon += $lon;
 				$count++;
 			}
 		}
-		return $count > 0 ? self::pairCoords($sumLat / $count, $sumLon / $count) : [null, null];
+		return $count > 0 ? self::pairCoords($sumLat / $count, $sumLon / $count, $ignoreZeroPair) : [null, null];
 	}
 
 	/**
@@ -393,6 +413,20 @@ final class PlaceImportParser {
 				$data[$key] = $value;
 			}
 		}
+		$simpleNodes = $placemark->getElementsByTagNameNS('*', 'SimpleData');
+		if ($simpleNodes->length === 0) {
+			$simpleNodes = $placemark->getElementsByTagName('SimpleData');
+		}
+		foreach ($simpleNodes as $node) {
+			if (!$node instanceof \DOMElement) {
+				continue;
+			}
+			$key = strtolower(trim($node->getAttribute('name')));
+			$value = trim($node->textContent);
+			if ($key !== '' && $value !== '' && !isset($data[$key])) {
+				$data[$key] = $value;
+			}
+		}
 		return $data;
 	}
 
@@ -469,22 +503,33 @@ final class PlaceImportParser {
 			fwrite($stream, $csv);
 			rewind($stream);
 
-			$firstLine = fgets($stream);
-			if ($firstLine === false) {
-				throw new ValidationFailed(['content' => 'CSV file is empty']);
+			// Google Takeout saved-list CSVs may start with a list title or blank line before the
+			// actual header row (`Title,Note,URL,Tags,Comment`). Inspect up to the first 5 non-empty lines.
+			$delimiter = null;
+			$headers = null;
+			$scannedNonEmpty = 0;
+			while ($scannedNonEmpty < 5 && ($lineStart = ftell($stream)) !== false && ($line = fgets($stream)) !== false) {
+				if (trim($line) === '') {
+					continue;
+				}
+				$scannedNonEmpty++;
+				$candidateDelimiter = self::detectCsvDelimiter($line);
+				fseek($stream, $lineStart);
+				$rawHeaders = fgetcsv($stream, 0, $candidateDelimiter, '"', '');
+				if ($rawHeaders === false || $rawHeaders === [null]) {
+					continue;
+				}
+				$normalizedHeaders = array_map(
+					static fn (?string $h): string => self::normalizeHeader((string)$h),
+					$rawHeaders,
+				);
+				if (self::hasRecognizedCsvHeader($normalizedHeaders)) {
+					$delimiter = $candidateDelimiter;
+					$headers = $normalizedHeaders;
+					break;
+				}
 			}
-			$delimiter = self::detectCsvDelimiter($firstLine);
-			rewind($stream);
-
-			$rawHeaders = fgetcsv($stream, 0, $delimiter, '"', '');
-			if ($rawHeaders === false || $rawHeaders === [null]) {
-				throw new ValidationFailed(['content' => 'CSV file has no header row']);
-			}
-			$headers = array_map(
-				static fn (?string $h): string => self::normalizeHeader((string)$h),
-				$rawHeaders,
-			);
-			if (!self::hasRecognizedCsvHeader($headers)) {
+			if ($delimiter === null || $headers === null) {
 				throw new ValidationFailed(['content' => 'Unrecognized file format; expected GeoJSON, KML, GPX or CSV with a name/title column']);
 			}
 
@@ -520,12 +565,26 @@ final class PlaceImportParser {
 		}
 	}
 
+	/**
+	 * Counts candidate delimiters outside double-quoted CSV fields so quoted commas in a header
+	 * like `"Name, full";Lat;Lon` do not mis-detect `,` over `;`.
+	 */
 	private static function detectCsvDelimiter(string $headerLine): string {
-		$counts = [
-			',' => substr_count($headerLine, ','),
-			';' => substr_count($headerLine, ';'),
-			"\t" => substr_count($headerLine, "\t"),
-		];
+		$counts = [',' => 0, ';' => 0, "\t" => 0];
+		$inQuotes = false;
+		$len = strlen($headerLine);
+		for ($i = 0; $i < $len; $i++) {
+			$ch = $headerLine[$i];
+			if ($ch === '"') {
+				if ($inQuotes && $i + 1 < $len && $headerLine[$i + 1] === '"') {
+					$i++;
+					continue;
+				}
+				$inQuotes = !$inQuotes;
+			} elseif (!$inQuotes && isset($counts[$ch])) {
+				$counts[$ch]++;
+			}
+		}
 		arsort($counts);
 		$best = array_key_first($counts);
 		return $counts[$best] > 0 ? $best : ',';
@@ -687,7 +746,7 @@ final class PlaceImportParser {
 	/**
 	 * @return array{?float, ?float}
 	 */
-	private static function pairCoords(mixed $rawLat, mixed $rawLon): array {
+	private static function pairCoords(mixed $rawLat, mixed $rawLon, bool $ignoreZeroPair = false): array {
 		if (!is_int($rawLat) && !is_float($rawLat) && !(is_string($rawLat) && is_numeric(trim($rawLat)))) {
 			return [null, null];
 		}
@@ -700,7 +759,7 @@ final class PlaceImportParser {
 			return [null, null];
 		}
 		// Google Takeout uses [0, 0] as a placeholder for saved entries without coordinates.
-		if ($lat === 0.0 && $lon === 0.0) {
+		if ($ignoreZeroPair && $lat === 0.0 && $lon === 0.0) {
 			return [null, null];
 		}
 		return [$lat, $lon];

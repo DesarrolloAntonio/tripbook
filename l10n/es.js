@@ -797,6 +797,7 @@ OC.L10N.register(
     "The file is larger than 5 MB." : "El archivo pesa más de 5 MB.",
     "Could not read places from this file. Check that it is a valid GeoJSON, KML, GPX or CSV file." : "No se pudieron leer lugares de este archivo. Comprueba que sea un archivo GeoJSON, KML, GPX o CSV válido.",
     "_Imported %n place_::_Imported %n places_" : ["%n lugar importado","%n lugares importados","%n lugares importados"],
+    "_Imported {created} places, but %n could not be added to the selected collection._::_Imported {created} places, but %n could not be added to the selected collection._" : ["Se importaron {created} lugares, pero %n no se pudo añadir a la colección seleccionada.","Se importaron {created} lugares, pero %n no se pudieron añadir a la colección seleccionada.","Se importaron {created} lugares, pero %n no se pudieron añadir a la colección seleccionada."],
     "Could not import places" : "No se pudieron importar los lugares",
     "Import saved pins from Google Maps Takeout (JSON or CSV), KML, GPX or GeoJSON files (up to 500 places, 5 MB)." : "Importa pines guardados desde Google Maps Takeout (JSON o CSV), KML, GPX o GeoJSON (hasta 500 lugares, 5 MB).",
     "Choose another file" : "Elegir otro archivo",

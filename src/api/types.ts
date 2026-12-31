@@ -705,6 +705,7 @@ export interface PlaceImportPayload {
 export interface PlaceImportResult {
 	created: number
 	skipped: number
+	collectionFailed: number
 	placeIds: string[]
 }
 
