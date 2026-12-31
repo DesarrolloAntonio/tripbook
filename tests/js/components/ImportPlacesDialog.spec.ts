@@ -252,8 +252,15 @@ describe('ImportPlacesDialog', () => {
 		expect(document.body.textContent).not.toContain('Check that it is a valid')
 		expect(showError).not.toHaveBeenCalled()
 
-		vi.mocked(previewPlaceImport).mockRejectedValue(new ApiError(400, undefined, undefined, { content: 'Not a valid KML or GPX file' }))
+		vi.mocked(previewPlaceImport).mockRejectedValue(new ApiError(400, undefined, undefined, { content: 'No saved places found in this archive' }))
 		wrapper.unmount()
+		const emptyArchive = await choose('takeout.zip')
+		expect(document.body.textContent).toContain('No saved places were found in this archive.')
+		expect(document.body.textContent).toContain('Maps (your places)')
+		expect(document.body.textContent).not.toContain('Check that it is a valid')
+		emptyArchive.unmount()
+
+		vi.mocked(previewPlaceImport).mockRejectedValue(new ApiError(400, undefined, undefined, { content: 'Not a valid KML or GPX file' }))
 		const other = await choose('places.kml')
 		expect(document.body.textContent).toContain('Check that it is a valid')
 		other.unmount()

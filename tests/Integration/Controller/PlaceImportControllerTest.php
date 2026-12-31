@@ -147,4 +147,49 @@ final class PlaceImportControllerTest extends OcsHttpTestCase {
 		]);
 		$this->assertSame(400, $badEnc['status']);
 	}
+
+	public function testPreviewImportsFollowedPlacesCsvFromTakeoutZipAndExplainsEmptyArchive(): void {
+		$buildZip = function (array $entries): string {
+			$tmp = tempnam(sys_get_temp_dir(), 'tripbook-takeout-sitio-');
+			$this->assertIsString($tmp);
+			$zip = new \ZipArchive();
+			$this->assertTrue($zip->open($tmp, \ZipArchive::CREATE | \ZipArchive::OVERWRITE));
+			foreach ($entries as $name => $content) {
+				$zip->addFromString($name, $content);
+			}
+			$zip->close();
+			$bytes = (string)file_get_contents($tmp);
+			@unlink($tmp);
+			return $bytes;
+		};
+
+		// A Takeout ZIP containing Spanish "Los sitios locales que has seguido.csv" with `Sitio` header.
+		$followedZip = $buildZip([
+			'Takeout/Maps/Los sitios locales que has seguido.csv' => "Sitio,URL\n\"Librería Central\",\"https://www.google.com/maps/place/Libreria+Central/@40.421,-3.702,17z\"\n",
+			'Takeout/Maps/Perfiles de vehículos.csv' => "Tipo de motor\n",
+		]);
+		$preview = $this->request('POST', '/places/import/preview', [
+			'content' => base64_encode($followedZip),
+			'fileName' => 'takeout-maps.zip',
+			'encoding' => 'base64',
+		]);
+		$this->assertSame(200, $preview['status'], json_encode($preview['data']));
+		$this->assertSame('takeout', $preview['data']['format']);
+		$this->assertSame(1, $preview['data']['total']);
+		$this->assertSame('Librería Central', $preview['data']['places'][0]['name']);
+		$this->assertSame(40.421, $preview['data']['places'][0]['latitude']);
+
+		// A valid Takeout ZIP with only empty / non-place files returns the specific empty-archive error.
+		$emptyZip = $buildZip([
+			'Takeout/Maps/Los sitios locales que has seguido.csv' => "Sitio\n",
+			'Takeout/Maps/Perfiles de vehículos.csv' => "Tipo de motor\n",
+		]);
+		$emptyRes = $this->request('POST', '/places/import/preview', [
+			'content' => base64_encode($emptyZip),
+			'fileName' => 'takeout-empty.zip',
+			'encoding' => 'base64',
+		]);
+		$this->assertSame(400, $emptyRes['status'], json_encode($emptyRes['data']));
+		$this->assertSame('No saved places found in this archive', $emptyRes['data']['errors']['content'] ?? null);
+	}
 }

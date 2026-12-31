@@ -186,6 +186,7 @@ final class PlaceImportParser {
 		$name = self::firstString([
 			$location['name'] ?? null,
 			$location['Business Name'] ?? null,
+			$location['BusinessName'] ?? null,
 			$props['Title'] ?? null,
 			$props['title'] ?? null,
 			$props['name'] ?? null,
@@ -639,7 +640,23 @@ final class PlaceImportParser {
 	/** @param list<string> $headers */
 	private static function hasRecognizedCsvHeader(array $headers): bool {
 		foreach ($headers as $h) {
-			if (in_array($h, ['name', 'title', 'place', 'nombre', 'titulo', 'lugar'], true)) {
+			if (in_array($h, [
+				'name',
+				'title',
+				'place',
+				'nombre',
+				'titulo',
+				'lugar',
+				'sitio',
+				'titulo_del_lugar',
+				'nombre_del_lugar',
+				'place_name',
+				'business_name',
+				'titel',
+				'titre',
+				'titolo',
+				'nom',
+			], true)) {
 				return true;
 			}
 		}
@@ -666,6 +683,15 @@ final class PlaceImportParser {
 			$row['nombre'] ?? null,
 			$row['titulo'] ?? null,
 			$row['lugar'] ?? null,
+			$row['sitio'] ?? null,
+			$row['titulo_del_lugar'] ?? null,
+			$row['nombre_del_lugar'] ?? null,
+			$row['place_name'] ?? null,
+			$row['business_name'] ?? null,
+			$row['titel'] ?? null,
+			$row['titre'] ?? null,
+			$row['titolo'] ?? null,
+			$row['nom'] ?? null,
 			$address,
 		]);
 		if ($name === null) {
@@ -998,11 +1024,12 @@ final class PlaceImportParser {
 			if ($totalUncompressed > self::MAX_ARCHIVE_UNCOMPRESSED_TOTAL) {
 				throw new ValidationFailed(['content' => 'Archive uncompressed content exceeds the 15 MB limit']);
 			}
+			$decoded = self::decodeArchiveText($raw);
 			match ($ext) {
-				'json', 'geojson' => $jsonEntries[] = ['name' => $entryName, 'content' => $raw],
-				'csv' => $csvEntries[] = ['name' => $entryName, 'content' => $raw],
-				'kml' => $kmlEntries[] = ['name' => $entryName, 'content' => $raw],
-				'gpx' => $gpxEntries[] = ['name' => $entryName, 'content' => $raw],
+				'json', 'geojson' => $jsonEntries[] = ['name' => $entryName, 'content' => $decoded],
+				'csv' => $csvEntries[] = ['name' => $entryName, 'content' => $decoded],
+				'kml' => $kmlEntries[] = ['name' => $entryName, 'content' => $decoded],
+				'gpx' => $gpxEntries[] = ['name' => $entryName, 'content' => $decoded],
 			};
 		}
 
@@ -1278,12 +1305,30 @@ final class PlaceImportParser {
 	}
 
 	/**
-	 * Non-place Takeout subtrees (Location History, Timeline, Activity, Photos) that can contain
-	 * huge JSON files unrelated to saved places and should be skipped without failing the import.
+	 * Decodes UTF-16 (with BOM) or Windows-1252 text extracted from a ZIP archive into UTF-8 so
+	 * spreadsheets and localized CSVs inside archives work the same as standalone files.
+	 */
+	private static function decodeArchiveText(string $raw): string {
+		if (str_starts_with($raw, "\xFF\xFE")) {
+			return mb_convert_encoding(substr($raw, 2), 'UTF-8', 'UTF-16LE');
+		}
+		if (str_starts_with($raw, "\xFE\xFF")) {
+			return mb_convert_encoding(substr($raw, 2), 'UTF-8', 'UTF-16BE');
+		}
+		if (mb_check_encoding($raw, 'UTF-8')) {
+			return $raw;
+		}
+		return mb_convert_encoding($raw, 'UTF-8', 'Windows-1252');
+	}
+
+	/**
+	 * Non-place Takeout subtrees (Location History, Timeline, Activity, Photos, in English or
+	 * Spanish) that can contain huge JSON files unrelated to saved places and should be skipped
+	 * without failing the import.
 	 */
 	private static function isIgnoredArchivePath(string $entryName): bool {
-		$normalized = strtolower(str_replace('\\', '/', $entryName));
-		return preg_match('#(?:^|/)(?:location history|semantic location history|timeline|my activity|google photos|photos)(?:/|$)#', $normalized) === 1
+		$normalized = SearchText::fold(str_replace('\\', '/', $entryName));
+		return preg_match('#(?:^|/)(?:location history|semantic location history|timeline|my activity|google photos|photos|historial de ubicaciones|historial de ubicaciones semantico|cronologia|mi actividad|google fotos|fotos)(?:/|$)#', $normalized) === 1
 			|| basename($normalized) === 'records.json'
 			|| basename($normalized) === 'settings.json';
 	}

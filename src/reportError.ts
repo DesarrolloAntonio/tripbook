@@ -29,6 +29,10 @@ export function reportSaveError(message: string, error: unknown, id: string): vo
 /** Why the server refused an imported file, by the text it answers, where the user can do something about it. */
 const IMPORT_PROBLEMS = new Map<string, () => string>([
 	['At most 500 places per import', () => t('tripbook', 'This file has more than 500 places. Split it and import it in parts.')],
+	['No saved places found in this archive', () => t('tripbook', 'No saved places were found in this archive. In Google Takeout, select “Maps (your places)” and “Saved”.')],
+	['Archive is too large (maximum 10 MB)', () => t('tripbook', 'This archive is too large (maximum 10 MB).')],
+	['Archive contains too many entries (maximum 200)', () => t('tripbook', 'This archive has too many files (maximum 200). Export only Maps (your places) and Saved in Google Takeout.')],
+	['Archive uncompressed content exceeds the 15 MB limit', () => t('tripbook', 'This archive is too large when unpacked (maximum 15 MB). Export only Maps (your places) and Saved in Google Takeout.')],
 	['At most 200 waypoints per import', () => t('tripbook', 'This GPX file has more than 200 waypoints. Split it and import it in parts.')],
 	['No waypoints found in this GPX file', () => t('tripbook', 'This GPX file has no waypoints.')],
 	['Waypoint coordinates are out of range', () => t('tripbook', 'A waypoint of this GPX file has wrong coordinates, so nothing was imported.')],

@@ -631,4 +631,46 @@ XML;
 			$this->assertSame(['content' => 'At most 500 places per import'], $e->errors);
 		}
 	}
+
+	public function testReadsSpanishFollowedPlacesCsvWithSitioColumnAndArchiveHardening(): void {
+		$followedCsv = "Sitio,URL,Nota\n"
+			. "\"Café de Oriente\",\"https://www.google.com/maps/place/Cafe+de+Oriente/@40.4179,-3.7131,17z\",\"Desayuno\"\n"
+			. "\"La Mallorquina\",\"https://www.google.com/maps/place/La+Mallorquina\",\"Napolitanas\"\n";
+
+		$standalone = PlaceImportParser::parse($followedCsv, 'Los sitios locales que has seguido.csv');
+		$this->assertSame('csv', $standalone['format']);
+		$this->assertCount(2, $standalone['places']);
+		$this->assertSame('Café de Oriente', $standalone['places'][0]['name']);
+		$this->assertSame(40.4179, $standalone['places'][0]['latitude']);
+		$this->assertSame(-3.7131, $standalone['places'][0]['longitude']);
+		$this->assertSame('Desayuno', $standalone['places'][0]['description']);
+		$this->assertSame('La Mallorquina', $standalone['places'][1]['name']);
+
+		// Same CSV inside a ZIP alongside a Windows-1252 CSV, BusinessName without space,
+		// and a huge Spanish Location History file that must be ignored.
+		$latin1Csv = mb_convert_encoding("Sitio,Nota\nBar Cañón,Tapas\n", 'Windows-1252', 'UTF-8');
+		$businessNameJson = json_encode([
+			'type' => 'FeatureCollection',
+			'features' => [[
+				'type' => 'Feature',
+				'geometry' => ['type' => 'Point', 'coordinates' => [-3.7038, 40.4168]],
+				'properties' => [
+					'Location' => ['BusinessName' => 'Puerta del Sol', 'Address' => 'Madrid'],
+				],
+			]],
+		], JSON_THROW_ON_ERROR);
+		$zipBytes = self::makeZip([
+			'Takeout/Maps/Los sitios locales que has seguido.csv' => $followedCsv,
+			'Takeout/Guardado/Tapas.csv' => $latin1Csv,
+			'Takeout/Maps (tus sitios)/Saved Places.json' => $businessNameJson,
+			'Takeout/Historial de ubicaciones/Records.json' => str_repeat('x', PlaceImportParser::MAX_BYTES + 1024),
+		]);
+		$archive = PlaceImportParser::parseArchive($zipBytes, 'takeout.zip');
+		$this->assertSame('takeout', $archive['format']);
+		$this->assertSame([], $archive['skippedFiles']);
+		$this->assertSame(
+			['Puerta del Sol', 'Café de Oriente', 'La Mallorquina', 'Bar Cañón'],
+			array_column($archive['places'], 'name'),
+		);
+	}
 }
