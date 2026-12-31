@@ -339,4 +339,111 @@ XML;
 		$this->expectException(ValidationFailed::class);
 		PlaceImportParser::parseArchive($emptyZip, 'empty.zip');
 	}
+
+	public function testDoesNotAutoMergeAmbiguousSameNameEntriesWithoutCoordinates(): void {
+		$json = json_encode([
+			'type' => 'FeatureCollection',
+			'features' => [
+				[
+					'type' => 'Feature',
+					'geometry' => ['type' => 'Point', 'coordinates' => [-3.7038, 40.4168]],
+					'properties' => [
+						'google_maps_url' => 'http://maps.google.com/?cid=1001',
+						'location' => ['name' => 'Starbucks', 'address' => 'Madrid'],
+					],
+				],
+				[
+					'type' => 'Feature',
+					'geometry' => ['type' => 'Point', 'coordinates' => [-0.1276, 51.5072]],
+					'properties' => [
+						'google_maps_url' => 'http://maps.google.com/?cid=1002',
+						'location' => ['name' => 'Starbucks', 'address' => 'London'],
+					],
+				],
+				[
+					'type' => 'Feature',
+					'geometry' => ['type' => 'Point', 'coordinates' => [2.1744, 41.4036]],
+					'properties' => [
+						'google_maps_url' => 'http://maps.google.com/?cid=2001',
+						'location' => ['name' => 'Unique Cafe', 'address' => 'Barcelona'],
+					],
+				],
+			],
+		], JSON_THROW_ON_ERROR);
+
+		$csv = "Title,Note,URL,Tags,Comment\n"
+			// Ambiguous: two Starbucks exist in Saved Places.json -> must NOT merge into either!
+			. "\"Starbucks\",\"Try pumpkin spice\",\"https://www.google.com/maps/place/Starbucks\",\"coffee\",\"\"\n"
+			// Unique name match -> MUST merge cleanly!
+			. "\"Unique Cafe\",\"Great matcha\",\"https://www.google.com/maps/place/Unique+Cafe\",\"tea\",\"\"\n";
+
+		$zipBytes = self::makeZip([
+			'Takeout/Maps (your places)/Saved Places.json' => $json,
+			'Takeout/Saved/Want to go.csv' => $csv,
+		]);
+
+		$result = PlaceImportParser::parseArchive($zipBytes, 'ambiguous.zip');
+		// 2 original Starbucks + 1 merged Unique Cafe + 1 unmerged CSV Starbucks = 4 entries.
+		$this->assertCount(4, $result['places']);
+
+		$this->assertSame('Madrid', $result['places'][0]['locationText']);
+		$this->assertNull($result['places'][0]['description'], 'Madrid Starbucks must not receive ambiguous CSV note');
+		$this->assertSame([], $result['places'][0]['tags']);
+
+		$this->assertSame('London', $result['places'][1]['locationText']);
+		$this->assertNull($result['places'][1]['description'], 'London Starbucks must not receive ambiguous CSV note');
+		$this->assertSame([], $result['places'][1]['tags']);
+
+		$this->assertSame('Unique Cafe', $result['places'][2]['name']);
+		$this->assertSame(41.4036, $result['places'][2]['latitude']);
+		$this->assertSame('Great matcha', $result['places'][2]['description']);
+		$this->assertSame(['tea', 'Want to go'], $result['places'][2]['tags']);
+
+		$this->assertSame('Starbucks', $result['places'][3]['name']);
+		$this->assertNull($result['places'][3]['latitude']);
+		$this->assertSame('Try pumpkin spice', $result['places'][3]['description']);
+		$this->assertSame(['coffee', 'Want to go'], $result['places'][3]['tags']);
+	}
+
+	public function testRejectsZipExceedingEntryLimitExplicitly(): void {
+		$entries = [];
+		for ($i = 0; $i <= PlaceImportParser::MAX_ARCHIVE_ENTRIES; $i++) {
+			$entries['dir/file-' . $i . '.txt'] = 'x';
+		}
+		$zipBytes = self::makeZip($entries);
+
+		try {
+			PlaceImportParser::parseArchive($zipBytes, 'too-many.zip');
+			$this->fail('Expected ValidationFailed when archive exceeds MAX_ARCHIVE_ENTRIES');
+		} catch (ValidationFailed $e) {
+			$this->assertStringContainsString('too many entries', $e->errors['content'] ?? '');
+		}
+	}
+
+	public function testRejectsOversizedPrimaryPlaceFileInZipWhileIgnoringOversizedLocationHistory(): void {
+		$oversizedContent = str_repeat('a', PlaceImportParser::MAX_BYTES + 1024);
+
+		// 1. Primary place file (Saved Places.json) > 5 MB must fail explicitly instead of silently skipping.
+		$oversizedPrimaryZip = self::makeZip([
+			'Takeout/Maps (your places)/Saved Places.json' => $oversizedContent,
+			'Takeout/Saved/Want to go.csv' => "Title,Note,URL,Tags,Comment\n\"Fallback\",\"\",\"https://example.org\",\"\",\"\"\n",
+		]);
+		try {
+			PlaceImportParser::parseArchive($oversizedPrimaryZip, 'huge-saved-places.zip');
+			$this->fail('Expected ValidationFailed for oversized Saved Places.json');
+		} catch (ValidationFailed $e) {
+			$this->assertStringContainsString('Saved Places.json', $e->errors['content'] ?? '');
+			$this->assertStringContainsString('5 MB', $e->errors['content'] ?? '');
+		}
+
+		// 2. Irrelevant Location History Records.json > 5 MB is ignored cleanly and Saved Places.json still imports.
+		$savedPlacesJson = (string)file_get_contents(__DIR__ . '/../../fixtures/import/google-takeout-saved-places.json');
+		$withHistoryZip = self::makeZip([
+			'Takeout/Location History/Records.json' => $oversizedContent,
+			'Takeout/Maps (your places)/Saved Places.json' => $savedPlacesJson,
+		]);
+		$result = PlaceImportParser::parseArchive($withHistoryZip, 'takeout-with-history.zip');
+		$this->assertSame('takeout', $result['format']);
+		$this->assertCount(3, $result['places']);
+	}
 }

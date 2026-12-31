@@ -34,7 +34,7 @@ final class PlaceImportParser {
 	public const int MAX_ARCHIVE_BYTES = 10 * 1024 * 1024;
 	public const int MAX_PLACES = 500;
 	private const int MAX_NAME_LENGTH = 255;
-	private const int MAX_ARCHIVE_ENTRIES = 200;
+	public const int MAX_ARCHIVE_ENTRIES = 200;
 	private const int MAX_ARCHIVE_UNCOMPRESSED_TOTAL = 15 * 1024 * 1024;
 	private const float MERGE_NAME_RADIUS_M = 150.0;
 	private const array PLANNED_LIST_NAMES = ['want to go', 'quiero ir', 'por visitar', 'wishlist', 'to visit'];
@@ -913,9 +913,12 @@ final class PlaceImportParser {
 		/** @var list<array{name: string, content: string}> $gpxEntries */
 		$gpxEntries = [];
 
+		if ($zip->numFiles > self::MAX_ARCHIVE_ENTRIES) {
+			throw new ValidationFailed(['content' => 'Archive contains too many entries (maximum ' . self::MAX_ARCHIVE_ENTRIES . ')']);
+		}
+
 		$totalUncompressed = 0;
-		$limit = min($zip->numFiles, self::MAX_ARCHIVE_ENTRIES);
-		for ($i = 0; $i < $limit; $i++) {
+		for ($i = 0; $i < $zip->numFiles; $i++) {
 			$stat = $zip->statIndex($i);
 			if (!is_array($stat)) {
 				continue;
@@ -933,16 +936,25 @@ final class PlaceImportParser {
 			if (!in_array($ext, ['json', 'geojson', 'csv', 'kml', 'gpx'], true)) {
 				continue;
 			}
-			$declaredSize = (int)$stat['size'];
-			if ($declaredSize <= 0 || $declaredSize > self::MAX_BYTES) {
+			if (self::isIgnoredArchivePath($entryName)) {
 				continue;
+			}
+			$declaredSize = (int)$stat['size'];
+			if ($declaredSize <= 0) {
+				continue;
+			}
+			if ($declaredSize > self::MAX_BYTES) {
+				throw new ValidationFailed(['content' => 'Place file "' . basename($entryName) . '" inside the archive is too large (maximum 5 MB)']);
 			}
 			if ($totalUncompressed + $declaredSize > self::MAX_ARCHIVE_UNCOMPRESSED_TOTAL) {
 				throw new ValidationFailed(['content' => 'Archive uncompressed content exceeds the 15 MB limit']);
 			}
 			$raw = $zip->getFromIndex($i);
-			if (!is_string($raw) || strlen($raw) > self::MAX_BYTES) {
+			if (!is_string($raw)) {
 				continue;
+			}
+			if (strlen($raw) > self::MAX_BYTES) {
+				throw new ValidationFailed(['content' => 'Place file "' . basename($entryName) . '" inside the archive is too large (maximum 5 MB)']);
 			}
 			$totalUncompressed += strlen($raw);
 			if ($totalUncompressed > self::MAX_ARCHIVE_UNCOMPRESSED_TOTAL) {
@@ -1019,6 +1031,12 @@ final class PlaceImportParser {
 			$listTag = ($listName !== '' && mb_strlen($listName) <= PlaceValidator::MAX_TAG_LENGTH) ? $listName : null;
 			$isPlannedList = $listTag !== null && in_array(SearchText::fold($listTag), self::PLANNED_LIST_NAMES, true);
 
+			$csvNameCounts = [];
+			foreach ($parsed['places'] as $place) {
+				$key = self::foldedName($place['name']);
+				$csvNameCounts[$key] = ($csvNameCounts[$key] ?? 0) + 1;
+			}
+
 			foreach ($parsed['places'] as $place) {
 				if ($listTag !== null) {
 					$place['tags'] = self::mergeTagLists($place['tags'], [$listTag]);
@@ -1026,7 +1044,8 @@ final class PlaceImportParser {
 				if ($place['status'] === null && $isPlannedList) {
 					$place['status'] = PlaceValidator::STATUS_PLANNED;
 				}
-				self::mergeArchivePlace($places, $place);
+				$allowNameFallback = ($csvNameCounts[self::foldedName($place['name'])] ?? 0) === 1;
+				self::mergeArchivePlace($places, $place, $allowNameFallback);
 				if (count($places) > self::MAX_PLACES) {
 					throw new ValidationFailed(['content' => 'At most ' . self::MAX_PLACES . ' places per import']);
 				}
@@ -1056,25 +1075,50 @@ final class PlaceImportParser {
 	}
 
 	/**
-	 * Merges `$incoming` into an existing place in `$places` when both refer to the same Google
-	 * Maps CID, normalized URL, or folded name (within 150m when both carry coordinates), so
-	 * `Saved Places.json` coordinates combine with `Saved/*.csv` notes and list tags.
+	 * Merges `$incoming` into an existing place in `$places` when there is a strong match
+	 * (same Google Maps CID, canonical URL, or folded name within 150m when both carry
+	 * coordinates). When falling back to folded-name matching because at least one side lacks
+	 * coordinates, it only merges automatically if there is a single unambiguous match.
 	 *
 	 * @param list<ParsedPlace> $places
 	 * @param ParsedPlace $incoming
 	 */
-	private static function mergeArchivePlace(array &$places, array $incoming): void {
+	private static function mergeArchivePlace(array &$places, array $incoming, bool $allowNameFallback = true): void {
 		$incomingCid = self::googleMapsCid($incoming['link']);
 		$incomingUrl = self::canonicalUrl($incoming['link']);
 		$incomingName = self::foldedName($incoming['name']);
 
+		// 1. Strong, unambiguous matches first (CID, canonical URL, or same name + nearby coords).
 		foreach ($places as $idx => $existing) {
-			if (!self::sameArchivePlace($existing, $incoming, $incomingCid, $incomingUrl, $incomingName)) {
-				continue;
+			if (self::isStrongArchiveMatch($existing, $incoming, $incomingCid, $incomingUrl, $incomingName)) {
+				$places[$idx] = self::combinePlaces($existing, $incoming);
+				return;
 			}
-			$places[$idx] = self::combinePlaces($existing, $incoming);
-			return;
 		}
+
+		// 2. Name-only fallback when at least one side lacks coordinates: merge ONLY if unique.
+		if ($allowNameFallback) {
+			$nameCandidates = [];
+			foreach ($places as $idx => $existing) {
+				if (self::foldedName($existing['name']) !== $incomingName) {
+					continue;
+				}
+				$hasBothCoords = $existing['latitude'] !== null && $existing['longitude'] !== null
+					&& $incoming['latitude'] !== null && $incoming['longitude'] !== null;
+				if ($hasBothCoords) {
+					// Both had coords and were farther than MERGE_NAME_RADIUS_M (failed step 1):
+					// distinct locations sharing a name (e.g. two Starbucks branches).
+					continue;
+				}
+				$nameCandidates[] = $idx;
+			}
+			if (count($nameCandidates) === 1) {
+				$targetIdx = $nameCandidates[0];
+				$places[$targetIdx] = self::combinePlaces($places[$targetIdx], $incoming);
+				return;
+			}
+		}
+
 		$places[] = $incoming;
 	}
 
@@ -1082,7 +1126,7 @@ final class PlaceImportParser {
 	 * @param ParsedPlace $existing
 	 * @param ParsedPlace $incoming
 	 */
-	private static function sameArchivePlace(
+	private static function isStrongArchiveMatch(
 		array $existing,
 		array $incoming,
 		?string $incomingCid,
@@ -1100,10 +1144,19 @@ final class PlaceImportParser {
 		}
 		$hasBothCoords = $existing['latitude'] !== null && $existing['longitude'] !== null
 			&& $incoming['latitude'] !== null && $incoming['longitude'] !== null;
-		if (!$hasBothCoords) {
-			return true;
-		}
-		return Distance::metres($existing['latitude'], $existing['longitude'], $incoming['latitude'], $incoming['longitude']) <= self::MERGE_NAME_RADIUS_M;
+		return $hasBothCoords
+			&& Distance::metres($existing['latitude'], $existing['longitude'], $incoming['latitude'], $incoming['longitude']) <= self::MERGE_NAME_RADIUS_M;
+	}
+
+	/**
+	 * Non-place Takeout subtrees (Location History, Timeline, Activity, Photos) that can contain
+	 * huge JSON files unrelated to saved places and should be skipped without failing the import.
+	 */
+	private static function isIgnoredArchivePath(string $entryName): bool {
+		$normalized = strtolower(str_replace('\\', '/', $entryName));
+		return preg_match('#(?:^|/)(?:location history|semantic location history|timeline|my activity|google photos|photos)(?:/|$)#', $normalized) === 1
+			|| basename($normalized) === 'records.json'
+			|| basename($normalized) === 'settings.json';
 	}
 
 	/**
