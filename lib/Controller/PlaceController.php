@@ -216,13 +216,14 @@ final class PlaceController extends OCSController {
 	}
 
 	/**
-	 * Preview places from an uploaded GeoJSON, Google Maps Takeout, KML, GPX or CSV file
+	 * Preview places from an uploaded GeoJSON, Google Maps Takeout (JSON/CSV/ZIP), KML/KMZ, GPX or CSV file
 	 *
 	 * Parses the file and compares each entry against the user's live places to flag probable
 	 * duplicates without writing anything. At most 20 requests per minute and user (more gives 429).
 	 *
-	 * @param string $content Raw UTF-8 text of the GeoJSON, KML, GPX or CSV file (at most 5 MB)
+	 * @param string $content Raw UTF-8 text (at most 5 MB) or base64-encoded ZIP/KMZ archive (at most 10 MB decoded)
 	 * @param ?string $fileName Optional original filename used as a format hint
+	 * @param 'utf8'|'base64' $encoding Content encoding: `utf8` for text files, `base64` for `.zip`/`.kmz` archives
 	 * @return DataResponse<Http::STATUS_OK, TripbookPlaceImportPreview, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, TripbookError, array{}>
 	 *
 	 * 200: Parsed places with duplicate flags
@@ -231,9 +232,9 @@ final class PlaceController extends OCSController {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/places/import/preview')]
-	public function previewImport(string $content = '', ?string $fileName = null): DataResponse {
+	public function previewImport(string $content = '', ?string $fileName = null, string $encoding = 'utf8'): DataResponse {
 		try {
-			return new DataResponse($this->importer->preview($this->currentUser->id(), $content, $fileName));
+			return new DataResponse($this->importer->preview($this->currentUser->id(), $content, $fileName, $encoding));
 		} catch (ValidationFailed $e) {
 			return RestEntities::error(Http::STATUS_BAD_REQUEST, $e->errors);
 		}

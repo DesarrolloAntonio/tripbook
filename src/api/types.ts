@@ -669,7 +669,7 @@ export interface AutofillStarted {
 	id: string
 }
 
-export type PlaceImportFormat = 'geojson' | 'kml' | 'gpx' | 'csv'
+export type PlaceImportFormat = 'geojson' | 'kml' | 'gpx' | 'csv' | 'kmz' | 'takeout'
 
 export interface PlaceImportCandidate {
 	name: string

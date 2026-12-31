@@ -49,14 +49,24 @@ final class PlaceImporter {
 	}
 
 	/**
-	 * Parses `$content` and marks probable duplicates against the user's existing places and
-	 * earlier entries in the same file.
+	 * Parses `$content` (UTF-8 text or base64-encoded ZIP/KMZ archive) and marks probable
+	 * duplicates against the user's existing places and earlier entries in the same file.
 	 *
 	 * @return TripbookPlaceImportPreview
 	 * @throws ValidationFailed
 	 */
-	public function preview(string $userId, string $content, ?string $fileName = null): array {
-		$parsed = PlaceImportParser::parse($content, $fileName);
+	public function preview(string $userId, string $content, ?string $fileName = null, string $encoding = 'utf8'): array {
+		if ($encoding === 'base64') {
+			$decoded = base64_decode($content, true);
+			if (!is_string($decoded)) {
+				throw new ValidationFailed(['content' => 'Invalid base64 archive payload']);
+			}
+			$parsed = PlaceImportParser::parseArchive($decoded, $fileName);
+		} elseif ($encoding === 'utf8') {
+			$parsed = PlaceImportParser::parse($content, $fileName);
+		} else {
+			throw new ValidationFailed(['encoding' => 'must be utf8 or base64']);
+		}
 		$existing = $this->places->findAllLive($userId);
 
 		$known = array_map(static fn (Place $place): array => [

@@ -112,4 +112,39 @@ final class PlaceImportControllerTest extends OcsHttpTestCase {
 		$this->assertCount(1, $pull['changes']['memberships']);
 		$this->assertSame($collection['id'], $pull['changes']['memberships'][0]['collectionId']);
 	}
+
+	public function testPreviewAcceptsBase64GoogleTakeoutZipArchive(): void {
+		$this->request('POST', '/places', [
+			'name' => 'Museo Nacional del Prado',
+			'latitude' => 40.41378,
+			'longitude' => -3.69212,
+		]);
+
+		$tmp = tempnam(sys_get_temp_dir(), 'tripbook-takeout-');
+		$this->assertIsString($tmp);
+		$zip = new \ZipArchive();
+		$this->assertTrue($zip->open($tmp, \ZipArchive::CREATE | \ZipArchive::OVERWRITE));
+		$zip->addFromString('Takeout/Maps (your places)/Saved Places.json', (string)file_get_contents(__DIR__ . '/../../fixtures/import/google-takeout-saved-places.json'));
+		$zip->addFromString('Takeout/Saved/Want to go.csv', (string)file_get_contents(__DIR__ . '/../../fixtures/import/google-takeout-list.csv'));
+		$zip->close();
+		$zipBytes = (string)file_get_contents($tmp);
+		@unlink($tmp);
+
+		$preview = $this->request('POST', '/places/import/preview', [
+			'content' => base64_encode($zipBytes),
+			'fileName' => 'takeout.zip',
+			'encoding' => 'base64',
+		]);
+		$this->assertSame(200, $preview['status'], json_encode($preview['data']));
+		$this->assertSame('takeout', $preview['data']['format']);
+		$this->assertSame(5, $preview['data']['total']);
+		$this->assertSame(1, $preview['data']['duplicateCount']);
+		$this->assertTrue($preview['data']['places'][0]['duplicate']);
+
+		$badEnc = $this->request('POST', '/places/import/preview', [
+			'content' => 'abc',
+			'encoding' => 'hex',
+		]);
+		$this->assertSame(400, $badEnc['status']);
+	}
 }
