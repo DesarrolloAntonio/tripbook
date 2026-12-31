@@ -582,7 +582,7 @@ namespace OCA\Tripbook;
  * }
  *
  * @psalm-type TripbookPlaceImportPreview = array{
- *     format: 'geojson'|'kml'|'gpx'|'csv',
+ *     format: 'geojson'|'kml'|'gpx'|'csv'|'kmz'|'takeout',
  *     places: list<TripbookPlaceImportCandidate>,
  *     total: int,
  *     duplicateCount: int,

@@ -851,7 +851,9 @@
                             "geojson",
                             "kml",
                             "gpx",
-                            "csv"
+                            "csv",
+                            "kmz",
+                            "takeout"
                         ]
                     },
                     "places": {
@@ -8798,7 +8800,7 @@
         "/ocs/v2.php/apps/tripbook/api/v1/places/import/preview": {
             "post": {
                 "operationId": "place-preview-import",
-                "summary": "Preview places from an uploaded GeoJSON, Google Maps Takeout, KML, GPX or CSV file",
+                "summary": "Preview places from an uploaded GeoJSON, Google Maps Takeout (JSON/CSV/ZIP), KML/KMZ, GPX or CSV file",
                 "description": "Parses the file and compares each entry against the user's live places to flag probable duplicates without writing anything. At most 20 requests per minute and user (more gives 429).",
                 "tags": [
                     "place"
@@ -8821,13 +8823,22 @@
                                     "content": {
                                         "type": "string",
                                         "default": "",
-                                        "description": "Raw UTF-8 text of the GeoJSON, KML, GPX or CSV file (at most 5 MB)"
+                                        "description": "Raw UTF-8 text (at most 5 MB) or base64-encoded ZIP/KMZ archive (at most 10 MB decoded)"
                                     },
                                     "fileName": {
                                         "type": "string",
                                         "nullable": true,
                                         "default": null,
                                         "description": "Optional original filename used as a format hint"
+                                    },
+                                    "encoding": {
+                                        "type": "string",
+                                        "default": "utf8",
+                                        "enum": [
+                                            "utf8",
+                                            "base64"
+                                        ],
+                                        "description": "Content encoding: `utf8` for text files, `base64` for `.zip`/`.kmz` archives"
                                     }
                                 }
                             }

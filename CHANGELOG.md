@@ -13,8 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Bulk place import** from **Google Maps Takeout** (GeoJSON `Saved Places.json` and saved-list
-  CSVs), **KML**, **GPX** waypoints and generic **GeoJSON / CSV** files
+- **Bulk place import** from **Google Maps Takeout** (full `.zip` archives merging `Saved
+  Places.json` coordinates with `Saved/*.csv` list notes/tags, or standalone JSON/CSV files),
+  **KML / KMZ**, **GPX** waypoints and generic **GeoJSON / CSV** files
   (`POST /api/v1/places/import/preview` and `POST /api/v1/places/import`), with live preview,
   automatic duplicate detection, default status/category, extra tags and optional collection
   assignment

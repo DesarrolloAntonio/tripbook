@@ -76,9 +76,9 @@ export function listPlaceVisits(id: string): Promise<PlaceVisit[]> {
 	return ocsData('GET', path`/places/${id}/visits`)
 }
 
-/** Parses a GeoJSON, Google Maps Takeout, KML, GPX or CSV file and flags probable duplicates. */
-export function previewPlaceImport(content: string, fileName?: string): Promise<PlaceImportPreview> {
-	return ocsData('POST', '/places/import/preview', { body: { content, fileName: fileName ?? null } })
+/** Parses a GeoJSON, Google Maps Takeout (JSON/CSV/ZIP), KML/KMZ, GPX or CSV file and flags probable duplicates. */
+export function previewPlaceImport(content: string, fileName?: string, encoding: 'utf8' | 'base64' = 'utf8'): Promise<PlaceImportPreview> {
+	return ocsData('POST', '/places/import/preview', { body: { content, fileName: fileName ?? null, encoding } })
 }
 
 /** Creates the selected imported places through EntityWriter and optionally links a collection. */

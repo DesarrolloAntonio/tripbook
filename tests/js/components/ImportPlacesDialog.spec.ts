@@ -177,4 +177,47 @@ describe('ImportPlacesDialog', () => {
 		expect(showSuccess).not.toHaveBeenCalled()
 		wrapper.unmount()
 	})
+
+	it('sends .zip archives base64-encoded and shows the Google Takeout badge', async () => {
+		vi.mocked(previewPlaceImport).mockResolvedValue({
+			format: 'takeout',
+			total: 1,
+			duplicateCount: 0,
+			skippedInvalid: 0,
+			places: [
+				{
+					name: 'Prado Museum',
+					description: 'Free entry',
+					latitude: 40.4138,
+					longitude: -3.6921,
+					locationText: 'Madrid',
+					category: null,
+					status: 'planned',
+					rating: null,
+					link: null,
+					tags: ['Want to go'],
+					duplicate: false,
+					duplicateOf: null,
+				},
+			],
+		})
+
+		const wrapper = mount(ImportPlacesDialog, {
+			props: { open: true },
+			attachTo: '#content-vue',
+		})
+		await flushPromises()
+
+		const rawBytes = new Uint8Array([80, 75, 3, 4])
+		const file = new File([rawBytes], 'takeout-2026.zip', { type: 'application/zip' })
+		Object.defineProperty(file, 'arrayBuffer', { value: () => Promise.resolve(rawBytes.buffer) })
+		const input = document.querySelector<HTMLInputElement>('input[type="file"]')!
+		Object.defineProperty(input, 'files', { value: [file], configurable: true })
+		input.dispatchEvent(new Event('change'))
+		await flushPromises()
+
+		expect(previewPlaceImport).toHaveBeenCalledWith('UEsDBA==', 'takeout-2026.zip', 'base64')
+		expect(document.body.textContent).toContain('Google Takeout')
+		wrapper.unmount()
+	})
 })

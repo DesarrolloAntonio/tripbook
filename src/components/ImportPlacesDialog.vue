@@ -37,6 +37,7 @@ const emit = defineEmits<{
 }>()
 
 const MAX_BYTES = 5 * 1024 * 1024
+const MAX_ARCHIVE_BYTES = 10 * 1024 * 1024
 
 useEscapeToClose(open)
 
@@ -121,11 +122,28 @@ const formatLabel = computed(() => {
 	switch (preview.value?.format) {
 		case 'geojson': return 'GeoJSON'
 		case 'kml': return 'KML'
+		case 'kmz': return 'KMZ'
 		case 'gpx': return 'GPX'
 		case 'csv': return 'CSV'
+		case 'takeout': return 'Google Takeout'
 		default: return ''
 	}
 })
+
+function isArchiveFile(name: string): boolean {
+	const lower = name.toLowerCase()
+	return lower.endsWith('.zip') || lower.endsWith('.kmz')
+}
+
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+	const bytes = new Uint8Array(buffer)
+	const chunks: string[] = []
+	const chunkSize = 0x8000
+	for (let i = 0; i < bytes.length; i += chunkSize) {
+		chunks.push(String.fromCharCode(...bytes.subarray(i, i + chunkSize)))
+	}
+	return btoa(chunks.join(''))
+}
 
 function triggerFilePick(): void {
 	fileInput.value?.click()
@@ -147,15 +165,21 @@ async function handleFile(file: File): Promise<void> {
 	selectedIndices.value = new Set()
 	fileName.value = file.name
 
-	if (file.size > MAX_BYTES) {
+	const archive = isArchiveFile(file.name)
+	if (archive && file.size > MAX_ARCHIVE_BYTES) {
+		parseError.value = t('tripbook', 'The archive is larger than 10 MB.')
+		return
+	}
+	if (!archive && file.size > MAX_BYTES) {
 		parseError.value = t('tripbook', 'The file is larger than 5 MB.')
 		return
 	}
 
 	parsing.value = true
 	try {
-		const content = await file.text()
-		const result = await previewPlaceImport(content, file.name)
+		const result = archive
+			? await previewPlaceImport(arrayBufferToBase64(await file.arrayBuffer()), file.name, 'base64')
+			: await previewPlaceImport(await file.text(), file.name)
 		preview.value = result
 		const initial = new Set<number>()
 		result.places.forEach((candidate, idx) => {
@@ -165,7 +189,7 @@ async function handleFile(file: File): Promise<void> {
 		})
 		selectedIndices.value = initial
 	} catch (error) {
-		parseError.value = t('tripbook', 'Could not read places from this file. Check that it is a valid GeoJSON, KML, GPX or CSV file.')
+		parseError.value = t('tripbook', 'Could not read places from this file. Check that it is a valid Google Takeout ZIP, GeoJSON, KML, KMZ, GPX or CSV file.')
 		reportError(parseError.value, error)
 	} finally {
 		parsing.value = false
@@ -280,14 +304,14 @@ async function submitImport(): Promise<void> {
 		<div class="import-places">
 			<div class="import-places__picker">
 				<p class="import-places__hint">
-					{{ t('tripbook', 'Import saved pins from Google Maps Takeout (JSON or CSV), KML, GPX or GeoJSON files (up to 500 places, 5 MB).') }}
+					{{ t('tripbook', 'Import saved pins from Google Maps Takeout (ZIP, JSON or CSV), KML, KMZ, GPX or GeoJSON files (up to 500 places).') }}
 				</p>
 				<div class="import-places__file-row">
 					<input
 						ref="fileInput"
 						class="import-places__file-input"
 						type="file"
-						accept=".json,.geojson,.kml,.gpx,.csv,application/geo+json,application/json,application/vnd.google-earth.kml+xml,application/gpx+xml,text/csv"
+						accept=".zip,.kmz,.json,.geojson,.kml,.gpx,.csv,application/zip,application/vnd.google-earth.kmz,application/geo+json,application/json,application/vnd.google-earth.kml+xml,application/gpx+xml,text/csv"
 						@change="onFileSelected">
 					<NcButton variant="secondary" :disabled="parsing || importing" @click="triggerFilePick">
 						<template #icon>

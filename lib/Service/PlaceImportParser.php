@@ -31,8 +31,13 @@ use OCA\Tripbook\Sync\Validator\UrlField;
  */
 final class PlaceImportParser {
 	public const int MAX_BYTES = 5 * 1024 * 1024;
+	public const int MAX_ARCHIVE_BYTES = 10 * 1024 * 1024;
 	public const int MAX_PLACES = 500;
 	private const int MAX_NAME_LENGTH = 255;
+	private const int MAX_ARCHIVE_ENTRIES = 200;
+	private const int MAX_ARCHIVE_UNCOMPRESSED_TOTAL = 15 * 1024 * 1024;
+	private const float MERGE_NAME_RADIUS_M = 150.0;
+	private const array PLANNED_LIST_NAMES = ['want to go', 'quiero ir', 'por visitar', 'wishlist', 'to visit'];
 
 	/**
 	 * @return array{format: 'geojson'|'kml'|'gpx'|'csv', places: list<ParsedPlace>, skippedInvalid: int}
@@ -851,6 +856,337 @@ final class PlaceImportParser {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Parses a Google Maps Takeout `.zip` archive (combining `Saved Places.json` coordinates and
+	 * addresses with `Saved/*.csv` notes, comments and list tags without duplicating entries) or
+	 * a `.kmz` archive (`doc.kml`).
+	 *
+	 * @return array{format: 'kmz'|'takeout', places: list<ParsedPlace>, skippedInvalid: int}
+	 * @throws ValidationFailed invalid, oversized, unsupported or empty archive
+	 */
+	public static function parseArchive(string $zipBytes, ?string $fileName = null): array {
+		if ($zipBytes === '') {
+			throw new ValidationFailed(['content' => 'Archive is empty']);
+		}
+		if (strlen($zipBytes) > self::MAX_ARCHIVE_BYTES) {
+			throw new ValidationFailed(['content' => 'Archive is too large (maximum 10 MB)']);
+		}
+		if (!class_exists(\ZipArchive::class)) {
+			throw new ValidationFailed(['content' => 'ZIP archives are not supported on this server']);
+		}
+
+		$tmp = tempnam(sys_get_temp_dir(), 'tripbook-imp-');
+		if ($tmp === false) {
+			throw new ValidationFailed(['content' => 'Could not inspect archive']);
+		}
+		try {
+			if (file_put_contents($tmp, $zipBytes) === false) {
+				throw new ValidationFailed(['content' => 'Could not inspect archive']);
+			}
+			$zip = new \ZipArchive();
+			if ($zip->open($tmp, \ZipArchive::RDONLY) !== true) {
+				throw new ValidationFailed(['content' => 'Not a valid ZIP or KMZ archive']);
+			}
+			try {
+				return self::extractFromZip($zip, $fileName);
+			} finally {
+				$zip->close();
+			}
+		} finally {
+			@unlink($tmp);
+		}
+	}
+
+	/**
+	 * @return array{format: 'kmz'|'takeout', places: list<ParsedPlace>, skippedInvalid: int}
+	 * @throws ValidationFailed
+	 */
+	private static function extractFromZip(\ZipArchive $zip, ?string $fileName): array {
+		/** @var list<array{name: string, content: string}> $jsonEntries */
+		$jsonEntries = [];
+		/** @var list<array{name: string, content: string}> $csvEntries */
+		$csvEntries = [];
+		/** @var list<array{name: string, content: string}> $kmlEntries */
+		$kmlEntries = [];
+		/** @var list<array{name: string, content: string}> $gpxEntries */
+		$gpxEntries = [];
+
+		$totalUncompressed = 0;
+		$limit = min($zip->numFiles, self::MAX_ARCHIVE_ENTRIES);
+		for ($i = 0; $i < $limit; $i++) {
+			$stat = $zip->statIndex($i);
+			if (!is_array($stat)) {
+				continue;
+			}
+			$entryName = (string)$stat['name'];
+			if (
+				str_ends_with($entryName, '/')
+				|| str_starts_with($entryName, '__MACOSX/')
+				|| str_contains($entryName, '../')
+				|| str_contains($entryName, '..\\')
+			) {
+				continue;
+			}
+			$ext = strtolower(pathinfo($entryName, PATHINFO_EXTENSION));
+			if (!in_array($ext, ['json', 'geojson', 'csv', 'kml', 'gpx'], true)) {
+				continue;
+			}
+			$declaredSize = (int)$stat['size'];
+			if ($declaredSize <= 0 || $declaredSize > self::MAX_BYTES) {
+				continue;
+			}
+			if ($totalUncompressed + $declaredSize > self::MAX_ARCHIVE_UNCOMPRESSED_TOTAL) {
+				throw new ValidationFailed(['content' => 'Archive uncompressed content exceeds the 15 MB limit']);
+			}
+			$raw = $zip->getFromIndex($i);
+			if (!is_string($raw) || strlen($raw) > self::MAX_BYTES) {
+				continue;
+			}
+			$totalUncompressed += strlen($raw);
+			if ($totalUncompressed > self::MAX_ARCHIVE_UNCOMPRESSED_TOTAL) {
+				throw new ValidationFailed(['content' => 'Archive uncompressed content exceeds the 15 MB limit']);
+			}
+			match ($ext) {
+				'json', 'geojson' => $jsonEntries[] = ['name' => $entryName, 'content' => $raw],
+				'csv' => $csvEntries[] = ['name' => $entryName, 'content' => $raw],
+				'kml' => $kmlEntries[] = ['name' => $entryName, 'content' => $raw],
+				'gpx' => $gpxEntries[] = ['name' => $entryName, 'content' => $raw],
+			};
+		}
+
+		// KMZ archive (or ZIP containing only KML): prefer doc.kml first.
+		$isKmzExt = $fileName !== null && strtolower(pathinfo($fileName, PATHINFO_EXTENSION)) === 'kmz';
+		if ($kmlEntries !== [] && ($isKmzExt || ($jsonEntries === [] && $csvEntries === [] && $gpxEntries === []))) {
+			$orderedKml = [
+				...array_values(array_filter($kmlEntries, static fn (array $e): bool => strtolower(basename($e['name'])) === 'doc.kml')),
+				...array_values(array_filter($kmlEntries, static fn (array $e): bool => strtolower(basename($e['name'])) !== 'doc.kml')),
+			];
+			$places = [];
+			$skipped = 0;
+			foreach ($orderedKml as $entry) {
+				try {
+					$parsed = self::parse($entry['content'], $entry['name']);
+				} catch (ValidationFailed) {
+					continue;
+				}
+				$skipped += $parsed['skippedInvalid'];
+				foreach ($parsed['places'] as $place) {
+					self::mergeArchivePlace($places, $place);
+					if (count($places) > self::MAX_PLACES) {
+						throw new ValidationFailed(['content' => 'At most ' . self::MAX_PLACES . ' places per import']);
+					}
+				}
+			}
+			if ($places === []) {
+				throw new ValidationFailed(['content' => 'No placemarks found in this KMZ archive']);
+			}
+			return ['format' => 'kmz', 'places' => $places, 'skippedInvalid' => $skipped];
+		}
+
+		/** @var list<ParsedPlace> $places */
+		$places = [];
+		$skipped = 0;
+
+		// 1. Parse GeoJSON entries first (e.g. Saved Places.json) so coordinates & addresses lead.
+		foreach ($jsonEntries as $entry) {
+			try {
+				$parsed = self::parse($entry['content'], $entry['name']);
+			} catch (ValidationFailed) {
+				// Ignore non-place JSON files inside a full Google Takeout export.
+				continue;
+			}
+			$skipped += $parsed['skippedInvalid'];
+			foreach ($parsed['places'] as $place) {
+				self::mergeArchivePlace($places, $place);
+				if (count($places) > self::MAX_PLACES) {
+					throw new ValidationFailed(['content' => 'At most ' . self::MAX_PLACES . ' places per import']);
+				}
+			}
+		}
+
+		// 2. Parse CSV entries (e.g. Takeout/Saved/Want to go.csv) and merge notes, comments and
+		//    list names onto matching JSON places (or add them as standalone places).
+		foreach ($csvEntries as $entry) {
+			try {
+				$parsed = self::parse($entry['content'], $entry['name']);
+			} catch (ValidationFailed) {
+				continue;
+			}
+			$skipped += $parsed['skippedInvalid'];
+			$listName = trim(pathinfo($entry['name'], PATHINFO_FILENAME));
+			$listTag = ($listName !== '' && mb_strlen($listName) <= PlaceValidator::MAX_TAG_LENGTH) ? $listName : null;
+			$isPlannedList = $listTag !== null && in_array(SearchText::fold($listTag), self::PLANNED_LIST_NAMES, true);
+
+			foreach ($parsed['places'] as $place) {
+				if ($listTag !== null) {
+					$place['tags'] = self::mergeTagLists($place['tags'], [$listTag]);
+				}
+				if ($place['status'] === null && $isPlannedList) {
+					$place['status'] = PlaceValidator::STATUS_PLANNED;
+				}
+				self::mergeArchivePlace($places, $place);
+				if (count($places) > self::MAX_PLACES) {
+					throw new ValidationFailed(['content' => 'At most ' . self::MAX_PLACES . ' places per import']);
+				}
+			}
+		}
+
+		// 3. Any KML/GPX files also present in a general ZIP.
+		foreach ([...$kmlEntries, ...$gpxEntries] as $entry) {
+			try {
+				$parsed = self::parse($entry['content'], $entry['name']);
+			} catch (ValidationFailed) {
+				continue;
+			}
+			$skipped += $parsed['skippedInvalid'];
+			foreach ($parsed['places'] as $place) {
+				self::mergeArchivePlace($places, $place);
+				if (count($places) > self::MAX_PLACES) {
+					throw new ValidationFailed(['content' => 'At most ' . self::MAX_PLACES . ' places per import']);
+				}
+			}
+		}
+
+		if ($places === []) {
+			throw new ValidationFailed(['content' => 'No saved places found in this archive']);
+		}
+		return ['format' => 'takeout', 'places' => $places, 'skippedInvalid' => $skipped];
+	}
+
+	/**
+	 * Merges `$incoming` into an existing place in `$places` when both refer to the same Google
+	 * Maps CID, normalized URL, or folded name (within 150m when both carry coordinates), so
+	 * `Saved Places.json` coordinates combine with `Saved/*.csv` notes and list tags.
+	 *
+	 * @param list<ParsedPlace> $places
+	 * @param ParsedPlace $incoming
+	 */
+	private static function mergeArchivePlace(array &$places, array $incoming): void {
+		$incomingCid = self::googleMapsCid($incoming['link']);
+		$incomingUrl = self::canonicalUrl($incoming['link']);
+		$incomingName = self::foldedName($incoming['name']);
+
+		foreach ($places as $idx => $existing) {
+			if (!self::sameArchivePlace($existing, $incoming, $incomingCid, $incomingUrl, $incomingName)) {
+				continue;
+			}
+			$places[$idx] = self::combinePlaces($existing, $incoming);
+			return;
+		}
+		$places[] = $incoming;
+	}
+
+	/**
+	 * @param ParsedPlace $existing
+	 * @param ParsedPlace $incoming
+	 */
+	private static function sameArchivePlace(
+		array $existing,
+		array $incoming,
+		?string $incomingCid,
+		?string $incomingUrl,
+		string $incomingName,
+	): bool {
+		if ($incomingCid !== null && $incomingCid === self::googleMapsCid($existing['link'])) {
+			return true;
+		}
+		if ($incomingUrl !== null && $incomingUrl === self::canonicalUrl($existing['link'])) {
+			return true;
+		}
+		if ($incomingName !== self::foldedName($existing['name'])) {
+			return false;
+		}
+		$hasBothCoords = $existing['latitude'] !== null && $existing['longitude'] !== null
+			&& $incoming['latitude'] !== null && $incoming['longitude'] !== null;
+		if (!$hasBothCoords) {
+			return true;
+		}
+		return Distance::metres($existing['latitude'], $existing['longitude'], $incoming['latitude'], $incoming['longitude']) <= self::MERGE_NAME_RADIUS_M;
+	}
+
+	/**
+	 * @param ParsedPlace $base
+	 * @param ParsedPlace $extra
+	 * @return ParsedPlace
+	 */
+	private static function combinePlaces(array $base, array $extra): array {
+		$lat = $base['latitude'] ?? $extra['latitude'];
+		$lon = $base['longitude'] ?? $extra['longitude'];
+		if ($lat === null || $lon === null) {
+			$lat = null;
+			$lon = null;
+		}
+
+		$desc = $base['description'];
+		if ($extra['description'] !== null) {
+			if ($desc === null) {
+				$desc = $extra['description'];
+			} elseif (!str_contains(SearchText::fold($desc), SearchText::fold($extra['description']))) {
+				$desc = mb_substr($desc . "\n" . $extra['description'], 0, PlaceValidator::MAX_DESCRIPTION_LENGTH);
+			}
+		}
+
+		return [
+			'name' => $base['name'],
+			'description' => $desc,
+			'latitude' => $lat,
+			'longitude' => $lon,
+			'locationText' => $base['locationText'] ?? $extra['locationText'],
+			'category' => $base['category'] ?? $extra['category'],
+			'status' => $base['status'] ?? $extra['status'],
+			'rating' => $base['rating'] ?? $extra['rating'],
+			'link' => $base['link'] ?? $extra['link'],
+			'tags' => self::mergeTagLists($base['tags'], $extra['tags']),
+		];
+	}
+
+	private static function googleMapsCid(?string $url): ?string {
+		if ($url === null) {
+			return null;
+		}
+		if (preg_match('/[?&]cid=(\d+)/i', $url, $m) === 1) {
+			return $m[1];
+		}
+		return null;
+	}
+
+	private static function canonicalUrl(?string $url): ?string {
+		if ($url === null) {
+			return null;
+		}
+		$stripped = (string)preg_replace('#^https?://#i', '', trim($url));
+		return rtrim($stripped, '/');
+	}
+
+	private static function foldedName(string $name): string {
+		return trim((string)preg_replace('/\s+/u', ' ', SearchText::fold($name)));
+	}
+
+	/**
+	 * @param list<string> $a
+	 * @param list<string> $b
+	 * @return list<string>
+	 */
+	private static function mergeTagLists(array $a, array $b): array {
+		$merged = [];
+		$seen = [];
+		foreach ([...$a, ...$b] as $tag) {
+			$clean = trim($tag);
+			if ($clean === '' || mb_strlen($clean) > PlaceValidator::MAX_TAG_LENGTH) {
+				continue;
+			}
+			$key = mb_strtolower($clean);
+			if (!isset($seen[$key])) {
+				$seen[$key] = true;
+				$merged[] = $clean;
+				if (count($merged) >= PlaceValidator::MAX_TAGS) {
+					break;
+				}
+			}
+		}
+		return $merged;
 	}
 
 	private static function stripHtml(string $raw): ?string {

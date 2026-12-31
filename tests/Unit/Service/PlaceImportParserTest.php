@@ -246,4 +246,97 @@ XML;
 		$this->assertSame(40.4155, $result['places'][0]['latitude']);
 		$this->assertSame(-3.7074, $result['places'][0]['longitude']);
 	}
+
+	/** @param array<string, string> $entries */
+	private static function makeZip(array $entries): string {
+		$tmp = tempnam(sys_get_temp_dir(), 'tripbook-zip-test-');
+		self::assertIsString($tmp);
+		$zip = new \ZipArchive();
+		self::assertTrue($zip->open($tmp, \ZipArchive::CREATE | \ZipArchive::OVERWRITE));
+		foreach ($entries as $name => $content) {
+			$zip->addFromString($name, $content);
+		}
+		$zip->close();
+		$bytes = (string)file_get_contents($tmp);
+		@unlink($tmp);
+		return $bytes;
+	}
+
+	public function testParsesGoogleTakeoutZipMergingJsonCoordinatesWithCsvListsAndNotes(): void {
+		$savedPlacesJson = (string)file_get_contents(__DIR__ . '/../../fixtures/import/google-takeout-saved-places.json');
+		$wantToGoCsv = "Title,Note,URL,Tags,Comment\n"
+			// Same place as Saved Places.json (by folded name, no coords in CSV) -> must merge, not duplicate!
+			. "\"Museo Nacional del Prado\",\"Go on Sunday evening\",\"https://www.google.com/maps/place/Prado\",\"art\",\"\"\n"
+			// Same place as Festung Hohensalzburg by Google Maps CID even with slightly different title -> must merge!
+			. "\"Hohensalzburg Fortress\",\"Take the funicular\",\"http://maps.google.com/?cid=112233445566778899\",\"castle\",\"\"\n"
+			// CSV-only place -> added with list name tag and planned status.
+			. "\"Casa Lucio\",\"Huevos rotos\",\"https://casalucio.example\",\"tapas\",\"\"\n";
+		$madridCsv = "Title,Note,URL,Tags,Comment\n"
+			. "\"Museo Nacional del Prado\",\"\",\"https://www.google.com/maps/place/Prado\",\"\",\"Must see Velázquez\"\n";
+
+		$zipBytes = self::makeZip([
+			'Takeout/archive_browser.html' => '<html>ignored</html>',
+			'Takeout/Maps (your places)/Saved Places.json' => $savedPlacesJson,
+			'Takeout/Saved/Want to go.csv' => $wantToGoCsv,
+			'Takeout/Saved/Restaurantes Madrid.csv' => $madridCsv,
+			'__MACOSX/Takeout/._Saved Places.json' => 'garbage',
+		]);
+
+		$result = PlaceImportParser::parseArchive($zipBytes, 'takeout-20261231.zip');
+		$this->assertSame('takeout', $result['format']);
+		// 3 from JSON + 1 CSV-only = 4 unique places (zero duplicates!).
+		$this->assertCount(4, $result['places']);
+
+		$prado = $result['places'][0];
+		$this->assertSame('Museo Nacional del Prado', $prado['name']);
+		$this->assertSame(40.4137818, $prado['latitude']);
+		$this->assertSame(-3.6921271, $prado['longitude']);
+		$this->assertSame('C. de Ruiz de Alarcón, 23, Retiro, 28014 Madrid, Spain', $prado['locationText']);
+		$this->assertSame("Free entry last two hours\nGo on Sunday evening\nMust see Velázquez", $prado['description']);
+		$this->assertSame('planned', $prado['status']);
+		$this->assertSame(['art', 'Want to go', 'Restaurantes Madrid'], $prado['tags']);
+
+		$festung = $result['places'][2];
+		$this->assertSame('Festung Hohensalzburg', $festung['name']);
+		$this->assertSame(47.795, $festung['latitude']);
+		$this->assertSame('Take the funicular', $festung['description']);
+		$this->assertSame(['castle', 'Want to go'], $festung['tags']);
+
+		$lucio = $result['places'][3];
+		$this->assertSame('Casa Lucio', $lucio['name']);
+		$this->assertSame('Huevos rotos', $lucio['description']);
+		$this->assertSame('planned', $lucio['status']);
+		$this->assertSame(['tapas', 'Want to go'], $lucio['tags']);
+	}
+
+	public function testParsesKmzArchiveAndRejectsInvalidOrEmptyZip(): void {
+		$kml = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <Placemark>
+      <name>Sagrada Família</name>
+      <Point><coordinates>2.1744,41.4036,0</coordinates></Point>
+    </Placemark>
+  </Document>
+</kml>
+XML;
+		$kmzBytes = self::makeZip(['doc.kml' => $kml]);
+		$result = PlaceImportParser::parseArchive($kmzBytes, 'barcelona.kmz');
+		$this->assertSame('kmz', $result['format']);
+		$this->assertCount(1, $result['places']);
+		$this->assertSame('Sagrada Família', $result['places'][0]['name']);
+		$this->assertSame(41.4036, $result['places'][0]['latitude']);
+
+		try {
+			PlaceImportParser::parseArchive('not-a-zip', 'broken.zip');
+			$this->fail('Expected ValidationFailed');
+		} catch (ValidationFailed) {
+			$this->addToAssertionCount(1);
+		}
+
+		$emptyZip = self::makeZip(['readme.txt' => 'no places here']);
+		$this->expectException(ValidationFailed::class);
+		PlaceImportParser::parseArchive($emptyZip, 'empty.zip');
+	}
 }
