@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import type { CategoryKey, PlaceImportCandidate, PlaceImportPreview, PlaceStatus } from '../api/types.ts'
 
-import { showSuccess } from '@nextcloud/dialogs'
+import { showSuccess, showWarning } from '@nextcloud/dialogs'
 import { computed, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
@@ -250,7 +250,17 @@ async function submitImport(): Promise<void> {
 			collectionId: selectedCollectionId.value,
 			tags: parsedExtraTags(),
 		})
-		showSuccess(n('tripbook', 'Imported %n place', 'Imported %n places', result.created))
+		if (result.collectionFailed > 0) {
+			showWarning(n(
+				'tripbook',
+				'Imported {created} places, but %n could not be added to the selected collection.',
+				'Imported {created} places, but %n could not be added to the selected collection.',
+				result.collectionFailed,
+				{ created: result.created },
+			))
+		} else {
+			showSuccess(n('tripbook', 'Imported %n place', 'Imported %n places', result.created))
+		}
 		emit('imported', result.created)
 		open.value = false
 	} catch (error) {

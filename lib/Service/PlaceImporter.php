@@ -20,6 +20,7 @@ use OCA\Tripbook\Sync\Mutation;
 use OCA\Tripbook\Sync\Uuid;
 use OCA\Tripbook\Sync\Validator\PlaceValidator;
 use OCA\Tripbook\Sync\Validator\UrlField;
+use Psr\Log\LoggerInterface;
 
 /**
  * Previews and imports places from GeoJSON / Google Maps Takeout / KML / GPX / CSV files,
@@ -43,6 +44,7 @@ final class PlaceImporter {
 		private readonly CategoryRepository $categories,
 		private readonly CollectionRepository $collections,
 		private readonly EntityWriter $writer,
+		private readonly LoggerInterface $logger,
 	) {
 	}
 
@@ -141,6 +143,7 @@ final class PlaceImporter {
 
 		$created = 0;
 		$skipped = 0;
+		$collectionFailed = 0;
 		$placeIds = [];
 		foreach ($places as $raw) {
 			$fields = $this->buildFields($raw, $defaultStatus, $defaultCategory, $cleanExtraTags);
@@ -157,16 +160,27 @@ final class PlaceImporter {
 			$created++;
 			$placeIds[] = $placeId;
 			if ($collectionId !== null) {
-				$this->writer->apply($userId, new Mutation(EntityType::Membership->value, Uuid::v7(), Mutation::UPSERT, null, [
+				$membership = $this->writer->apply($userId, new Mutation(EntityType::Membership->value, Uuid::v7(), Mutation::UPSERT, null, [
 					'placeId' => $placeId,
 					'collectionId' => $collectionId,
 				]));
+				if ($membership->status !== ApplyResult::APPLIED) {
+					$collectionFailed++;
+					$this->logger->warning('Imported place {placeId} of {userId} could not be added to collection {collectionId}: {status}', [
+						'app' => 'tripbook',
+						'placeId' => $placeId,
+						'userId' => $userId,
+						'collectionId' => $collectionId,
+						'status' => $membership->status,
+					]);
+				}
 			}
 		}
 
 		return [
 			'created' => $created,
 			'skipped' => $skipped,
+			'collectionFailed' => $collectionFailed,
 			'placeIds' => $placeIds,
 		];
 	}
@@ -270,7 +284,7 @@ final class PlaceImporter {
 	}
 
 	private static function normName(string $name): string {
-		return mb_strtolower((string)preg_replace('/\s+/u', ' ', trim($name)));
+		return trim((string)preg_replace('/\s+/u', ' ', SearchText::fold($name)));
 	}
 
 	/**

@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import { showSuccess, showWarning } from '@nextcloud/dialogs'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -74,7 +75,7 @@ describe('ImportPlacesDialog', () => {
 				},
 			],
 		})
-		vi.mocked(importPlaces).mockResolvedValue({ created: 1, skipped: 0, placeIds: ['p-new'] })
+		vi.mocked(importPlaces).mockResolvedValue({ created: 1, skipped: 0, collectionFailed: 0, placeIds: ['p-new'] })
 
 		const wrapper = mount(ImportPlacesDialog, {
 			props: { open: true, defaultCollectionId: 'col-1' },
@@ -126,7 +127,54 @@ describe('ImportPlacesDialog', () => {
 			collectionId: 'col-1',
 			tags: [],
 		})
+		expect(showSuccess).toHaveBeenCalledTimes(1)
 		expect(wrapper.emitted('imported')).toEqual([[1]])
+		wrapper.unmount()
+	})
+
+	it('warns when imported places could not be linked to the chosen collection', async () => {
+		vi.mocked(previewPlaceImport).mockResolvedValue({
+			format: 'csv',
+			total: 1,
+			duplicateCount: 0,
+			skippedInvalid: 0,
+			places: [
+				{
+					name: 'Retiro Park',
+					description: null,
+					latitude: 40.4153,
+					longitude: -3.6838,
+					locationText: null,
+					category: null,
+					status: null,
+					rating: null,
+					link: null,
+					tags: [],
+					duplicate: false,
+					duplicateOf: null,
+				},
+			],
+		})
+		vi.mocked(importPlaces).mockResolvedValue({ created: 1, skipped: 0, collectionFailed: 1, placeIds: ['p-new'] })
+
+		const wrapper = mount(ImportPlacesDialog, {
+			props: { open: true, defaultCollectionId: 'col-1' },
+			attachTo: '#content-vue',
+		})
+		await flushPromises()
+
+		const file = new File(['Name\nRetiro Park\n'], 'places.csv', { type: 'text/csv' })
+		Object.defineProperty(file, 'text', { value: () => Promise.resolve('Name\nRetiro Park\n') })
+		const input = document.querySelector<HTMLInputElement>('input[type="file"]')!
+		Object.defineProperty(input, 'files', { value: [file], configurable: true })
+		input.dispatchEvent(new Event('change'))
+		await flushPromises()
+
+		buttonContaining('Import 1 place')?.click()
+		await flushPromises()
+
+		expect(showWarning).toHaveBeenCalledTimes(1)
+		expect(showSuccess).not.toHaveBeenCalled()
 		wrapper.unmount()
 	})
 })

@@ -592,6 +592,7 @@ namespace OCA\Tripbook;
  * @psalm-type TripbookPlaceImportResult = array{
  *     created: int,
  *     skipped: int,
+ *     collectionFailed: int,
  *     placeIds: list<string>,
  * }
  *

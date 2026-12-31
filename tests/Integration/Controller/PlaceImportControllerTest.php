@@ -16,6 +16,10 @@ final class PlaceImportControllerTest extends OcsHttpTestCase {
 			'link' => 'https://www.museodelprado.es',
 		]);
 		$this->assertSame(201, $existing['status']);
+		$existingAccented = $this->request('POST', '/places', [
+			'name' => 'Café Central',
+		]);
+		$this->assertSame(201, $existingAccented['status']);
 
 		$collectionRes = $this->request('POST', '/collections', ['name' => 'Madrid Favorites']);
 		$this->assertSame(201, $collectionRes['status']);
@@ -43,6 +47,11 @@ final class PlaceImportControllerTest extends OcsHttpTestCase {
 					'geometry' => ['type' => 'Point', 'coordinates' => [-3.6838, 40.4153]],
 					'properties' => ['name' => 'Retiro Park'],
 				],
+				[
+					'type' => 'Feature',
+					'geometry' => null,
+					'properties' => ['name' => 'Cafe Central'],
+				],
 			],
 		], JSON_THROW_ON_ERROR);
 
@@ -52,12 +61,14 @@ final class PlaceImportControllerTest extends OcsHttpTestCase {
 		]);
 		$this->assertSame(200, $preview['status'], json_encode($preview['data']));
 		$this->assertSame('geojson', $preview['data']['format']);
-		$this->assertSame(3, $preview['data']['total']);
-		$this->assertSame(2, $preview['data']['duplicateCount']);
+		$this->assertSame(4, $preview['data']['total']);
+		$this->assertSame(3, $preview['data']['duplicateCount']);
 		$this->assertTrue($preview['data']['places'][0]['duplicate']);
 		$this->assertSame('Prado Museum', $preview['data']['places'][0]['duplicateOf']);
 		$this->assertFalse($preview['data']['places'][1]['duplicate']);
 		$this->assertTrue($preview['data']['places'][2]['duplicate']);
+		$this->assertTrue($preview['data']['places'][3]['duplicate'], 'Accented vs unaccented name without coords must match as duplicate');
+		$this->assertSame('Café Central', $preview['data']['places'][3]['duplicateOf']);
 
 		// Rejects another user's collection or unknown category.
 		$badCol = $this->request('POST', '/places/import', [
@@ -83,6 +94,7 @@ final class PlaceImportControllerTest extends OcsHttpTestCase {
 		$this->assertSame(201, $imported['status'], json_encode($imported['data']));
 		$this->assertSame(1, $imported['data']['created']);
 		$this->assertSame(0, $imported['data']['skipped']);
+		$this->assertSame(0, $imported['data']['collectionFailed']);
 		$this->assertCount(1, $imported['data']['placeIds']);
 		$newPlaceId = (string)$imported['data']['placeIds'][0];
 

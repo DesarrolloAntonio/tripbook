@@ -1,0 +1,59 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "geometry": {
+        "coordinates": [-3.6921271, 40.4137818],
+        "type": "Point"
+      },
+      "properties": {
+        "date": "2025-04-12T10:21:33Z",
+        "google_maps_url": "http://maps.google.com/?cid=1020304050607080901",
+        "location": {
+          "address": "C. de Ruiz de Alarcón, 23, Retiro, 28014 Madrid, Spain",
+          "country_code": "ES",
+          "name": "Museo Nacional del Prado"
+        },
+        "Comment": "Free entry last two hours"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [0, 0],
+        "type": "Point"
+      },
+      "properties": {
+        "date": "2025-05-03T18:05:11Z",
+        "google_maps_url": "http://maps.google.com/?cid=998877665544332211",
+        "location": {
+          "address": "Plaza Mayor, Salamanca, Spain",
+          "country_code": "ES",
+          "name": "Café Novelty"
+        }
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [13.0455, 47.7950],
+        "type": "Point"
+      },
+      "properties": {
+        "Google Maps URL": "http://maps.google.com/?cid=112233445566778899",
+        "Location": {
+          "Address": "Mönchsberg 34, 5020 Salzburg, Austria",
+          "Business Name": "Festung Hohensalzburg",
+          "Country Code": "AT",
+          "Geo Coordinates": {
+            "Latitude": "47.7950",
+            "Longitude": "13.0455"
+          }
+        },
+        "Published": "2024-09-10T14:30:00Z",
+        "Title": "Festung Hohensalzburg"
+      },
+      "type": "Feature"
+    }
+  ]
+}
