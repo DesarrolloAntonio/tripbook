@@ -156,7 +156,7 @@ describe('useTripActions album sync and photo uploads', () => {
 		vi.mocked(previewTripGpx).mockResolvedValueOnce({ total: 3, duplicateCount: 2 })
 		await importGpxFile(makeGpxFile())
 		expect(importTripGpx).toHaveBeenCalledTimes(1)
-		expect(pendingGpxImport.value).toEqual({ xml, total: 3, duplicateCount: 2 })
+		expect(pendingGpxImport.value).toEqual({ tripId: 't1', xml, total: 3, duplicateCount: 2 })
 
 		vi.mocked(importTripGpx).mockResolvedValueOnce({ added: 1, trip: { ...aTrip({ id: 't1' }), stops: [], photos: [] } })
 		await confirmGpxImport(true)

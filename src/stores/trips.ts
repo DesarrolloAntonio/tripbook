@@ -448,18 +448,16 @@ export const useTripsStore = defineStore('trips', () => {
 		return result
 	}
 
-	/** Previews a GPX file against the stops of the open trip without saving anything. */
-	async function previewGpx(xml: string): Promise<TripGpxPreview | null> {
-		const tripId = current.value?.id
+	/** Previews a GPX file against the stops of a trip without saving anything. */
+	async function previewGpx(xml: string, tripId = current.value?.id): Promise<TripGpxPreview | null> {
 		if (tripId === undefined) {
 			return null
 		}
 		return api.previewTripGpx(tripId, xml)
 	}
 
-	/** Imports waypoints from a GPX file into the open trip. */
-	async function importGpx(xml: string, skipDuplicates = false): Promise<TripGpxImport | null> {
-		const tripId = current.value?.id
+	/** Imports waypoints from a GPX file into a trip. */
+	async function importGpx(xml: string, skipDuplicates = false, tripId = current.value?.id): Promise<TripGpxImport | null> {
 		if (tripId === undefined) {
 			return null
 		}

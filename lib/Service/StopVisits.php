@@ -12,6 +12,7 @@ use OCA\Tripbook\Db\PlaceRepository;
 use OCA\Tripbook\Db\Stop;
 use OCA\Tripbook\Db\StopRepository;
 use OCA\Tripbook\Db\Trip;
+use OCA\Tripbook\Db\TripPhoto;
 use OCA\Tripbook\Db\TripPhotoRepository;
 use OCA\Tripbook\Db\TripRepository;
 use OCA\Tripbook\Exception\NotFound;
@@ -244,7 +245,8 @@ final class StopVisits {
 
 	/**
 	 * Whether a parsed GPX waypoint matches an existing stop signature: same day (including both
-	 * undated), same folded name, and strictly closer than 25 m.
+	 * undated), same folded name (or any name when the waypoint has none), and strictly closer
+	 * than 25 m.
 	 *
 	 * @param array{name: ?string, latitude: float, longitude: float, date: ?string, note: ?string} $waypoint
 	 * @param list<array{day: ?string, normName: string, latitude: float, longitude: float}> $existing
@@ -255,7 +257,7 @@ final class StopVisits {
 			if ($stop['day'] !== $waypoint['date']) {
 				continue;
 			}
-			if ($stop['normName'] !== $normName) {
+			if ($normName !== '' && $stop['normName'] !== $normName) {
 				continue;
 			}
 			if (Distance::metres($stop['latitude'], $stop['longitude'], $waypoint['latitude'], $waypoint['longitude']) < self::DUPLICATE_RADIUS_METRES) {
@@ -266,14 +268,18 @@ final class StopVisits {
 	}
 
 	/**
-	 * Builds the effective day, folded name and coordinates for every visible stop in the trip
-	 * (combining visible photos, the stop's own fields, and any confirmed linked place).
+	 * Builds candidate (day, folded name, coordinates) signatures for every visible stop in a
+	 * trip. Emits both the stop's own day/coordinates (or confirmed place fallback) and its
+	 * photo-derived day/coordinates so attaching photos taken slightly away or on another day
+	 * does not hide the stop from duplicate detection.
 	 *
-	 * @param list<Stop> $existingStops
+	 * @param list<Stop> $stops live stops of the trip
+	 * @param list<TripPhoto> $photos live photos of the trip
+	 * @param list<Place> $places live places referenced by confirmed stops
 	 * @return list<array{day: ?string, normName: string, latitude: float, longitude: float}>
 	 */
-	private function existingStopSignatures(string $userId, string $tripId, array $existingStops): array {
-		if ($existingStops === []) {
+	public static function stopSignatures(array $stops, array $photos = [], array $places = []): array {
+		if ($stops === []) {
 			return [];
 		}
 		$anyPhotoStop = [];
@@ -282,7 +288,7 @@ final class StopVisits {
 		$photoDay = [];
 		/** @var array<string, array{float, float}> $photoCoords */
 		$photoCoords = [];
-		foreach (TripPhotos::inTheOrderTaken($this->photos->findLiveByTrip($userId, $tripId)) as $photo) {
+		foreach (TripPhotos::inTheOrderTaken($photos) as $photo) {
 			if ($photo->stopId === null) {
 				continue;
 			}
@@ -299,19 +305,16 @@ final class StopVisits {
 			}
 		}
 
-		$placeIds = [];
-		foreach ($existingStops as $stop) {
-			if ($stop->match === Stop::MATCH_CONFIRMED && $stop->placeId !== null) {
-				$needsCoords = !isset($photoCoords[$stop->id]) && ($stop->latitude === null || $stop->longitude === null);
-				if ($stop->name === null || $needsCoords) {
-					$placeIds[] = $stop->placeId;
-				}
+		/** @var array<string, Place> $placesById */
+		$placesById = [];
+		foreach ($places as $place) {
+			if (!$place->deleted) {
+				$placesById[$place->id] = $place;
 			}
 		}
-		$placesById = $placeIds === [] ? [] : $this->places->findOwnedByIds($userId, array_values(array_unique($placeIds)));
 
 		$signatures = [];
-		foreach ($existingStops as $stop) {
+		foreach ($stops as $stop) {
 			// A stop whose photos are all hidden is not visible in the trip.
 			if (isset($anyPhotoStop[$stop->id]) && !isset($visiblePhotoStop[$stop->id])) {
 				continue;
@@ -319,23 +322,59 @@ final class StopVisits {
 			$place = ($stop->match === Stop::MATCH_CONFIRMED && $stop->placeId !== null)
 				? ($placesById[$stop->placeId] ?? null)
 				: null;
-			if ($place !== null && $place->deleted) {
-				$place = null;
+			$normName = self::normStopName($stop->name ?? $place?->name);
+
+			$stopCoords = $stop->latitude !== null && $stop->longitude !== null
+				? [$stop->latitude, $stop->longitude]
+				: ($place !== null && $place->latitude !== null && $place->longitude !== null ? [$place->latitude, $place->longitude] : null);
+			$firstPhotoCoords = $photoCoords[$stop->id] ?? null;
+			$firstPhotoDay = $photoDay[$stop->id] ?? null;
+
+			if ($stopCoords !== null) {
+				$signatures[] = [
+					'day' => $stop->date,
+					'normName' => $normName,
+					'latitude' => $stopCoords[0],
+					'longitude' => $stopCoords[1],
+				];
 			}
-			$coords = $photoCoords[$stop->id]
-				?? ($stop->latitude !== null && $stop->longitude !== null ? [$stop->latitude, $stop->longitude] : null)
-				?? ($place !== null && $place->latitude !== null && $place->longitude !== null ? [$place->latitude, $place->longitude] : null);
-			if ($coords === null) {
-				continue;
+
+			$displayCoords = $firstPhotoCoords ?? $stopCoords;
+			$displayDay = $firstPhotoDay ?? $stop->date;
+			if ($displayCoords !== null && ($stopCoords === null || $displayDay !== $stop->date || $displayCoords !== $stopCoords)) {
+				$signatures[] = [
+					'day' => $displayDay,
+					'normName' => $normName,
+					'latitude' => $displayCoords[0],
+					'longitude' => $displayCoords[1],
+				];
 			}
-			$signatures[] = [
-				'day' => $photoDay[$stop->id] ?? $stop->date,
-				'normName' => self::normStopName($stop->name ?? $place?->name),
-				'latitude' => $coords[0],
-				'longitude' => $coords[1],
-			];
 		}
 		return $signatures;
+	}
+
+	/**
+	 * Loads the trip's photos and confirmed places and returns duplicate-matching signatures for
+	 * every visible stop.
+	 *
+	 * @param list<Stop> $existingStops
+	 * @return list<array{day: ?string, normName: string, latitude: float, longitude: float}>
+	 */
+	private function existingStopSignatures(string $userId, string $tripId, array $existingStops): array {
+		if ($existingStops === []) {
+			return [];
+		}
+		$tripPhotos = $this->photos->findLiveByTrip($userId, $tripId);
+		$placeIds = [];
+		foreach ($existingStops as $stop) {
+			if ($stop->match === Stop::MATCH_CONFIRMED && $stop->placeId !== null) {
+				if ($stop->name === null || $stop->latitude === null || $stop->longitude === null) {
+					$placeIds[] = $stop->placeId;
+				}
+			}
+		}
+		$places = $placeIds === [] ? [] : array_values($this->places->findOwnedByIds($userId, array_values(array_unique($placeIds))));
+		return self::stopSignatures($existingStops, $tripPhotos, $places);
 	}
 
 	private static function normStopName(?string $name): string {
