@@ -17,7 +17,7 @@ import TripView from '../../../src/views/TripView.vue'
 import { listBookings } from '../../../src/api/bookings.ts'
 import { listChecklist } from '../../../src/api/checklists.ts'
 import { listExpenses } from '../../../src/api/expenses.ts'
-import { confirmStopPlace, deleteTrip, getTrip, getTripPlaces, getTripRoute, listTrips, mergeStops, movePhoto, nameStops, rejectStopPlace, renameStop, setPhotoHidden, splitStop, tripPhotoPreviewUrl, updateTrip } from '../../../src/api/trips.ts'
+import { confirmStopPlace, deleteTrip, getTrip, getTripPlaces, getTripRoute, importTripGpx, listTrips, mergeStops, movePhoto, nameStops, previewTripGpx, rejectStopPlace, renameStop, setPhotoHidden, splitStop, tripPhotoPreviewUrl, updateTrip } from '../../../src/api/trips.ts'
 import { routes } from '../../../src/router.ts'
 import { aPlace, aStop, aTrip, aTripPhoto } from '../fixtures.ts'
 
@@ -389,6 +389,37 @@ describe('TripView', () => {
 		await flushPromises()
 		expect(updateTrip).toHaveBeenLastCalledWith('trip-1', { coverPhotoId: null }, 5)
 		expect(document.querySelector('.trip-cover-dialog')).toBeNull()
+		wrapper.unmount()
+	})
+
+	it('asks before saving when importing a GPX file with stops already in the trip', async () => {
+		const initialTrip = { ...aTrip({ id: 'trip-1', name: 'Alps' }), stops: [aStop({ id: 's1', name: 'Salzburg', date: '2026-09-01' })], photos: [] }
+		vi.mocked(getTrip).mockResolvedValue(initialTrip)
+		const xml = '<gpx version="1.1"><wpt lat="47.8095" lon="13.0550"><name>Salzburg</name></wpt></gpx>'
+		vi.mocked(previewTripGpx).mockResolvedValueOnce({ total: 2, duplicateCount: 1 })
+		vi.mocked(importTripGpx).mockResolvedValueOnce({ added: 1, trip: initialTrip })
+
+		const { wrapper } = await mountTrip()
+		const input = wrapper.get('input.trip-view__file-input').element as HTMLInputElement
+		const bytes = new TextEncoder().encode(xml)
+		const file = new File([bytes], 'alps.gpx', { type: 'application/gpx+xml' })
+		Object.defineProperty(file, 'arrayBuffer', { value: () => Promise.resolve(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) })
+		Object.defineProperty(input, 'files', { value: [file], configurable: true })
+
+		await wrapper.get('input.trip-view__file-input').trigger('change')
+		await flushPromises()
+
+		expect(previewTripGpx).toHaveBeenCalledWith('trip-1', xml)
+		expect(importTripGpx).not.toHaveBeenCalled()
+		expect(document.body.textContent).toContain('1 of these stops is already in the trip')
+
+		const addOnlyNew = buttonNamed('Add only new ones')
+		expect(addOnlyNew).toBeDefined()
+		addOnlyNew!.click()
+		await flushPromises()
+
+		expect(importTripGpx).toHaveBeenCalledWith('trip-1', xml, true)
+		expect(buttonNamed('Add only new ones')).toBeUndefined()
 		wrapper.unmount()
 	})
 })

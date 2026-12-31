@@ -824,6 +824,10 @@
     "Already exists" : "Ya existe",
     "_Import %n place_::_Import %n places_" : ["Importar %n lugar","Importar %n lugares","Importar %n lugares"],
     "Import" : "Importar",
-    "Could not reload places" : "No se pudieron recargar los lugares"
+    "Could not reload places" : "No se pudieron recargar los lugares",
+    "_%n of these stops is already in the trip_::_%n of these stops are already in the trip_" : ["%n de estas paradas ya está en el viaje","%n de estas paradas ya están en el viaje","%n de estas paradas ya están en el viaje"],
+    "Add only new ones" : "Añadir solo las nuevas",
+    "Add all" : "Añadir todas",
+    "No new stops to import" : "No hay paradas nuevas para importar"
 },"pluralForm" :"nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

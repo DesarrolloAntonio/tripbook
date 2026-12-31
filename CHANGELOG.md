@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Importing a GPX file into a trip keeps the accents of files that are not in UTF-8
+- Repeating a GPX import into a trip now warns before saving when stops already match the trip
+  (same day, same name and within 25 m), letting you add only the new stops, add all of them,
+  or cancel (`POST /api/v1/trips/{id}/gpx/preview` and `skipDuplicates` on
+  `POST /api/v1/trips/{id}/gpx`)
 - **User migration (`user:export` / `user:import`)**: bumped export schema to v4 (keeping v1–v3
   importable) so checklist templates, checklist items, bookings and expenses are exported and
   imported with their Files attachments linked in the background (preserving any existing

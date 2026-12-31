@@ -8,7 +8,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { albumFileIds, createAlbum, syncFilesToAlbum } from '../../../src/api/albums.ts'
 import { ApiError } from '../../../src/api/http.ts'
-import { clearTripSource, getTrip, getTripRoute, importPhotos, listTripPhotoFiles, listTrips, markTripPhotosSynced, nameStops, setTripSource, syncTripFolder, syncTripImmich, uploadTripPhoto } from '../../../src/api/trips.ts'
+import { clearTripSource, getTrip, getTripRoute, importPhotos, importTripGpx, listTripPhotoFiles, listTrips, markTripPhotosSynced, nameStops, previewTripGpx, setTripSource, syncTripFolder, syncTripImmich, uploadTripPhoto } from '../../../src/api/trips.ts'
 import { useTripActions } from '../../../src/composables/useTripActions.ts'
 import { useTripsStore } from '../../../src/stores/trips.ts'
 import { pickFiles } from '../../../src/utils/pickFiles.ts'
@@ -128,5 +128,116 @@ describe('useTripActions album sync and photo uploads', () => {
 		vi.mocked(importPhotos).mockResolvedValue({ added: 1, restored: 0, skipped: 0, trip: aTrip({ id: 't1', source: { kind: 'album', ref: 'Alps 2026' } }) })
 		await addFilesFromPicker('stop-1')
 		expect(importPhotos).toHaveBeenCalledWith('t1', { fileIds: [77], stopId: 'stop-1' })
+	})
+
+	it('imports GPX directly when there are no duplicates, and asks before saving when duplicates exist', async () => {
+		setCurrentTrip()
+		const xml = '<gpx version="1.1"><wpt lat="47.8095" lon="13.0550"><name>Salzburg</name></wpt></gpx>'
+		const makeGpxFile = () => {
+			const bytes = new TextEncoder().encode(xml)
+			const file = new File([bytes], 'alps.gpx', { type: 'application/gpx+xml' })
+			Object.defineProperty(file, 'arrayBuffer', { value: () => Promise.resolve(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) })
+			return file
+		}
+
+		// Clean GPX: imports immediately without setting pendingGpxImport.
+		vi.mocked(previewTripGpx).mockResolvedValueOnce({ total: 1, duplicateCount: 0 })
+		vi.mocked(importTripGpx).mockResolvedValueOnce({ added: 1, trip: { ...aTrip({ id: 't1' }), stops: [], photos: [] } })
+
+		const { importGpxFile, confirmGpxImport, cancelGpxImport, pendingGpxImport } = useTripActions()
+		await importGpxFile(makeGpxFile())
+
+		expect(previewTripGpx).toHaveBeenCalledWith('t1', xml)
+		expect(importTripGpx).toHaveBeenCalledWith('t1', xml, false)
+		expect(pendingGpxImport.value).toBeNull()
+		expect(showSuccess).toHaveBeenCalled()
+
+		// GPX with duplicates: stops before saving and lets the user choose only-new, all, or cancel.
+		vi.mocked(previewTripGpx).mockResolvedValueOnce({ total: 3, duplicateCount: 2 })
+		await importGpxFile(makeGpxFile())
+		expect(importTripGpx).toHaveBeenCalledTimes(1)
+		expect(pendingGpxImport.value).toEqual({ tripId: 't1', xml, total: 3, duplicateCount: 2 })
+
+		vi.mocked(importTripGpx).mockResolvedValueOnce({ added: 1, trip: { ...aTrip({ id: 't1' }), stops: [], photos: [] } })
+		await confirmGpxImport(true)
+		expect(importTripGpx).toHaveBeenLastCalledWith('t1', xml, true)
+		expect(pendingGpxImport.value).toBeNull()
+
+		// Add all path.
+		vi.mocked(previewTripGpx).mockResolvedValueOnce({ total: 2, duplicateCount: 1 })
+		await importGpxFile(makeGpxFile())
+		vi.mocked(importTripGpx).mockResolvedValueOnce({ added: 2, trip: { ...aTrip({ id: 't1' }), stops: [], photos: [] } })
+		await confirmGpxImport(false)
+		expect(importTripGpx).toHaveBeenLastCalledWith('t1', xml, false)
+
+		// Cancel path: does not call importTripGpx.
+		vi.mocked(previewTripGpx).mockResolvedValueOnce({ total: 2, duplicateCount: 2 })
+		await importGpxFile(makeGpxFile())
+		cancelGpxImport()
+		expect(pendingGpxImport.value).toBeNull()
+		expect(importTripGpx).toHaveBeenCalledTimes(3)
+	})
+
+	it('discards an in-flight GPX preview when the user switches trips or leaves and returns', async () => {
+		const trips = useTripsStore()
+		const tripA = { ...aTrip({ id: 'trip-a', name: 'Trip A' }), stops: [], photos: [] }
+		const tripB = { ...aTrip({ id: 'trip-b', name: 'Trip B' }), stops: [], photos: [] }
+		const xml = '<gpx version="1.1"><wpt lat="47.8095" lon="13.0550"><name>Salzburg</name></wpt></gpx>'
+		const makeGpxFile = () => {
+			const bytes = new TextEncoder().encode(xml)
+			const file = new File([bytes], 'alps.gpx', { type: 'application/gpx+xml' })
+			Object.defineProperty(file, 'arrayBuffer', { value: () => Promise.resolve(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) })
+			return file
+		}
+
+		function deferred<T>() {
+			let resolve!: (value: T) => void
+			const promise = new Promise<T>((res) => {
+				resolve = res
+			})
+			return { promise, resolve }
+		}
+
+		const { importGpxFile, cancelGpxImport, pendingGpxImport } = useTripActions()
+
+		// Case 1: switch from Trip A to Trip B while preview is in flight (no duplicates).
+		trips.current = tripA
+		const firstPreview = deferred<{ total: number, duplicateCount: number }>()
+		vi.mocked(previewTripGpx).mockReturnValueOnce(firstPreview.promise)
+		const firstRun = importGpxFile(makeGpxFile())
+		await Promise.resolve()
+		trips.current = tripB
+		cancelGpxImport()
+		firstPreview.resolve({ total: 1, duplicateCount: 0 })
+		await firstRun
+		expect(importTripGpx).not.toHaveBeenCalled()
+		expect(pendingGpxImport.value).toBeNull()
+
+		// Case 2: switch Trip A -> Trip B -> back to Trip A before Trip A's preview resolves.
+		trips.current = tripA
+		const secondPreview = deferred<{ total: number, duplicateCount: number }>()
+		vi.mocked(previewTripGpx).mockReturnValueOnce(secondPreview.promise)
+		const secondRun = importGpxFile(makeGpxFile())
+		await Promise.resolve()
+		trips.current = tripB
+		cancelGpxImport()
+		trips.current = tripA
+		secondPreview.resolve({ total: 1, duplicateCount: 1 })
+		await secondRun
+		expect(importTripGpx).not.toHaveBeenCalled()
+		expect(pendingGpxImport.value).toBeNull()
+
+		// Same A -> B -> A race with duplicateCount: 0 must not save either.
+		const thirdPreview = deferred<{ total: number, duplicateCount: number }>()
+		vi.mocked(previewTripGpx).mockReturnValueOnce(thirdPreview.promise)
+		const thirdRun = importGpxFile(makeGpxFile())
+		await Promise.resolve()
+		trips.current = tripB
+		cancelGpxImport()
+		trips.current = tripA
+		thirdPreview.resolve({ total: 1, duplicateCount: 0 })
+		await thirdRun
+		expect(importTripGpx).not.toHaveBeenCalled()
+		expect(pendingGpxImport.value).toBeNull()
 	})
 })

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { CreatedStop, CreateStopFields, Deleted, Stop, StopNaming, StopPlace, Trip, TripDetails, TripFields, TripFolderSync, TripGpxImport, TripImmichSync, TripPhoto, TripPhotoFile, TripPhotoImport, TripPhotoRefresh, TripPhotosMarkedSynced, TripPhotoSource, TripPlaces, TripRoute, TripShare, TripShareOptions, TripsMapEntry, TripsStats, TripSummary, UpdateStopFields } from './types.ts'
+import type { CreatedStop, CreateStopFields, Deleted, Stop, StopNaming, StopPlace, Trip, TripDetails, TripFields, TripFolderSync, TripGpxImport, TripGpxPreview, TripImmichSync, TripPhoto, TripPhotoFile, TripPhotoImport, TripPhotoRefresh, TripPhotosMarkedSynced, TripPhotoSource, TripPlaces, TripRoute, TripShare, TripShareOptions, TripsMapEntry, TripsStats, TripSummary, UpdateStopFields } from './types.ts'
 
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
@@ -214,9 +214,14 @@ export function tripIcsUrl(tripId: string): string {
 	return apiUrl(path`/trips/${tripId}/ics`)
 }
 
+/** Previews waypoints from a GPX XML file to count how many match stops already in the trip. */
+export function previewTripGpx(tripId: string, xml: string): Promise<TripGpxPreview> {
+	return ocsData('POST', path`/trips/${tripId}/gpx/preview`, { body: { xml } })
+}
+
 /** Imports waypoints or route points from a GPX XML file as ordered stops of the trip. */
-export function importTripGpx(tripId: string, xml: string): Promise<TripGpxImport> {
-	return ocsData('POST', path`/trips/${tripId}/gpx`, { body: { xml } })
+export function importTripGpx(tripId: string, xml: string, skipDuplicates = false): Promise<TripGpxImport> {
+	return ocsData('POST', path`/trips/${tripId}/gpx`, { body: skipDuplicates ? { xml, skipDuplicates: true } : { xml } })
 }
 
 /** Public GPX 1.1 download URL for a shared trip (when map is enabled). */

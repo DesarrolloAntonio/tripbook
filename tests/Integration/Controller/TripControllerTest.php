@@ -420,6 +420,99 @@ XML;
 
 		$this->assertSame(400, $this->request('POST', '/trips/' . $trip['id'] . '/gpx', ['xml' => '<not-gpx/>'])['status']);
 		$this->assertSame(404, $this->request('POST', '/trips/' . $trip['id'] . '/gpx', ['xml' => $xml], [], $this->otherUserId)['status']);
+
+		// Re-importing with one duplicate (same day, same name, ~11 m), one revisit on a
+		// different day (not a duplicate), and one brand-new stop.
+		$secondXml = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+  <wpt lat="47.8096" lon="13.0550">
+    <name>Salzburg</name>
+    <time>2026-09-01T09:00:00Z</time>
+  </wpt>
+  <wpt lat="47.8095" lon="13.0550">
+    <name>Salzburg</name>
+    <time>2026-09-02T10:00:00Z</time>
+  </wpt>
+  <wpt lat="47.5622" lon="13.6493">
+    <name>Hallstatt</name>
+    <time>2026-09-01T16:00:00Z</time>
+  </wpt>
+</gpx>
+XML;
+
+		$preview = $this->request('POST', '/trips/' . $trip['id'] . '/gpx/preview', ['xml' => $secondXml]);
+		$this->assertSame(200, $preview['status'], json_encode($preview['data']));
+		$this->assertSame(['total' => 3, 'duplicateCount' => 1], $preview['data']);
+		// Preview must not write anything.
+		$this->assertCount(2, $this->request('GET', '/trips/' . $trip['id'])['data']['stops']);
+		$this->assertSame(400, $this->request('POST', '/trips/' . $trip['id'] . '/gpx/preview', ['xml' => '<not-gpx/>'])['status']);
+		$this->assertSame(404, $this->request('POST', '/trips/' . $trip['id'] . '/gpx/preview', ['xml' => $secondXml], [], $this->otherUserId)['status']);
+
+		// skipDuplicates=true adds only the two non-duplicate stops (Salzburg day 2 + Hallstatt day 1).
+		$onlyNew = $this->request('POST', '/trips/' . $trip['id'] . '/gpx', ['xml' => $secondXml, 'skipDuplicates' => true]);
+		$this->assertSame(200, $onlyNew['status'], json_encode($onlyNew['data']));
+		$this->assertSame(2, $onlyNew['data']['added']);
+		$this->assertCount(4, $onlyNew['data']['trip']['stops']);
+
+		// Repeating with skipDuplicates=true now skips all 3 without adding anything.
+		$noneNew = $this->request('POST', '/trips/' . $trip['id'] . '/gpx', ['xml' => $secondXml, 'skipDuplicates' => true]);
+		$this->assertSame(200, $noneNew['status'], json_encode($noneNew['data']));
+		$this->assertSame(0, $noneNew['data']['added']);
+		$this->assertCount(4, $noneNew['data']['trip']['stops']);
+
+		// Importing without skipDuplicates still allows adding all stops when the user chooses to.
+		$addAll = $this->request('POST', '/trips/' . $trip['id'] . '/gpx', ['xml' => $secondXml, 'skipDuplicates' => false]);
+		$this->assertSame(200, $addAll['status'], json_encode($addAll['data']));
+		$this->assertSame(3, $addAll['data']['added']);
+		$this->assertCount(7, $addAll['data']['trip']['stops']);
+	}
+
+	public function testGpxPreviewStillDetectsDuplicatesAfterPhotosAreAddedToStops(): void {
+		$trip = $this->createTrip('Photo Stop GPX');
+		// Stop 1 sits ~55.6 m south of day1-geotagged.jpg (64.1355, -21.8954, 2026-08-12).
+		// Stop 2 shares day2-geotagged.jpg's spot (63.5321, -19.5114) but on a different day (2026-08-14 vs 2026-08-13).
+		$gpx = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+  <wpt lat="64.1350" lon="-21.8954">
+    <name>Reykjavik</name>
+    <time>2026-08-12T10:00:00Z</time>
+  </wpt>
+  <wpt lat="63.5321" lon="-19.5114">
+    <name>Vik</name>
+    <time>2026-08-14T10:00:00Z</time>
+  </wpt>
+</gpx>
+XML;
+		$imported = $this->request('POST', '/trips/' . $trip['id'] . '/gpx', ['xml' => $gpx]);
+		$this->assertSame(200, $imported['status'], json_encode($imported['data']));
+		$stops = $imported['data']['trip']['stops'];
+		$this->assertCount(2, $stops);
+
+		$file1 = $this->upload('day1-geotagged.jpg');
+		$file2 = $this->upload('day2-geotagged.jpg');
+		$this->assertSame(200, $this->request('POST', '/trips/' . $trip['id'] . '/photos', ['fileIds' => [$file1], 'stopId' => $stops[0]['id']])['status']);
+		$this->assertSame(200, $this->request('POST', '/trips/' . $trip['id'] . '/photos', ['fileIds' => [$file2], 'stopId' => $stops[1]['id']])['status']);
+
+		// Repeating the original GPX must still recognise both stops despite the attached photos.
+		$preview = $this->request('POST', '/trips/' . $trip['id'] . '/gpx/preview', ['xml' => $gpx]);
+		$this->assertSame(200, $preview['status'], json_encode($preview['data']));
+		$this->assertSame(['total' => 2, 'duplicateCount' => 2], $preview['data']);
+
+		// A GPX matching the photo's own coordinates and day must also count as duplicate.
+		$photoGpx = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+  <wpt lat="64.1355" lon="-21.8954">
+    <name>Reykjavik</name>
+    <time>2026-08-12T23:59:00Z</time>
+  </wpt>
+</gpx>
+XML;
+		$photoPreview = $this->request('POST', '/trips/' . $trip['id'] . '/gpx/preview', ['xml' => $photoGpx]);
+		$this->assertSame(200, $photoPreview['status'], json_encode($photoPreview['data']));
+		$this->assertSame(['total' => 1, 'duplicateCount' => 1], $photoPreview['data']);
 	}
 
 	public function testOverviewMapReturnsLocatedStopsPerTrip(): void {

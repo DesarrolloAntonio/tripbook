@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { CreatedStop, CreateStopFields, Stop, TripDetails, TripFields, TripFolderSync, TripGpxImport, TripImmichSync, TripPhotoImport, TripPhotoRefresh, TripPhotoSource, TripRoute, TripSummary, UpdateStopFields } from '../api/types.ts'
+import type { CreatedStop, CreateStopFields, Stop, TripDetails, TripFields, TripFolderSync, TripGpxImport, TripGpxPreview, TripImmichSync, TripPhotoImport, TripPhotoRefresh, TripPhotoSource, TripRoute, TripSummary, UpdateStopFields } from '../api/types.ts'
 
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
@@ -448,13 +448,20 @@ export const useTripsStore = defineStore('trips', () => {
 		return result
 	}
 
-	/** Imports waypoints from a GPX file into the open trip. */
-	async function importGpx(xml: string): Promise<TripGpxImport | null> {
-		const tripId = current.value?.id
+	/** Previews a GPX file against the stops of a trip without saving anything. */
+	async function previewGpx(xml: string, tripId = current.value?.id): Promise<TripGpxPreview | null> {
 		if (tripId === undefined) {
 			return null
 		}
-		const result = await api.importTripGpx(tripId, xml)
+		return api.previewTripGpx(tripId, xml)
+	}
+
+	/** Imports waypoints from a GPX file into a trip. */
+	async function importGpx(xml: string, skipDuplicates = false, tripId = current.value?.id): Promise<TripGpxImport | null> {
+		if (tripId === undefined) {
+			return null
+		}
+		const result = await api.importTripGpx(tripId, xml, skipDuplicates)
 		if (current.value?.id === tripId) {
 			show(result.trip)
 			await load()
@@ -500,6 +507,7 @@ export const useTripsStore = defineStore('trips', () => {
 		syncCurrentFolder,
 		syncCurrentImmich,
 		refreshPhotos,
+		previewGpx,
 		importGpx,
 		setCover,
 		setNotes,

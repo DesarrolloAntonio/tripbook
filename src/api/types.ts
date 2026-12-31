@@ -242,6 +242,12 @@ export interface TripPhotoRefresh {
 	trip: TripDetails
 }
 
+/** Result of checking a GPX file against stops already in a trip before saving. */
+export interface TripGpxPreview {
+	total: number
+	duplicateCount: number
+}
+
 /** Result of importing waypoints from a GPX file into a trip. */
 export interface TripGpxImport {
 	added: number
