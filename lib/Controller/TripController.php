@@ -80,6 +80,7 @@ use OCP\L10N\IFactory;
  * @psalm-import-type TripbookTripFolderSync from ResponseDefinitions
  * @psalm-import-type TripbookTripImmichSync from ResponseDefinitions
  * @psalm-import-type TripbookTripPhotoRefresh from ResponseDefinitions
+ * @psalm-import-type TripbookTripGpxPreview from ResponseDefinitions
  * @psalm-import-type TripbookTripGpxImport from ResponseDefinitions
  * @psalm-import-type TripbookTripsMapEntry from ResponseDefinitions
  * @psalm-import-type TripbookTripsStats from ResponseDefinitions
@@ -677,13 +678,44 @@ final class TripController extends OCSController {
 	}
 
 	/**
-	 * Import waypoints from a GPX 1.0/1.1 file as ordered stops of a trip
+	 * Preview waypoints from a GPX 1.0/1.1 file against stops already in a trip
 	 *
-	 * Reads `<wpt>` waypoints (or `<rtept>` route points when no waypoints are present) and
-	 * appends them as stops of the trip in one transaction.
+	 * Parses `<wpt>` waypoints (or `<rtept>` route points when no waypoints are present) and
+	 * reports how many already match a stop of the trip (same day, same name, within 25 m)
+	 * without saving anything. At most 30 requests per minute and user (more gives 429).
 	 *
 	 * @param string $id Trip id
 	 * @param string $xml GPX XML content (at most 2 MB and 200 waypoints)
+	 * @return DataResponse<Http::STATUS_OK, TripbookTripGpxPreview, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, TripbookError, array{}>
+	 *
+	 * 200: Total waypoints and how many match existing stops of the trip
+	 * 400: Invalid or empty GPX XML
+	 * 404: Unknown, deleted or other user's trip
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 30, period: 60)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/trips/{id}/gpx/preview')]
+	public function previewGpx(string $id, string $xml): DataResponse {
+		try {
+			$waypoints = GpxImporter::parse($xml);
+			return new DataResponse($this->stopVisits->previewWaypoints($this->currentUser->id(), $id, $waypoints));
+		} catch (ValidationFailed $e) {
+			return RestEntities::error(Http::STATUS_BAD_REQUEST, $e->errors);
+		} catch (NotFound) {
+			return RestEntities::notFound();
+		}
+	}
+
+	/**
+	 * Import waypoints from a GPX 1.0/1.1 file as ordered stops of a trip
+	 *
+	 * Reads `<wpt>` waypoints (or `<rtept>` route points when no waypoints are present) and
+	 * appends them as stops of the trip in one transaction. At most 30 requests per minute and
+	 * user (more gives 429).
+	 *
+	 * @param string $id Trip id
+	 * @param string $xml GPX XML content (at most 2 MB and 200 waypoints)
+	 * @param bool $skipDuplicates When true, skips waypoints that match an existing stop (same day, same name, within 25 m)
 	 * @return DataResponse<Http::STATUS_OK, TripbookTripGpxImport, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, TripbookError, array{}>
 	 *
 	 * 200: Number of stops imported and the updated trip
@@ -691,12 +723,13 @@ final class TripController extends OCSController {
 	 * 404: Unknown, deleted or other user's trip
 	 */
 	#[NoAdminRequired]
+	#[UserRateLimit(limit: 30, period: 60)]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/trips/{id}/gpx')]
-	public function importGpx(string $id, string $xml): DataResponse {
+	public function importGpx(string $id, string $xml, bool $skipDuplicates = false): DataResponse {
 		$userId = $this->currentUser->id();
 		try {
 			$waypoints = GpxImporter::parse($xml);
-			$added = $this->stopVisits->importWaypoints($userId, $id, $waypoints);
+			$added = $this->stopVisits->importWaypoints($userId, $id, $waypoints, $skipDuplicates);
 		} catch (ValidationFailed $e) {
 			return RestEntities::error(Http::STATUS_BAD_REQUEST, $e->errors);
 		} catch (NotFound) {

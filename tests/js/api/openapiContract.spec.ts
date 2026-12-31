@@ -75,6 +75,7 @@ const SCHEMA_TO_TS: Record<string, string> = {
 	TripDetails: 'TripDetails',
 	TripFolderSync: 'TripFolderSync',
 	TripGpxImport: 'TripGpxImport',
+	TripGpxPreview: 'TripGpxPreview',
 	TripImmichSync: 'TripImmichSync',
 	TripImport: 'TripPhotoImport',
 	TripPhotoFile: 'TripPhotoFile',

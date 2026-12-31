@@ -19,11 +19,18 @@ import { readTextFile } from '../utils/readTextFile.ts'
 const MAX_GPX_BYTES = 2 * 1024 * 1024
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 
+export interface PendingGpxImport {
+	xml: string
+	total: number
+	duplicateCount: number
+}
+
 /** Trip-level actions (cover, hiding/restoring photos, importing new photos) with user feedback. */
 export function useTripActions() {
 	const trips = useTripsStore()
 	const importing = ref(false)
 	const importingGpx = ref(false)
+	const pendingGpxImport = ref<PendingGpxImport | null>(null)
 	const refreshing = ref(false)
 	const addingStop = ref(false)
 	const savingDates = ref(false)
@@ -359,6 +366,18 @@ export function useTripActions() {
 		}
 	}
 
+	async function saveGpx(xml: string, skipDuplicates: boolean): Promise<void> {
+		const result = await trips.importGpx(xml, skipDuplicates)
+		if (result === null) {
+			return
+		}
+		if (result.added > 0) {
+			showSuccess(n('tripbook', 'Imported %n stop from GPX', 'Imported %n stops from GPX', result.added))
+		} else {
+			showInfo(t('tripbook', 'No new stops to import'))
+		}
+	}
+
 	async function importGpxFile(file: File): Promise<void> {
 		if (importingGpx.value) {
 			return
@@ -370,15 +389,40 @@ export function useTripActions() {
 		importingGpx.value = true
 		try {
 			const xml = await readTextFile(file)
-			const result = await trips.importGpx(xml)
-			if (result !== null) {
-				showSuccess(n('tripbook', 'Imported %n stop from GPX', 'Imported %n stops from GPX', result.added))
+			const preview = await trips.previewGpx(xml)
+			if (preview === null) {
+				return
 			}
+			if (preview.duplicateCount > 0) {
+				pendingGpxImport.value = { xml, total: preview.total, duplicateCount: preview.duplicateCount }
+				return
+			}
+			await saveGpx(xml, false)
 		} catch (error) {
 			reportError(importProblem(error, t('tripbook', 'Could not import the GPX file')), error)
 		} finally {
 			importingGpx.value = false
 		}
+	}
+
+	async function confirmGpxImport(skipDuplicates: boolean): Promise<void> {
+		const pending = pendingGpxImport.value
+		if (pending === null || importingGpx.value) {
+			return
+		}
+		pendingGpxImport.value = null
+		importingGpx.value = true
+		try {
+			await saveGpx(pending.xml, skipDuplicates)
+		} catch (error) {
+			reportError(importProblem(error, t('tripbook', 'Could not import the GPX file')), error)
+		} finally {
+			importingGpx.value = false
+		}
+	}
+
+	function cancelGpxImport(): void {
+		pendingGpxImport.value = null
 	}
 
 	async function saveDates(startDate: string | null, endDate: string | null): Promise<boolean> {
@@ -439,6 +483,7 @@ export function useTripActions() {
 	return {
 		importing,
 		importingGpx,
+		pendingGpxImport,
 		refreshing,
 		addingStop,
 		savingDates,
@@ -458,6 +503,8 @@ export function useTripActions() {
 		addFilesFromPicker,
 		refreshPhotoMetadata,
 		importGpxFile,
+		confirmGpxImport,
+		cancelGpxImport,
 		saveDates,
 		saveBudget,
 		saveNotes,

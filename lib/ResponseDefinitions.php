@@ -307,6 +307,11 @@ namespace OCA\Tripbook;
  *     trip: TripbookTripDetails,
  * }
  *
+ * @psalm-type TripbookTripGpxPreview = array{
+ *     total: int,
+ *     duplicateCount: int,
+ * }
+ *
  * @psalm-type TripbookTripGpxImport = array{
  *     added: int,
  *     trip: TripbookTripDetails,

@@ -420,6 +420,52 @@ XML;
 
 		$this->assertSame(400, $this->request('POST', '/trips/' . $trip['id'] . '/gpx', ['xml' => '<not-gpx/>'])['status']);
 		$this->assertSame(404, $this->request('POST', '/trips/' . $trip['id'] . '/gpx', ['xml' => $xml], [], $this->otherUserId)['status']);
+
+		// Re-importing with one duplicate (same day, same name, ~11 m), one revisit on a
+		// different day (not a duplicate), and one brand-new stop.
+		$secondXml = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+  <wpt lat="47.8096" lon="13.0550">
+    <name>Salzburg</name>
+    <time>2026-09-01T09:00:00Z</time>
+  </wpt>
+  <wpt lat="47.8095" lon="13.0550">
+    <name>Salzburg</name>
+    <time>2026-09-02T10:00:00Z</time>
+  </wpt>
+  <wpt lat="47.5622" lon="13.6493">
+    <name>Hallstatt</name>
+    <time>2026-09-01T16:00:00Z</time>
+  </wpt>
+</gpx>
+XML;
+
+		$preview = $this->request('POST', '/trips/' . $trip['id'] . '/gpx/preview', ['xml' => $secondXml]);
+		$this->assertSame(200, $preview['status'], json_encode($preview['data']));
+		$this->assertSame(['total' => 3, 'duplicateCount' => 1], $preview['data']);
+		// Preview must not write anything.
+		$this->assertCount(2, $this->request('GET', '/trips/' . $trip['id'])['data']['stops']);
+		$this->assertSame(400, $this->request('POST', '/trips/' . $trip['id'] . '/gpx/preview', ['xml' => '<not-gpx/>'])['status']);
+		$this->assertSame(404, $this->request('POST', '/trips/' . $trip['id'] . '/gpx/preview', ['xml' => $secondXml], [], $this->otherUserId)['status']);
+
+		// skipDuplicates=true adds only the two non-duplicate stops (Salzburg day 2 + Hallstatt day 1).
+		$onlyNew = $this->request('POST', '/trips/' . $trip['id'] . '/gpx', ['xml' => $secondXml, 'skipDuplicates' => true]);
+		$this->assertSame(200, $onlyNew['status'], json_encode($onlyNew['data']));
+		$this->assertSame(2, $onlyNew['data']['added']);
+		$this->assertCount(4, $onlyNew['data']['trip']['stops']);
+
+		// Repeating with skipDuplicates=true now skips all 3 without adding anything.
+		$noneNew = $this->request('POST', '/trips/' . $trip['id'] . '/gpx', ['xml' => $secondXml, 'skipDuplicates' => true]);
+		$this->assertSame(200, $noneNew['status'], json_encode($noneNew['data']));
+		$this->assertSame(0, $noneNew['data']['added']);
+		$this->assertCount(4, $noneNew['data']['trip']['stops']);
+
+		// Importing without skipDuplicates still allows adding all stops when the user chooses to.
+		$addAll = $this->request('POST', '/trips/' . $trip['id'] . '/gpx', ['xml' => $secondXml, 'skipDuplicates' => false]);
+		$this->assertSame(200, $addAll['status'], json_encode($addAll['data']));
+		$this->assertSame(3, $addAll['data']['added']);
+		$this->assertCount(7, $addAll['data']['trip']['stops']);
 	}
 
 	public function testOverviewMapReturnsLocatedStopsPerTrip(): void {

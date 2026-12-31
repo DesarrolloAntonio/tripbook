@@ -17,6 +17,7 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import TripIcon from 'vue-material-design-icons/BagSuitcaseOutline.vue'
 import AddStopDialog from '../components/AddStopDialog.vue'
 import EditStopDialog from '../components/EditStopDialog.vue'
+import GpxDuplicateDialog from '../components/GpxDuplicateDialog.vue'
 import HiddenPhotosDialog from '../components/HiddenPhotosDialog.vue'
 import ImportPhotosDialog from '../components/ImportPhotosDialog.vue'
 import MarkdownNote from '../components/MarkdownNote.vue'
@@ -82,7 +83,7 @@ const uploadTargetStopId = ref<string | null>(null)
 const trip = computed(() => trips.current?.id === route.params.tripId ? trips.current : null)
 const { stops, days, browsed, route: tripRoute, figures } = useTripStops(trip)
 const { renameStop, saveStopNote, updateStop, reorderStops, deleteStop, mergeStops, splitStop, movePhoto, decidePlace } = useStopEditing()
-const { importing, importingGpx, refreshing, addingStop, savingDates, savingBudget, savingCover, setCover, hidePhoto, restorePhoto, addNewPhotos, syncLinkedAlbum, linkPhotosAlbum, linkFolder, linkImmichAlbum, unlinkSource, importPhotos, uploadPhotos, addFilesFromPicker, refreshPhotoMetadata, importGpxFile, saveDates, saveBudget, saveNotes, saveDayNote, addStop } = useTripActions()
+const { importing, importingGpx, pendingGpxImport, refreshing, addingStop, savingDates, savingBudget, savingCover, setCover, hidePhoto, restorePhoto, addNewPhotos, syncLinkedAlbum, linkPhotosAlbum, linkFolder, linkImmichAlbum, unlinkSource, importPhotos, uploadPhotos, addFilesFromPicker, refreshPhotoMetadata, importGpxFile, confirmGpxImport, cancelGpxImport, saveDates, saveBudget, saveNotes, saveDayNote, addStop } = useTripActions()
 const tripPlaces = useTripPlacesStore()
 const { createPlaceFromStop } = usePlaceNavigation()
 const { printing, printTrip } = usePrintMode(() => tripMap.value?.prepareForPrint?.())
@@ -168,6 +169,7 @@ watch(() => route.params.tripId, async (tripId) => {
 	loading.value = true
 	notFound.value = false
 	previewMissing.value = false
+	cancelGpxImport()
 	closeLightbox()
 	resetDay()
 	try {
@@ -523,6 +525,15 @@ async function remove(): Promise<void> {
 				:hasPhotos="(editingStop?.photos.length ?? 0) > 0"
 				:saving="savingStop"
 				@save="saveStopDetails" />
+			<GpxDuplicateDialog
+				v-if="pendingGpxImport !== null"
+				:open="true"
+				:duplicateCount="pendingGpxImport.duplicateCount"
+				:totalCount="pendingGpxImport.total"
+				:importing="importingGpx"
+				@addNew="confirmGpxImport(true)"
+				@addAll="confirmGpxImport(false)"
+				@cancel="cancelGpxImport" />
 			<TripShareDialog
 				v-if="showShare"
 				v-model:open="showShare"
