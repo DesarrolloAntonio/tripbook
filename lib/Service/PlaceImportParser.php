@@ -1018,8 +1018,13 @@ final class PlaceImportParser {
 			}
 		}
 
-		// 2. Parse CSV entries (e.g. Takeout/Saved/Want to go.csv) and merge notes, comments and
-		//    list names onto matching JSON places (or add them as standalone places).
+		// 2. Parse all CSV entries first so cross-CSV ambiguity (e.g. "Starbucks" in Madrid in one
+		//    CSV and "Starbucks" in Barcelona in another CSV) is detected globally before merging.
+		/** @var list<array{places: list<ParsedPlace>, listTag: ?string, isPlannedList: bool}> $csvBatches */
+		$csvBatches = [];
+		/** @var array<string, array<string, true>> $csvIdentitiesByName foldedName => set of distinct identity keys */
+		$csvIdentitiesByName = [];
+		$anonCounter = 0;
 		foreach ($csvEntries as $entry) {
 			try {
 				$parsed = self::parse($entry['content'], $entry['name']);
@@ -1031,20 +1036,40 @@ final class PlaceImportParser {
 			$listTag = ($listName !== '' && mb_strlen($listName) <= PlaceValidator::MAX_TAG_LENGTH) ? $listName : null;
 			$isPlannedList = $listTag !== null && in_array(SearchText::fold($listTag), self::PLANNED_LIST_NAMES, true);
 
-			$csvNameCounts = [];
 			foreach ($parsed['places'] as $place) {
-				$key = self::foldedName($place['name']);
-				$csvNameCounts[$key] = ($csvNameCounts[$key] ?? 0) + 1;
+				$nameKey = self::foldedName($place['name']);
+				$cid = self::googleMapsCid($place['link']);
+				$url = self::canonicalUrl($place['link']);
+				if ($cid !== null) {
+					$identityKey = 'cid:' . $cid;
+				} elseif ($url !== null) {
+					$identityKey = 'url:' . $url;
+				} elseif ($place['latitude'] !== null && $place['longitude'] !== null) {
+					$identityKey = sprintf('geo:%.4f,%.4f', $place['latitude'], $place['longitude']);
+				} else {
+					$anonCounter++;
+					$identityKey = 'anon:' . $anonCounter;
+				}
+				$csvIdentitiesByName[$nameKey][$identityKey] = true;
 			}
 
-			foreach ($parsed['places'] as $place) {
-				if ($listTag !== null) {
-					$place['tags'] = self::mergeTagLists($place['tags'], [$listTag]);
+			$csvBatches[] = [
+				'places' => $parsed['places'],
+				'listTag' => $listTag,
+				'isPlannedList' => $isPlannedList,
+			];
+		}
+
+		foreach ($csvBatches as $batch) {
+			foreach ($batch['places'] as $place) {
+				if ($batch['listTag'] !== null) {
+					$place['tags'] = self::mergeTagLists($place['tags'], [$batch['listTag']]);
 				}
-				if ($place['status'] === null && $isPlannedList) {
+				if ($place['status'] === null && $batch['isPlannedList']) {
 					$place['status'] = PlaceValidator::STATUS_PLANNED;
 				}
-				$allowNameFallback = ($csvNameCounts[self::foldedName($place['name'])] ?? 0) === 1;
+				$nameKey = self::foldedName($place['name']);
+				$allowNameFallback = count($csvIdentitiesByName[$nameKey] ?? []) === 1;
 				self::mergeArchivePlace($places, $place, $allowNameFallback);
 				if (count($places) > self::MAX_PLACES) {
 					throw new ValidationFailed(['content' => 'At most ' . self::MAX_PLACES . ' places per import']);
@@ -1096,11 +1121,15 @@ final class PlaceImportParser {
 			}
 		}
 
-		// 2. Name-only fallback when at least one side lacks coordinates: merge ONLY if unique.
+		// 2. Name-only fallback when at least one side lacks coordinates: merge ONLY if unique
+		//    and the two entries do not have conflicting URLs.
 		if ($allowNameFallback) {
 			$nameCandidates = [];
 			foreach ($places as $idx => $existing) {
 				if (self::foldedName($existing['name']) !== $incomingName) {
+					continue;
+				}
+				if (self::hasConflictingUrls($existing['link'], $incoming['link'])) {
 					continue;
 				}
 				$hasBothCoords = $existing['latitude'] !== null && $existing['longitude'] !== null
@@ -1120,6 +1149,48 @@ final class PlaceImportParser {
 		}
 
 		$places[] = $incoming;
+	}
+
+	/**
+	 * Whether two non-empty URLs identify different places and therefore forbid a name-only merge.
+	 *
+	 * Google Takeout represents the same place as `maps.google.com/?cid=...` in `Saved Places.json`
+	 * and `google.com/maps/place/...` in `Saved/*.csv`, so a CID URL vs a non-CID Google Maps URL
+	 * is treated as non-conflicting (still subject to unique-name checks). Any other pair of
+	 * differing URLs (different CIDs, two distinct `/maps/place/...` URLs, or distinct websites)
+	 * is treated as conflicting.
+	 */
+	private static function hasConflictingUrls(?string $a, ?string $b): bool {
+		$canonA = self::canonicalUrl($a);
+		$canonB = self::canonicalUrl($b);
+		if ($canonA === null || $canonB === null || $canonA === $canonB) {
+			return false;
+		}
+		$cidA = self::googleMapsCid($a);
+		$cidB = self::googleMapsCid($b);
+		if ($cidA !== null && $cidB !== null) {
+			return $cidA !== $cidB;
+		}
+		if (($cidA !== null && self::isGoogleMapsUrl($b)) || ($cidB !== null && self::isGoogleMapsUrl($a))) {
+			return false;
+		}
+		return true;
+	}
+
+	private static function isGoogleMapsUrl(?string $url): bool {
+		if ($url === null) {
+			return false;
+		}
+		$host = parse_url($url, PHP_URL_HOST);
+		if (!is_string($host)) {
+			return false;
+		}
+		$host = strtolower($host);
+		$path = strtolower((string)parse_url($url, PHP_URL_PATH));
+		if ($host === 'maps.google.com' || $host === 'maps.app.goo.gl') {
+			return true;
+		}
+		return ($host === 'google.com' || str_ends_with($host, '.google.com')) && str_starts_with($path, '/maps');
 	}
 
 	/**

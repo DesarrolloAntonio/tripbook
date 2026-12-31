@@ -446,4 +446,83 @@ XML;
 		$this->assertSame('takeout', $result['format']);
 		$this->assertCount(3, $result['places']);
 	}
+
+	public function testDoesNotAutoMergeSameNameSplitAcrossDifferentCsvLists(): void {
+		$json = json_encode([
+			'type' => 'FeatureCollection',
+			'features' => [
+				[
+					'type' => 'Feature',
+					'geometry' => ['type' => 'Point', 'coordinates' => [-3.7038, 40.4168]],
+					'properties' => [
+						'google_maps_url' => 'http://maps.google.com/?cid=5001',
+						'location' => ['name' => 'Starbucks', 'address' => 'Gran Vía, Madrid'],
+					],
+				],
+			],
+		], JSON_THROW_ON_ERROR);
+
+		$wantToGo = "Title,Note,URL,Tags,Comment\n"
+			. "\"Starbucks\",\"Madrid branch\",\"https://www.google.com/maps/place/Starbucks+Madrid\",\"\",\"\"\n";
+		$restaurants = "Title,Note,URL,Tags,Comment\n"
+			. "\"Starbucks\",\"Barcelona branch\",\"https://www.google.com/maps/place/Starbucks+Barcelona\",\"\",\"\"\n";
+
+		$zipBytes = self::makeZip([
+			'Takeout/Maps (your places)/Saved Places.json' => $json,
+			'Takeout/Saved/Want to go.csv' => $wantToGo,
+			'Takeout/Saved/Restaurantes.csv' => $restaurants,
+		]);
+
+		$result = PlaceImportParser::parseArchive($zipBytes, 'cross-csv-ambiguous.zip');
+		// 1 from JSON + 1 Madrid CSV + 1 Barcelona CSV = 3 separate places (no wrong cross-CSV merge!).
+		$this->assertCount(3, $result['places']);
+		$this->assertSame('Gran Vía, Madrid', $result['places'][0]['locationText']);
+		$this->assertNull($result['places'][0]['description']);
+		$this->assertSame('Madrid branch', $result['places'][1]['description']);
+		$this->assertSame('Barcelona branch', $result['places'][2]['description']);
+	}
+
+	public function testDoesNotAutoMergeSameNameWithDifferentUrlsWhenCoordinatesAreMissing(): void {
+		$json = json_encode([
+			'type' => 'FeatureCollection',
+			'features' => [
+				[
+					'type' => 'Feature',
+					'geometry' => ['type' => 'Point', 'coordinates' => [-3.7038, 40.4168]],
+					'properties' => [
+						'name' => 'Café Central',
+						'url' => 'https://cafecentral-madrid.example',
+					],
+				],
+				[
+					'type' => 'Feature',
+					'geometry' => ['type' => 'Point', 'coordinates' => [16.3654, 48.2104]],
+					'properties' => [
+						'google_maps_url' => 'http://maps.google.com/?cid=7001',
+						'location' => ['name' => 'Hotel Sacher', 'address' => 'Vienna'],
+					],
+				],
+			],
+		], JSON_THROW_ON_ERROR);
+
+		$csv = "Title,Note,URL,Tags,Comment\n"
+			// Same name, conflicting website URL -> must NOT merge!
+			. "\"Café Central\",\"Vienna strudel\",\"https://cafecentral-vienna.example\",\"coffee\",\"\"\n"
+			// Same name, conflicting Google Maps CID -> must NOT merge!
+			. "\"Hotel Sacher\",\"Salzburg branch\",\"http://maps.google.com/?cid=7002\",\"hotel\",\"\"\n";
+
+		$zipBytes = self::makeZip([
+			'Takeout/Maps (your places)/Saved Places.json' => $json,
+			'Takeout/Saved/Want to go.csv' => $csv,
+		]);
+
+		$result = PlaceImportParser::parseArchive($zipBytes, 'conflicting-urls.zip');
+		$this->assertCount(4, $result['places']);
+		$this->assertSame('https://cafecentral-madrid.example', $result['places'][0]['link']);
+		$this->assertNull($result['places'][0]['description']);
+		$this->assertSame('Vienna', $result['places'][1]['locationText']);
+		$this->assertNull($result['places'][1]['description']);
+		$this->assertSame('https://cafecentral-vienna.example', $result['places'][2]['link']);
+		$this->assertSame('http://maps.google.com/?cid=7002', $result['places'][3]['link']);
+	}
 }
