@@ -94,4 +94,44 @@ final class StopVisitsDuplicateTest extends TestCase {
 			'note' => null,
 		], $existing));
 	}
+
+	public function testUnnamedWaypointMatchesNamedStopByDayAndDistance(): void {
+		$existing = [
+			['day' => '2026-09-01', 'normName' => 'salzburg', 'latitude' => 47.8095, 'longitude' => 13.0550],
+		];
+
+		// Unnamed waypoint matches even after Tripbook named the stop.
+		$this->assertTrue(StopVisits::isDuplicateWaypoint([
+			'name' => null,
+			'latitude' => 47.8095,
+			'longitude' => 13.0550,
+			'date' => '2026-09-01',
+			'note' => null,
+		], $existing));
+
+		$this->assertTrue(StopVisits::isDuplicateWaypoint([
+			'name' => '   ',
+			'latitude' => 47.8096,
+			'longitude' => 13.0550,
+			'date' => '2026-09-01',
+			'note' => null,
+		], $existing));
+
+		// Different day or >= 25 m away still does not match.
+		$this->assertFalse(StopVisits::isDuplicateWaypoint([
+			'name' => null,
+			'latitude' => 47.8095,
+			'longitude' => 13.0550,
+			'date' => '2026-09-02',
+			'note' => null,
+		], $existing));
+
+		$this->assertFalse(StopVisits::isDuplicateWaypoint([
+			'name' => null,
+			'latitude' => 47.8098,
+			'longitude' => 13.0550,
+			'date' => '2026-09-01',
+			'note' => null,
+		], $existing));
+	}
 }
