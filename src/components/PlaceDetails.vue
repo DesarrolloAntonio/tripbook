@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import type { Place } from '../api/types.ts'
 
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcRichText from '@nextcloud/vue/components/NcRichText'
 import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
@@ -23,6 +23,13 @@ const props = defineProps<{
 }>()
 
 const settings = useSettingsStore()
+const mapCanvas = ref<InstanceType<typeof MapCanvas> | null>(null)
+
+function captureMapImage(): string | null {
+	return mapCanvas.value?.captureImage?.() ?? null
+}
+
+defineExpose({ captureMapImage })
 
 const mappedPlaces = computed(() => [props.place])
 const mapPosition = computed(() => hasCoordinates(props.place)
@@ -35,6 +42,7 @@ const mapPosition = computed(() => hasCoordinates(props.place)
 		<!-- Keyed by position: the map only reads its position when it is created. A group, not an image: the map's attribution links are focusable. -->
 		<MapCanvas
 			v-if="mapPosition"
+			ref="mapCanvas"
 			:key="`${mapPosition.lat},${mapPosition.lon}`"
 			class="place-details__map"
 			role="group"

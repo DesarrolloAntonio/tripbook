@@ -19,6 +19,7 @@ import { isSameMapPosition } from '../models/mapPosition.ts'
 import { reportError } from '../reportError.ts'
 import { useCategoriesStore } from '../stores/categories.ts'
 import { addCategoryIcons } from '../utils/categoryIcons.ts'
+import { captureCanvasPng } from '../utils/export/exportHelpers.ts'
 import { readMapColors } from '../utils/mapColors.ts'
 import { CLUSTER_LAYER, CLUSTER_OPTIONS, HOME_SOURCE, mapLayers, PLACES_SOURCE, POINT_LAYER } from '../utils/mapLayers.ts'
 import { attachPlacePopup, popupPlaceById } from '../utils/mapPlacePopup.ts'
@@ -75,6 +76,7 @@ const { map, unavailable, setCursor } = useMapLibreMap({
 			center: [start.lon, start.lat],
 			zoom: start.zoom,
 			interactive: !props.staticView,
+			...(props.staticView ? { canvasContextAttributes: { preserveDrawingBuffer: true } } : {}),
 		}
 	},
 	navigation: props.staticView ? false : 'top-right',
@@ -213,6 +215,11 @@ async function zoomIntoCluster(event: MapLayerMouseEvent): Promise<void> {
 		map.value.easeTo({ center: [lon, lat], zoom })
 	}
 }
+function captureImage(): string | null {
+	return captureCanvasPng(container.value)
+}
+
+defineExpose({ captureImage })
 </script>
 
 <template>

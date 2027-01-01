@@ -1,0 +1,261 @@
+/*!
+ * SPDX-FileCopyrightText: 2026 Tripbook contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import type { ChecklistItem, Place, TripBooking, TripDetails, TripExpense, TripPhoto } from '../../../../src/api/types.ts'
+import type { TripExportData } from '../../../../src/utils/export/tripDossier.ts'
+
+import { describe, expect, it } from 'vitest'
+import { daysWithStops, stopsOf } from '../../../../src/models/tripStops.ts'
+import {
+	buildTripDossierBodyHtml,
+	buildTripMarkdown,
+	buildTripStandaloneHtml,
+	collectTripExportPhotoEntries,
+	DEFAULT_TRIP_EXPORT_OPTIONS,
+} from '../../../../src/utils/export/tripDossier.ts'
+
+const NOW = '2026-07-01T10:00:00Z'
+
+function makePhoto(id: string, stopId: string, takenAt: string): TripPhoto {
+	return {
+		id,
+		version: 1,
+		deleted: false,
+		createdAt: NOW,
+		updatedAt: NOW,
+		tripId: 't1',
+		fileId: 100,
+		externalSource: null,
+		externalId: null,
+		takenAt,
+		latitude: 47.2692,
+		longitude: 11.4041,
+		stopId,
+		hidden: false,
+	}
+}
+
+function sampleTripData(): TripExportData {
+	const photos = [
+		makePhoto('p1', 's1', '2026-07-10T09:00:00'),
+		makePhoto('p2', 's1', '2026-07-10T09:05:00'),
+		makePhoto('p3', 's1', '2026-07-10T09:10:00'),
+		makePhoto('p4', 's1', '2026-07-10T09:15:00'),
+		makePhoto('p5', 's1', '2026-07-10T09:20:00'),
+	]
+	const trip: TripDetails = {
+		id: 't1',
+		version: 1,
+		deleted: false,
+		createdAt: NOW,
+		updatedAt: NOW,
+		name: 'Alps Road Trip <2026>',
+		startDate: '2026-07-10',
+		endDate: '2026-07-12',
+		notes: 'Buy **vignette** before crossing.',
+		dayNotes: { '2026-07-10': 'Early start from Munich.' },
+		coverPhotoId: 'p1',
+		budgetAmount: 1000,
+		budgetCurrency: 'EUR',
+		source: null,
+		stops: [
+			{
+				id: 's1',
+				version: 1,
+				deleted: false,
+				createdAt: NOW,
+				updatedAt: NOW,
+				tripId: 't1',
+				name: 'Innsbruck Old Town',
+				placeId: 'pl1',
+				match: 'confirmed',
+				note: 'Walk along Maria-Theresien-Straße.',
+				date: '2026-07-10',
+				latitude: 47.2692,
+				longitude: 11.4041,
+				position: 0,
+			},
+		],
+		photos,
+	}
+	const places: Place[] = [
+		{
+			id: 'pl1',
+			version: 1,
+			deleted: false,
+			createdAt: NOW,
+			updatedAt: NOW,
+			name: 'Innsbruck',
+			description: null,
+			latitude: 47.2692,
+			longitude: 11.4041,
+			locationText: 'Tyrol, Austria',
+			category: 'place',
+			status: 'visited',
+			rating: 5,
+			link: null,
+			sourceUrl: null,
+			tags: [],
+			coverPhotoId: null,
+		},
+	]
+	const stops = stopsOf(trip.stops, trip.photos, places)
+	const days = daysWithStops(stops, trip.photos, { startDate: trip.startDate, endDate: trip.endDate })
+	const bookings: TripBooking[] = [
+		{
+			id: 'b1',
+			version: 1,
+			deleted: false,
+			createdAt: NOW,
+			updatedAt: NOW,
+			tripId: 't1',
+			kind: 'flight',
+			title: 'LH1805 Madrid → Munich',
+			startDate: '2026-07-10',
+			startTime: '07:15',
+			endDate: '2026-07-10',
+			endTime: '09:50',
+			location: 'MAD T2',
+			endLocation: 'MUC T2',
+			provider: 'Lufthansa',
+			confirmationCode: 'K7P9QM',
+			url: 'https://lufthansa.example/booking/K7P9QM',
+			notes: 'Seat 14A',
+			fileIds: [],
+			attachments: [],
+			position: 0,
+		},
+	]
+	const expenses: TripExpense[] = [
+		{
+			id: 'e1',
+			version: 1,
+			deleted: false,
+			createdAt: NOW,
+			updatedAt: NOW,
+			tripId: 't1',
+			category: 'lodging',
+			title: 'Hotel Goldener Adler',
+			amount: 240,
+			currency: 'EUR',
+			date: '2026-07-10',
+			notes: 'Breakfast included',
+			bookingId: null,
+			fileIds: [],
+			attachments: [],
+			position: 0,
+		},
+	]
+	const checklist: ChecklistItem[] = [
+		{
+			id: 'c1',
+			version: 1,
+			deleted: false,
+			createdAt: NOW,
+			updatedAt: NOW,
+			tripId: 't1',
+			category: 'Documents',
+			label: 'Passport',
+			quantity: 2,
+			checked: true,
+			position: 0,
+		},
+		{
+			id: 'c2',
+			version: 1,
+			deleted: false,
+			createdAt: NOW,
+			updatedAt: NOW,
+			tripId: 't1',
+			category: 'Documents',
+			label: 'Driving licence',
+			quantity: 1,
+			checked: false,
+			position: 1,
+		},
+	]
+	return {
+		trip,
+		days,
+		stops,
+		firstDate: '2026-07-10',
+		figures: { days: 3, stops: 1, photos: 5, distanceM: 120_000 },
+		distanceEstimated: false,
+		route: null,
+		places,
+		bookings,
+		expenses,
+		checklist,
+		coverPhotoId: 'p1',
+		coverPhotoUrl: '/preview/p1-cover',
+		mapImageDataUrl: 'data:image/png;base64,AAAA',
+		photoUrlFor: (id) => `/preview/${id}`,
+		generatedAt: new Date(2026, 6, 15),
+	}
+}
+
+describe('tripDossier', () => {
+	it('builds a full Markdown dossier including bookings, expenses, checklist and itinerary', () => {
+		const md = buildTripMarkdown(sampleTripData(), DEFAULT_TRIP_EXPORT_OPTIONS)
+		expect(md).toContain('# Alps Road Trip <2026>')
+		expect(md).toContain('Buy **vignette** before crossing.')
+		expect(md).toContain('LH1805 Madrid → Munich')
+		expect(md).toContain('`K7P9QM`')
+		expect(md).toContain('Hotel Goldener Adler')
+		expect(md).toContain('- [x] Passport ×2')
+		expect(md).toContain('- [ ] Driving licence')
+		expect(md).toContain('Innsbruck Old Town')
+		expect(md).toContain('Tyrol, Austria')
+		expect(md).toContain('https://www.google.com/maps/search/?api=1&query=47.2692,11.4041')
+		expect(md).toContain('2026-07-15')
+	})
+
+	it('respects section toggles to exclude private expenses and checklist', () => {
+		const md = buildTripMarkdown(sampleTripData(), {
+			...DEFAULT_TRIP_EXPORT_OPTIONS,
+			includeExpenses: false,
+			includeChecklist: false,
+		})
+		expect(md).toContain('LH1805 Madrid → Munich')
+		expect(md).not.toContain('Hotel Goldener Adler')
+		expect(md).not.toContain('Passport')
+	})
+
+	it('renders highlights photo mode capped at 4 photos per stop with overflow note and escapes HTML', () => {
+		const html = buildTripDossierBodyHtml(sampleTripData(), DEFAULT_TRIP_EXPORT_OPTIONS)
+		expect(html).toContain('Alps Road Trip &lt;2026&gt;')
+		expect(html).toContain('data:image/png;base64,AAAA')
+		expect(html).toContain('K7P9QM')
+		expect(html).toContain('/preview/p4')
+		expect(html).not.toContain('/preview/p5')
+		expect(html).toContain('+1 more photo')
+	})
+
+	it('collects cover and highlights for offline embedding and omits them when photoMode is none', () => {
+		const data = sampleTripData()
+		const highlights = collectTripExportPhotoEntries(data, DEFAULT_TRIP_EXPORT_OPTIONS)
+		expect(highlights.map(([k]) => k)).toEqual(['cover', 'p1', 'p2', 'p3', 'p4'])
+
+		const all = collectTripExportPhotoEntries(data, { ...DEFAULT_TRIP_EXPORT_OPTIONS, photoMode: 'all' })
+		expect(all.map(([k]) => k)).toEqual(['cover', 'p1', 'p2', 'p3', 'p4', 'p5'])
+
+		const none = collectTripExportPhotoEntries(data, { ...DEFAULT_TRIP_EXPORT_OPTIONS, photoMode: 'none' })
+		expect(none).toEqual([])
+	})
+
+	it('produces a self-contained offline HTML document with embedded data URIs only', () => {
+		const data = sampleTripData()
+		const resolved = new Map<string, string>([
+			['cover', 'data:image/jpeg;base64,COVER'],
+			['p1', 'data:image/jpeg;base64,PHOTO1'],
+		])
+		const html = buildTripStandaloneHtml(data, DEFAULT_TRIP_EXPORT_OPTIONS, resolved, 'es')
+		expect(html).toContain('<html lang="es">')
+		expect(html).toContain('data:image/jpeg;base64,COVER')
+		expect(html).toContain('data:image/jpeg;base64,PHOTO1')
+		expect(html).not.toContain('/preview/p2')
+		expect(html).not.toContain('<script')
+	})
+})

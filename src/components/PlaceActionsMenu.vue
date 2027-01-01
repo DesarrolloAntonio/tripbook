@@ -11,6 +11,7 @@ import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActionLink from '@nextcloud/vue/components/NcActionLink'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import DeleteIcon from 'vue-material-design-icons/DeleteOutline.vue'
+import ExportIcon from 'vue-material-design-icons/FileDocumentOutline.vue'
 import MapMarkerIcon from 'vue-material-design-icons/MapMarkerOutline.vue'
 import PencilIcon from 'vue-material-design-icons/PencilOutline.vue'
 import { useLocatedPlace } from '../composables/useLocatedPlace.ts'
@@ -24,6 +25,7 @@ const props = defineProps<{
 }>()
 
 defineEmits<{
+	export: []
 	delete: []
 }>()
 
@@ -54,6 +56,12 @@ const located = useLocatedPlace(toRef(props, 'place'))
 				{{ t('tripbook', 'Open in Google Maps') }}
 			</NcActionLink>
 		</template>
+		<NcActionButton closeAfterClick @click="$emit('export')">
+			<template #icon>
+				<ExportIcon :size="ICON_SIZE" />
+			</template>
+			{{ t('tripbook', 'Export / PDF…') }}
+		</NcActionButton>
 		<NcActionButton @click="$emit('delete')">
 			<template #icon>
 				<DeleteIcon :size="ICON_SIZE" />

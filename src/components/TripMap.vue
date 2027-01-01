@@ -15,6 +15,7 @@ import { useMapLibreMap } from '../composables/useMapLibreMap.ts'
 import { n, t } from '../l10n.ts'
 import { photosWithoutPosition } from '../models/trip.ts'
 import { reportError } from '../reportError.ts'
+import { captureCanvasPng } from '../utils/export/exportHelpers.ts'
 import { readMapColors } from '../utils/mapColors.ts'
 import { stopTitle } from '../utils/stopLabels.ts'
 import { PHOTO_CLUSTER_LAYER, PHOTO_CLUSTER_MAX_ZOOM, PHOTO_CLUSTER_OPTIONS, PHOTO_POINT_LAYER, photoLayers, PHOTOS_SOURCE, photosToGeoJson, tripMapBounds } from '../utils/tripMapData.ts'
@@ -187,7 +188,11 @@ function goToFocusedStop(): void {
 	emit('openStop', id)
 }
 
-defineExpose({ prepareForPrint, focusStop, focusPoint })
+function captureImage(): string | null {
+	return captureCanvasPng(root.value)
+}
+
+defineExpose({ prepareForPrint, focusStop, focusPoint, captureImage })
 
 onMounted(() => {
 	window.addEventListener('beforeprint', refitForPrint)
