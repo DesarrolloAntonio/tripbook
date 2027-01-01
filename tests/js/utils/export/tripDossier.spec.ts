@@ -258,4 +258,84 @@ describe('tripDossier', () => {
 		expect(html).not.toContain('/preview/p2')
 		expect(html).not.toContain('<script')
 	})
+
+	it('renders all booking kinds, expense categories, budget states, legs and loose photos', () => {
+		const data = sampleTripData()
+		const bookingKinds = ['lodging', 'train', 'car', 'bus', 'ferry', 'activity', 'other'] as const
+		data.bookings = bookingKinds.map((kind, idx) => ({
+			...data.bookings[0]!,
+			id: `bk-${idx}`,
+			kind,
+			title: `Booking ${kind}`,
+			startDate: idx % 2 === 0 ? '2026-07-10' : null,
+			startTime: idx % 2 === 0 ? null : '14:00',
+			endDate: null,
+			endTime: null,
+			location: idx === 0 ? 'City Center' : null,
+			endLocation: idx === 1 ? 'Station' : null,
+			provider: null,
+			confirmationCode: null,
+			url: null,
+			notes: null,
+		}))
+		const expenseCats = ['transport', 'food', 'activity', 'shopping', 'other'] as const
+		data.expenses = expenseCats.map((category, idx) => ({
+			...data.expenses[0]!,
+			id: `ex-${idx}`,
+			category,
+			title: `Exp ${category}`,
+			amount: 250,
+			date: null,
+			notes: null,
+		}))
+		data.distanceEstimated = true
+		data.days = [
+			{
+				date: '2026-07-10',
+				stops: [
+					data.stops[0]!,
+					{
+						...data.stops[0]!,
+						number: 2,
+						stop: { ...data.stops[0]!.stop, id: 's2', name: 'Salzburg', match: null, placeId: null, note: null },
+						position: { lat: 47.8095, lon: 13.055 },
+						photos: [],
+					},
+				],
+				loose: [makePhoto('loose-1', 's1', '2026-07-10T18:00:00')],
+			},
+			{
+				date: '2026-07-11',
+				stops: [
+					{
+						...data.stops[0]!,
+						number: 3,
+						stop: { ...data.stops[0]!.stop, id: 's3', name: 'Hallstatt', match: null, placeId: null, note: null },
+						position: { lat: 47.5622, lon: 13.6493 },
+						photos: [],
+					},
+				],
+				loose: [],
+			},
+		]
+		data.stops = data.days.flatMap((day) => day.stops)
+		data.route = {
+			distanceM: 250_000,
+			segments: [],
+			legs: [
+				{ fromStopId: 's1', toStopId: 's2', kind: 'road', distanceM: 185_000, durationS: 7200 },
+				{ fromStopId: 's2', toStopId: 's3', kind: 'road', distanceM: 72_000, durationS: 4200 },
+			],
+		}
+
+		const md = buildTripMarkdown(data, DEFAULT_TRIP_EXPORT_OPTIONS)
+		expect(md).toContain('Booking ferry')
+		expect(md).toContain('Exp shopping')
+		expect(md).toContain('Transfer')
+
+		const html = buildTripDossierBodyHtml(data, { ...DEFAULT_TRIP_EXPORT_OPTIONS, photoMode: 'all' })
+		expect(html).toContain('tb-pill--danger')
+		expect(html).toContain('/preview/loose-1')
+		expect(html).toContain('tb-leg')
+	})
 })

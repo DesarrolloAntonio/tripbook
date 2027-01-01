@@ -181,4 +181,58 @@ describe('PlaceExportDialog', () => {
 
 		wrapper.unmount()
 	})
+
+	it('exports single place as Markdown, Offline HTML and GeoJSON, and guide as HTML and PDF', async () => {
+		for (const [format, btnLabel, expectedExt] of [
+			['markdown', 'Download Markdown', '.md'],
+			['html', 'Download HTML', '.html'],
+			['geojson', 'Download GeoJSON', '.geojson'],
+		] as const) {
+			downloadTextFileMock.mockReset()
+			const wrapper = mount(PlaceExportDialog, {
+				attachTo: document.body,
+				props: {
+					open: true,
+					mode: 'place',
+					place: makePlace('p1', 'Museo del Prado'),
+				},
+			})
+			await flushPromises()
+			document.querySelector<HTMLInputElement>(`input[type="radio"][value="${format}"]`)!.click()
+			await flushPromises()
+			buttonNamed(btnLabel)!.click()
+			await flushPromises()
+			expect(downloadTextFileMock).toHaveBeenCalledTimes(1)
+			expect((downloadTextFileMock.mock.calls[0] as [string, string])[1]).toMatch(new RegExp(`\\${expectedExt}$`))
+			wrapper.unmount()
+		}
+
+		// Guide Markdown + HTML + PDF
+		for (const format of ['markdown', 'html', 'pdf'] as const) {
+			downloadTextFileMock.mockReset()
+			printHtmlDossierMock.mockReset().mockResolvedValue()
+			const wrapper = mount(PlaceExportDialog, {
+				attachTo: document.body,
+				props: {
+					open: true,
+					mode: 'guide',
+					guideTitle: 'Madrid Guide',
+					guidePlaces: [makePlace('p1', 'Museo del Prado')],
+					guideHasMore: false,
+				},
+			})
+			await flushPromises()
+			document.querySelector<HTMLInputElement>(`input[type="radio"][value="${format}"]`)!.click()
+			await flushPromises()
+			const label = format === 'pdf' ? 'Print / Save as PDF' : (format === 'html' ? 'Download HTML' : 'Download Markdown')
+			buttonNamed(label)!.click()
+			await flushPromises()
+			if (format === 'pdf') {
+				expect(printHtmlDossierMock).toHaveBeenCalledTimes(1)
+			} else {
+				expect(downloadTextFileMock).toHaveBeenCalledTimes(1)
+			}
+			wrapper.unmount()
+		}
+	})
 })

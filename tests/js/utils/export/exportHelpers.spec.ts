@@ -5,10 +5,13 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+	captureCanvasPng,
+	downloadTextFile,
 	escapeHtml,
 	exportFilename,
 	printHtmlDossier,
 	renderMarkdownHtml,
+	resolveImageDataUris,
 	safeHref,
 	wrapStandaloneHtml,
 } from '../../../../src/utils/export/exportHelpers.ts'
@@ -94,5 +97,70 @@ describe('exportHelpers', () => {
 		expect(document.body.classList.contains('tripbook-printing-dossier')).toBe(false)
 		expect(document.title).toBe('Tripbook - Nextcloud')
 		expect(document.querySelector('.tripbook-dossier-print')).toBeNull()
+	})
+
+	it('renders ordered lists, Wikipedia links with parentheses, and empty markdown cleanly', () => {
+		expect(renderMarkdownHtml('   ')).toBe('')
+		const html = renderMarkdownHtml([
+			'1. First __bold__ step',
+			'2. Visit [Paris (Texas)](https://en.wikipedia.org/wiki/Paris_(Texas))',
+		].join('\n'))
+		expect(html).toContain('<ol><li>First <strong>bold</strong> step</li>')
+		expect(html).toContain('href="https://en.wikipedia.org/wiki/Paris_(Texas)"')
+	})
+
+	it('captures canvas PNG safely and returns null for missing, empty or tainted canvases', () => {
+		expect(captureCanvasPng(null)).toBeNull()
+		const div = document.createElement('div')
+		expect(captureCanvasPng(div)).toBeNull()
+
+		const canvas = document.createElement('canvas')
+		canvas.width = 0
+		canvas.height = 0
+		div.appendChild(canvas)
+		expect(captureCanvasPng(div)).toBeNull()
+
+		canvas.width = 200
+		canvas.height = 100
+		vi.spyOn(canvas, 'toDataURL').mockReturnValue('data:image/png;base64,OK')
+		expect(captureCanvasPng(div)).toBe('data:image/png;base64,OK')
+
+		vi.spyOn(canvas, 'toDataURL').mockImplementation(() => {
+			throw new Error('tainted')
+		})
+		expect(captureCanvasPng(canvas)).toBeNull()
+	})
+
+	it('downloads a text file via object URL and revokes it', () => {
+		const createUrl = vi.fn(() => 'blob:tripbook-test')
+		const revokeUrl = vi.fn()
+		vi.stubGlobal('URL', { ...URL, createObjectURL: createUrl, revokeObjectURL: revokeUrl })
+		const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+		downloadTextFile('# Hello', 'trip.md', 'text/markdown')
+
+		expect(createUrl).toHaveBeenCalledTimes(1)
+		expect(clickSpy).toHaveBeenCalledTimes(1)
+		vi.unstubAllGlobals()
+	})
+
+	it('resolves image data URIs, passing through existing data URIs and skipping failures', async () => {
+		expect((await resolveImageDataUris([])).size).toBe(0)
+
+		const fetchMock = vi.fn()
+			.mockResolvedValueOnce({ ok: false })
+			.mockRejectedValueOnce(new Error('network'))
+		vi.stubGlobal('fetch', fetchMock)
+
+		const resolved = await resolveImageDataUris([
+			['inline', 'data:image/png;base64,INLINE'],
+			['notfound', '/missing.jpg'],
+			['boom', '/boom.jpg'],
+		])
+
+		expect(resolved.get('inline')).toBe('data:image/png;base64,INLINE')
+		expect(resolved.has('notfound')).toBe(false)
+		expect(resolved.has('boom')).toBe(false)
+		vi.unstubAllGlobals()
 	})
 })

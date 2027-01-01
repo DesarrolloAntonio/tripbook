@@ -14,6 +14,9 @@ import {
 	buildPlacesGuideBodyHtml,
 	buildPlacesGuideMarkdown,
 	buildPlacesGuideStandaloneHtml,
+	buildPlaceStandaloneHtml,
+	collectPlaceExportPhotoEntries,
+	collectPlacesGuideCoverEntries,
 	DEFAULT_PLACE_EXPORT_OPTIONS,
 	DEFAULT_PLACES_GUIDE_OPTIONS,
 } from '../../../../src/utils/export/placeDossier.ts'
@@ -160,5 +163,45 @@ describe('placeDossier', () => {
 			tags: ['architecture', 'gaudi'],
 		})
 		expect(parsed.features[1]?.geometry).toBeNull()
+	})
+
+	it('collects place/guide photo entries and builds standalone single-place HTML with optional sections off', () => {
+		const place = makePlace({ status: 'planned', rating: null, locationText: null, link: null, sourceUrl: null, tags: [] })
+		const data: PlaceExportData = {
+			place,
+			categoryName: 'Place',
+			travelSummary: null,
+			collections: [],
+			visits: [],
+			photos: [],
+			coverPhotoUrl: '/photos/ph1/hero',
+			mapImageDataUrl: null,
+			photoUrlFor: (id) => `/photos/${id}/thumb`,
+			generatedAt: new Date(2026, 6, 15),
+		}
+
+		expect(collectPlaceExportPhotoEntries(data, DEFAULT_PLACE_EXPORT_OPTIONS)).toEqual([['cover', '/photos/ph1/hero']])
+		expect(collectPlaceExportPhotoEntries(data, { ...DEFAULT_PLACE_EXPORT_OPTIONS, includePhotos: false })).toEqual([])
+
+		const standalone = buildPlaceStandaloneHtml(
+			data,
+			{ ...DEFAULT_PLACE_EXPORT_OPTIONS, includeMap: false, includeVisits: false },
+			new Map([['cover', 'data:image/jpeg;base64,HERO']]),
+			'en',
+		)
+		expect(standalone).toContain('data:image/jpeg;base64,HERO')
+		expect(standalone).not.toContain('<script')
+
+		const guide: PlacesGuideExportData = {
+			title: 'My Places',
+			description: null,
+			filterSummary: null,
+			places: [makePlace()],
+			homeSet: false,
+			categoryNameFor: () => 'Place',
+			coverUrlFor: (item) => item.coverPhotoId ? `/cover/${item.coverPhotoId}` : null,
+		}
+		expect(collectPlacesGuideCoverEntries(guide, DEFAULT_PLACES_GUIDE_OPTIONS)).toEqual([['p1', '/cover/ph1']])
+		expect(collectPlacesGuideCoverEntries(guide, { ...DEFAULT_PLACES_GUIDE_OPTIONS, includeThumbnails: false })).toEqual([])
 	})
 })

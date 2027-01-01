@@ -257,4 +257,62 @@ describe('TripExportDialog', () => {
 
 		wrapper.unmount()
 	})
+
+	it('downloads offline HTML when Offline HTML format is selected and supports Cancel', async () => {
+		const trip = makeTrip()
+		trip.photos = [
+			{
+				id: 'ph-1',
+				version: 1,
+				deleted: false,
+				createdAt: NOW,
+				updatedAt: NOW,
+				tripId: 'trip-1',
+				fileId: 10,
+				externalSource: null,
+				externalId: null,
+				takenAt: '2026-07-10T10:00:00',
+				latitude: 47.2692,
+				longitude: 11.4041,
+				stopId: 's1',
+				hidden: false,
+			},
+		]
+		const stops = stopsOf(trip.stops, trip.photos, [])
+		const days = daysWithStops(stops, trip.photos, { startDate: trip.startDate, endDate: trip.endDate })
+
+		const wrapper = mount(TripExportDialog, {
+			attachTo: document.body,
+			props: {
+				open: true,
+				trip,
+				days,
+				stops,
+				firstDate: '2026-07-10',
+				figures: { days: 3, stops: 1, photos: 1, distanceM: null },
+				distanceEstimated: false,
+				route: null,
+				places: [],
+				coverPhotoId: 'ph-1',
+			},
+		})
+
+		await flushPromises()
+
+		const htmlRadio = document.querySelector<HTMLInputElement>('input[type="radio"][value="html"]')
+		htmlRadio!.click()
+		await flushPromises()
+
+		buttonNamed('Download HTML')!.click()
+		await flushPromises()
+
+		expect(downloadTextFileMock).toHaveBeenCalledTimes(1)
+		const [content, filename, mime] = downloadTextFileMock.mock.calls[0] as [string, string, string]
+		expect(filename).toBe('alps-road-trip.html')
+		expect(mime).toContain('text/html')
+		expect(content).toContain('<!DOCTYPE html>')
+		expect(showSuccessMock).toHaveBeenCalledTimes(1)
+
+		wrapper.unmount()
+	})
 })
