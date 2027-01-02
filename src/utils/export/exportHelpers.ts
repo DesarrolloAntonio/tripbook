@@ -23,6 +23,45 @@ export function escapeHtml(value: string): string {
 		.replace(/'/g, '&#39;')
 }
 
+export function isEmbeddedImageUri(url: string | null | undefined): url is string {
+	return typeof url === 'string' && url.startsWith('data:image/')
+}
+
+/**
+ * Splits a gallery into balanced rows (up to 4 photos per row) avoiding lonely trailing 1-photo
+ * rows (e.g. 5 -> 3+2, 6 -> 3+3, 9 -> 4+3+2) so print pagination breaks cleanly between rows.
+ */
+export function chunkBalancedRows<T>(items: readonly T[], maxPerRow = 4): T[][] {
+	const total = items.length
+	if (total === 0) {
+		return []
+	}
+	if (total <= maxPerRow) {
+		return [[...items]]
+	}
+	if (maxPerRow === 4 && total === 6) {
+		return [items.slice(0, 3), items.slice(3, 6)]
+	}
+	const rows: T[][] = []
+	let index = 0
+	while (index < total) {
+		const remaining = total - index
+		if (maxPerRow === 4 && remaining === 5) {
+			rows.push(items.slice(index, index + 3))
+			rows.push(items.slice(index + 3, index + 5))
+			break
+		}
+		if (maxPerRow === 4 && remaining === 6 && rows.length > 0) {
+			rows.push(items.slice(index, index + 3))
+			rows.push(items.slice(index + 3, index + 6))
+			break
+		}
+		rows.push(items.slice(index, index + maxPerRow))
+		index += maxPerRow
+	}
+	return rows
+}
+
 /** Returns the trimmed URL when its scheme is safe for links in exported HTML, else null. */
 export function safeHref(raw: string | null | undefined): string | null {
 	if (raw === null || raw === undefined) {
@@ -368,6 +407,7 @@ export async function printHtmlDossier(bodyHtml: string, documentTitle: string):
 			fallbackTimer = null
 		}
 		window.removeEventListener('afterprint', cleanup)
+		document.documentElement.classList.remove('tripbook-printing-dossier')
 		document.body.classList.remove('tripbook-printing-dossier')
 		document.title = previousTitle
 		container.remove()
@@ -379,6 +419,7 @@ export async function printHtmlDossier(bodyHtml: string, documentTitle: string):
 	activeDossierCleanup = cleanup
 	await waitForImages(container)
 
+	document.documentElement.classList.add('tripbook-printing-dossier')
 	document.body.classList.add('tripbook-printing-dossier')
 	if (documentTitle.trim() !== '') {
 		document.title = documentTitle.trim()

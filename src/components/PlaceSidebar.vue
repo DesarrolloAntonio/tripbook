@@ -82,6 +82,7 @@ const placeDetails = ref<InstanceType<typeof PlaceDetails> | null>(null)
 		mode="place"
 		:place="place"
 		:travel="travel"
+		:hasMap="place.latitude !== null && place.longitude !== null"
 		:captureMapImage="() => placeDetails?.captureMapImage?.() ?? null" />
 </template>
 

@@ -24,8 +24,10 @@ import { formatTripRange } from '../formatTripDates.ts'
 import { googleMapsUrl, openStreetMapUrl } from '../mapLinks.ts'
 import { dayHeading, legText, stopTitle, transferLegText } from '../stopLabels.ts'
 import {
+	chunkBalancedRows,
 	escapeHtml,
 	formatIsoToday,
+	isEmbeddedImageUri,
 	renderMarkdownHtml,
 	safeHref,
 	wrapStandaloneHtml,
@@ -64,8 +66,14 @@ export interface TripExportData {
 	generatedAt?: Date
 }
 
+export interface TripPhotoSelectionPlan {
+	entries: Array<readonly [string, string]>
+	totalSelected: number
+	cappedCount: number
+}
+
 export const HIGHLIGHTS_PER_STOP = 4
-export const MAX_EMBEDDED_PHOTOS = 60
+export const MAX_EMBEDDED_PHOTOS = 120
 
 export const DEFAULT_TRIP_EXPORT_OPTIONS: TripExportOptions = {
 	includeSummary: true,
@@ -173,6 +181,24 @@ function figureParts(data: TripExportData): string[] {
 	return parts
 }
 
+function figureStats(data: TripExportData): Array<{ value: string, label: string }> {
+	const stats: Array<{ value: string, label: string }> = []
+	if (data.figures.days > 0) {
+		stats.push({ value: String(data.figures.days), label: n('tripbook', 'Day', 'Days', data.figures.days) })
+	}
+	if (data.figures.stops > 0) {
+		stats.push({ value: String(data.figures.stops), label: n('tripbook', 'Stop', 'Stops', data.figures.stops) })
+	}
+	if (data.figures.distanceM !== null && data.figures.distanceM >= 500) {
+		const distance = formatDistance(data.figures.distanceM)
+		stats.push({ value: data.distanceEstimated ? `≈ ${distance}` : distance, label: t('tripbook', 'Distance') })
+	}
+	if (data.figures.photos > 0) {
+		stats.push({ value: String(data.figures.photos), label: n('tripbook', 'Photo', 'Photos', data.figures.photos) })
+	}
+	return stats
+}
+
 function groupChecklist(items: ChecklistItem[]): Array<{ category: string, items: ChecklistItem[] }> {
 	const map = new Map<string, ChecklistItem[]>()
 	for (const item of items) {
@@ -207,47 +233,53 @@ function confirmedPlaceOf(stop: TripStop, placesById: Map<string, Place>): Place
 }
 
 /**
- * Collects the image entries (cover + visible stop/loose photos selected by `options.photoMode`)
- * to embed as compact data URIs when generating a standalone offline HTML file.
+ * Computes all candidate image entries for offline HTML embedding plus how many were capped.
  */
+export function planTripExportPhotos(
+	data: TripExportData,
+	options: TripExportOptions,
+	maxPhotos = MAX_EMBEDDED_PHOTOS,
+): TripPhotoSelectionPlan {
+	if (options.photoMode === 'none') {
+		return { entries: [], totalSelected: 0, cappedCount: 0 }
+	}
+	const allEntries = new Map<string, string>()
+	if (options.includeSummary && data.coverPhotoUrl !== null) {
+		allEntries.set('cover', data.coverPhotoUrl)
+	}
+	if (options.includeItinerary) {
+		for (const day of data.days) {
+			for (const stop of day.stops) {
+				const { shown } = selectedPhotosForGroup(stop.photos, options.photoMode)
+				for (const photo of shown) {
+					if (!allEntries.has(photo.id)) {
+						allEntries.set(photo.id, data.photoUrlFor(photo.id))
+					}
+				}
+			}
+			const { shown: looseShown } = selectedPhotosForGroup(day.loose, options.photoMode)
+			for (const photo of looseShown) {
+				if (!allEntries.has(photo.id)) {
+					allEntries.set(photo.id, data.photoUrlFor(photo.id))
+				}
+			}
+		}
+	}
+	const allList = [...allEntries.entries()]
+	const entries = allList.slice(0, maxPhotos)
+	return {
+		entries,
+		totalSelected: allList.length,
+		cappedCount: Math.max(0, allList.length - entries.length),
+	}
+}
+
 export function collectTripExportPhotoEntries(
 	data: TripExportData,
 	options: TripExportOptions,
 	maxPhotos = MAX_EMBEDDED_PHOTOS,
 ): Array<readonly [string, string]> {
-	if (options.photoMode === 'none') {
-		return []
-	}
-	const entries = new Map<string, string>()
-	if (options.includeSummary && data.coverPhotoUrl !== null) {
-		entries.set('cover', data.coverPhotoUrl)
-	}
-	if (!options.includeItinerary) {
-		return [...entries.entries()]
-	}
-	for (const day of data.days) {
-		for (const stop of day.stops) {
-			const { shown } = selectedPhotosForGroup(stop.photos, options.photoMode)
-			for (const photo of shown) {
-				if (entries.size >= maxPhotos) {
-					return [...entries.entries()]
-				}
-				if (!entries.has(photo.id)) {
-					entries.set(photo.id, data.photoUrlFor(photo.id))
-				}
-			}
-		}
-		const { shown: looseShown } = selectedPhotosForGroup(day.loose, options.photoMode)
-		for (const photo of looseShown) {
-			if (entries.size >= maxPhotos) {
-				return [...entries.entries()]
-			}
-			if (!entries.has(photo.id)) {
-				entries.set(photo.id, data.photoUrlFor(photo.id))
-			}
-		}
-	}
-	return [...entries.entries()]
+	return planTripExportPhotos(data, options, maxPhotos).entries
 }
 
 function markdownEscapeCell(value: string): string {
@@ -423,43 +455,52 @@ function resolvePhotoSrc(
 	resolved?: ReadonlyMap<string, string>,
 	offlineOnly = false,
 ): string | null {
-	if (resolved !== undefined) {
-		const embedded = resolved.get(key)
-		if (embedded !== undefined) {
-			return embedded
-		}
-		if (offlineOnly) {
-			return null
-		}
+	if (offlineOnly) {
+		const embedded = resolved?.get(key)
+		return isEmbeddedImageUri(embedded) ? embedded : null
+	}
+	const embedded = resolved?.get(key)
+	if (embedded !== undefined) {
+		return embedded
 	}
 	return fallbackUrl
 }
 
-function renderPhotosGridHtml(
+function renderPhotosRowsHtml(
 	photos: TripPhoto[],
 	mode: TripExportPhotoMode,
 	data: TripExportData,
 	resolved?: ReadonlyMap<string, string>,
 	offlineOnly = false,
-): string {
+): { html: string, renderedCount: number } {
 	const { shown, hiddenCount } = selectedPhotosForGroup(photos, mode)
 	if (shown.length === 0) {
-		return ''
+		return { html: '', renderedCount: 0 }
 	}
-	const imgs: string[] = []
+	const sources: string[] = []
 	for (const photo of shown) {
 		const src = resolvePhotoSrc(photo.id, data.photoUrlFor(photo.id), resolved, offlineOnly)
 		if (src !== null) {
-			imgs.push(`<img src="${escapeHtml(src)}" alt="" loading="eager">`)
+			sources.push(src)
 		}
 	}
-	if (imgs.length === 0) {
-		return ''
+	if (sources.length === 0) {
+		return { html: '', renderedCount: 0 }
 	}
-	const moreNote = hiddenCount > 0
-		? `<p class="tb-photos__more">${escapeHtml(n('tripbook', '+%n more photo', '+%n more photos', hiddenCount))}</p>`
+	const rows = chunkBalancedRows(sources, 4)
+	const rowHtml = rows.map((row) => {
+		const countClass = `tb-photo-row--${Math.min(4, Math.max(1, row.length))}`
+		const imgs = row.map((src) => `<img src="${escapeHtml(src)}" alt="" loading="eager">`).join('')
+		return `<div class="tb-photo-row ${countClass}">${imgs}</div>`
+	}).join('')
+	const omittedByCapOrMode = hiddenCount + (shown.length - sources.length)
+	const moreNote = omittedByCapOrMode > 0
+		? `<p class="tb-photos__more">${escapeHtml(n('tripbook', '+%n more photo', '+%n more photos', omittedByCapOrMode))}</p>`
 		: ''
-	return `<div class="tb-photos">${imgs.join('')}</div>${moreNote}`
+	return {
+		html: `<div class="tb-photo-rows">${rowHtml}</div>${moreNote}`,
+		renderedCount: sources.length,
+	}
 }
 
 /**
@@ -471,12 +512,13 @@ export function buildTripDossierBodyHtml(
 	options: TripExportOptions,
 	resolvedPhotos?: ReadonlyMap<string, string>,
 	offlineOnly = false,
+	omittedImagesNote?: string | null,
 ): string {
 	const parts: string[] = ['<article class="tb-dossier">']
 	const range = formatTripRange(tripRange(data.trip, data.trip.photos, data.trip.stops))
 	const placesById = placeMapOf(data.places)
 
-	// Hero header
+	// Magazine Hero Cover
 	parts.push('<header class="tb-hero">')
 	if (options.includeSummary && options.photoMode !== 'none' && data.coverPhotoUrl !== null) {
 		const coverSrc = resolvePhotoSrc('cover', data.coverPhotoUrl, resolvedPhotos, offlineOnly)
@@ -490,11 +532,11 @@ export function buildTripDossierBodyHtml(
 		parts.push(`<p class="tb-hero__subtitle">${escapeHtml(range)}</p>`)
 	}
 	if (options.includeSummary) {
-		const figs = figureParts(data)
-		if (figs.length > 0) {
-			parts.push('<div class="tb-kpi-row">')
-			for (const fig of figs) {
-				parts.push(`<span class="tb-pill tb-pill--accent">${escapeHtml(fig)}</span>`)
+		const stats = figureStats(data)
+		if (stats.length > 0) {
+			parts.push('<div class="tb-stats-bar">')
+			for (const stat of stats) {
+				parts.push(`<div class="tb-stat"><span class="tb-stat__value">${escapeHtml(stat.value)}</span><span class="tb-stat__label">${escapeHtml(stat.label)}</span></div>`)
 			}
 			parts.push('</div>')
 		}
@@ -505,15 +547,43 @@ export function buildTripDossierBodyHtml(
 	if (options.includeSummary && data.trip.notes && data.trip.notes.trim() !== '') {
 		parts.push('<section class="tb-section">')
 		parts.push(`<h2 class="tb-section__title">${escapeHtml(t('tripbook', 'Trip notes'))}</h2>`)
-		parts.push(`<div class="tb-md">${renderMarkdownHtml(data.trip.notes)}</div>`)
+		parts.push(`<div class="tb-callout tb-md">${renderMarkdownHtml(data.trip.notes)}</div>`)
 		parts.push('</section>')
 	}
 
-	// Route map snapshot
-	if (options.includeMap && data.mapImageDataUrl !== null) {
+	// Route map snapshot (in offline HTML, only emit when it is an embedded data:image URI)
+	const mapSrc = options.includeMap && data.mapImageDataUrl !== null
+		? (offlineOnly ? (isEmbeddedImageUri(data.mapImageDataUrl) ? data.mapImageDataUrl : null) : data.mapImageDataUrl)
+		: null
+	if (mapSrc !== null) {
 		parts.push('<section class="tb-section">')
 		parts.push(`<h2 class="tb-section__title">${escapeHtml(t('tripbook', 'Route map'))}</h2>`)
-		parts.push(`<div class="tb-map-box"><img src="${escapeHtml(data.mapImageDataUrl)}" alt="${escapeHtml(data.trip.name)}"></div>`)
+		parts.push(`<div class="tb-map-box"><img src="${escapeHtml(mapSrc)}" alt="${escapeHtml(data.trip.name)}"></div>`)
+		parts.push('</section>')
+	}
+
+	// Compact Day-at-a-glance index on Page 1 for multi-day itineraries
+	if (options.includeSummary && options.includeItinerary && data.days.length >= 2) {
+		parts.push('<section class="tb-section">')
+		parts.push(`<h2 class="tb-section__title">${escapeHtml(t('tripbook', 'At a glance'))}</h2>`)
+		parts.push('<div class="tb-day-index">')
+		for (const day of data.days) {
+			const stopCount = day.stops.length
+			const photoCount = day.stops.reduce((sum, stop) => sum + stop.photos.length, 0) + day.loose.length
+			const metaParts: string[] = []
+			if (stopCount > 0) {
+				metaParts.push(n('tripbook', '%n stop', '%n stops', stopCount))
+			}
+			if (photoCount > 0) {
+				metaParts.push(n('tripbook', '%n photo', '%n photos', photoCount))
+			}
+			parts.push(
+				`<div class="tb-day-index__item"><div class="tb-day-index__title">${escapeHtml(dayHeading(data.firstDate, day))}</div>`
+				+ (metaParts.length > 0 ? `<div class="tb-day-index__meta">${escapeHtml(metaParts.join(' · '))}</div>` : '')
+				+ '</div>',
+			)
+		}
+		parts.push('</div>')
 		parts.push('</section>')
 	}
 
@@ -521,7 +591,8 @@ export function buildTripDossierBodyHtml(
 	if (options.includeBookings && data.bookings.length > 0) {
 		parts.push('<section class="tb-section">')
 		parts.push(`<h2 class="tb-section__title">${escapeHtml(t('tripbook', 'Bookings'))}</h2>`)
-		parts.push('<div class="tb-card-list">')
+		const compactBookings = data.bookings.length >= 2 && data.bookings.every((b) => (b.notes?.trim().length ?? 0) < 120)
+		parts.push(`<div class="${compactBookings ? 'tb-card-grid' : 'tb-card-list'}">`)
 		for (const booking of data.bookings) {
 			parts.push('<div class="tb-card">')
 			parts.push('<div class="tb-card__head">')
@@ -566,19 +637,25 @@ export function buildTripDossierBodyHtml(
 		parts.push(`<h2 class="tb-section__title">${escapeHtml(t('tripbook', 'Expenses'))}</h2>`)
 		const totals = totalsByCurrency(data.expenses)
 		parts.push('<div class="tb-kpi-row">')
+		let budgetRatio: number | null = null
 		if (hasBudget && data.trip.budgetCurrency !== null && data.trip.budgetAmount !== null) {
 			const spent = totals.find((entry) => entry.currency === data.trip.budgetCurrency)?.amount ?? 0
-			const ratio = spent / data.trip.budgetAmount
-			const tone = ratio > 1 ? 'tb-pill--danger' : (ratio >= 0.8 ? 'tb-pill--warn' : 'tb-pill--ok')
+			budgetRatio = spent / data.trip.budgetAmount
+			const tone = budgetRatio > 1 ? 'tb-pill--danger' : (budgetRatio >= 0.8 ? 'tb-pill--warn' : 'tb-pill--ok')
 			parts.push(`<span class="tb-pill ${tone}">${escapeHtml(t('tripbook', 'Budget'))}: ${escapeHtml(formatMoney(spent, data.trip.budgetCurrency))} / ${escapeHtml(formatMoney(data.trip.budgetAmount, data.trip.budgetCurrency))}</span>`)
 		}
 		for (const total of totals) {
 			parts.push(`<span class="tb-pill tb-pill--accent">${escapeHtml(t('tripbook', 'Total'))}: ${escapeHtml(formatMoney(total.amount, total.currency))}</span>`)
 		}
 		parts.push('</div>')
+		if (budgetRatio !== null) {
+			const pct = Math.min(100, Math.max(0, Math.round(budgetRatio * 100)))
+			const fillClass = budgetRatio > 1 ? ' tb-budget-bar__fill--danger' : (budgetRatio >= 0.8 ? ' tb-budget-bar__fill--warn' : '')
+			parts.push(`<div class="tb-budget-bar"><div class="tb-budget-bar__fill${fillClass}" style="width: ${pct}%"></div></div>`)
+		}
 
 		if (data.expenses.length > 0) {
-			parts.push('<table class="tb-table" style="margin-top: 12px">')
+			parts.push('<table class="tb-table">')
 			parts.push(`<thead><tr><th>${escapeHtml(t('tripbook', 'Date'))}</th><th>${escapeHtml(t('tripbook', 'Category'))}</th><th>${escapeHtml(t('tripbook', 'Title'))}</th><th class="tb-num">${escapeHtml(t('tripbook', 'Amount'))}</th></tr></thead>`)
 			parts.push('<tbody>')
 			for (const expense of data.expenses) {
@@ -619,7 +696,7 @@ export function buildTripDossierBodyHtml(
 		parts.push('</section>')
 	}
 
-	// Day-by-day itinerary
+	// Day-by-day itinerary with flow-friendly pagination
 	if (options.includeItinerary && data.days.length > 0) {
 		parts.push('<section class="tb-section">')
 		parts.push(`<h2 class="tb-section__title">${escapeHtml(t('tripbook', 'Itinerary'))}</h2>`)
@@ -627,6 +704,9 @@ export function buildTripDossierBodyHtml(
 			parts.push('<div class="tb-day">')
 			parts.push('<div class="tb-day__head">')
 			parts.push(`<h3 class="tb-day__title">${escapeHtml(dayHeading(data.firstDate, day))}</h3>`)
+			if (day.stops.length > 0) {
+				parts.push(`<span class="tb-day__count">${escapeHtml(n('tripbook', '%n stop', '%n stops', day.stops.length))}</span>`)
+			}
 			parts.push('</div>')
 
 			const dayNote = day.date !== null ? data.trip.dayNotes?.[day.date] : undefined
@@ -654,7 +734,20 @@ export function buildTripDossierBodyHtml(
 					}
 				}
 				const place = confirmedPlaceOf(stop, placesById)
-				parts.push('<div class="tb-stop">')
+				const { shown: stopShown, hiddenCount: stopHidden } = selectedPhotosForGroup(stop.photos, options.photoMode)
+				const singleSrc = stopShown.length === 1 && stopHidden === 0
+					? resolvePhotoSrc(stopShown[0]!.id, data.photoUrlFor(stopShown[0]!.id), resolvedPhotos, offlineOnly)
+					: null
+				const photoBlock = singleSrc !== null
+					? { html: '', renderedCount: 1 }
+					: renderPhotosRowsHtml(stop.photos, options.photoMode, data, resolvedPhotos, offlineOnly)
+				const hasMultiPhotos = singleSrc === null && photoBlock.renderedCount > 0
+
+				const stopClasses = singleSrc !== null
+					? 'tb-stop tb-stop--compact tb-stop--single-photo'
+					: (hasMultiPhotos ? 'tb-stop' : 'tb-stop tb-stop--compact')
+				parts.push(`<div class="${stopClasses}">`)
+				parts.push(`<div class="tb-stop__top${hasMultiPhotos ? ' tb-stop__top--with-photos' : ''}">`)
 				parts.push('<div class="tb-stop__head">')
 				parts.push(`<span class="tb-stop__num">${stop.number}</span>`)
 				parts.push(`<h4 class="tb-stop__title">${escapeHtml(stopTitle(stop))}</h4>`)
@@ -680,22 +773,29 @@ export function buildTripDossierBodyHtml(
 				if (stop.stop.note && stop.stop.note.trim() !== '') {
 					parts.push(`<div class="tb-stop__note tb-md">${renderMarkdownHtml(stop.stop.note)}</div>`)
 				}
-				const photoGrid = renderPhotosGridHtml(stop.photos, options.photoMode, data, resolvedPhotos, offlineOnly)
-				if (photoGrid !== '') {
-					parts.push(photoGrid)
+				parts.push('</div>')
+
+				if (singleSrc !== null) {
+					parts.push(`<img class="tb-stop__single-img" src="${escapeHtml(singleSrc)}" alt="" loading="eager">`)
+				} else if (photoBlock.html !== '') {
+					parts.push(photoBlock.html)
 				}
 				parts.push('</div>')
 			}
 
 			if (day.loose.length > 0) {
-				const looseGrid = renderPhotosGridHtml(day.loose, options.photoMode, data, resolvedPhotos, offlineOnly)
-				if (looseGrid !== '') {
-					parts.push(looseGrid)
+				const looseBlock = renderPhotosRowsHtml(day.loose, options.photoMode, data, resolvedPhotos, offlineOnly)
+				if (looseBlock.html !== '') {
+					parts.push(looseBlock.html)
 				}
 			}
 			parts.push('</div>')
 		}
 		parts.push('</section>')
+	}
+
+	if (omittedImagesNote && omittedImagesNote.trim() !== '') {
+		parts.push(`<p class="tb-notice">${escapeHtml(omittedImagesNote.trim())}</p>`)
 	}
 
 	parts.push(`<footer class="tb-footer"><span>Tripbook</span><span>${escapeHtml(t('tripbook', 'Exported from Tripbook on {date}', { date: formatIsoToday(data.generatedAt) }))}</span></footer>`)
@@ -708,7 +808,8 @@ export function buildTripStandaloneHtml(
 	options: TripExportOptions,
 	resolvedPhotos?: ReadonlyMap<string, string>,
 	lang?: string,
+	omittedImagesNote?: string | null,
 ): string {
-	const body = buildTripDossierBodyHtml(data, options, resolvedPhotos, true)
+	const body = buildTripDossierBodyHtml(data, options, resolvedPhotos, true, omittedImagesNote)
 	return wrapStandaloneHtml(data.trip.name, body, lang)
 }

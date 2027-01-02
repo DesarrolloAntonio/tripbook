@@ -245,18 +245,24 @@ describe('tripDossier', () => {
 		expect(none).toEqual([])
 	})
 
-	it('produces a self-contained offline HTML document with embedded data URIs only', () => {
+	it('produces a self-contained offline HTML document with embedded data URIs only and never leaks server URLs', () => {
 		const data = sampleTripData()
 		const resolved = new Map<string, string>([
 			['cover', 'data:image/jpeg;base64,COVER'],
 			['p1', 'data:image/jpeg;base64,PHOTO1'],
 		])
-		const html = buildTripStandaloneHtml(data, DEFAULT_TRIP_EXPORT_OPTIONS, resolved, 'es')
+		const html = buildTripStandaloneHtml(data, DEFAULT_TRIP_EXPORT_OPTIONS, resolved, 'es', '3 photos could not be embedded.')
 		expect(html).toContain('<html lang="es">')
 		expect(html).toContain('data:image/jpeg;base64,COVER')
 		expect(html).toContain('data:image/jpeg;base64,PHOTO1')
-		expect(html).not.toContain('/preview/p2')
+		expect(html).toContain('3 photos could not be embedded.')
+		expect(html).not.toContain('/preview/')
 		expect(html).not.toContain('<script')
+
+		// Even when no resolved map is supplied (embedPhotosInHtml = false), zero server image URLs appear.
+		const noPhotosHtml = buildTripStandaloneHtml(data, { ...DEFAULT_TRIP_EXPORT_OPTIONS, embedPhotosInHtml: false }, undefined, 'es')
+		expect(noPhotosHtml).not.toContain('/preview/')
+		expect(noPhotosHtml).not.toContain('/ocs/')
 	})
 
 	it('renders all booking kinds, expense categories, budget states, legs and loose photos', () => {

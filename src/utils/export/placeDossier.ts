@@ -9,8 +9,10 @@ import { n, t } from '../../l10n.ts'
 import { travelText } from '../formatTravel.ts'
 import { googleMapsUrl, openStreetMapUrl } from '../mapLinks.ts'
 import {
+	chunkBalancedRows,
 	escapeHtml,
 	formatIsoToday,
+	isEmbeddedImageUri,
 	renderMarkdownHtml,
 	safeHref,
 	wrapStandaloneHtml,
@@ -55,6 +57,12 @@ export interface PlacesGuideExportData {
 	generatedAt?: Date
 }
 
+export interface GuideCoverSelectionPlan {
+	entries: Array<readonly [string, string]>
+	totalWithCovers: number
+	cappedCount: number
+}
+
 export const DEFAULT_PLACE_EXPORT_OPTIONS: PlaceExportOptions = {
 	includeMap: true,
 	includePhotos: true,
@@ -68,7 +76,7 @@ export const DEFAULT_PLACES_GUIDE_OPTIONS: PlacesGuideExportOptions = {
 	embedPhotosInHtml: true,
 }
 
-export const MAX_GUIDE_EMBEDDED_THUMBS = 80
+export const MAX_GUIDE_EMBEDDED_THUMBS = 100
 
 function statusLabel(status: Place['status']): string {
 	return status === 'visited' ? t('tripbook', 'Visited') : t('tripbook', 'Planned')
@@ -84,6 +92,20 @@ function ratingStars(rating: number | null): string | null {
 
 function formatCoords(lat: number, lon: number): string {
 	return `${lat.toFixed(5)}, ${lon.toFixed(5)}`
+}
+
+function resolveImgSrc(
+	key: string,
+	fallbackUrl: string,
+	resolved?: ReadonlyMap<string, string>,
+	offlineOnly = false,
+): string | null {
+	if (offlineOnly) {
+		const embedded = resolved?.get(key)
+		return isEmbeddedImageUri(embedded) ? embedded : null
+	}
+	const embedded = resolved?.get(key)
+	return embedded ?? fallbackUrl
 }
 
 export function collectPlaceExportPhotoEntries(
@@ -105,25 +127,35 @@ export function collectPlaceExportPhotoEntries(
 	return [...entries.entries()]
 }
 
+export function planPlacesGuideCovers(
+	data: PlacesGuideExportData,
+	options: PlacesGuideExportOptions,
+	maxThumbs = MAX_GUIDE_EMBEDDED_THUMBS,
+): GuideCoverSelectionPlan {
+	if (!options.includeThumbnails) {
+		return { entries: [], totalWithCovers: 0, cappedCount: 0 }
+	}
+	const all: Array<readonly [string, string]> = []
+	for (const place of data.places) {
+		const url = data.coverUrlFor(place)
+		if (url !== null) {
+			all.push([place.id, url])
+		}
+	}
+	const entries = all.slice(0, maxThumbs)
+	return {
+		entries,
+		totalWithCovers: all.length,
+		cappedCount: Math.max(0, all.length - entries.length),
+	}
+}
+
 export function collectPlacesGuideCoverEntries(
 	data: PlacesGuideExportData,
 	options: PlacesGuideExportOptions,
 	maxThumbs = MAX_GUIDE_EMBEDDED_THUMBS,
 ): Array<readonly [string, string]> {
-	if (!options.includeThumbnails) {
-		return []
-	}
-	const entries: Array<readonly [string, string]> = []
-	for (const place of data.places) {
-		if (entries.length >= maxThumbs) {
-			break
-		}
-		const url = data.coverUrlFor(place)
-		if (url !== null) {
-			entries.push([place.id, url])
-		}
-	}
-	return entries
+	return planPlacesGuideCovers(data, options, maxThumbs).entries
 }
 
 /** Builds a clean Markdown sheet for a single place. */
@@ -194,15 +226,14 @@ export function buildPlaceDossierBodyHtml(
 	options: PlaceExportOptions,
 	resolvedPhotos?: ReadonlyMap<string, string>,
 	offlineOnly = false,
+	omittedImagesNote?: string | null,
 ): string {
 	const { place } = data
 	const parts: string[] = ['<article class="tb-dossier">']
 
 	parts.push('<header class="tb-hero">')
 	if (options.includePhotos && data.coverPhotoUrl !== null) {
-		const coverSrc = resolvedPhotos !== undefined
-			? (resolvedPhotos.get('cover') ?? (offlineOnly ? null : data.coverPhotoUrl))
-			: data.coverPhotoUrl
+		const coverSrc = resolveImgSrc('cover', data.coverPhotoUrl, resolvedPhotos, offlineOnly)
 		if (coverSrc !== null) {
 			parts.push(`<img class="tb-hero__cover" src="${escapeHtml(coverSrc)}" alt="">`)
 		}
@@ -257,11 +288,11 @@ export function buildPlaceDossierBodyHtml(
 	}
 
 	if (facts.length > 0) {
-		parts.push('<section class="tb-section"><dl class="tb-facts">')
+		parts.push('<section class="tb-section"><div class="tb-facts">')
 		for (const fact of facts) {
-			parts.push(`<div class="tb-facts__row"><dt class="tb-facts__label">${escapeHtml(fact.label)}</dt><dd class="tb-facts__value">${fact.html}</dd></div>`)
+			parts.push(`<div class="tb-facts__row"><div class="tb-facts__label">${escapeHtml(fact.label)}</div><div class="tb-facts__value">${fact.html}</div></div>`)
 		}
-		parts.push('</dl></section>')
+		parts.push('</div></section>')
 	}
 
 	if (place.tags.length > 0) {
@@ -274,17 +305,20 @@ export function buildPlaceDossierBodyHtml(
 		parts.push('</ul></section>')
 	}
 
-	if (options.includeMap && data.mapImageDataUrl !== null) {
+	const mapSrc = options.includeMap && data.mapImageDataUrl !== null
+		? (offlineOnly ? (isEmbeddedImageUri(data.mapImageDataUrl) ? data.mapImageDataUrl : null) : data.mapImageDataUrl)
+		: null
+	if (mapSrc !== null) {
 		parts.push('<section class="tb-section">')
 		parts.push(`<h2 class="tb-section__title">${escapeHtml(t('tripbook', 'Map'))}</h2>`)
-		parts.push(`<div class="tb-map-box"><img src="${escapeHtml(data.mapImageDataUrl)}" alt="${escapeHtml(place.name)}"></div>`)
+		parts.push(`<div class="tb-map-box"><img src="${escapeHtml(mapSrc)}" alt="${escapeHtml(place.name)}"></div>`)
 		parts.push('</section>')
 	}
 
 	if (place.description && place.description.trim() !== '') {
 		parts.push('<section class="tb-section">')
 		parts.push(`<h2 class="tb-section__title">${escapeHtml(t('tripbook', 'Description'))}</h2>`)
-		parts.push(`<div class="tb-md">${renderMarkdownHtml(place.description)}</div>`)
+		parts.push(`<div class="tb-callout tb-md">${renderMarkdownHtml(place.description)}</div>`)
 		parts.push('</section>')
 	}
 
@@ -301,22 +335,33 @@ export function buildPlaceDossierBodyHtml(
 	}
 
 	if (options.includePhotos && data.photos.length > 0) {
-		const imgs: string[] = []
-		for (const photo of data.photos) {
-			const fallback = data.photoUrlFor(photo.id)
-			const src = resolvedPhotos !== undefined
-				? (resolvedPhotos.get(photo.id) ?? (offlineOnly ? null : fallback))
-				: fallback
+		const heroPhotoId = data.coverPhotoUrl !== null ? (place.coverPhotoId ?? data.photos[0]?.id ?? null) : null
+		const galleryPhotos = heroPhotoId === null
+			? data.photos
+			: data.photos.filter((photo) => photo.id !== heroPhotoId)
+		const resolvedList: Array<{ src: string, caption: string }> = []
+		for (const photo of galleryPhotos) {
+			const src = resolveImgSrc(photo.id, data.photoUrlFor(photo.id), resolvedPhotos, offlineOnly)
 			if (src !== null) {
-				imgs.push(`<img src="${escapeHtml(src)}" alt="${escapeHtml(photo.caption ?? '')}" loading="eager">`)
+				resolvedList.push({ src, caption: photo.caption ?? '' })
 			}
 		}
-		if (imgs.length > 0) {
+		if (resolvedList.length > 0) {
+			const rows = chunkBalancedRows(resolvedList, 4)
+			const rowsHtml = rows.map((row) => {
+				const cls = `tb-photo-row--${Math.min(4, Math.max(1, row.length))}`
+				const imgs = row.map((item) => `<img src="${escapeHtml(item.src)}" alt="${escapeHtml(item.caption)}" loading="eager">`).join('')
+				return `<div class="tb-photo-row ${cls}">${imgs}</div>`
+			}).join('')
 			parts.push('<section class="tb-section">')
 			parts.push(`<h2 class="tb-section__title">${escapeHtml(t('tripbook', 'Photos'))}</h2>`)
-			parts.push(`<div class="tb-photos">${imgs.join('')}</div>`)
+			parts.push(`<div class="tb-photo-rows">${rowsHtml}</div>`)
 			parts.push('</section>')
 		}
+	}
+
+	if (omittedImagesNote && omittedImagesNote.trim() !== '') {
+		parts.push(`<p class="tb-notice">${escapeHtml(omittedImagesNote.trim())}</p>`)
 	}
 
 	parts.push(`<footer class="tb-footer"><span>Tripbook</span><span>${escapeHtml(t('tripbook', 'Exported from Tripbook on {date}', { date: formatIsoToday(data.generatedAt) }))}</span></footer>`)
@@ -329,8 +374,9 @@ export function buildPlaceStandaloneHtml(
 	options: PlaceExportOptions,
 	resolvedPhotos?: ReadonlyMap<string, string>,
 	lang?: string,
+	omittedImagesNote?: string | null,
 ): string {
-	return wrapStandaloneHtml(data.place.name, buildPlaceDossierBodyHtml(data, options, resolvedPhotos, true), lang)
+	return wrapStandaloneHtml(data.place.name, buildPlaceDossierBodyHtml(data, options, resolvedPhotos, true, omittedImagesNote), lang)
 }
 
 /** Builds a Markdown guide for a collection or filtered list of places. */
@@ -394,10 +440,12 @@ export function buildPlacesGuideBodyHtml(
 	options: PlacesGuideExportOptions,
 	resolvedCovers?: ReadonlyMap<string, string>,
 	offlineOnly = false,
+	omittedImagesNote?: string | null,
 ): string {
 	const parts: string[] = ['<article class="tb-dossier">']
 	const visitedCount = data.places.filter((place) => place.status === 'visited').length
 	const plannedCount = data.places.length - visitedCount
+	const locatedCount = data.places.filter((place) => place.latitude !== null && place.longitude !== null).length
 
 	parts.push('<header class="tb-hero">')
 	parts.push(`<p class="tb-hero__eyebrow">${escapeHtml(t('tripbook', 'Places guide'))}</p>`)
@@ -405,28 +453,21 @@ export function buildPlacesGuideBodyHtml(
 	if (data.description && data.description.trim() !== '') {
 		parts.push(`<p class="tb-hero__subtitle">${escapeHtml(data.description.trim())}</p>`)
 	}
-	parts.push('<div class="tb-kpi-row">')
-	parts.push(`<span class="tb-pill tb-pill--accent">${escapeHtml(n('tripbook', '%n place', '%n places', data.places.length))}</span>`)
-	if (visitedCount > 0) {
-		parts.push(`<span class="tb-pill tb-pill--ok">${escapeHtml(t('tripbook', 'Visited'))}: ${visitedCount}</span>`)
-	}
-	if (plannedCount > 0) {
-		parts.push(`<span class="tb-pill">${escapeHtml(t('tripbook', 'Planned'))}: ${plannedCount}</span>`)
-	}
-	if (data.filterSummary) {
-		parts.push(`<span class="tb-pill">${escapeHtml(data.filterSummary)}</span>`)
-	}
+	parts.push('<div class="tb-stats-bar">')
+	parts.push(`<div class="tb-stat"><span class="tb-stat__value">${data.places.length}</span><span class="tb-stat__label">${escapeHtml(n('tripbook', 'Place', 'Places', data.places.length))}</span></div>`)
+	parts.push(`<div class="tb-stat"><span class="tb-stat__value">${visitedCount}</span><span class="tb-stat__label">${escapeHtml(t('tripbook', 'Visited'))}</span></div>`)
+	parts.push(`<div class="tb-stat"><span class="tb-stat__value">${plannedCount}</span><span class="tb-stat__label">${escapeHtml(t('tripbook', 'Planned'))}</span></div>`)
+	parts.push(`<div class="tb-stat"><span class="tb-stat__value">${locatedCount}</span><span class="tb-stat__label">${escapeHtml(t('tripbook', 'On map'))}</span></div>`)
 	parts.push('</div>')
+	if (data.filterSummary) {
+		parts.push(`<div class="tb-kpi-row"><span class="tb-pill tb-pill--accent">${escapeHtml(data.filterSummary)}</span></div>`)
+	}
 	parts.push('</header>')
 
 	parts.push('<section class="tb-section"><div class="tb-card-list">')
 	for (const place of data.places) {
 		const rawCover = options.includeThumbnails ? data.coverUrlFor(place) : null
-		const coverSrc = rawCover === null
-			? null
-			: (resolvedCovers !== undefined
-					? (resolvedCovers.get(place.id) ?? (offlineOnly ? null : rawCover))
-					: rawCover)
+		const coverSrc = rawCover === null ? null : resolveImgSrc(place.id, rawCover, resolvedCovers, offlineOnly)
 
 		parts.push(`<div class="tb-place-card${coverSrc === null ? ' tb-place-card--no-thumb' : ''}">`)
 		if (coverSrc !== null) {
@@ -484,6 +525,10 @@ export function buildPlacesGuideBodyHtml(
 	}
 	parts.push('</div></section>')
 
+	if (omittedImagesNote && omittedImagesNote.trim() !== '') {
+		parts.push(`<p class="tb-notice">${escapeHtml(omittedImagesNote.trim())}</p>`)
+	}
+
 	parts.push(`<footer class="tb-footer"><span>Tripbook</span><span>${escapeHtml(t('tripbook', 'Exported from Tripbook on {date}', { date: formatIsoToday(data.generatedAt) }))}</span></footer>`)
 	parts.push('</article>')
 	return parts.join('\n')
@@ -494,8 +539,9 @@ export function buildPlacesGuideStandaloneHtml(
 	options: PlacesGuideExportOptions,
 	resolvedCovers?: ReadonlyMap<string, string>,
 	lang?: string,
+	omittedImagesNote?: string | null,
 ): string {
-	return wrapStandaloneHtml(data.title, buildPlacesGuideBodyHtml(data, options, resolvedCovers, true), lang)
+	return wrapStandaloneHtml(data.title, buildPlacesGuideBodyHtml(data, options, resolvedCovers, true, omittedImagesNote), lang)
 }
 
 /**

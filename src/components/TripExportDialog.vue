@@ -15,8 +15,9 @@ import type {
 import type { StopDay, TripFigures, TripStop } from '../models/tripStops.ts'
 import type { TripExportData, TripExportFormat, TripExportPhotoMode } from '../utils/export/tripDossier.ts'
 
-import { showSuccess } from '@nextcloud/dialogs'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { showInfo, showSuccess } from '@nextcloud/dialogs'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
@@ -38,13 +39,13 @@ import {
 	buildTripDossierBodyHtml,
 	buildTripMarkdown,
 	buildTripStandaloneHtml,
-	collectTripExportPhotoEntries,
 	DEFAULT_TRIP_EXPORT_OPTIONS,
+	planTripExportPhotos,
 } from '../utils/export/tripDossier.ts'
 
 const open = defineModel<boolean>('open', { required: true })
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
 	trip: TripDetails
 	days: StopDay[]
 	stops: TripStop[]
@@ -54,8 +55,12 @@ const props = defineProps<{
 	route: TripRoute | null
 	places: Place[]
 	coverPhotoId: string | null
-	captureMapImage?: () => string | null
-}>()
+	hasMap?: boolean | null
+	captureMapImage?: () => Promise<string | null> | string | null
+}>(), {
+	hasMap: null,
+	captureMapImage: undefined,
+})
 
 useEscapeToClose(open)
 
@@ -64,6 +69,8 @@ const COVER_HEIGHT = 480
 const PHOTO_THUMB_WIDTH = 800
 const PHOTO_THUMB_HEIGHT = 600
 
+type MapCaptureState = 'idle' | 'capturing' | 'ready' | 'failed'
+
 const loading = ref(true)
 const exporting = ref(false)
 const format = ref<TripExportFormat>('pdf')
@@ -71,13 +78,15 @@ const bookings = ref<TripBooking[]>([])
 const expenses = ref<TripExpense[]>([])
 const checklist = ref<ChecklistItem[]>([])
 const capturedMapImage = ref<string | null>(null)
+const mapCaptureState = ref<MapCaptureState>('idle')
+let mapCapturePromise: Promise<string | null> | null = null
 
 const options = reactive({ ...DEFAULT_TRIP_EXPORT_OPTIONS })
 
 const hasVisiblePhotos = computed(() => props.trip.photos.some((photo) => !photo.hidden))
 const hasBudget = computed(() => props.trip.budgetAmount !== null && props.trip.budgetAmount > 0 && props.trip.budgetCurrency !== null)
 const hasExpensesData = computed(() => expenses.value.length > 0 || hasBudget.value)
-const hasMapImage = computed(() => capturedMapImage.value !== null)
+const mapAvailable = computed(() => props.hasMap ?? (props.captureMapImage !== undefined))
 const isVisualFormat = computed(() => format.value === 'pdf' || format.value === 'html')
 
 const formatChoices = computed<Array<{ value: TripExportFormat, label: string, description: string }>>(() => [
@@ -135,9 +144,33 @@ const buttons = computed(() => [
 	},
 ])
 
+function startMapCapture(): Promise<string | null> {
+	if (!mapAvailable.value || props.captureMapImage === undefined) {
+		mapCaptureState.value = 'idle'
+		capturedMapImage.value = null
+		return Promise.resolve(null)
+	}
+	mapCaptureState.value = 'capturing'
+	const attempt = Promise.resolve()
+		.then(() => props.captureMapImage?.() ?? null)
+		.then((img) => {
+			capturedMapImage.value = img
+			mapCaptureState.value = img !== null ? 'ready' : 'failed'
+			return img
+		})
+		.catch(() => {
+			capturedMapImage.value = null
+			mapCaptureState.value = 'failed'
+			return null
+		})
+	mapCapturePromise = attempt
+	return attempt
+}
+
 onMounted(async () => {
-	capturedMapImage.value = props.captureMapImage?.() ?? null
-	if (capturedMapImage.value === null) {
+	if (mapAvailable.value) {
+		void startMapCapture()
+	} else {
 		options.includeMap = false
 	}
 	try {
@@ -176,12 +209,26 @@ function buildExportData(): TripExportData {
 	}
 }
 
+function buildOmittedNotice(failedCount: number, cappedCount: number): string | null {
+	const parts: string[] = []
+	if (cappedCount > 0) {
+		parts.push(n('tripbook', '%n photo was omitted to keep this offline file compact.', '%n photos were omitted to keep this offline file compact.', cappedCount))
+	}
+	if (failedCount > 0) {
+		parts.push(n('tripbook', '%n photo could not be embedded.', '%n photos could not be embedded.', failedCount))
+	}
+	return parts.length > 0 ? parts.join(' ') : null
+}
+
 async function runExport(): Promise<void> {
 	if (exporting.value) {
 		return
 	}
 	exporting.value = true
 	try {
+		if (isVisualFormat.value && options.includeMap && mapCaptureState.value === 'capturing' && mapCapturePromise !== null) {
+			await mapCapturePromise
+		}
 		const data = buildExportData()
 		const chosen = { ...options }
 
@@ -194,21 +241,29 @@ async function runExport(): Promise<void> {
 		}
 
 		if (format.value === 'html') {
-			let resolved: Map<string, string> | undefined
+			let resolved = new Map<string, string>()
+			let omittedNote: string | null = null
 			if (chosen.embedPhotosInHtml && chosen.photoMode !== 'none') {
-				const entries = collectTripExportPhotoEntries(data, chosen)
-				resolved = await resolveImageDataUris(entries)
+				const plan = planTripExportPhotos(data, chosen)
+				resolved = await resolveImageDataUris(plan.entries, 760, 0.76)
+				const failedCount = Math.max(0, plan.entries.length - resolved.size)
+				omittedNote = buildOmittedNotice(failedCount, plan.cappedCount)
 			}
-			const html = buildTripStandaloneHtml(data, chosen, resolved)
+			const html = buildTripStandaloneHtml(data, chosen, resolved, undefined, omittedNote)
 			downloadTextFile(html, exportFilename(props.trip.name, 'html', 'trip'), 'text/html;charset=utf-8')
-			showSuccess(t('tripbook', 'Offline HTML dossier exported'))
+			if (omittedNote !== null) {
+				showInfo(`${t('tripbook', 'Offline HTML dossier exported')} — ${omittedNote}`)
+			} else {
+				showSuccess(t('tripbook', 'Offline HTML dossier exported'))
+			}
 			open.value = false
 			return
 		}
 
-		// PDF / Print dossier
+		// PDF / Print dossier: close dialog first so no modal backdrop sits on body during print.
 		const bodyHtml = buildTripDossierBodyHtml(data, chosen)
 		open.value = false
+		await nextTick()
 		await printHtmlDossier(bodyHtml, props.trip.name)
 	} catch (error) {
 		reportError(t('tripbook', 'Could not export the trip'), error)
@@ -261,12 +316,27 @@ async function runExport(): Promise<void> {
 						<NcCheckboxRadioSwitch v-model="options.includeSummary" :disabled="exporting">
 							{{ t('tripbook', 'Cover, summary & trip notes') }}
 						</NcCheckboxRadioSwitch>
-						<NcCheckboxRadioSwitch
-							v-if="isVisualFormat && hasMapImage"
-							v-model="options.includeMap"
-							:disabled="exporting">
-							{{ t('tripbook', 'Route map') }}
-						</NcCheckboxRadioSwitch>
+						<div v-if="isVisualFormat && mapAvailable" class="trip-export__map-row">
+							<NcCheckboxRadioSwitch
+								v-model="options.includeMap"
+								:disabled="exporting">
+								{{ mapCaptureState === 'capturing'
+									? t('tripbook', 'Route map (preparing…)')
+									: t('tripbook', 'Route map') }}
+							</NcCheckboxRadioSwitch>
+							<NcNoteCard
+								v-if="options.includeMap && mapCaptureState === 'failed'"
+								type="warning"
+								class="trip-export__map-warning">
+								<p>{{ t('tripbook', 'Could not capture the map image. Wait until the map finishes loading and retry, or export without the map.') }}</p>
+								<NcButton
+									variant="secondary"
+									:disabled="exporting"
+									@click="startMapCapture">
+									{{ t('tripbook', 'Retry map capture') }}
+								</NcButton>
+							</NcNoteCard>
+						</div>
 						<NcCheckboxRadioSwitch
 							v-if="bookings.length > 0"
 							v-model="options.includeBookings"
@@ -362,10 +432,17 @@ async function runExport(): Promise<void> {
 		gap: calc(var(--default-grid-baseline) * 1.5);
 	}
 
-	&__format {
+	&__format,
+	&__map-row {
 		display: flex;
 		flex-direction: column;
-		gap: 2px;
+		gap: 4px;
+	}
+
+	&__map-warning {
+		p {
+			margin: 0 0 calc(var(--default-grid-baseline) * 2);
+		}
 	}
 
 	&__hint {

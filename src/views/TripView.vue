@@ -557,6 +557,7 @@ async function remove(): Promise<void> {
 				:route="trips.route"
 				:places="tripPlaces.places?.places ?? []"
 				:coverPhotoId="effectiveCoverId"
+				:hasMap="stops.some((stop) => stop.position !== null) || allTripPhotos.some((photo) => !photo.hidden && photo.latitude !== null && photo.longitude !== null)"
 				:captureMapImage="() => tripMap?.captureImage?.() ?? null" />
 		</div>
 	</NcAppContent>

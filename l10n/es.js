@@ -903,6 +903,20 @@ OC.L10N.register(
     "Itinerary" : "Itinerario",
     "Trip dossier" : "Dossier del viaje",
     "Booking link" : "Enlace de la reserva",
-    "_+%n more photo_::_+%n more photos_" : ["+%n foto más","+%n fotos más","+%n fotos más"]
+    "_+%n more photo_::_+%n more photos_" : ["+%n foto más","+%n fotos más","+%n fotos más"],
+    "Could not load every place in this collection. Export is disabled to avoid downloading an incomplete file." : "No se pudieron cargar todos los lugares de esta colección. La exportación está desactivada para evitar descargar un archivo incompleto.",
+    "Retry loading" : "Reintentar carga",
+    "Include map (preparing…)" : "Incluir mapa (preparando…)",
+    "Could not capture the map image. Wait until the map finishes loading and retry, or export without the map." : "No se pudo capturar la imagen del mapa. Espera a que termine de cargar y vuelve a intentarlo, o exporta sin el mapa.",
+    "Retry map capture" : "Reintentar captura del mapa",
+    "_%n photo was omitted to keep this offline file compact._::_%n photos were omitted to keep this offline file compact._" : ["Se omitió %n foto para mantener ligero este archivo offline.","Se omitieron %n fotos para mantener ligero este archivo offline.","Se omitieron %n fotos para mantener ligero este archivo offline."],
+    "_%n photo could not be embedded._::_%n photos could not be embedded._" : ["No se pudo incrustar %n foto.","No se pudieron incrustar %n fotos.","No se pudieron incrustar %n fotos."],
+    "Route map (preparing…)" : "Mapa de ruta (preparando…)",
+    "On map" : "En el mapa",
+    "_Place_::_Places_" : ["Lugar","Lugares","Lugares"],
+    "At a glance" : "Resumen por días",
+    "_Day_::_Days_" : ["Día","Días","Días"],
+    "_Stop_::_Stops_" : ["Parada","Paradas","Paradas"],
+    "_Photo_::_Photos_" : ["Foto","Fotos","Fotos"]
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

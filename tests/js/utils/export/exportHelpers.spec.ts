@@ -3,12 +3,16 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
 	captureCanvasPng,
+	chunkBalancedRows,
 	downloadTextFile,
 	escapeHtml,
 	exportFilename,
+	isEmbeddedImageUri,
 	printHtmlDossier,
 	renderMarkdownHtml,
 	resolveImageDataUris,
@@ -77,26 +81,64 @@ describe('exportHelpers', () => {
 
 	it('mounts print dossier, updates document title during window.print and cleans up on afterprint', async () => {
 		document.title = 'Tripbook - Nextcloud'
-		let seenClass = false
+		const appRoot = document.createElement('div')
+		appRoot.id = 'content'
+		appRoot.textContent = 'Live app view'
+		document.body.appendChild(appRoot)
+
+		let seenBodyClass = false
+		let seenHtmlClass = false
 		let seenTitle = ''
-		let seenDossier = false
+		let dossierCount = 0
 
 		const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {
-			seenClass = document.body.classList.contains('tripbook-printing-dossier')
+			seenBodyClass = document.body.classList.contains('tripbook-printing-dossier')
+			seenHtmlClass = document.documentElement.classList.contains('tripbook-printing-dossier')
 			seenTitle = document.title
-			seenDossier = document.querySelector('.tripbook-dossier-print .tb-dossier') !== null
+			dossierCount = document.querySelectorAll('body > .tripbook-dossier-print .tb-dossier').length
 			window.dispatchEvent(new Event('afterprint'))
 		})
 
 		await printHtmlDossier('<article class="tb-dossier"><h1>Alps</h1></article>', 'Alps Road Trip')
 
 		expect(printSpy).toHaveBeenCalledTimes(1)
-		expect(seenClass).toBe(true)
+		expect(seenBodyClass).toBe(true)
+		expect(seenHtmlClass).toBe(true)
 		expect(seenTitle).toBe('Alps Road Trip')
-		expect(seenDossier).toBe(true)
+		expect(dossierCount).toBe(1)
 		expect(document.body.classList.contains('tripbook-printing-dossier')).toBe(false)
+		expect(document.documentElement.classList.contains('tripbook-printing-dossier')).toBe(false)
 		expect(document.title).toBe('Tripbook - Nextcloud')
 		expect(document.querySelector('.tripbook-dossier-print')).toBeNull()
+	})
+
+	it('isolates Nextcloud app chrome in print CSS so only the dossier prints', () => {
+		const printScss = readFileSync(resolve('src/styles/print.scss'), 'utf8')
+		const dossierScss = readFileSync(resolve('src/styles/dossierPrint.scss'), 'utf8')
+		const mainTs = readFileSync(resolve('src/main.ts'), 'utf8')
+
+		// print.scss must not force #content to display:block when printing a dossier.
+		expect(printScss).toContain('body:not(.tripbook-printing-dossier) #content')
+		// dossierPrint.scss must explicitly hide Nextcloud shell and #content under tripbook-printing-dossier.
+		expect(dossierScss).toContain('body.tripbook-printing-dossier > *:not(.tripbook-dossier-print)')
+		expect(dossierScss).toContain('body.tripbook-printing-dossier #content')
+		// dossierPrint.scss must load after print.scss.
+		expect(mainTs.indexOf('./styles/dossierPrint.scss')).toBeGreaterThan(mainTs.indexOf('./styles/print.scss'))
+	})
+
+	it('chunks photo galleries into balanced rows without lonely trailing 1-photo rows', () => {
+		expect(chunkBalancedRows([])).toEqual([])
+		expect(chunkBalancedRows([1])).toEqual([[1]])
+		expect(chunkBalancedRows([1, 2])).toEqual([[1, 2]])
+		expect(chunkBalancedRows([1, 2, 3])).toEqual([[1, 2, 3]])
+		expect(chunkBalancedRows([1, 2, 3, 4])).toEqual([[1, 2, 3, 4]])
+		expect(chunkBalancedRows([1, 2, 3, 4, 5])).toEqual([[1, 2, 3], [4, 5]])
+		expect(chunkBalancedRows([1, 2, 3, 4, 5, 6])).toEqual([[1, 2, 3], [4, 5, 6]])
+		expect(chunkBalancedRows([1, 2, 3, 4, 5, 6, 7])).toEqual([[1, 2, 3, 4], [5, 6, 7]])
+		expect(chunkBalancedRows([1, 2, 3, 4, 5, 6, 7, 8, 9])).toEqual([[1, 2, 3, 4], [5, 6, 7], [8, 9]])
+		expect(isEmbeddedImageUri('data:image/jpeg;base64,abc')).toBe(true)
+		expect(isEmbeddedImageUri('/ocs/v2.php/preview')).toBe(false)
+		expect(isEmbeddedImageUri(null)).toBe(false)
 	})
 
 	it('renders ordered lists, Wikipedia links with parentheses, and empty markdown cleanly', () => {

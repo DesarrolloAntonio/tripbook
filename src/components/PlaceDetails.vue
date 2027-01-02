@@ -25,8 +25,8 @@ const props = defineProps<{
 const settings = useSettingsStore()
 const mapCanvas = ref<InstanceType<typeof MapCanvas> | null>(null)
 
-function captureMapImage(): string | null {
-	return mapCanvas.value?.captureImage?.() ?? null
+function captureMapImage(): Promise<string | null> {
+	return mapCanvas.value?.captureImage?.() ?? Promise.resolve(null)
 }
 
 defineExpose({ captureMapImage })

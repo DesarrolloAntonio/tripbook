@@ -71,6 +71,20 @@ describe('placeDossier', () => {
 					attribution: null,
 					sourceUrl: null,
 				},
+				{
+					id: 'ph2',
+					version: 1,
+					deleted: false,
+					createdAt: NOW,
+					updatedAt: NOW,
+					placeId: 'p1',
+					fileId: 11,
+					mime: 'image/jpeg',
+					position: 1,
+					caption: 'Interior',
+					attribution: null,
+					sourceUrl: null,
+				},
 			],
 			coverPhotoUrl: '/photos/ph1/hero',
 			mapImageDataUrl: 'data:image/png;base64,MAP',
@@ -90,7 +104,9 @@ describe('placeDossier', () => {
 		expect(html).toContain('Sagrada Família')
 		expect(html).toContain('data:image/png;base64,MAP')
 		expect(html).toContain('<strong>tower tickets</strong>')
-		expect(html).toContain('/photos/ph1/thumb')
+		expect(html).toContain('/photos/ph1/hero')
+		expect(html).not.toContain('/photos/ph1/thumb')
+		expect(html).toContain('/photos/ph2/thumb')
 	})
 
 	it('builds collection / places guide in Markdown, print HTML and offline HTML', () => {
@@ -188,9 +204,16 @@ describe('placeDossier', () => {
 			{ ...DEFAULT_PLACE_EXPORT_OPTIONS, includeMap: false, includeVisits: false },
 			new Map([['cover', 'data:image/jpeg;base64,HERO']]),
 			'en',
+			'1 photo could not be embedded.',
 		)
 		expect(standalone).toContain('data:image/jpeg;base64,HERO')
+		expect(standalone).toContain('1 photo could not be embedded.')
+		expect(standalone).not.toContain('/photos/')
 		expect(standalone).not.toContain('<script')
+
+		// Without embedded map, offline HTML omits all server photo URLs completely.
+		const offlineNoPhotos = buildPlaceStandaloneHtml(data, DEFAULT_PLACE_EXPORT_OPTIONS, undefined, 'en')
+		expect(offlineNoPhotos).not.toContain('/photos/')
 
 		const guide: PlacesGuideExportData = {
 			title: 'My Places',
@@ -203,5 +226,7 @@ describe('placeDossier', () => {
 		}
 		expect(collectPlacesGuideCoverEntries(guide, DEFAULT_PLACES_GUIDE_OPTIONS)).toEqual([['p1', '/cover/ph1']])
 		expect(collectPlacesGuideCoverEntries(guide, { ...DEFAULT_PLACES_GUIDE_OPTIONS, includeThumbnails: false })).toEqual([])
+		const offlineGuideNoThumbs = buildPlacesGuideStandaloneHtml(guide, DEFAULT_PLACES_GUIDE_OPTIONS, undefined, 'es')
+		expect(offlineGuideNoThumbs).not.toContain('/cover/')
 	})
 })

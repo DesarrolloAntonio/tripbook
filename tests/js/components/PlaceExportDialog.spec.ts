@@ -19,6 +19,7 @@ const {
 	downloadTextFileMock,
 	printHtmlDossierMock,
 	showSuccessMock,
+	showInfoMock,
 } = vi.hoisted(() => ({
 	listPhotosMock: vi.fn<() => Promise<Photo[]>>(),
 	listPlaceVisitsMock: vi.fn<() => Promise<PlaceVisit[]>>(),
@@ -27,6 +28,7 @@ const {
 	downloadTextFileMock: vi.fn(),
 	printHtmlDossierMock: vi.fn<(html: string, title: string) => Promise<void>>(),
 	showSuccessMock: vi.fn(),
+	showInfoMock: vi.fn(),
 }))
 
 vi.mock('@nextcloud/initial-state', () => ({
@@ -41,6 +43,7 @@ vi.mock('@nextcloud/initial-state', () => ({
 
 vi.mock('@nextcloud/dialogs', () => ({
 	showSuccess: showSuccessMock,
+	showInfo: showInfoMock,
 	showError: vi.fn(),
 }))
 
@@ -107,6 +110,7 @@ describe('PlaceExportDialog', () => {
 		downloadTextFileMock.mockReset()
 		printHtmlDossierMock.mockReset().mockResolvedValue()
 		showSuccessMock.mockReset()
+		showInfoMock.mockReset()
 	})
 
 	afterEach(() => {
@@ -234,5 +238,66 @@ describe('PlaceExportDialog', () => {
 			}
 			wrapper.unmount()
 		}
+	})
+
+	it('blocks guide export on pagination failure and allows retrying to load all pages', async () => {
+		listPlacesMock
+			.mockRejectedValueOnce(new Error('network error'))
+			.mockResolvedValueOnce({ items: [makePlace('p2', 'Retiro Park')], hiddenNoTravel: 0 })
+
+		const wrapper = mount(PlaceExportDialog, {
+			attachTo: document.body,
+			props: {
+				open: true,
+				mode: 'guide',
+				guideTitle: 'Madrid Guide',
+				guideFilter: { collection: 'c1' },
+				guidePlaces: [makePlace('p1', 'Museo del Prado')],
+				guideHasMore: true,
+			},
+		})
+
+		await flushPromises()
+
+		expect(document.body.textContent).toContain('Could not load every place in this collection')
+		expect(buttonNamed('Print / Save as PDF')!.disabled).toBe(true)
+
+		buttonNamed('Retry loading')!.click()
+		await flushPromises()
+
+		expect(document.body.textContent).not.toContain('Could not load every place in this collection')
+		expect(document.body.textContent).toContain('2 places')
+		expect(buttonNamed('Print / Save as PDF')!.disabled).toBe(false)
+
+		wrapper.unmount()
+	})
+
+	it('shows map capture retry for single place when capture fails initially', async () => {
+		const captureMock = vi.fn<() => Promise<string | null>>()
+			.mockResolvedValueOnce(null)
+			.mockResolvedValueOnce('data:image/png;base64,PLACE_MAP_OK')
+
+		const wrapper = mount(PlaceExportDialog, {
+			attachTo: document.body,
+			props: {
+				open: true,
+				mode: 'place',
+				place: makePlace('p1', 'Museo del Prado'),
+				hasMap: true,
+				captureMapImage: captureMock,
+			},
+		})
+
+		await flushPromises()
+		expect(document.body.textContent).toContain('Could not capture the map image')
+		buttonNamed('Retry map capture')!.click()
+		await flushPromises()
+		expect(document.body.textContent).not.toContain('Could not capture the map image')
+
+		buttonNamed('Print / Save as PDF')!.click()
+		await flushPromises()
+		expect(printHtmlDossierMock.mock.calls[0]?.[0]).toContain('data:image/png;base64,PLACE_MAP_OK')
+
+		wrapper.unmount()
 	})
 })

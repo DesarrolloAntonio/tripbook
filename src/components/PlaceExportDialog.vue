@@ -12,8 +12,9 @@ import type {
 	PlacesGuideExportData,
 } from '../utils/export/placeDossier.ts'
 
-import { showSuccess } from '@nextcloud/dialogs'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { showInfo, showSuccess } from '@nextcloud/dialogs'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
@@ -43,26 +44,38 @@ import {
 	buildPlacesGuideStandaloneHtml,
 	buildPlaceStandaloneHtml,
 	collectPlaceExportPhotoEntries,
-	collectPlacesGuideCoverEntries,
 	DEFAULT_PLACE_EXPORT_OPTIONS,
 	DEFAULT_PLACES_GUIDE_OPTIONS,
+	planPlacesGuideCovers,
 } from '../utils/export/placeDossier.ts'
 import { travelText } from '../utils/formatTravel.ts'
 
 const open = defineModel<boolean>('open', { required: true })
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
 	mode: 'place' | 'guide'
 	place?: Place
 	travel?: PlaceTravel | null
-	captureMapImage?: () => string | null
+	hasMap?: boolean | null
+	captureMapImage?: () => Promise<string | null> | string | null
 	guideTitle?: string
 	guideDescription?: string | null
 	guideFilter?: PlaceFilter
 	guidePlaces?: PlaceSummary[]
 	guideHasMore?: boolean
 	guideFilterSummary?: string | null
-}>()
+}>(), {
+	hasMap: null,
+	captureMapImage: undefined,
+	place: undefined,
+	travel: undefined,
+	guideTitle: undefined,
+	guideDescription: undefined,
+	guideFilter: undefined,
+	guidePlaces: undefined,
+	guideHasMore: false,
+	guideFilterSummary: undefined,
+})
 
 useEscapeToClose(open)
 
@@ -70,6 +83,8 @@ const MAX_GUIDE_PLACES = 2000
 const PAGE_SIZE = 200
 const PHOTO_THUMB_WIDTH = 800
 const PHOTO_THUMB_HEIGHT = 600
+
+type MapCaptureState = 'idle' | 'capturing' | 'ready' | 'failed'
 
 const categories = useCategoriesStore()
 const collections = useCollectionsStore()
@@ -84,15 +99,27 @@ const photos = ref<Photo[]>([])
 const visits = ref<PlaceVisit[]>([])
 const placeCollectionNames = ref<string[]>([])
 const capturedMapImage = ref<string | null>(null)
+const mapCaptureState = ref<MapCaptureState>('idle')
+let mapCapturePromise: Promise<string | null> | null = null
 
-// Guide data (pre-populated from store, optionally extended to all pages on export)
+// Guide data (pre-populated from store, extended to all pages on mount; blocks export if incomplete)
 const allGuidePlaces = ref<PlaceSummary[]>(props.guidePlaces ?? [])
+const guideLoadError = ref(false)
 
 const placeOptions = reactive({ ...DEFAULT_PLACE_EXPORT_OPTIONS })
 const guideOptions = reactive({ ...DEFAULT_PLACES_GUIDE_OPTIONS })
 
 const isSingle = computed(() => props.mode === 'place')
 const isVisualFormat = computed(() => format.value === 'pdf' || format.value === 'html')
+const mapAvailable = computed(() => {
+	if (!isSingle.value) {
+		return false
+	}
+	if (props.hasMap !== null) {
+		return props.hasMap
+	}
+	return Boolean(props.place && props.place.latitude !== null && props.place.longitude !== null && props.captureMapImage !== undefined)
+})
 
 const dialogTitle = computed(() => isSingle.value
 	? t('tripbook', 'Export place')
@@ -146,18 +173,61 @@ const buttons = computed(() => [
 	{
 		label: primaryLabel.value,
 		variant: 'primary' as const,
-		disabled: loading.value || exporting.value || (isSingle.value ? !props.place : allGuidePlaces.value.length === 0),
+		disabled: loading.value
+			|| exporting.value
+			|| (isSingle.value ? !props.place : (guideLoadError.value || allGuidePlaces.value.length === 0)),
 		callback: () => {
 			void runExport()
 		},
 	},
 ])
 
+function startMapCapture(): Promise<string | null> {
+	if (!mapAvailable.value || props.captureMapImage === undefined) {
+		mapCaptureState.value = 'idle'
+		capturedMapImage.value = null
+		return Promise.resolve(null)
+	}
+	mapCaptureState.value = 'capturing'
+	const attempt = Promise.resolve()
+		.then(() => props.captureMapImage?.() ?? null)
+		.then((img) => {
+			capturedMapImage.value = img
+			mapCaptureState.value = img !== null ? 'ready' : 'failed'
+			return img
+		})
+		.catch(() => {
+			capturedMapImage.value = null
+			mapCaptureState.value = 'failed'
+			return null
+		})
+	mapCapturePromise = attempt
+	return attempt
+}
+
+async function loadAllGuidePages(): Promise<void> {
+	allGuidePlaces.value = [...(props.guidePlaces ?? [])]
+	guideLoadError.value = false
+	if (!props.guideHasMore || props.guideFilter === undefined) {
+		return
+	}
+	loading.value = true
+	try {
+		await loadRemainingGuidePages(props.guideFilter)
+	} catch (error) {
+		guideLoadError.value = true
+		reportError(t('tripbook', 'Could not load all matching places'), error)
+	} finally {
+		loading.value = false
+	}
+}
+
 onMounted(async () => {
 	if (isSingle.value && props.place) {
 		loading.value = true
-		capturedMapImage.value = props.captureMapImage?.() ?? null
-		if (capturedMapImage.value === null) {
+		if (mapAvailable.value) {
+			void startMapCapture()
+		} else {
 			placeOptions.includeMap = false
 		}
 		try {
@@ -177,17 +247,7 @@ onMounted(async () => {
 			loading.value = false
 		}
 	} else if (!isSingle.value) {
-		allGuidePlaces.value = [...(props.guidePlaces ?? [])]
-		if (props.guideHasMore && props.guideFilter !== undefined) {
-			loading.value = true
-			try {
-				await loadRemainingGuidePages(props.guideFilter)
-			} catch (error) {
-				reportError(t('tripbook', 'Could not load all matching places'), error)
-			} finally {
-				loading.value = false
-			}
-		}
+		await loadAllGuidePages()
 	}
 })
 
@@ -247,6 +307,17 @@ function buildGuideData(): PlacesGuideExportData {
 	}
 }
 
+function buildOmittedNotice(failedCount: number, cappedCount: number): string | null {
+	const parts: string[] = []
+	if (cappedCount > 0) {
+		parts.push(n('tripbook', '%n photo was omitted to keep this offline file compact.', '%n photos were omitted to keep this offline file compact.', cappedCount))
+	}
+	if (failedCount > 0) {
+		parts.push(n('tripbook', '%n photo could not be embedded.', '%n photos could not be embedded.', failedCount))
+	}
+	return parts.length > 0 ? parts.join(' ') : null
+}
+
 async function runExport(): Promise<void> {
 	if (exporting.value) {
 		return
@@ -254,6 +325,9 @@ async function runExport(): Promise<void> {
 	exporting.value = true
 	try {
 		if (isSingle.value && props.place) {
+			if (isVisualFormat.value && placeOptions.includeMap && mapCaptureState.value === 'capturing' && mapCapturePromise !== null) {
+				await mapCapturePromise
+			}
 			const data = buildSinglePlaceData(props.place)
 			const chosen = { ...placeOptions }
 
@@ -272,24 +346,36 @@ async function runExport(): Promise<void> {
 				return
 			}
 			if (format.value === 'html') {
-				let resolved: Map<string, string> | undefined
+				let resolved = new Map<string, string>()
+				let omittedNote: string | null = null
 				if (chosen.embedPhotosInHtml && chosen.includePhotos) {
-					resolved = await resolveImageDataUris(collectPlaceExportPhotoEntries(data, chosen))
+					const entries = collectPlaceExportPhotoEntries(data, chosen)
+					resolved = await resolveImageDataUris(entries, 760, 0.78)
+					const failedCount = Math.max(0, entries.length - resolved.size)
+					omittedNote = buildOmittedNotice(failedCount, 0)
 				}
-				const html = buildPlaceStandaloneHtml(data, chosen, resolved)
+				const html = buildPlaceStandaloneHtml(data, chosen, resolved, undefined, omittedNote)
 				downloadTextFile(html, exportFilename(props.place.name, 'html', 'place'), 'text/html;charset=utf-8')
-				showSuccess(t('tripbook', 'Offline HTML exported'))
+				if (omittedNote !== null) {
+					showInfo(`${t('tripbook', 'Offline HTML exported')} — ${omittedNote}`)
+				} else {
+					showSuccess(t('tripbook', 'Offline HTML exported'))
+				}
 				open.value = false
 				return
 			}
 
 			const bodyHtml = buildPlaceDossierBodyHtml(data, chosen)
 			open.value = false
+			await nextTick()
 			await printHtmlDossier(bodyHtml, props.place.name)
 			return
 		}
 
 		// Collection / Places guide export
+		if (guideLoadError.value) {
+			return
+		}
 		const guide = buildGuideData()
 		const chosen = { ...guideOptions }
 
@@ -308,19 +394,28 @@ async function runExport(): Promise<void> {
 			return
 		}
 		if (format.value === 'html') {
-			let resolved: Map<string, string> | undefined
+			let resolved = new Map<string, string>()
+			let omittedNote: string | null = null
 			if (chosen.embedPhotosInHtml && chosen.includeThumbnails) {
-				resolved = await resolveImageDataUris(collectPlacesGuideCoverEntries(guide, chosen), 480, 0.78)
+				const plan = planPlacesGuideCovers(guide, chosen)
+				resolved = await resolveImageDataUris(plan.entries, 480, 0.76)
+				const failedCount = Math.max(0, plan.entries.length - resolved.size)
+				omittedNote = buildOmittedNotice(failedCount, plan.cappedCount)
 			}
-			const html = buildPlacesGuideStandaloneHtml(guide, chosen, resolved)
+			const html = buildPlacesGuideStandaloneHtml(guide, chosen, resolved, undefined, omittedNote)
 			downloadTextFile(html, exportFilename(guide.title, 'html', 'places'), 'text/html;charset=utf-8')
-			showSuccess(t('tripbook', 'Offline HTML guide exported'))
+			if (omittedNote !== null) {
+				showInfo(`${t('tripbook', 'Offline HTML guide exported')} — ${omittedNote}`)
+			} else {
+				showSuccess(t('tripbook', 'Offline HTML guide exported'))
+			}
 			open.value = false
 			return
 		}
 
 		const bodyHtml = buildPlacesGuideBodyHtml(guide, chosen)
 		open.value = false
+		await nextTick()
 		await printHtmlDossier(bodyHtml, guide.title)
 	} catch (error) {
 		reportError(t('tripbook', 'Could not export places'), error)
@@ -344,7 +439,14 @@ async function runExport(): Promise<void> {
 				<span>{{ t('tripbook', 'Loading places…') }}</span>
 			</div>
 			<template v-else>
-				<p v-if="!isSingle" class="place-export__summary">
+				<NcNoteCard v-if="!isSingle && guideLoadError" type="error" class="place-export__error">
+					<p>{{ t('tripbook', 'Could not load every place in this collection. Export is disabled to avoid downloading an incomplete file.') }}</p>
+					<NcButton variant="secondary" @click="loadAllGuidePages">
+						{{ t('tripbook', 'Retry loading') }}
+					</NcButton>
+				</NcNoteCard>
+
+				<p v-else-if="!isSingle" class="place-export__summary">
 					{{ t('tripbook', 'Ready to export {count}.', { count: n('tripbook', '%n place', '%n places', allGuidePlaces.length) }) }}
 				</p>
 
@@ -359,7 +461,7 @@ async function runExport(): Promise<void> {
 								:value="choice.value"
 								name="place-export-format"
 								type="radio"
-								:disabled="exporting">
+								:disabled="exporting || guideLoadError">
 								{{ choice.label }}
 							</NcCheckboxRadioSwitch>
 							<p class="place-export__hint">
@@ -374,12 +476,27 @@ async function runExport(): Promise<void> {
 						{{ t('tripbook', 'Options') }}
 					</legend>
 					<div class="place-export__options">
-						<NcCheckboxRadioSwitch
-							v-if="isVisualFormat && capturedMapImage !== null"
-							v-model="placeOptions.includeMap"
-							:disabled="exporting">
-							{{ t('tripbook', 'Include map') }}
-						</NcCheckboxRadioSwitch>
+						<div v-if="isVisualFormat && mapAvailable" class="place-export__map-row">
+							<NcCheckboxRadioSwitch
+								v-model="placeOptions.includeMap"
+								:disabled="exporting">
+								{{ mapCaptureState === 'capturing'
+									? t('tripbook', 'Include map (preparing…)')
+									: t('tripbook', 'Include map') }}
+							</NcCheckboxRadioSwitch>
+							<NcNoteCard
+								v-if="placeOptions.includeMap && mapCaptureState === 'failed'"
+								type="warning"
+								class="place-export__map-warning">
+								<p>{{ t('tripbook', 'Could not capture the map image. Wait until the map finishes loading and retry, or export without the map.') }}</p>
+								<NcButton
+									variant="secondary"
+									:disabled="exporting"
+									@click="startMapCapture">
+									{{ t('tripbook', 'Retry map capture') }}
+								</NcButton>
+							</NcNoteCard>
+						</div>
 						<NcCheckboxRadioSwitch
 							v-if="isVisualFormat && (photos.length > 0 || place?.coverPhotoId)"
 							v-model="placeOptions.includePhotos"
@@ -406,25 +523,25 @@ async function runExport(): Promise<void> {
 						{{ t('tripbook', 'Options') }}
 					</legend>
 					<div class="place-export__options">
-						<NcCheckboxRadioSwitch v-model="guideOptions.includeDescriptions" :disabled="exporting">
+						<NcCheckboxRadioSwitch v-model="guideOptions.includeDescriptions" :disabled="exporting || guideLoadError">
 							{{ t('tripbook', 'Include descriptions & notes') }}
 						</NcCheckboxRadioSwitch>
 						<NcCheckboxRadioSwitch
 							v-if="isVisualFormat"
 							v-model="guideOptions.includeThumbnails"
-							:disabled="exporting">
+							:disabled="exporting || guideLoadError">
 							{{ t('tripbook', 'Include cover thumbnails') }}
 						</NcCheckboxRadioSwitch>
 						<NcCheckboxRadioSwitch
 							v-if="format === 'html' && guideOptions.includeThumbnails"
 							v-model="guideOptions.embedPhotosInHtml"
-							:disabled="exporting">
+							:disabled="exporting || guideLoadError">
 							{{ t('tripbook', 'Embed thumbnails inside HTML (works completely offline)') }}
 						</NcCheckboxRadioSwitch>
 					</div>
 				</fieldset>
 
-				<NcNoteCard v-if="format === 'pdf'" type="info">
+				<NcNoteCard v-if="format === 'pdf' && !guideLoadError" type="info">
 					{{ t('tripbook', 'Choose "Save as PDF" in your browser print dialog. Coordinates, addresses and map links remain selectable and clickable.') }}
 				</NcNoteCard>
 			</template>
@@ -471,10 +588,18 @@ async function runExport(): Promise<void> {
 		gap: calc(var(--default-grid-baseline) * 1.5);
 	}
 
-	&__format {
+	&__format,
+	&__map-row {
 		display: flex;
 		flex-direction: column;
-		gap: 2px;
+		gap: 4px;
+	}
+
+	&__error,
+	&__map-warning {
+		p {
+			margin: 0 0 calc(var(--default-grid-baseline) * 2);
+		}
 	}
 
 	&__hint {

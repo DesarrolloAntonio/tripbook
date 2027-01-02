@@ -17,18 +17,23 @@ const {
 	listChecklistMock,
 	downloadTextFileMock,
 	printHtmlDossierMock,
+	resolveImageDataUrisMock,
 	showSuccessMock,
+	showInfoMock,
 } = vi.hoisted(() => ({
 	listBookingsMock: vi.fn<() => Promise<TripBooking[]>>(),
 	listExpensesMock: vi.fn<() => Promise<TripExpense[]>>(),
 	listChecklistMock: vi.fn<() => Promise<ChecklistItem[]>>(),
 	downloadTextFileMock: vi.fn(),
 	printHtmlDossierMock: vi.fn<(html: string, title: string) => Promise<void>>(),
+	resolveImageDataUrisMock: vi.fn<() => Promise<Map<string, string>>>(),
 	showSuccessMock: vi.fn(),
+	showInfoMock: vi.fn(),
 }))
 
 vi.mock('@nextcloud/dialogs', () => ({
 	showSuccess: showSuccessMock,
+	showInfo: showInfoMock,
 	showError: vi.fn(),
 }))
 
@@ -50,7 +55,7 @@ vi.mock('../../../src/utils/export/exportHelpers.ts', async (importOriginal) => 
 		...actual,
 		downloadTextFile: downloadTextFileMock,
 		printHtmlDossier: printHtmlDossierMock,
-		resolveImageDataUris: vi.fn().mockResolvedValue(new Map()),
+		resolveImageDataUris: resolveImageDataUrisMock,
 	}
 })
 
@@ -162,7 +167,9 @@ describe('TripExportDialog', () => {
 		])
 		downloadTextFileMock.mockReset()
 		printHtmlDossierMock.mockReset().mockResolvedValue()
+		resolveImageDataUrisMock.mockReset().mockResolvedValue(new Map())
 		showSuccessMock.mockReset()
+		showInfoMock.mockReset()
 	})
 
 	afterEach(() => {
@@ -311,7 +318,63 @@ describe('TripExportDialog', () => {
 		expect(filename).toBe('alps-road-trip.html')
 		expect(mime).toContain('text/html')
 		expect(content).toContain('<!DOCTYPE html>')
-		expect(showSuccessMock).toHaveBeenCalledTimes(1)
+		expect(content).not.toContain('/ocs/v2.php/')
+		// Cover + photo failed to embed (mock returned empty Map), so user & HTML are notified.
+		expect(content).toContain('could not be embedded')
+		expect(showInfoMock).toHaveBeenCalledTimes(1)
+
+		wrapper.unmount()
+	})
+
+	it('waits for asynchronous map capture before exporting and lets user retry when capture fails', async () => {
+		const trip = makeTrip()
+		const stops = stopsOf(trip.stops, trip.photos, [])
+		const days = daysWithStops(stops, trip.photos, { startDate: trip.startDate, endDate: trip.endDate })
+
+		let resolveFirst!: (val: string | null) => void
+		const captureMock = vi.fn<() => Promise<string | null>>()
+			.mockImplementationOnce(() => new Promise((resolve) => {
+				resolveFirst = resolve
+			}))
+			.mockResolvedValueOnce('data:image/png;base64,RETRIED_MAP')
+
+		const wrapper = mount(TripExportDialog, {
+			attachTo: document.body,
+			props: {
+				open: true,
+				trip,
+				days,
+				stops,
+				firstDate: '2026-07-10',
+				figures: { days: 3, stops: 1, photos: 0, distanceM: null },
+				distanceEstimated: false,
+				route: null,
+				places: [],
+				coverPhotoId: null,
+				hasMap: true,
+				captureMapImage: captureMock,
+			},
+		})
+
+		await flushPromises()
+		expect(document.body.textContent).toContain('Route map (preparing…)')
+
+		// First capture fails -> option stays visible and Retry button appears.
+		resolveFirst(null)
+		await flushPromises()
+		expect(document.body.textContent).toContain('Could not capture the map image')
+		const retryBtn = buttonNamed('Retry map capture')
+		expect(retryBtn).toBeDefined()
+
+		retryBtn!.click()
+		await flushPromises()
+		expect(captureMock).toHaveBeenCalledTimes(2)
+		expect(document.body.textContent).not.toContain('Could not capture the map image')
+
+		buttonNamed('Print / Save as PDF')!.click()
+		await flushPromises()
+		const [html] = printHtmlDossierMock.mock.calls[0]!
+		expect(html).toContain('data:image/png;base64,RETRIED_MAP')
 
 		wrapper.unmount()
 	})
