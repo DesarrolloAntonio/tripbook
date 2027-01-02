@@ -130,6 +130,13 @@ describe('exportHelpers', () => {
 		expect(dossierScss).toContain('body.tripbook-printing-dossier #content')
 		// dossierPrint.scss must load after print.scss.
 		expect(mainTs.indexOf('./styles/dossierPrint.scss')).toBeGreaterThan(mainTs.indexOf('./styles/print.scss'))
+		// Editorial print layout contract: 14mm margins on normal pages, full-bleed single A4 cover, coherent day openers.
+		expect(dossierScss).toContain('margin: 14mm;')
+		expect(dossierScss).toContain('@page tripbook-cover')
+		expect(dossierScss).toContain('height: 296.5mm;')
+		expect(dossierScss).toContain('max-height: 296.5mm;')
+		expect(dossierScss).toContain('.tb-day-opener')
+		expect(dossierScss).toContain('break-after: avoid;')
 	})
 
 	it('chunks photo galleries into balanced rows without lonely trailing 1-photo rows', () => {

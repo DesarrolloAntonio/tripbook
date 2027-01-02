@@ -79,6 +79,7 @@ body {
 	width: 100%;
 	height: 100%;
 	object-fit: cover;
+	object-position: center 42%;
 }
 
 .tb-cover__scrim {
@@ -86,10 +87,11 @@ body {
 	inset: 0;
 	background: linear-gradient(
 		to bottom,
-		rgba(9, 17, 28, 0.52) 0%,
-		rgba(9, 17, 28, 0.08) 28%,
-		rgba(9, 17, 28, 0.18) 54%,
-		rgba(9, 17, 28, 0.86) 100%
+		rgba(9, 17, 28, 0.58) 0%,
+		rgba(9, 17, 28, 0.22) 18%,
+		rgba(9, 17, 28, 0.05) 36%,
+		rgba(9, 17, 28, 0.16) 56%,
+		rgba(9, 17, 28, 0.88) 100%
 	);
 }
 
@@ -849,6 +851,10 @@ body {
 	font-size: 13px;
 }
 
+.tb-photo-row--four img {
+	aspect-ratio: 16 / 10;
+}
+
 .tb-stop-gallery {
 	display: grid;
 	gap: 8px;
@@ -1555,13 +1561,17 @@ a:hover {
 	.tb-cover {
 		page: tripbook-cover;
 		border-bottom: none;
-		height: 296.8mm;
+		width: 210mm;
+		height: 296.5mm;
+		max-height: 296.5mm;
+		overflow: hidden;
 		break-after: page;
+		break-inside: avoid;
 	}
 
 	.tb-cover__hero {
-		flex: 1 1 auto;
-		min-height: 158mm;
+		flex: 1 1 0;
+		min-height: 120mm;
 	}
 
 	.tb-cover__hero-inner {
@@ -1596,12 +1606,20 @@ a:hover {
 	.tb-day-bookings,
 	.tb-tl-item--keep,
 	.tb-tl-entry--keep,
-	.tb-stop-gallery {
+	.tb-photo-row--four img {
+	aspect-ratio: 16 / 10;
+}
+
+.tb-stop-gallery {
 		break-inside: avoid;
 	}
 
 	.tb-day-opener {
 		break-after: avoid;
+	}
+
+	.tb-photos__more {
+		break-before: avoid;
 	}
 
 	.tb-day-mosaic--1 {

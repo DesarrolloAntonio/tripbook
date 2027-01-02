@@ -14,6 +14,7 @@ import {
 	buildTripStandaloneHtml,
 	collectTripExportPhotoEntries,
 	DEFAULT_TRIP_EXPORT_OPTIONS,
+	dossierDateRange,
 } from '../../../../src/utils/export/tripDossier.ts'
 
 const NOW = '2026-07-01T10:00:00Z'
@@ -236,8 +237,10 @@ describe('tripDossier', () => {
 		expect(html).toContain('tb-overview-places')
 		expect(html).toContain('tb-day-mosaic')
 		expect(html).toContain('tb-timeline')
-		expect(html).toContain('tb-tl-entry--keep')
-		expect(html).toContain('tb-stop-gallery--4')
+		expect(html).not.toContain('tb-tl-entry--keep')
+		expect(html).toContain('tb-tl-entry__head--with-gallery')
+		expect(html).toContain('tb-photo-rows--four')
+		expect(html).toContain('tb-photo-row--four')
 		expect(html).toContain('tb-day-note-card')
 		expect(html).toContain('tb-check-box--done')
 		expect(html).not.toContain('<input type="checkbox"')
@@ -358,5 +361,70 @@ describe('tripDossier', () => {
 		expect(html).toContain('/preview/loose-1')
 		expect(html).toContain('tb-timeline-leg')
 		expect(html).toContain('tb-cover-route__svg')
+	})
+
+	it('derives cover date range from itinerary days when trip dates are unset, ignoring stray out-of-range EXIF photos inside earlier stops', () => {
+		const data = sampleTripData()
+		data.trip = {
+			...data.trip,
+			startDate: null,
+			endDate: null,
+			photos: [
+				makePhoto('p1', 's1', '2026-07-10T09:00:00'),
+				makePhoto('p-stray', 's1', '2026-12-29T11:00:34'),
+			],
+		}
+		const stops = stopsOf(data.trip.stops, data.trip.photos, data.places)
+		const days = daysWithStops(stops, data.trip.photos, { startDate: null, endDate: null })
+		const scenario: TripExportData = { ...data, stops, days }
+
+		expect(dossierDateRange(scenario)).toEqual({ start: '2026-07-10', end: '2026-07-10' })
+
+		const html = buildTripDossierBodyHtml(scenario, DEFAULT_TRIP_EXPORT_OPTIONS)
+		expect(html).not.toContain('Dec')
+		expect(html).not.toContain('dic')
+
+		// Explicit user-set trip dates are still respected.
+		const explicit: TripExportData = {
+			...scenario,
+			trip: { ...scenario.trip, startDate: '2026-07-09', endDate: '2026-07-15' },
+		}
+		expect(dossierDateRange(explicit)).toEqual({ start: '2026-07-09', end: '2026-07-15' })
+	})
+
+	it('allows 4-photo stop galleries to break between rows while keeping compact 1-photo stops and day openers coherent', () => {
+		const data = sampleTripData()
+		const day2Stop = {
+			...data.stops[0]!,
+			number: 2,
+			stop: { ...data.stops[0]!.stop, id: 's2', name: 'Salzburg', date: '2026-07-11', position: 0 },
+			photos: [makePhoto('p-single', 's2', '2026-07-11T10:00:00')],
+		}
+		data.days = [
+			{ date: '2026-07-10', stops: [data.stops[0]!], loose: [] },
+			{ date: '2026-07-11', stops: [day2Stop], loose: [] },
+		]
+		data.stops = [data.stops[0]!, day2Stop]
+
+		const html = buildTripDossierBodyHtml(data, DEFAULT_TRIP_EXPORT_OPTIONS)
+		const doc = new DOMParser().parseFromString(html, 'text/html')
+
+		// Stop 1 (4 shown photos) must NOT be locked with keepTogether, and splits into 2 independent rows.
+		const items = [...doc.querySelectorAll('.tb-tl-item')]
+		expect(items).toHaveLength(2)
+		expect(items[0]!.classList.contains('tb-tl-item--keep')).toBe(false)
+		expect(items[0]!.querySelectorAll('.tb-photo-row--four')).toHaveLength(2)
+		expect(items[0]!.querySelector('.tb-tl-entry__head--with-gallery')).not.toBeNull()
+
+		// Stop 2 (1 photo) stays compact and locked together.
+		expect(items[1]!.classList.contains('tb-tl-item--keep')).toBe(true)
+		expect(items[1]!.querySelector('.tb-tl-single-photo')).not.toBeNull()
+
+		// Day openers wrap day bookings & transfer pills, and Day 2 does NOT force an indiscriminate page break.
+		const chapters = [...doc.querySelectorAll('.tb-day-chapter')]
+		expect(chapters).toHaveLength(2)
+		expect(chapters[0]!.classList.contains('tb-day-chapter--break')).toBe(true)
+		expect(chapters[1]!.classList.contains('tb-day-chapter--break')).toBe(false)
+		expect(chapters[0]!.querySelector('.tb-day-opener .tb-day-bookings')).not.toBeNull()
 	})
 })

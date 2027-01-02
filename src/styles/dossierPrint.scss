@@ -93,19 +93,22 @@
 			page: tripbook-cover;
 			display: flex;
 			flex-direction: column;
-			width: 100%;
-			height: 296.8mm;
+			width: 210mm;
+			height: 296.5mm;
+			max-height: 296.5mm;
+			overflow: hidden;
 			color: var(--ink);
 			background: #fff;
 			break-after: page;
+			break-inside: avoid;
 			-webkit-print-color-adjust: exact;
 			print-color-adjust: exact;
 		}
 
 		.tb-cover__hero {
 			position: relative;
-			flex: 1 1 auto;
-			min-height: 158mm;
+			flex: 1 1 0;
+			min-height: 120mm;
 			overflow: hidden;
 			background: linear-gradient(155deg, #0f5c78 0%, #0e2230 100%);
 			color: #fff;
@@ -120,6 +123,7 @@
 			width: 100%;
 			height: 100%;
 			object-fit: cover;
+			object-position: center 42%;
 		}
 
 		.tb-cover__scrim {
@@ -127,10 +131,11 @@
 			inset: 0;
 			background: linear-gradient(
 				to bottom,
-				rgba(9, 17, 28, 0.52) 0%,
-				rgba(9, 17, 28, 0.08) 28%,
-				rgba(9, 17, 28, 0.18) 54%,
-				rgba(9, 17, 28, 0.86) 100%
+				rgba(9, 17, 28, 0.58) 0%,
+				rgba(9, 17, 28, 0.22) 18%,
+				rgba(9, 17, 28, 0.05) 36%,
+				rgba(9, 17, 28, 0.16) 56%,
+				rgba(9, 17, 28, 0.88) 100%
 			);
 			-webkit-print-color-adjust: exact;
 			print-color-adjust: exact;
@@ -206,9 +211,13 @@
 		.tb-cover__lead {
 			margin: 9px 0 0;
 			font-size: 10pt;
-			line-height: 1.5;
+			line-height: 1.48;
 			color: rgba(255, 255, 255, 0.92);
 			text-shadow: 0 1px 6px rgba(0, 0, 0, 0.32);
+			display: -webkit-box;
+			-webkit-line-clamp: 3;
+			-webkit-box-orient: vertical;
+			overflow: hidden;
 		}
 
 		.tb-cover__base {
@@ -1055,12 +1064,17 @@
 			margin-inline-start: 38px;
 		}
 
-		// Photo rows for 5+ photo stops & place sheets (proportional 4:3, never thin strips!)
+		// Photo rows for 4-photo stops (2+2 breakable rows), 5+ photo stops & place sheets
 		.tb-photo-rows {
 			display: flex;
 			flex-direction: column;
 			gap: 6px;
-			margin-top: 8px;
+			margin-top: 7px;
+
+			&--four {
+				gap: 5px;
+				margin-top: 6px;
+			}
 		}
 
 		.tb-photo-row {
@@ -1081,6 +1095,14 @@
 
 				img {
 					aspect-ratio: 4 / 3;
+				}
+			}
+
+			&--four {
+				gap: 5px;
+
+				img {
+					aspect-ratio: 16 / 10;
 				}
 			}
 
@@ -1113,6 +1135,7 @@
 			margin: 4px 0 0;
 			font-size: 7.8pt;
 			color: var(--muted);
+			break-before: avoid;
 		}
 
 		// =====================================================================

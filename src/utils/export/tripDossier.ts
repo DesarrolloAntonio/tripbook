@@ -14,6 +14,7 @@ import type {
 	TripPhoto,
 	TripRoute,
 } from '../../api/types.ts'
+import type { TripRange } from '../../models/trip.ts'
 import type { StopDay, TripFigures, TripStop } from '../../models/tripStops.ts'
 
 import { n, t } from '../../l10n.ts'
@@ -430,10 +431,27 @@ function markdownEscapeCell(value: string): string {
 	return value.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').trim()
 }
 
+/**
+ * Computes the effective trip date range for the dossier header and Markdown summary.
+ * Respects user-set trip dates first; otherwise uses the actual itinerary days in `data.days`
+ * so a stray photo with a later EXIF timestamp inside an earlier stop cannot stretch the cover range.
+ */
+export function dossierDateRange(data: TripExportData): TripRange {
+	const itineraryDates = data.days
+		.map((day) => day.date)
+		.filter((date): date is string => date !== null)
+		.sort((a, b) => a.localeCompare(b))
+	const fallback = tripRange(data.trip, data.trip.photos, data.trip.stops)
+	return {
+		start: data.trip.startDate ?? itineraryDates.at(0) ?? fallback.start,
+		end: data.trip.endDate ?? itineraryDates.at(-1) ?? fallback.end,
+	}
+}
+
 /** Builds a clean, portable Markdown trip dossier for Nextcloud Notes, Obsidian or Notion. */
 export function buildTripMarkdown(data: TripExportData, options: TripExportOptions): string {
 	const lines: string[] = []
-	const range = formatTripRange(tripRange(data.trip, data.trip.photos, data.trip.stops))
+	const range = formatTripRange(dossierDateRange(data))
 	const placesById = placeMapOf(data.places)
 
 	lines.push(`# ${data.trip.name}`)
@@ -649,9 +667,15 @@ function renderStopGalleryHtml(
 		}
 	}
 	if (sources.length === 4) {
-		const imgs = sources.map((src) => `<img src="${escapeHtml(src)}" alt="" loading="eager">`).join('')
+		// Render 4 photos as two independent 2-up rows so page breaks can flow cleanly between
+		// rows instead of forcing a tall 4-photo block onto the next page.
+		const rows = [sources.slice(0, 2), sources.slice(2, 4)]
+		const rowHtml = rows.map((row) => {
+			const imgs = row.map((src) => `<img src="${escapeHtml(src)}" alt="" loading="eager">`).join('')
+			return `<div class="tb-photo-row tb-photo-row--2 tb-photo-row--four">${imgs}</div>`
+		}).join('')
 		return {
-			html: `<div class="tb-stop-gallery tb-stop-gallery--4">${imgs}</div>${moreNote}`,
+			html: `<div class="tb-photo-rows tb-photo-rows--four">${rowHtml}</div>${moreNote}`,
 			renderedCount: 4,
 			singleSrc: null,
 		}
@@ -682,7 +706,7 @@ export function buildTripDossierBodyHtml(
 	omittedImagesNote?: string | null,
 ): string {
 	const parts: string[] = ['<article class="tb-dossier tb-dossier--trip">']
-	const range = formatTripRange(tripRange(data.trip, data.trip.photos, data.trip.stops))
+	const range = formatTripRange(dossierDateRange(data))
 	const placesById = placeMapOf(data.places)
 	const expenseTotals = totalsByCurrency(data.expenses)
 	const coverSrc = options.includeSummary && options.photoMode !== 'none' && data.coverPhotoUrl !== null
@@ -1064,7 +1088,10 @@ export function buildTripDossierBodyHtml(
 				+ `style="--day-accent: ${color.solid}; --day-soft: ${color.soft}; --day-line: ${color.line}">`,
 			)
 
-			// Keep Day Header + Editorial Photo Gallery grouped together so a day heading is never orphaned
+			// Keep Day Header + Editorial Photo Gallery + Day Bookings + Arrival Transfer
+			// grouped together in `.tb-day-opener` (break-inside: avoid; break-after: avoid)
+			// so a day never starts orphaned at the bottom of the previous day's page without
+			// its first stop, while avoiding indiscriminate forced page breaks.
 			parts.push('<div class="tb-day-opener">')
 			const paddedNum = String(num).padStart(2, '0')
 			parts.push('<header class="tb-day-banner">')
@@ -1115,9 +1142,8 @@ export function buildTripDossierBodyHtml(
 					parts.push('</div>')
 				}
 			}
-			parts.push('</div>')
 
-			// Compact grouped Day Bookings block (clean accent-ruled strip, not stacked boxes)
+			// Compact grouped Day Bookings block (inside opener so it stays attached to day & first stop)
 			if (showBookings) {
 				const matchingBookings = dayBookingsFor(day.date, data.bookings)
 				if (matchingBookings.length > 0) {
@@ -1145,7 +1171,7 @@ export function buildTripDossierBodyHtml(
 				}
 			}
 
-			// Inter-day arrival transfer pill
+			// Inter-day arrival transfer pill (also part of the opening sequence)
 			const transferFrom = previousStopOfDay(data.stops, day)
 			if (transferFrom !== null && day.stops[0] !== undefined) {
 				const leg = legBetween(transferFrom, day.stops[0], routeLegBetween(data.route, transferFrom.stop.id, day.stops[0].stop.id))
@@ -1154,6 +1180,7 @@ export function buildTripDossierBodyHtml(
 					parts.push(`<p class="tb-transfer-pill">${escapeHtml(text)}</p>`)
 				}
 			}
+			parts.push('</div>')
 
 			// Vertical Route Timeline with open editorial stop entries & proportional photo layouts
 			if (day.stops.length > 0) {
@@ -1172,7 +1199,10 @@ export function buildTripDossierBodyHtml(
 					const place = confirmedPlaceOf(stop, placesById)
 					const { shown: stopShown, hiddenCount: stopHidden } = selectedPhotosForGroup(stop.photos, options.photoMode)
 					const gallery = renderStopGalleryHtml(stopShown, stopHidden, data, resolvedPhotos, offlineOnly)
-					const keepTogether = gallery.renderedCount <= 4
+					// Only keep compact 0–1 photo stops locked together as a single block;
+					// stops with multi-photo galleries keep their heading glued to the first row
+					// while allowing subsequent rows to continue naturally across pages.
+					const keepTogether = gallery.renderedCount <= 1
 					const isSinglePhoto = gallery.singleSrc !== null
 
 					parts.push(`<div class="tb-tl-item${keepTogether ? ' tb-tl-item--keep' : ''}">`)
