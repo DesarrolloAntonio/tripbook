@@ -226,6 +226,9 @@ describe('tripDossier', () => {
 	it('renders editorial cover, overview table, day mosaic, vertical timeline and capped photo highlights', () => {
 		const html = buildTripDossierBodyHtml(sampleTripData(), DEFAULT_TRIP_EXPORT_OPTIONS)
 		expect(html).toContain('tb-cover')
+		expect(html).toContain('tb-cover__masthead')
+		expect(html).toContain('tb-cover__photo-frame')
+		expect(html).toContain('tb-day-numeral')
 		expect(html).toContain('Alps Road Trip &lt;2026&gt;')
 		expect(html).toContain('data:image/png;base64,AAAA')
 		expect(html).toContain('tb-overview-table')

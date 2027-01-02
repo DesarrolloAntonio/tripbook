@@ -76,14 +76,14 @@ export interface TripPhotoSelectionPlan {
 export const HIGHLIGHTS_PER_STOP = 4
 export const MAX_EMBEDDED_PHOTOS = 120
 
-/** Tripbook editorial per-day accent palette (distinct, accessible on paper and screen). */
+/** Tripbook editorial per-day palette: muted coastal & earth tones, distinct on paper and screen. */
 const DAY_PALETTE = [
-	{ solid: '#0c6e91', soft: '#e6f4f9', line: '#9fd0e1' },
-	{ solid: '#d97706', soft: '#fef3e2', line: '#f3c78a' },
-	{ solid: '#15803d', soft: '#e7f6ec', line: '#9ad4ae' },
-	{ solid: '#7c3aed', soft: '#f1ebfe', line: '#c4b0f6' },
-	{ solid: '#be123c', soft: '#fde9ee', line: '#ee9db2' },
-	{ solid: '#1d4ed8', soft: '#e8eefe', line: '#a5bcf5' },
+	{ solid: '#0f5c78', soft: '#edf6f9', line: '#9ac5d5' },
+	{ solid: '#b8532a', soft: '#fdf2ec', line: '#e5b098' },
+	{ solid: '#266b4e', soft: '#edf7f2', line: '#9ecab7' },
+	{ solid: '#434d8a', soft: '#f0f2fa', line: '#adb4d6' },
+	{ solid: '#8f2d4b', soft: '#faedf1', line: '#d89fb1' },
+	{ solid: '#8a681c', soft: '#faf5e8', line: '#d9c48f' },
 ] as const
 
 export const DEFAULT_TRIP_EXPORT_OPTIONS: TripExportOptions = {
@@ -347,14 +347,14 @@ function buildCoverRouteSvg(data: TripExportData): string | null {
 		.map((seg) => seg.coordinates)
 		.filter((coords) => coords.length >= 2)
 	if (routeSegments.length > 0) {
-		return buildRouteSilhouetteSvg(routeSegments, '#38bdf8')
+		return buildRouteSilhouetteSvg(routeSegments, '#0f5c78')
 	}
 	const stopCoords = data.stops
 		.map((stop) => stop.position)
 		.filter((pos): pos is NonNullable<typeof pos> => pos !== null)
 		.map((pos): readonly [number, number] => [pos.lon, pos.lat])
 	if (stopCoords.length >= 2) {
-		return buildRouteSilhouetteSvg([stopCoords], '#38bdf8')
+		return buildRouteSilhouetteSvg([stopCoords], '#0f5c78')
 	}
 	return null
 }
@@ -665,65 +665,31 @@ export function buildTripDossierBodyHtml(
 		: null
 
 	// =========================================================================
-	// PAGE 1: FULL-BLEED EDITORIAL COVER
+	// PAGE 1: TRIPBOOK EDITORIAL NOTEBOOK COVER (LIGHT PAPER, GENEROUS MARGINS)
 	// =========================================================================
 	if (options.includeSummary) {
 		const coverClass = coverSrc !== null ? 'tb-cover' : 'tb-cover tb-cover--no-photo'
 		parts.push(`<section class="${coverClass}">`)
-		if (coverSrc !== null) {
-			parts.push(`<img class="tb-cover__bg" src="${escapeHtml(coverSrc)}" alt="">`)
-		}
-		parts.push('<div class="tb-cover__scrim"></div>')
-		parts.push('<div class="tb-cover__content">')
 
-		// Top brand / document bar
-		parts.push('<div class="tb-cover__topbar">')
+		// Masthead bar (magazine-style rule on clean paper)
+		parts.push('<header class="tb-cover__masthead">')
+		parts.push('<div class="tb-cover__brand-group">')
 		parts.push('<span class="tb-cover__brand">Tripbook</span>')
 		parts.push(`<span class="tb-cover__doc-label">${escapeHtml(t('tripbook', 'Trip dossier'))}</span>`)
 		parts.push('</div>')
-
-		// Main title + optional inline SVG route silhouette
-		parts.push('<div class="tb-cover__middle">')
-		parts.push('<div class="tb-cover__headline">')
 		if (range) {
-			parts.push(`<span class="tb-cover__date-pill">${escapeHtml(range)}</span>`)
+			parts.push(`<span class="tb-cover__dates">${escapeHtml(range)}</span>`)
 		}
+		parts.push('</header>')
+
+		// Typography-first hero block on white paper
+		parts.push('<div class="tb-cover__head">')
 		parts.push(`<h1 class="tb-cover__title">${escapeHtml(data.trip.name)}</h1>`)
 		if (data.trip.notes && data.trip.notes.trim() !== '') {
 			parts.push(`<p class="tb-cover__lead">${escapeHtml(plainTextExcerpt(data.trip.notes, 240))}</p>`)
 		}
-		parts.push('</div>')
 
-		const routeSvg = buildCoverRouteSvg(data)
-		if (routeSvg !== null) {
-			parts.push('<div class="tb-cover-route">')
-			parts.push(`<span class="tb-cover-route__label">${escapeHtml(t('tripbook', 'Route summary'))}</span>`)
-			parts.push(routeSvg)
-			parts.push('</div>')
-		}
-		parts.push('</div>')
-
-		// Bottom day color bar + horizontal glassmorphic metric cards
-		parts.push('<div class="tb-cover__bottom">')
-		if (data.days.length > 0) {
-			const firstLabel = data.days[0]?.date ? formatDay(data.days[0].date) : ''
-			const lastLabel = data.days[data.days.length - 1]?.date ? formatDay(data.days[data.days.length - 1]!.date!) : ''
-			parts.push('<div class="tb-cover__daybar">')
-			for (let idx = 0; idx < data.days.length; idx++) {
-				const color = dayColor(idx)
-				parts.push(`<span class="tb-cover__dayseg" style="background: ${color.solid}"></span>`)
-			}
-			parts.push('</div>')
-			if (firstLabel || lastLabel) {
-				parts.push('<div class="tb-cover__daydates">')
-				parts.push(`<span>${escapeHtml(firstLabel)}</span>`)
-				if (lastLabel && lastLabel !== firstLabel) {
-					parts.push(`<span>${escapeHtml(lastLabel)}</span>`)
-				}
-				parts.push('</div>')
-			}
-		}
-
+		// Clean typographic key metrics strip (hairline vertical dividers, no dark overlays)
 		const coverMetrics: Array<{ value: string, label: string }> = []
 		if (data.figures.days > 0) {
 			coverMetrics.push({ value: String(data.figures.days), label: n('tripbook', 'Day', 'Days', data.figures.days) })
@@ -758,7 +724,53 @@ export function buildTripDossierBodyHtml(
 		}
 		parts.push('</div>')
 
-		parts.push('</div>')
+		// Framed hero photograph (clean, unobstructed — no overlaid text)
+		if (coverSrc !== null) {
+			parts.push('<figure class="tb-cover__photo-frame">')
+			parts.push(`<img class="tb-cover__photo" src="${escapeHtml(coverSrc)}" alt="${escapeHtml(data.trip.name)}" loading="eager">`)
+			parts.push('</figure>')
+		}
+
+		// Editorial index & route silhouette panel on warm paper tint
+		const routeSvg = buildCoverRouteSvg(data)
+		const previewDays = data.days.slice(0, 6)
+		if (previewDays.length > 0 || routeSvg !== null) {
+			parts.push(`<div class="tb-cover__summary-box${routeSvg === null ? ' tb-cover__summary-box--no-svg' : ''}">`)
+			if (previewDays.length > 0) {
+				parts.push('<div class="tb-cover__index">')
+				parts.push(`<div class="tb-cover__index-label">${escapeHtml(t('tripbook', 'Itinerary'))}</div>`)
+				parts.push('<ul class="tb-cover__stages">')
+				for (let idx = 0; idx < previewDays.length; idx++) {
+					const day = previewDays[idx]!
+					const color = dayColor(idx)
+					const num = day.date !== null && data.firstDate !== null ? dayNumber(data.firstDate, day.date) : idx + 1
+					const dateStr = day.date !== null ? formatDay(day.date) : t('tripbook', 'Undated')
+					const placesStr = dayPlacesSummary(day)
+					parts.push(
+						'<li class="tb-cover__stage">'
+						+ `<span class="tb-dot" style="background: ${color.solid}"></span>`
+						+ `<span class="tb-cover__stage-day">${escapeHtml(t('tripbook', 'Day {number}', { number: num }))}</span>`
+						+ `<span class="tb-cover__stage-date">${escapeHtml(dateStr)}</span>`
+						+ `<span class="tb-cover__stage-places">${escapeHtml(placesStr)}</span>`
+						+ '</li>',
+					)
+				}
+				if (data.days.length > previewDays.length) {
+					parts.push(`<li class="tb-cover__stage tb-cover__stage--more">+${data.days.length - previewDays.length} ${escapeHtml(n('tripbook', 'Day', 'Days', data.days.length - previewDays.length).toLowerCase())}</li>`)
+				}
+				parts.push('</ul></div>')
+			}
+			if (routeSvg !== null) {
+				parts.push('<div class="tb-cover-route">')
+				parts.push(`<span class="tb-cover-route__label">${escapeHtml(t('tripbook', 'Route summary'))}</span>`)
+				parts.push(routeSvg)
+				parts.push('</div>')
+			}
+			parts.push('</div>')
+		}
+
+		// Clean colophon at the foot of page 1
+		parts.push(`<div class="tb-cover__colophon"><span>${escapeHtml(t('tripbook', 'Exported from Tripbook on {date}', { date: formatIsoToday(data.generatedAt) }))}</span></div>`)
 		parts.push('</section>')
 	} else {
 		// Minimal compact header if user explicitly unchecked "Cover, summary & trip notes"
@@ -855,7 +867,7 @@ export function buildTripDossierBodyHtml(
 				const lodging = hasAnyLodging ? (dayLodgingName(day.date, data.bookings) ?? '—') : ''
 				const cost = hasAnyDayExpenses ? (dayExpenseSummary(day.date, data.expenses) ?? '—') : ''
 				parts.push(
-					`<tr><td><span class="tb-day-chip" style="background: ${color.solid}">${num}</span></td>`
+					`<tr><td><span class="tb-day-chip" style="background: ${color.soft}; color: ${color.solid}; border-color: ${color.line}">${String(num).padStart(2, '0')}</span></td>`
 					+ `<td class="tb-nowrap">${escapeHtml(dateStr)}</td>`
 					+ `<td class="tb-overview-places">${escapeHtml(placesStr)}</td>`
 					+ (hasAnyLodging ? `<td class="tb-overview-lodging">${escapeHtml(lodging)}</td>` : '')
@@ -1021,10 +1033,11 @@ export function buildTripDossierBodyHtml(
 				+ `style="--day-accent: ${color.solid}; --day-soft: ${color.soft}; --day-line: ${color.line}">`,
 			)
 
-			// Signature Day Header
+			// Tripbook Signature Day Header: large editorial numeral + accent rule (distinct from TREK)
+			const paddedNum = String(num).padStart(2, '0')
 			parts.push('<header class="tb-day-banner">')
 			parts.push('<div class="tb-day-banner__left">')
-			parts.push(`<div class="tb-day-badge"><span class="tb-day-badge__kicker">${escapeHtml(n('tripbook', 'Day', 'Days', 1))}</span><span class="tb-day-badge__num">${num}</span></div>`)
+			parts.push(`<span class="tb-day-numeral">${escapeHtml(paddedNum)}</span>`)
 			parts.push('<div class="tb-day-banner__titles">')
 			if (dateStr) {
 				parts.push(`<span class="tb-day-banner__date">${escapeHtml(dateStr)}</span>`)

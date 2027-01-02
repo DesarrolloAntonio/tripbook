@@ -12,7 +12,7 @@ const IMAGE_FETCH_CONCURRENCY = 4
 const DEFAULT_MAX_EMBED_DIM = 960
 const DEFAULT_EMBED_JPEG_QUALITY = 0.8
 const DOSSIER_PAGE_STYLE_ID = 'tripbook-dossier-page-rules'
-const DOSSIER_PAGE_RULES_CSS = '@page { size: a4; margin: 12mm 13mm 13mm; }\n@page tripbook-cover { size: a4; margin: 0; }'
+const DOSSIER_PAGE_RULES_CSS = '@page { size: a4; margin: 16mm; }'
 
 let activeDossierCleanup: (() => void) | null = null
 
@@ -30,12 +30,12 @@ export function isEmbeddedImageUri(url: string | null | undefined): url is strin
 }
 
 /**
- * Renders a minimalist white/accent inline SVG silhouette of a trip's route coordinates
- * for the cover card, normalizing `[lon, lat]` points with Mercator-corrected longitude scale.
+ * Renders a minimalist inline SVG silhouette of a trip's route coordinates
+ * for the cover route strip, normalizing `[lon, lat]` points with Mercator-corrected longitude scale.
  */
 export function buildRouteSilhouetteSvg(
 	segments: ReadonlyArray<ReadonlyArray<readonly [number, number]>>,
-	accentColor = '#38bdf8',
+	accentColor = '#0f5c78',
 ): string | null {
 	const cleaned = segments.filter((seg) => seg.length >= 2)
 	const allPoints = cleaned.flat()
@@ -64,8 +64,8 @@ export function buildRouteSilhouetteSvg(
 
 	const midLatRad = ((minLat + maxLat) / 2) * (Math.PI / 180)
 	const cosLat = Math.max(0.2, Math.cos(midLatRad))
-	const width = 160
-	const height = 104
+	const width = 180
+	const height = 96
 	const pad = 12
 	const spanX = Math.max(1e-5, (maxLon - minLon) * cosLat)
 	const spanY = Math.max(1e-5, maxLat - minLat)
@@ -100,10 +100,10 @@ export function buildRouteSilhouetteSvg(
 	const lastPt = project(lastSeg[lastSeg.length - 1]!)
 
 	return `<svg class="tb-cover-route__svg" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">`
-		+ `<path d="${pathData}" fill="none" stroke="rgba(255,255,255,0.9)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" />`
-		+ `<path d="${pathData}" fill="none" stroke="${escapeHtml(accentColor)}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />`
-		+ `<circle cx="${firstPt[0].toFixed(1)}" cy="${firstPt[1].toFixed(1)}" r="4.2" fill="#22c55e" stroke="#ffffff" stroke-width="1.6" />`
-		+ `<circle cx="${lastPt[0].toFixed(1)}" cy="${lastPt[1].toFixed(1)}" r="4.2" fill="${escapeHtml(accentColor)}" stroke="#ffffff" stroke-width="1.6" />`
+		+ `<path d="${pathData}" fill="none" stroke="rgba(15,92,120,0.16)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />`
+		+ `<path d="${pathData}" fill="none" stroke="${escapeHtml(accentColor)}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />`
+		+ `<circle cx="${firstPt[0].toFixed(1)}" cy="${firstPt[1].toFixed(1)}" r="4" fill="#266b4e" stroke="#ffffff" stroke-width="1.6" />`
+		+ `<circle cx="${lastPt[0].toFixed(1)}" cy="${lastPt[1].toFixed(1)}" r="4" fill="${escapeHtml(accentColor)}" stroke="#ffffff" stroke-width="1.6" />`
 		+ '</svg>'
 }
 

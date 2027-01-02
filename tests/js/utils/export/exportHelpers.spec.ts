@@ -98,7 +98,7 @@ describe('exportHelpers', () => {
 			seenHtmlClass = document.documentElement.classList.contains('tripbook-printing-dossier')
 			seenTitle = document.title
 			dossierCount = document.querySelectorAll('body > .tripbook-dossier-print .tb-dossier').length
-			seenPageRule = document.getElementById('tripbook-dossier-page-rules')?.textContent?.includes('@page tripbook-cover') ?? false
+			seenPageRule = document.getElementById('tripbook-dossier-page-rules')?.textContent?.includes('margin: 16mm') ?? false
 			window.dispatchEvent(new Event('afterprint'))
 		})
 
