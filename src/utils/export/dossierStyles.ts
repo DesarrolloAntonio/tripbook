@@ -697,8 +697,7 @@ body {
 }
 
 .tb-timeline {
-	display: flex;
-	flex-direction: column;
+	display: block;
 }
 
 .tb-timeline-leg {
@@ -851,10 +850,6 @@ body {
 	font-size: 13px;
 }
 
-.tb-photo-row--four img {
-	aspect-ratio: 16 / 10;
-}
-
 .tb-stop-gallery {
 	display: grid;
 	gap: 8px;
@@ -920,15 +915,18 @@ body {
 }
 
 .tb-photo-rows {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
+	display: block;
 	margin-top: 10px;
 }
 
 .tb-photo-row {
 	display: grid;
 	gap: 6px;
+	margin-bottom: 6px;
+}
+
+.tb-photo-row:last-child {
+	margin-bottom: 0;
 }
 
 .tb-photo-row--1 {
@@ -1606,11 +1604,7 @@ a:hover {
 	.tb-day-bookings,
 	.tb-tl-item--keep,
 	.tb-tl-entry--keep,
-	.tb-photo-row--four img {
-	aspect-ratio: 16 / 10;
-}
-
-.tb-stop-gallery {
+	.tb-stop-gallery {
 		break-inside: avoid;
 	}
 

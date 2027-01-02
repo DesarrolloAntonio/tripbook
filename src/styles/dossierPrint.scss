@@ -757,9 +757,9 @@
 			align-items: center;
 			justify-content: space-between;
 			gap: 10px;
-			padding: 4px 0;
+			padding: 2.5px 0;
 			border-bottom: 1px solid rgba(15, 23, 42, 0.08);
-			font-size: 8.1pt;
+			font-size: 7.8pt;
 
 			&:last-child {
 				border-bottom: none;
@@ -808,10 +808,9 @@
 			break-after: avoid;
 		}
 
-		// Vertical timeline rail + open editorial stop entries (no web card boxes!)
+		// Vertical timeline rail + open editorial stop entries (block flow for clean pagination)
 		.tb-timeline {
-			display: flex;
-			flex-direction: column;
+			display: block;
 		}
 
 		.tb-timeline-leg {
@@ -1064,23 +1063,21 @@
 			margin-inline-start: 38px;
 		}
 
-		// Photo rows for 4-photo stops (2+2 breakable rows), 5+ photo stops & place sheets
+		// Photo rows for 4+ photo stops & place sheets (proportional 4:3, breakable row by row)
 		.tb-photo-rows {
-			display: flex;
-			flex-direction: column;
-			gap: 6px;
-			margin-top: 7px;
-
-			&--four {
-				gap: 5px;
-				margin-top: 6px;
-			}
+			display: block;
+			margin-top: 6px;
 		}
 
 		.tb-photo-row {
 			display: grid;
-			gap: 6px;
+			gap: 5px;
+			margin-bottom: 5px;
 			break-inside: avoid;
+
+			&:last-child {
+				margin-bottom: 0;
+			}
 
 			&--1 {
 				grid-template-columns: minmax(0, 52%);
@@ -1095,14 +1092,6 @@
 
 				img {
 					aspect-ratio: 4 / 3;
-				}
-			}
-
-			&--four {
-				gap: 5px;
-
-				img {
-					aspect-ratio: 16 / 10;
 				}
 			}
 

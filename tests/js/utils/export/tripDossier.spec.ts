@@ -239,8 +239,7 @@ describe('tripDossier', () => {
 		expect(html).toContain('tb-timeline')
 		expect(html).not.toContain('tb-tl-entry--keep')
 		expect(html).toContain('tb-tl-entry__head--with-gallery')
-		expect(html).toContain('tb-photo-rows--four')
-		expect(html).toContain('tb-photo-row--four')
+		expect(html).toContain('tb-photo-row--4')
 		expect(html).toContain('tb-day-note-card')
 		expect(html).toContain('tb-check-box--done')
 		expect(html).not.toContain('<input type="checkbox"')
@@ -409,11 +408,12 @@ describe('tripDossier', () => {
 		const html = buildTripDossierBodyHtml(data, DEFAULT_TRIP_EXPORT_OPTIONS)
 		const doc = new DOMParser().parseFromString(html, 'text/html')
 
-		// Stop 1 (4 shown photos) must NOT be locked with keepTogether, and splits into 2 independent rows.
+		// Stop 1 (4 shown photos) must NOT be locked with keepTogether, uses a balanced 4:3 row,
+		// and keeps its heading glued to the start of its gallery.
 		const items = [...doc.querySelectorAll('.tb-tl-item')]
 		expect(items).toHaveLength(2)
 		expect(items[0]!.classList.contains('tb-tl-item--keep')).toBe(false)
-		expect(items[0]!.querySelectorAll('.tb-photo-row--four')).toHaveLength(2)
+		expect(items[0]!.querySelectorAll('.tb-photo-row--4')).toHaveLength(1)
 		expect(items[0]!.querySelector('.tb-tl-entry__head--with-gallery')).not.toBeNull()
 
 		// Stop 2 (1 photo) stays compact and locked together.

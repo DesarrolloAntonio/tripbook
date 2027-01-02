@@ -666,24 +666,10 @@ function renderStopGalleryHtml(
 			singleSrc: null,
 		}
 	}
-	if (sources.length === 4) {
-		// Render 4 photos as two independent 2-up rows so page breaks can flow cleanly between
-		// rows instead of forcing a tall 4-photo block onto the next page.
-		const rows = [sources.slice(0, 2), sources.slice(2, 4)]
-		const rowHtml = rows.map((row) => {
-			const imgs = row.map((src) => `<img src="${escapeHtml(src)}" alt="" loading="eager">`).join('')
-			return `<div class="tb-photo-row tb-photo-row--2 tb-photo-row--four">${imgs}</div>`
-		}).join('')
-		return {
-			html: `<div class="tb-photo-rows tb-photo-rows--four">${rowHtml}</div>${moreNote}`,
-			renderedCount: 4,
-			singleSrc: null,
-		}
-	}
-	// 5+ photos ("all" mode): balanced 3-up / 2-up 4:3 rows so every image stays generous & crisp.
-	const rows = chunkBalancedRows(sources, 3)
+	// 4+ photos: balanced 4-up / 3-up / 2-up 4:3 rows that flow cleanly across pages.
+	const rows = chunkBalancedRows(sources, 4)
 	const rowHtml = rows.map((row) => {
-		const countClass = `tb-photo-row--${Math.min(3, Math.max(1, row.length))}`
+		const countClass = `tb-photo-row--${Math.min(4, Math.max(1, row.length))}`
 		const imgs = row.map((src) => `<img src="${escapeHtml(src)}" alt="" loading="eager">`).join('')
 		return `<div class="tb-photo-row ${countClass}">${imgs}</div>`
 	}).join('')
