@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+	buildRouteSilhouetteSvg,
 	captureCanvasPng,
 	chunkBalancedRows,
 	downloadTextFile,
@@ -90,12 +91,14 @@ describe('exportHelpers', () => {
 		let seenHtmlClass = false
 		let seenTitle = ''
 		let dossierCount = 0
+		let seenPageRule = false
 
 		const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {
 			seenBodyClass = document.body.classList.contains('tripbook-printing-dossier')
 			seenHtmlClass = document.documentElement.classList.contains('tripbook-printing-dossier')
 			seenTitle = document.title
 			dossierCount = document.querySelectorAll('body > .tripbook-dossier-print .tb-dossier').length
+			seenPageRule = document.getElementById('tripbook-dossier-page-rules')?.textContent?.includes('@page tripbook-cover') ?? false
 			window.dispatchEvent(new Event('afterprint'))
 		})
 
@@ -106,10 +109,12 @@ describe('exportHelpers', () => {
 		expect(seenHtmlClass).toBe(true)
 		expect(seenTitle).toBe('Alps Road Trip')
 		expect(dossierCount).toBe(1)
+		expect(seenPageRule).toBe(true)
 		expect(document.body.classList.contains('tripbook-printing-dossier')).toBe(false)
 		expect(document.documentElement.classList.contains('tripbook-printing-dossier')).toBe(false)
 		expect(document.title).toBe('Tripbook - Nextcloud')
 		expect(document.querySelector('.tripbook-dossier-print')).toBeNull()
+		expect(document.getElementById('tripbook-dossier-page-rules')).toBeNull()
 	})
 
 	it('isolates Nextcloud app chrome in print CSS so only the dossier prints', () => {
@@ -139,6 +144,19 @@ describe('exportHelpers', () => {
 		expect(isEmbeddedImageUri('data:image/jpeg;base64,abc')).toBe(true)
 		expect(isEmbeddedImageUri('/ocs/v2.php/preview')).toBe(false)
 		expect(isEmbeddedImageUri(null)).toBe(false)
+	})
+
+	it('builds an inline SVG route silhouette from route coordinates and returns null when fewer than 2 points', () => {
+		expect(buildRouteSilhouetteSvg([])).toBeNull()
+		expect(buildRouteSilhouetteSvg([[[-3.7, 40.4]]])).toBeNull()
+
+		const svg = buildRouteSilhouetteSvg([
+			[[-3.7038, 40.4168], [-4.7245, 41.6523], [-3.8099, 43.4623]],
+		])
+		expect(svg).not.toBeNull()
+		expect(svg).toContain('<svg class="tb-cover-route__svg"')
+		expect(svg).toContain('<path d="M ')
+		expect(svg).toContain('<circle ')
 	})
 
 	it('renders ordered lists, Wikipedia links with parentheses, and empty markdown cleanly', () => {

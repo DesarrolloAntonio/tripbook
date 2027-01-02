@@ -20,10 +20,11 @@ import { n, t } from '../../l10n.ts'
 import { tripRange } from '../../models/trip.ts'
 import { legBetween, previousStopOfDay, routeLegBetween } from '../../models/tripStops.ts'
 import { formatDistance } from '../formatTravel.ts'
-import { formatTripRange } from '../formatTripDates.ts'
+import { dayNumber, formatDay, formatTripRange } from '../formatTripDates.ts'
 import { googleMapsUrl, openStreetMapUrl } from '../mapLinks.ts'
 import { dayHeading, legText, stopTitle, transferLegText } from '../stopLabels.ts'
 import {
+	buildRouteSilhouetteSvg,
 	chunkBalancedRows,
 	escapeHtml,
 	formatIsoToday,
@@ -75,6 +76,16 @@ export interface TripPhotoSelectionPlan {
 export const HIGHLIGHTS_PER_STOP = 4
 export const MAX_EMBEDDED_PHOTOS = 120
 
+/** Tripbook editorial per-day accent palette (distinct, accessible on paper and screen). */
+const DAY_PALETTE = [
+	{ solid: '#0c6e91', soft: '#e6f4f9', line: '#9fd0e1' },
+	{ solid: '#d97706', soft: '#fef3e2', line: '#f3c78a' },
+	{ solid: '#15803d', soft: '#e7f6ec', line: '#9ad4ae' },
+	{ solid: '#7c3aed', soft: '#f1ebfe', line: '#c4b0f6' },
+	{ solid: '#be123c', soft: '#fde9ee', line: '#ee9db2' },
+	{ solid: '#1d4ed8', soft: '#e8eefe', line: '#a5bcf5' },
+] as const
+
 export const DEFAULT_TRIP_EXPORT_OPTIONS: TripExportOptions = {
 	includeSummary: true,
 	includeMap: true,
@@ -84,6 +95,10 @@ export const DEFAULT_TRIP_EXPORT_OPTIONS: TripExportOptions = {
 	includeItinerary: true,
 	photoMode: 'highlights',
 	embedPhotosInHtml: true,
+}
+
+function dayColor(index: number) {
+	return DAY_PALETTE[index % DAY_PALETTE.length]!
 }
 
 function bookingKindLabel(kind: BookingKind): string {
@@ -181,24 +196,6 @@ function figureParts(data: TripExportData): string[] {
 	return parts
 }
 
-function figureStats(data: TripExportData): Array<{ value: string, label: string }> {
-	const stats: Array<{ value: string, label: string }> = []
-	if (data.figures.days > 0) {
-		stats.push({ value: String(data.figures.days), label: n('tripbook', 'Day', 'Days', data.figures.days) })
-	}
-	if (data.figures.stops > 0) {
-		stats.push({ value: String(data.figures.stops), label: n('tripbook', 'Stop', 'Stops', data.figures.stops) })
-	}
-	if (data.figures.distanceM !== null && data.figures.distanceM >= 500) {
-		const distance = formatDistance(data.figures.distanceM)
-		stats.push({ value: data.distanceEstimated ? `≈ ${distance}` : distance, label: t('tripbook', 'Distance') })
-	}
-	if (data.figures.photos > 0) {
-		stats.push({ value: String(data.figures.photos), label: n('tripbook', 'Photo', 'Photos', data.figures.photos) })
-	}
-	return stats
-}
-
 function groupChecklist(items: ChecklistItem[]): Array<{ category: string, items: ChecklistItem[] }> {
 	const map = new Map<string, ChecklistItem[]>()
 	for (const item of items) {
@@ -232,6 +229,148 @@ function confirmedPlaceOf(stop: TripStop, placesById: Map<string, Place>): Place
 	return placesById.get(stop.stop.placeId) ?? null
 }
 
+function dayBookingsFor(date: string | null, bookings: TripBooking[]): TripBooking[] {
+	if (date === null) {
+		return []
+	}
+	return bookings.filter((booking) => {
+		const start = booking.startDate
+		const end = booking.endDate
+		if (start !== null && end !== null) {
+			return date >= start && date <= end
+		}
+		return start === date || end === date
+	})
+}
+
+function dayLodgingName(date: string | null, bookings: TripBooking[]): string | null {
+	const matching = dayBookingsFor(date, bookings).find((booking) => booking.kind === 'lodging')
+	return matching?.title ?? null
+}
+
+function dayExpenseSummary(date: string | null, expenses: TripExpense[]): string | null {
+	if (date === null) {
+		return null
+	}
+	const ofDay = expenses.filter((expense) => expense.date === date)
+	if (ofDay.length === 0) {
+		return null
+	}
+	return totalsByCurrency(ofDay).map((entry) => formatMoney(entry.amount, entry.currency)).join(' · ')
+}
+
+function dayPlacesSummary(day: StopDay): string {
+	const seen = new Set<string>()
+	const names: string[] = []
+	for (const stop of day.stops) {
+		const title = stopTitle(stop).trim()
+		if (title !== '' && !seen.has(title.toLowerCase())) {
+			seen.add(title.toLowerCase())
+			names.push(title)
+		}
+	}
+	if (names.length === 0) {
+		return '—'
+	}
+	const visible = names.slice(0, 4)
+	return names.length > 4 ? `${visible.join(' · ')} (+${names.length - 4})` : visible.join(' · ')
+}
+
+function dayDistanceMeters(day: StopDay, allStops: TripStop[], route: TripRoute | null): number {
+	let meters = 0
+	for (let idx = 1; idx < day.stops.length; idx++) {
+		const prev = day.stops[idx - 1]!
+		const curr = day.stops[idx]!
+		const leg = legBetween(prev, curr, routeLegBetween(route, prev.stop.id, curr.stop.id))
+		if (leg.distanceM !== null) {
+			meters += leg.distanceM
+		}
+	}
+	const transferFrom = previousStopOfDay(allStops, day)
+	if (transferFrom !== null && day.stops[0] !== undefined) {
+		const leg = legBetween(transferFrom, day.stops[0], routeLegBetween(route, transferFrom.stop.id, day.stops[0].stop.id))
+		if (leg.distanceM !== null) {
+			meters += leg.distanceM
+		}
+	}
+	return meters
+}
+
+/**
+ * Picks up to 3 distinct highlight photos across different stops of a day for the day's
+ * panoramic header mosaic (with each photo's stop title as caption).
+ */
+function pickDayHighlights(day: StopDay): Array<{ photoId: string, caption: string }> {
+	const picks: Array<{ photoId: string, caption: string }> = []
+	const usedIds = new Set<string>()
+	// First pass: one representative photo from up to 3 distinct stops.
+	for (const stop of day.stops) {
+		if (picks.length >= 3) {
+			break
+		}
+		const first = stop.photos[0]
+		if (first !== undefined && !usedIds.has(first.id)) {
+			usedIds.add(first.id)
+			picks.push({ photoId: first.id, caption: stopTitle(stop) })
+		}
+	}
+	// Second pass: if fewer than 3 stops had photos, fill up to 3 from remaining stop/loose photos.
+	if (picks.length < 3) {
+		for (const stop of day.stops) {
+			for (const photo of stop.photos.slice(1)) {
+				if (picks.length >= 3) {
+					break
+				}
+				if (!usedIds.has(photo.id)) {
+					usedIds.add(photo.id)
+					picks.push({ photoId: photo.id, caption: stopTitle(stop) })
+				}
+			}
+		}
+	}
+	if (picks.length < 3) {
+		for (const photo of day.loose) {
+			if (picks.length >= 3) {
+				break
+			}
+			if (!usedIds.has(photo.id)) {
+				usedIds.add(photo.id)
+				picks.push({ photoId: photo.id, caption: '' })
+			}
+		}
+	}
+	return picks
+}
+
+function buildCoverRouteSvg(data: TripExportData): string | null {
+	const routeSegments = (data.route?.segments ?? [])
+		.map((seg) => seg.coordinates)
+		.filter((coords) => coords.length >= 2)
+	if (routeSegments.length > 0) {
+		return buildRouteSilhouetteSvg(routeSegments, '#38bdf8')
+	}
+	const stopCoords = data.stops
+		.map((stop) => stop.position)
+		.filter((pos): pos is NonNullable<typeof pos> => pos !== null)
+		.map((pos): readonly [number, number] => [pos.lon, pos.lat])
+	if (stopCoords.length >= 2) {
+		return buildRouteSilhouetteSvg([stopCoords], '#38bdf8')
+	}
+	return null
+}
+
+function plainTextExcerpt(markdown: string, maxLength = 220): string {
+	const cleaned = markdown
+		.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+		.replace(/[#>*_`~]/g, '')
+		.replace(/\s+/g, ' ')
+		.trim()
+	if (cleaned.length <= maxLength) {
+		return cleaned
+	}
+	return `${cleaned.slice(0, maxLength - 1).trimEnd()}…`
+}
+
 /**
  * Computes all candidate image entries for offline HTML embedding plus how many were capped.
  */
@@ -249,6 +388,11 @@ export function planTripExportPhotos(
 	}
 	if (options.includeItinerary) {
 		for (const day of data.days) {
+			for (const highlight of pickDayHighlights(day)) {
+				if (!allEntries.has(highlight.photoId)) {
+					allEntries.set(highlight.photoId, data.photoUrlFor(highlight.photoId))
+				}
+			}
 			for (const stop of day.stops) {
 				const { shown } = selectedPhotosForGroup(stop.photos, options.photoMode)
 				for (const photo of shown) {
@@ -460,32 +604,31 @@ function resolvePhotoSrc(
 		return isEmbeddedImageUri(embedded) ? embedded : null
 	}
 	const embedded = resolved?.get(key)
-	if (embedded !== undefined) {
-		return embedded
-	}
-	return fallbackUrl
+	return embedded ?? fallbackUrl
 }
 
-function renderPhotosRowsHtml(
+function renderExtraPhotosHtml(
 	photos: TripPhoto[],
-	mode: TripExportPhotoMode,
+	hiddenCount: number,
 	data: TripExportData,
 	resolved?: ReadonlyMap<string, string>,
 	offlineOnly = false,
 ): { html: string, renderedCount: number } {
-	const { shown, hiddenCount } = selectedPhotosForGroup(photos, mode)
-	if (shown.length === 0) {
-		return { html: '', renderedCount: 0 }
-	}
 	const sources: string[] = []
-	for (const photo of shown) {
+	for (const photo of photos) {
 		const src = resolvePhotoSrc(photo.id, data.photoUrlFor(photo.id), resolved, offlineOnly)
 		if (src !== null) {
 			sources.push(src)
 		}
 	}
+	const totalOmitted = hiddenCount + (photos.length - sources.length)
 	if (sources.length === 0) {
-		return { html: '', renderedCount: 0 }
+		return {
+			html: totalOmitted > 0
+				? `<p class="tb-photos__more">${escapeHtml(n('tripbook', '+%n more photo', '+%n more photos', totalOmitted))}</p>`
+				: '',
+			renderedCount: 0,
+		}
 	}
 	const rows = chunkBalancedRows(sources, 4)
 	const rowHtml = rows.map((row) => {
@@ -493,9 +636,8 @@ function renderPhotosRowsHtml(
 		const imgs = row.map((src) => `<img src="${escapeHtml(src)}" alt="" loading="eager">`).join('')
 		return `<div class="tb-photo-row ${countClass}">${imgs}</div>`
 	}).join('')
-	const omittedByCapOrMode = hiddenCount + (shown.length - sources.length)
-	const moreNote = omittedByCapOrMode > 0
-		? `<p class="tb-photos__more">${escapeHtml(n('tripbook', '+%n more photo', '+%n more photos', omittedByCapOrMode))}</p>`
+	const moreNote = totalOmitted > 0
+		? `<p class="tb-photos__more">${escapeHtml(n('tripbook', '+%n more photo', '+%n more photos', totalOmitted))}</p>`
 		: ''
 	return {
 		html: `<div class="tb-photo-rows">${rowHtml}</div>${moreNote}`,
@@ -504,8 +646,8 @@ function renderPhotosRowsHtml(
 }
 
 /**
- * Builds the inner editorial HTML of a trip dossier, shared by both
- * print-to-PDF and standalone offline `.html` exports.
+ * Builds the magazine-grade editorial HTML of a trip dossier, shared by both
+ * browser print-to-PDF and standalone offline `.html` exports.
  */
 export function buildTripDossierBodyHtml(
 	data: TripExportData,
@@ -514,291 +656,565 @@ export function buildTripDossierBodyHtml(
 	offlineOnly = false,
 	omittedImagesNote?: string | null,
 ): string {
-	const parts: string[] = ['<article class="tb-dossier">']
+	const parts: string[] = ['<article class="tb-dossier tb-dossier--trip">']
 	const range = formatTripRange(tripRange(data.trip, data.trip.photos, data.trip.stops))
 	const placesById = placeMapOf(data.places)
+	const expenseTotals = totalsByCurrency(data.expenses)
+	const coverSrc = options.includeSummary && options.photoMode !== 'none' && data.coverPhotoUrl !== null
+		? resolvePhotoSrc('cover', data.coverPhotoUrl, resolvedPhotos, offlineOnly)
+		: null
 
-	// Magazine Hero Cover
-	parts.push('<header class="tb-hero">')
-	if (options.includeSummary && options.photoMode !== 'none' && data.coverPhotoUrl !== null) {
-		const coverSrc = resolvePhotoSrc('cover', data.coverPhotoUrl, resolvedPhotos, offlineOnly)
-		if (coverSrc !== null) {
-			parts.push(`<img class="tb-hero__cover" src="${escapeHtml(coverSrc)}" alt="">`)
-		}
-	}
-	parts.push(`<p class="tb-hero__eyebrow">${escapeHtml(t('tripbook', 'Trip dossier'))}</p>`)
-	parts.push(`<h1 class="tb-hero__title">${escapeHtml(data.trip.name)}</h1>`)
-	if (range) {
-		parts.push(`<p class="tb-hero__subtitle">${escapeHtml(range)}</p>`)
-	}
+	// =========================================================================
+	// PAGE 1: FULL-BLEED EDITORIAL COVER
+	// =========================================================================
 	if (options.includeSummary) {
-		const stats = figureStats(data)
-		if (stats.length > 0) {
-			parts.push('<div class="tb-stats-bar">')
-			for (const stat of stats) {
-				parts.push(`<div class="tb-stat"><span class="tb-stat__value">${escapeHtml(stat.value)}</span><span class="tb-stat__label">${escapeHtml(stat.label)}</span></div>`)
+		const coverClass = coverSrc !== null ? 'tb-cover' : 'tb-cover tb-cover--no-photo'
+		parts.push(`<section class="${coverClass}">`)
+		if (coverSrc !== null) {
+			parts.push(`<img class="tb-cover__bg" src="${escapeHtml(coverSrc)}" alt="">`)
+		}
+		parts.push('<div class="tb-cover__scrim"></div>')
+		parts.push('<div class="tb-cover__content">')
+
+		// Top brand / document bar
+		parts.push('<div class="tb-cover__topbar">')
+		parts.push('<span class="tb-cover__brand">Tripbook</span>')
+		parts.push(`<span class="tb-cover__doc-label">${escapeHtml(t('tripbook', 'Trip dossier'))}</span>`)
+		parts.push('</div>')
+
+		// Main title + optional inline SVG route silhouette
+		parts.push('<div class="tb-cover__middle">')
+		parts.push('<div class="tb-cover__headline">')
+		if (range) {
+			parts.push(`<span class="tb-cover__date-pill">${escapeHtml(range)}</span>`)
+		}
+		parts.push(`<h1 class="tb-cover__title">${escapeHtml(data.trip.name)}</h1>`)
+		if (data.trip.notes && data.trip.notes.trim() !== '') {
+			parts.push(`<p class="tb-cover__lead">${escapeHtml(plainTextExcerpt(data.trip.notes, 240))}</p>`)
+		}
+		parts.push('</div>')
+
+		const routeSvg = buildCoverRouteSvg(data)
+		if (routeSvg !== null) {
+			parts.push('<div class="tb-cover-route">')
+			parts.push(`<span class="tb-cover-route__label">${escapeHtml(t('tripbook', 'Route summary'))}</span>`)
+			parts.push(routeSvg)
+			parts.push('</div>')
+		}
+		parts.push('</div>')
+
+		// Bottom day color bar + horizontal glassmorphic metric cards
+		parts.push('<div class="tb-cover__bottom">')
+		if (data.days.length > 0) {
+			const firstLabel = data.days[0]?.date ? formatDay(data.days[0].date) : ''
+			const lastLabel = data.days[data.days.length - 1]?.date ? formatDay(data.days[data.days.length - 1]!.date!) : ''
+			parts.push('<div class="tb-cover__daybar">')
+			for (let idx = 0; idx < data.days.length; idx++) {
+				const color = dayColor(idx)
+				parts.push(`<span class="tb-cover__dayseg" style="background: ${color.solid}"></span>`)
+			}
+			parts.push('</div>')
+			if (firstLabel || lastLabel) {
+				parts.push('<div class="tb-cover__daydates">')
+				parts.push(`<span>${escapeHtml(firstLabel)}</span>`)
+				if (lastLabel && lastLabel !== firstLabel) {
+					parts.push(`<span>${escapeHtml(lastLabel)}</span>`)
+				}
+				parts.push('</div>')
+			}
+		}
+
+		const coverMetrics: Array<{ value: string, label: string }> = []
+		if (data.figures.days > 0) {
+			coverMetrics.push({ value: String(data.figures.days), label: n('tripbook', 'Day', 'Days', data.figures.days) })
+		}
+		if (data.figures.stops > 0) {
+			coverMetrics.push({ value: String(data.figures.stops), label: n('tripbook', 'Stop', 'Stops', data.figures.stops) })
+		}
+		if (data.figures.distanceM !== null && data.figures.distanceM >= 500) {
+			const dist = formatDistance(data.figures.distanceM)
+			coverMetrics.push({ value: data.distanceEstimated ? `≈ ${dist}` : dist, label: t('tripbook', 'Distance') })
+		}
+		if (data.figures.photos > 0) {
+			coverMetrics.push({ value: String(data.figures.photos), label: n('tripbook', 'Photo', 'Photos', data.figures.photos) })
+		}
+		if (options.includeExpenses && expenseTotals.length > 0) {
+			coverMetrics.push({
+				value: formatMoney(expenseTotals[0]!.amount, expenseTotals[0]!.currency),
+				label: t('tripbook', 'Expenses'),
+			})
+		}
+		if (coverMetrics.length > 0) {
+			parts.push('<div class="tb-cover__metrics">')
+			for (const metric of coverMetrics) {
+				parts.push(
+					'<div class="tb-cover-metric">'
+					+ `<span class="tb-cover-metric__value">${escapeHtml(metric.value)}</span>`
+					+ `<span class="tb-cover-metric__label">${escapeHtml(metric.label)}</span>`
+					+ '</div>',
+				)
 			}
 			parts.push('</div>')
 		}
-	}
-	parts.push('</header>')
+		parts.push('</div>')
 
-	// Trip notes
-	if (options.includeSummary && data.trip.notes && data.trip.notes.trim() !== '') {
-		parts.push('<section class="tb-section">')
-		parts.push(`<h2 class="tb-section__title">${escapeHtml(t('tripbook', 'Trip notes'))}</h2>`)
-		parts.push(`<div class="tb-callout tb-md">${renderMarkdownHtml(data.trip.notes)}</div>`)
+		parts.push('</div>')
 		parts.push('</section>')
+	} else {
+		// Minimal compact header if user explicitly unchecked "Cover, summary & trip notes"
+		parts.push('<div class="tb-page-body">')
+		parts.push('<header class="tb-hero">')
+		parts.push(`<p class="tb-hero__eyebrow">${escapeHtml(t('tripbook', 'Trip dossier'))}</p>`)
+		parts.push(`<h1 class="tb-hero__title">${escapeHtml(data.trip.name)}</h1>`)
+		if (range) {
+			parts.push(`<p class="tb-hero__subtitle">${escapeHtml(range)}</p>`)
+		}
+		parts.push('</header>')
+		parts.push('</div>')
 	}
 
-	// Route map snapshot (in offline HTML, only emit when it is an embedded data:image URI)
+	// =========================================================================
+	// PAGE 2+: EXECUTIVE OVERVIEW (ROUTE MAP + AT-A-GLANCE + BOOKINGS + EXPENSES + CHECKLIST)
+	// =========================================================================
 	const mapSrc = options.includeMap && data.mapImageDataUrl !== null
 		? (offlineOnly ? (isEmbeddedImageUri(data.mapImageDataUrl) ? data.mapImageDataUrl : null) : data.mapImageDataUrl)
 		: null
-	if (mapSrc !== null) {
-		parts.push('<section class="tb-section">')
-		parts.push(`<h2 class="tb-section__title">${escapeHtml(t('tripbook', 'Route map'))}</h2>`)
-		parts.push(`<div class="tb-map-box"><img src="${escapeHtml(mapSrc)}" alt="${escapeHtml(data.trip.name)}"></div>`)
-		parts.push('</section>')
-	}
-
-	// Compact Day-at-a-glance index on Page 1 for multi-day itineraries
-	if (options.includeSummary && options.includeItinerary && data.days.length >= 2) {
-		parts.push('<section class="tb-section">')
-		parts.push(`<h2 class="tb-section__title">${escapeHtml(t('tripbook', 'At a glance'))}</h2>`)
-		parts.push('<div class="tb-day-index">')
-		for (const day of data.days) {
-			const stopCount = day.stops.length
-			const photoCount = day.stops.reduce((sum, stop) => sum + stop.photos.length, 0) + day.loose.length
-			const metaParts: string[] = []
-			if (stopCount > 0) {
-				metaParts.push(n('tripbook', '%n stop', '%n stops', stopCount))
-			}
-			if (photoCount > 0) {
-				metaParts.push(n('tripbook', '%n photo', '%n photos', photoCount))
-			}
-			parts.push(
-				`<div class="tb-day-index__item"><div class="tb-day-index__title">${escapeHtml(dayHeading(data.firstDate, day))}</div>`
-				+ (metaParts.length > 0 ? `<div class="tb-day-index__meta">${escapeHtml(metaParts.join(' · '))}</div>` : '')
-				+ '</div>',
-			)
-		}
-		parts.push('</div>')
-		parts.push('</section>')
-	}
-
-	// Bookings
-	if (options.includeBookings && data.bookings.length > 0) {
-		parts.push('<section class="tb-section">')
-		parts.push(`<h2 class="tb-section__title">${escapeHtml(t('tripbook', 'Bookings'))}</h2>`)
-		const compactBookings = data.bookings.length >= 2 && data.bookings.every((b) => (b.notes?.trim().length ?? 0) < 120)
-		parts.push(`<div class="${compactBookings ? 'tb-card-grid' : 'tb-card-list'}">`)
-		for (const booking of data.bookings) {
-			parts.push('<div class="tb-card">')
-			parts.push('<div class="tb-card__head">')
-			parts.push(`<div><span class="tb-pill">${escapeHtml(bookingKindLabel(booking.kind))}</span> <span class="tb-card__title">${escapeHtml(booking.title)}</span></div>`)
-			if (booking.confirmationCode) {
-				parts.push(`<span class="tb-code">${escapeHtml(booking.confirmationCode)}</span>`)
-			}
-			parts.push('</div>')
-
-			const metaRows: string[] = []
-			const schedule = bookingSchedule(booking)
-			if (schedule) {
-				metaRows.push(escapeHtml(schedule))
-			}
-			const loc = bookingLocation(booking)
-			if (loc) {
-				metaRows.push(escapeHtml(loc))
-			}
-			if (booking.provider) {
-				metaRows.push(escapeHtml(booking.provider))
-			}
-			const href = safeHref(booking.url)
-			if (href) {
-				metaRows.push(`<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('tripbook', 'Booking link'))}</a>`)
-			}
-			if (metaRows.length > 0) {
-				parts.push(`<p class="tb-card__meta">${metaRows.join(' · ')}</p>`)
-			}
-			if (booking.notes && booking.notes.trim() !== '') {
-				parts.push(`<div class="tb-stop__note tb-md">${renderMarkdownHtml(booking.notes)}</div>`)
-			}
-			parts.push('</div>')
-		}
-		parts.push('</div>')
-		parts.push('</section>')
-	}
-
-	// Expenses & Budget
 	const hasBudget = data.trip.budgetAmount !== null && data.trip.budgetAmount > 0 && data.trip.budgetCurrency !== null
-	if (options.includeExpenses && (data.expenses.length > 0 || hasBudget)) {
-		parts.push('<section class="tb-section">')
-		parts.push(`<h2 class="tb-section__title">${escapeHtml(t('tripbook', 'Expenses'))}</h2>`)
-		const totals = totalsByCurrency(data.expenses)
-		parts.push('<div class="tb-kpi-row">')
-		let budgetRatio: number | null = null
-		if (hasBudget && data.trip.budgetCurrency !== null && data.trip.budgetAmount !== null) {
-			const spent = totals.find((entry) => entry.currency === data.trip.budgetCurrency)?.amount ?? 0
-			budgetRatio = spent / data.trip.budgetAmount
-			const tone = budgetRatio > 1 ? 'tb-pill--danger' : (budgetRatio >= 0.8 ? 'tb-pill--warn' : 'tb-pill--ok')
-			parts.push(`<span class="tb-pill ${tone}">${escapeHtml(t('tripbook', 'Budget'))}: ${escapeHtml(formatMoney(spent, data.trip.budgetCurrency))} / ${escapeHtml(formatMoney(data.trip.budgetAmount, data.trip.budgetCurrency))}</span>`)
-		}
-		for (const total of totals) {
-			parts.push(`<span class="tb-pill tb-pill--accent">${escapeHtml(t('tripbook', 'Total'))}: ${escapeHtml(formatMoney(total.amount, total.currency))}</span>`)
-		}
-		parts.push('</div>')
-		if (budgetRatio !== null) {
-			const pct = Math.min(100, Math.max(0, Math.round(budgetRatio * 100)))
-			const fillClass = budgetRatio > 1 ? ' tb-budget-bar__fill--danger' : (budgetRatio >= 0.8 ? ' tb-budget-bar__fill--warn' : '')
-			parts.push(`<div class="tb-budget-bar"><div class="tb-budget-bar__fill${fillClass}" style="width: ${pct}%"></div></div>`)
+	const showExpenses = options.includeExpenses && (data.expenses.length > 0 || hasBudget)
+	const showBookings = options.includeBookings && data.bookings.length > 0
+	const showChecklist = options.includeChecklist && data.checklist.length > 0
+	const showOverviewTable = options.includeSummary && data.days.length > 0
+	const showLongNotes = options.includeSummary && data.trip.notes !== null && data.trip.notes.trim().length > 220
+	const hasOverviewPage = mapSrc !== null || showOverviewTable || showBookings || showExpenses || showChecklist || showLongNotes
+
+	if (hasOverviewPage) {
+		parts.push('<div class="tb-page-body tb-overview">')
+
+		// Large Route Map (even taller when Page 2 only holds the map & at-a-glance summary)
+		if (mapSrc !== null) {
+			const mapBoxClass = showBookings || showExpenses || showChecklist
+				? 'tb-map-box tb-map-box--large'
+				: 'tb-map-box tb-map-box--hero'
+			parts.push('<section class="tb-section tb-section--first">')
+			parts.push('<div class="tb-section__bar">')
+			parts.push(`<h2 class="tb-section__heading">${escapeHtml(t('tripbook', 'Route summary'))}</h2>`)
+			if (data.figures.distanceM !== null && data.figures.distanceM >= 500) {
+				const dist = formatDistance(data.figures.distanceM)
+				const label = data.distanceEstimated ? `≈ ${dist}` : dist
+				parts.push(`<span class="tb-pill tb-pill--soft">${escapeHtml(t('tripbook', 'Distance'))}: ${escapeHtml(label)}</span>`)
+			}
+			parts.push('</div>')
+			parts.push(`<div class="${mapBoxClass}"><img src="${escapeHtml(mapSrc)}" alt="${escapeHtml(data.trip.name)}"></div>`)
+			if (data.days.length >= 2) {
+				parts.push('<div class="tb-map-legend">')
+				for (let idx = 0; idx < data.days.length; idx++) {
+					const day = data.days[idx]!
+					const color = dayColor(idx)
+					const num = day.date !== null && data.firstDate !== null ? dayNumber(data.firstDate, day.date) : idx + 1
+					const dayDistM = dayDistanceMeters(day, data.stops, data.route)
+					const distStr = dayDistM >= 500 ? ` · ${formatDistance(dayDistM)}` : ''
+					parts.push(
+						`<span class="tb-map-legend__item"><span class="tb-dot" style="background: ${color.solid}"></span>`
+						+ `${escapeHtml(t('tripbook', 'Day {number}', { number: num }))}${escapeHtml(distStr)}</span>`,
+					)
+				}
+				parts.push('</div>')
+			}
+			parts.push('</section>')
 		}
 
-		if (data.expenses.length > 0) {
-			parts.push('<table class="tb-table">')
-			parts.push(`<thead><tr><th>${escapeHtml(t('tripbook', 'Date'))}</th><th>${escapeHtml(t('tripbook', 'Category'))}</th><th>${escapeHtml(t('tripbook', 'Title'))}</th><th class="tb-num">${escapeHtml(t('tripbook', 'Amount'))}</th></tr></thead>`)
-			parts.push('<tbody>')
-			for (const expense of data.expenses) {
-				const noteHtml = expense.notes && expense.notes.trim() !== ''
-					? `<div class="tb-card__meta">${escapeHtml(expense.notes.trim())}</div>`
-					: ''
+		// Clean "At a glance" table
+		if (showOverviewTable) {
+			const hasAnyLodging = showBookings && data.days.some((d) => dayLodgingName(d.date, data.bookings) !== null)
+			const hasAnyDayExpenses = showExpenses && data.days.some((d) => dayExpenseSummary(d.date, data.expenses) !== null)
+			const dayDistances = data.days.map((d) => dayDistanceMeters(d, data.stops, data.route))
+			const hasAnyDistance = dayDistances.some((m) => m >= 500)
+			parts.push('<section class="tb-section">')
+			parts.push(`<h2 class="tb-section__heading">${escapeHtml(t('tripbook', 'At a glance'))}</h2>`)
+			parts.push('<table class="tb-overview-table">')
+			parts.push(
+				`<thead><tr><th>${escapeHtml(n('tripbook', 'Day', 'Days', 1))}</th>`
+				+ `<th>${escapeHtml(t('tripbook', 'Date'))}</th>`
+				+ `<th>${escapeHtml(t('tripbook', 'Places'))}</th>`
+				+ (hasAnyLodging ? `<th>${escapeHtml(t('tripbook', 'Lodging'))}</th>` : '')
+				+ `<th class="tb-num">${escapeHtml(n('tripbook', 'Stop', 'Stops', 2))}</th>`
+				+ (hasAnyDistance ? `<th class="tb-num">${escapeHtml(t('tripbook', 'Distance'))}</th>` : '')
+				+ `<th class="tb-num">${escapeHtml(n('tripbook', 'Photo', 'Photos', 2))}</th>`
+				+ (hasAnyDayExpenses ? `<th class="tb-num">${escapeHtml(t('tripbook', 'Expenses'))}</th>` : '')
+				+ '</tr></thead><tbody>',
+			)
+			for (let idx = 0; idx < data.days.length; idx++) {
+				const day = data.days[idx]!
+				const color = dayColor(idx)
+				const num = day.date !== null && data.firstDate !== null ? dayNumber(data.firstDate, day.date) : idx + 1
+				const dateStr = day.date !== null ? formatDay(day.date) : t('tripbook', 'Undated')
+				const placesStr = dayPlacesSummary(day)
+				const photoCount = day.stops.reduce((sum, s) => sum + s.photos.length, 0) + day.loose.length
+				const distM = dayDistances[idx] ?? 0
+				const distStr = distM >= 500 ? formatDistance(distM) : '—'
+				const lodging = hasAnyLodging ? (dayLodgingName(day.date, data.bookings) ?? '—') : ''
+				const cost = hasAnyDayExpenses ? (dayExpenseSummary(day.date, data.expenses) ?? '—') : ''
 				parts.push(
-					`<tr><td>${escapeHtml(expense.date ?? '—')}</td>`
-					+ `<td>${escapeHtml(expenseCategoryLabel(expense.category))}</td>`
-					+ `<td>${escapeHtml(expense.title)}${noteHtml}</td>`
-					+ `<td class="tb-num">${escapeHtml(formatMoney(expense.amount, expense.currency))}</td></tr>`,
+					`<tr><td><span class="tb-day-chip" style="background: ${color.solid}">${num}</span></td>`
+					+ `<td class="tb-nowrap">${escapeHtml(dateStr)}</td>`
+					+ `<td class="tb-overview-places">${escapeHtml(placesStr)}</td>`
+					+ (hasAnyLodging ? `<td class="tb-overview-lodging">${escapeHtml(lodging)}</td>` : '')
+					+ `<td class="tb-num">${day.stops.length}</td>`
+					+ (hasAnyDistance ? `<td class="tb-num">${escapeHtml(distStr)}</td>` : '')
+					+ `<td class="tb-num">${photoCount}</td>`
+					+ (hasAnyDayExpenses ? `<td class="tb-num tb-overview-cost">${escapeHtml(cost)}</td>` : '')
+					+ '</tr>',
 				)
 			}
 			parts.push('</tbody></table>')
+			parts.push('</section>')
 		}
-		parts.push('</section>')
-	}
 
-	// Checklist
-	if (options.includeChecklist && data.checklist.length > 0) {
-		const doneCount = data.checklist.filter((item) => item.checked).length
-		parts.push('<section class="tb-section">')
-		parts.push(`<h2 class="tb-section__title">${escapeHtml(t('tripbook', 'Checklist'))} (${doneCount}/${data.checklist.length})</h2>`)
-		parts.push('<div class="tb-checklist-grid">')
-		for (const group of groupChecklist(data.checklist)) {
-			parts.push('<div class="tb-checklist-group">')
-			parts.push(`<h3 class="tb-checklist-group__title">${escapeHtml(group.category)}</h3>`)
-			parts.push('<ul class="tb-checklist-items">')
-			for (const item of group.items) {
-				const qty = item.quantity > 1 ? ` ×${item.quantity}` : ''
-				const checkedAttr = item.checked ? ' checked' : ''
-				const itemClass = item.checked ? 'tb-checklist-item tb-checklist-item--checked' : 'tb-checklist-item'
-				parts.push(`<li class="${itemClass}"><label><input type="checkbox"${checkedAttr}> ${escapeHtml(item.label + qty)}</label></li>`)
-			}
-			parts.push('</ul></div>')
+		// Full Trip Notes (when long enough to warrant full Markdown rendering)
+		if (showLongNotes && data.trip.notes) {
+			parts.push('<section class="tb-section">')
+			parts.push(`<h2 class="tb-section__heading">${escapeHtml(t('tripbook', 'Trip notes'))}</h2>`)
+			parts.push(`<div class="tb-callout tb-md">${renderMarkdownHtml(data.trip.notes)}</div>`)
+			parts.push('</section>')
 		}
-		parts.push('</div>')
-		parts.push('</section>')
-	}
 
-	// Day-by-day itinerary with flow-friendly pagination
-	if (options.includeItinerary && data.days.length > 0) {
-		parts.push('<section class="tb-section">')
-		parts.push(`<h2 class="tb-section__title">${escapeHtml(t('tripbook', 'Itinerary'))}</h2>`)
-		for (const day of data.days) {
-			parts.push('<div class="tb-day">')
-			parts.push('<div class="tb-day__head">')
-			parts.push(`<h3 class="tb-day__title">${escapeHtml(dayHeading(data.firstDate, day))}</h3>`)
-			if (day.stops.length > 0) {
-				parts.push(`<span class="tb-day__count">${escapeHtml(n('tripbook', '%n stop', '%n stops', day.stops.length))}</span>`)
+		// Bookings & lodging
+		if (showBookings) {
+			parts.push('<section class="tb-section">')
+			parts.push(`<h2 class="tb-section__heading">${escapeHtml(t('tripbook', 'Bookings'))}</h2>`)
+			parts.push('<div class="tb-card-list">')
+			for (const booking of data.bookings) {
+				const schedule = bookingSchedule(booking)
+				const loc = bookingLocation(booking)
+				parts.push('<div class="tb-booking-card">')
+				parts.push('<div class="tb-booking-card__main">')
+				parts.push(`<span class="tb-pill tb-pill--soft">${escapeHtml(bookingKindLabel(booking.kind))}</span>`)
+				parts.push('<div class="tb-booking-card__info">')
+				parts.push(`<div class="tb-card__title">${escapeHtml(booking.title)}</div>`)
+				const metaBits: string[] = []
+				if (loc) {
+					metaBits.push(escapeHtml(loc))
+				}
+				if (booking.provider) {
+					metaBits.push(escapeHtml(booking.provider))
+				}
+				const href = safeHref(booking.url)
+				if (href) {
+					metaBits.push(`<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('tripbook', 'Booking link'))}</a>`)
+				}
+				if (metaBits.length > 0) {
+					parts.push(`<div class="tb-card__meta">${metaBits.join(' · ')}</div>`)
+				}
+				if (booking.notes && booking.notes.trim() !== '') {
+					parts.push(`<div class="tb-stop__note tb-md">${renderMarkdownHtml(booking.notes)}</div>`)
+				}
+				parts.push('</div></div>')
+				parts.push('<div class="tb-booking-card__aside">')
+				if (schedule) {
+					parts.push(`<span class="tb-booking-card__dates">${escapeHtml(schedule)}</span>`)
+				}
+				if (booking.confirmationCode) {
+					parts.push(`<span class="tb-code">${escapeHtml(booking.confirmationCode)}</span>`)
+				}
+				parts.push('</div></div>')
 			}
 			parts.push('</div>')
+			parts.push('</section>')
+		}
 
-			const dayNote = day.date !== null ? data.trip.dayNotes?.[day.date] : undefined
-			if (dayNote && dayNote.trim() !== '') {
-				parts.push(`<div class="tb-day__note tb-md">${renderMarkdownHtml(dayNote)}</div>`)
+		// Expenses & Budget
+		if (showExpenses) {
+			parts.push('<section class="tb-section">')
+			parts.push(`<h2 class="tb-section__heading">${escapeHtml(t('tripbook', 'Expenses'))}</h2>`)
+			parts.push('<div class="tb-kpi-row">')
+			let budgetRatio: number | null = null
+			if (hasBudget && data.trip.budgetCurrency !== null && data.trip.budgetAmount !== null) {
+				const spent = expenseTotals.find((entry) => entry.currency === data.trip.budgetCurrency)?.amount ?? 0
+				budgetRatio = spent / data.trip.budgetAmount
+				const tone = budgetRatio > 1 ? 'tb-pill--danger' : (budgetRatio >= 0.8 ? 'tb-pill--warn' : 'tb-pill--ok')
+				parts.push(`<span class="tb-pill ${tone}">${escapeHtml(t('tripbook', 'Budget'))}: ${escapeHtml(formatMoney(spent, data.trip.budgetCurrency))} / ${escapeHtml(formatMoney(data.trip.budgetAmount, data.trip.budgetCurrency))}</span>`)
+			}
+			for (const total of expenseTotals) {
+				parts.push(`<span class="tb-pill tb-pill--accent">${escapeHtml(t('tripbook', 'Total'))}: ${escapeHtml(formatMoney(total.amount, total.currency))}</span>`)
+			}
+			parts.push('</div>')
+			if (budgetRatio !== null) {
+				const pct = Math.min(100, Math.max(0, Math.round(budgetRatio * 100)))
+				const fillClass = budgetRatio > 1 ? ' tb-budget-bar__fill--danger' : (budgetRatio >= 0.8 ? ' tb-budget-bar__fill--warn' : '')
+				parts.push(`<div class="tb-budget-bar"><div class="tb-budget-bar__fill${fillClass}" style="width: ${pct}%"></div></div>`)
+			}
+			if (data.expenses.length > 0) {
+				parts.push('<table class="tb-table">')
+				parts.push(`<thead><tr><th>${escapeHtml(t('tripbook', 'Date'))}</th><th>${escapeHtml(t('tripbook', 'Category'))}</th><th>${escapeHtml(t('tripbook', 'Title'))}</th><th class="tb-num">${escapeHtml(t('tripbook', 'Amount'))}</th></tr></thead>`)
+				parts.push('<tbody>')
+				for (const expense of data.expenses) {
+					const noteHtml = expense.notes && expense.notes.trim() !== ''
+						? `<div class="tb-card__meta">${escapeHtml(expense.notes.trim())}</div>`
+						: ''
+					parts.push(
+						`<tr><td>${escapeHtml(expense.date ?? '—')}</td>`
+						+ `<td>${escapeHtml(expenseCategoryLabel(expense.category))}</td>`
+						+ `<td>${escapeHtml(expense.title)}${noteHtml}</td>`
+						+ `<td class="tb-num">${escapeHtml(formatMoney(expense.amount, expense.currency))}</td></tr>`,
+					)
+				}
+				parts.push('</tbody></table>')
+			}
+			parts.push('</section>')
+		}
+
+		// Checklist
+		if (showChecklist) {
+			const doneCount = data.checklist.filter((item) => item.checked).length
+			parts.push('<section class="tb-section">')
+			parts.push(`<h2 class="tb-section__heading">${escapeHtml(t('tripbook', 'Checklist'))} (${doneCount}/${data.checklist.length})</h2>`)
+			parts.push('<div class="tb-checklist-grid">')
+			for (const group of groupChecklist(data.checklist)) {
+				parts.push('<div class="tb-checklist-group">')
+				parts.push(`<h3 class="tb-checklist-group__title">${escapeHtml(group.category)}</h3>`)
+				parts.push('<ul class="tb-checklist-items">')
+				for (const item of group.items) {
+					const qty = item.quantity > 1 ? ` ×${item.quantity}` : ''
+					const boxClass = item.checked ? 'tb-check-box tb-check-box--done' : 'tb-check-box'
+					const itemClass = item.checked ? 'tb-checklist-item tb-checklist-item--checked' : 'tb-checklist-item'
+					parts.push(
+						`<li class="${itemClass}">`
+						+ `<span class="${boxClass}" aria-hidden="true">${item.checked ? '✓' : ''}</span>`
+						+ `<span class="tb-check-text">${escapeHtml(item.label + qty)}</span>`
+						+ '</li>',
+					)
+				}
+				parts.push('</ul></div>')
+			}
+			parts.push('</div>')
+			parts.push('</section>')
+		}
+
+		parts.push('</div>')
+	}
+
+	// =========================================================================
+	// PAGES 3+: DAY-BY-DAY EDITORIAL ITINERARY (PANORAMIC STRIP + VERTICAL TIMELINE)
+	// =========================================================================
+	if (options.includeItinerary && data.days.length > 0) {
+		parts.push('<div class="tb-page-body tb-itinerary">')
+		for (let dayIdx = 0; dayIdx < data.days.length; dayIdx++) {
+			const day = data.days[dayIdx]!
+			const color = dayColor(dayIdx)
+			const num = day.date !== null && data.firstDate !== null ? dayNumber(data.firstDate, day.date) : dayIdx + 1
+			const dateStr = day.date !== null ? formatDay(day.date) : ''
+			const titleText = day.date !== null && data.firstDate !== null
+				? t('tripbook', 'Day {number}', { number: num })
+				: t('tripbook', 'Undated')
+			const dayPhotoCount = day.stops.reduce((sum, s) => sum + s.photos.length, 0) + day.loose.length
+			const dayDistM = dayDistanceMeters(day, data.stops, data.route)
+
+			// Start each substantial day on a fresh page so day chapters open with their header + mosaic,
+			// unless it's a tiny single-item trailing day (avoids mostly-empty last pages!).
+			const hasRealContent = day.stops.length > 0 || day.loose.length > 0 || Boolean(day.date && data.trip.dayNotes?.[day.date])
+			const startFreshPage = dayIdx === 0
+				? hasOverviewPage
+				: (hasRealContent && (day.stops.length >= 2 || dayPhotoCount >= 2))
+
+			parts.push(
+				`<section class="tb-day-chapter${startFreshPage ? ' tb-day-chapter--break' : ''}" `
+				+ `style="--day-accent: ${color.solid}; --day-soft: ${color.soft}; --day-line: ${color.line}">`,
+			)
+
+			// Signature Day Header
+			parts.push('<header class="tb-day-banner">')
+			parts.push('<div class="tb-day-banner__left">')
+			parts.push(`<div class="tb-day-badge"><span class="tb-day-badge__kicker">${escapeHtml(n('tripbook', 'Day', 'Days', 1))}</span><span class="tb-day-badge__num">${num}</span></div>`)
+			parts.push('<div class="tb-day-banner__titles">')
+			if (dateStr) {
+				parts.push(`<span class="tb-day-banner__date">${escapeHtml(dateStr)}</span>`)
+			}
+			parts.push(`<h2 class="tb-day-banner__title">${escapeHtml(titleText)}</h2>`)
+			parts.push('</div></div>')
+
+			const dayStats: string[] = []
+			if (day.stops.length > 0) {
+				dayStats.push(n('tripbook', '%n stop', '%n stops', day.stops.length))
+			}
+			if (dayDistM >= 500) {
+				dayStats.push(formatDistance(dayDistM))
+			}
+			if (dayPhotoCount > 0) {
+				dayStats.push(n('tripbook', '%n photo', '%n photos', dayPhotoCount))
+			}
+			if (dayStats.length > 0) {
+				parts.push(`<div class="tb-day-banner__stats">${escapeHtml(dayStats.join(' · '))}</div>`)
+			}
+			parts.push('</header>')
+			parts.push('<div class="tb-day-rule"><span class="tb-day-rule__accent"></span></div>')
+
+			// Day Panoramic Highlight Mosaic (up to 3 standout photos across the day's stops)
+			if (options.photoMode !== 'none') {
+				const highlights = pickDayHighlights(day)
+					.map((item) => ({
+						src: resolvePhotoSrc(item.photoId, data.photoUrlFor(item.photoId), resolvedPhotos, offlineOnly),
+						caption: item.caption,
+					}))
+					.filter((item): item is { src: string, caption: string } => item.src !== null)
+				if (highlights.length > 0) {
+					const mosaicCls = `tb-day-mosaic tb-day-mosaic--${Math.min(3, highlights.length)}`
+					parts.push(`<div class="${mosaicCls}">`)
+					for (const item of highlights) {
+						parts.push('<figure class="tb-day-mosaic__tile">')
+						parts.push(`<img src="${escapeHtml(item.src)}" alt="${escapeHtml(item.caption)}" loading="eager">`)
+						if (item.caption) {
+							parts.push(`<figcaption class="tb-day-mosaic__cap">${escapeHtml(item.caption)}</figcaption>`)
+						}
+						parts.push('</figure>')
+					}
+					parts.push('</div>')
+				}
 			}
 
+			// Day's Bookings Banner (when bookings are enabled & match this day)
+			if (showBookings) {
+				const matchingBookings = dayBookingsFor(day.date, data.bookings)
+				for (const booking of matchingBookings) {
+					const schedule = bookingSchedule(booking)
+					const loc = bookingLocation(booking)
+					parts.push('<div class="tb-day-booking">')
+					parts.push('<div class="tb-day-booking__main">')
+					parts.push(`<span class="tb-day-booking__kind">${escapeHtml(bookingKindLabel(booking.kind))}</span>`)
+					parts.push(`<span class="tb-day-booking__title">${escapeHtml(booking.title)}</span>`)
+					if (loc) {
+						parts.push(`<span class="tb-day-booking__meta">${escapeHtml(loc)}</span>`)
+					}
+					if (schedule) {
+						parts.push(`<span class="tb-day-booking__meta">${escapeHtml(schedule)}</span>`)
+					}
+					parts.push('</div>')
+					if (booking.confirmationCode) {
+						parts.push(`<span class="tb-code tb-day-booking__code">${escapeHtml(booking.confirmationCode)}</span>`)
+					}
+					parts.push('</div>')
+				}
+			}
+
+			// Inter-day arrival transfer pill
 			const transferFrom = previousStopOfDay(data.stops, day)
 			if (transferFrom !== null && day.stops[0] !== undefined) {
 				const leg = legBetween(transferFrom, day.stops[0], routeLegBetween(data.route, transferFrom.stop.id, day.stops[0].stop.id))
 				const text = transferLegText(leg)
 				if (text !== null) {
-					parts.push(`<p class="tb-leg">${escapeHtml(text)}</p>`)
+					parts.push(`<p class="tb-transfer-pill">${escapeHtml(text)}</p>`)
 				}
 			}
 
-			for (let idx = 0; idx < day.stops.length; idx++) {
-				const stop = day.stops[idx]!
-				if (idx > 0) {
-					const prev = day.stops[idx - 1]!
-					const leg = legBetween(prev, stop, routeLegBetween(data.route, prev.stop.id, stop.stop.id))
-					const text = legText(leg)
-					if (text !== null) {
-						parts.push(`<p class="tb-leg">${escapeHtml(text)}</p>`)
+			// Vertical Route Timeline Connecting Compact Stop Cards
+			if (day.stops.length > 0) {
+				parts.push('<div class="tb-timeline">')
+				for (let idx = 0; idx < day.stops.length; idx++) {
+					const stop = day.stops[idx]!
+					if (idx > 0) {
+						const prev = day.stops[idx - 1]!
+						const leg = legBetween(prev, stop, routeLegBetween(data.route, prev.stop.id, stop.stop.id))
+						const text = legText(leg)
+						if (text !== null) {
+							parts.push(`<div class="tb-timeline-leg"><span class="tb-timeline-leg__dot"></span><span class="tb-timeline-leg__text">${escapeHtml(text)}</span></div>`)
+						}
 					}
-				}
-				const place = confirmedPlaceOf(stop, placesById)
-				const { shown: stopShown, hiddenCount: stopHidden } = selectedPhotosForGroup(stop.photos, options.photoMode)
-				const singleSrc = stopShown.length === 1 && stopHidden === 0
-					? resolvePhotoSrc(stopShown[0]!.id, data.photoUrlFor(stopShown[0]!.id), resolvedPhotos, offlineOnly)
-					: null
-				const photoBlock = singleSrc !== null
-					? { html: '', renderedCount: 1 }
-					: renderPhotosRowsHtml(stop.photos, options.photoMode, data, resolvedPhotos, offlineOnly)
-				const hasMultiPhotos = singleSrc === null && photoBlock.renderedCount > 0
 
-				const stopClasses = singleSrc !== null
-					? 'tb-stop tb-stop--compact tb-stop--single-photo'
-					: (hasMultiPhotos ? 'tb-stop' : 'tb-stop tb-stop--compact')
-				parts.push(`<div class="${stopClasses}">`)
-				parts.push(`<div class="tb-stop__top${hasMultiPhotos ? ' tb-stop__top--with-photos' : ''}">`)
-				parts.push('<div class="tb-stop__head">')
-				parts.push(`<span class="tb-stop__num">${stop.number}</span>`)
-				parts.push(`<h4 class="tb-stop__title">${escapeHtml(stopTitle(stop))}</h4>`)
-				parts.push('</div>')
+					const place = confirmedPlaceOf(stop, placesById)
+					const { shown: stopShown, hiddenCount: stopHidden } = selectedPhotosForGroup(stop.photos, options.photoMode)
+					const primaryPhoto = stopShown[0]
+					const primaryThumbSrc = primaryPhoto !== undefined
+						? resolvePhotoSrc(primaryPhoto.id, data.photoUrlFor(primaryPhoto.id), resolvedPhotos, offlineOnly)
+						: null
+					const remainingShown = primaryThumbSrc !== null ? stopShown.slice(1) : stopShown
+					const extraPhotos = renderExtraPhotosHtml(remainingShown, stopHidden, data, resolvedPhotos, offlineOnly)
+					const hasExtraPhotos = extraPhotos.renderedCount > 0
+					const keepCardTogether = extraPhotos.renderedCount <= 4
 
-				const metaBits: string[] = []
-				if (place?.locationText) {
-					metaBits.push(`<span>${escapeHtml(place.locationText)}</span>`)
-				}
-				if (stop.position !== null) {
-					const coords = formatCoords(stop.position.lat, stop.position.lon)
-					const osm = openStreetMapUrl(stop.position.lat, stop.position.lon)
-					const gmaps = googleMapsUrl(stop.position.lat, stop.position.lon)
-					metaBits.push(
-						`<span class="tb-links">${escapeHtml(coords)} · `
-						+ `<a href="${escapeHtml(gmaps)}" target="_blank" rel="noopener noreferrer">Google Maps</a> · `
-						+ `<a href="${escapeHtml(osm)}" target="_blank" rel="noopener noreferrer">OpenStreetMap</a></span>`,
-					)
-				}
-				if (metaBits.length > 0) {
-					parts.push(`<div class="tb-stop__meta">${metaBits.join('')}</div>`)
-				}
-				if (stop.stop.note && stop.stop.note.trim() !== '') {
-					parts.push(`<div class="tb-stop__note tb-md">${renderMarkdownHtml(stop.stop.note)}</div>`)
-				}
-				parts.push('</div>')
+					parts.push(`<div class="tb-tl-item${keepCardTogether ? ' tb-tl-item--keep' : ''}${hasExtraPhotos ? '' : ' tb-tl-item--compact'}">`)
+					parts.push('<div class="tb-tl-rail">')
+					parts.push(`<span class="tb-tl-num">${stop.number}</span>`)
+					parts.push('</div>')
 
-				if (singleSrc !== null) {
-					parts.push(`<img class="tb-stop__single-img" src="${escapeHtml(singleSrc)}" alt="" loading="eager">`)
-				} else if (photoBlock.html !== '') {
-					parts.push(photoBlock.html)
+					parts.push(`<div class="tb-tl-card${keepCardTogether ? ' tb-tl-card--keep' : ''}${hasExtraPhotos ? '' : ' tb-tl-card--compact'}">`)
+					parts.push(`<div class="tb-tl-card__head${primaryThumbSrc !== null ? ' tb-tl-card__head--thumb' : ''}${hasExtraPhotos ? ' tb-tl-card__head--with-gallery' : ''}">`)
+					if (primaryThumbSrc !== null) {
+						parts.push(`<img class="tb-tl-thumb" src="${escapeHtml(primaryThumbSrc)}" alt="" loading="eager">`)
+					}
+					parts.push('<div class="tb-tl-info">')
+					parts.push('<div class="tb-tl-title-row">')
+					parts.push(`<h3 class="tb-tl-title">${escapeHtml(stopTitle(stop))}</h3>`)
+					if (stop.photos.length > 0 && options.photoMode !== 'none') {
+						parts.push(`<span class="tb-tl-photocount">${escapeHtml(n('tripbook', '%n photo', '%n photos', stop.photos.length))}</span>`)
+					}
+					parts.push('</div>')
+
+					const metaRows: string[] = []
+					if (place?.locationText) {
+						metaRows.push(`<span>${escapeHtml(place.locationText)}</span>`)
+					}
+					if (stop.position !== null) {
+						const coords = formatCoords(stop.position.lat, stop.position.lon)
+						const osm = openStreetMapUrl(stop.position.lat, stop.position.lon)
+						const gmaps = googleMapsUrl(stop.position.lat, stop.position.lon)
+						metaRows.push(
+							`<span class="tb-links">${escapeHtml(coords)} · `
+							+ `<a href="${escapeHtml(gmaps)}" target="_blank" rel="noopener noreferrer">Google Maps</a> · `
+							+ `<a href="${escapeHtml(osm)}" target="_blank" rel="noopener noreferrer">OpenStreetMap</a></span>`,
+						)
+					}
+					if (metaRows.length > 0) {
+						parts.push(`<div class="tb-tl-meta">${metaRows.join(' · ')}</div>`)
+					}
+					if (place?.description && place.description.trim() !== '' && place.description.trim() !== stop.stop.note?.trim()) {
+						parts.push(`<div class="tb-tl-desc">${escapeHtml(plainTextExcerpt(place.description, 160))}</div>`)
+					}
+					if (stop.stop.note && stop.stop.note.trim() !== '') {
+						parts.push(`<div class="tb-tl-note tb-md">${renderMarkdownHtml(stop.stop.note)}</div>`)
+					}
+					parts.push('</div>')
+					parts.push('</div>')
+
+					if (extraPhotos.html !== '') {
+						parts.push(extraPhotos.html)
+					}
+					parts.push('</div>')
+					parts.push('</div>')
 				}
 				parts.push('</div>')
 			}
 
-			if (day.loose.length > 0) {
-				const looseBlock = renderPhotosRowsHtml(day.loose, options.photoMode, data, resolvedPhotos, offlineOnly)
+			// Loose day photos
+			if (day.loose.length > 0 && options.photoMode !== 'none') {
+				const { shown: looseShown, hiddenCount: looseHidden } = selectedPhotosForGroup(day.loose, options.photoMode)
+				const looseBlock = renderExtraPhotosHtml(looseShown, looseHidden, data, resolvedPhotos, offlineOnly)
 				if (looseBlock.html !== '') {
-					parts.push(looseBlock.html)
+					parts.push(`<div class="tb-day-loose">${looseBlock.html}</div>`)
 				}
 			}
-			parts.push('</div>')
+
+			// Day Note visually differentiated at the end of the day's timeline (like TREK's note card!)
+			const dayNote = day.date !== null ? data.trip.dayNotes?.[day.date] : undefined
+			if (dayNote && dayNote.trim() !== '') {
+				parts.push('<div class="tb-day-note-card">')
+				parts.push(`<div class="tb-day-note-card__label">${escapeHtml(t('tripbook', 'Day notes'))}</div>`)
+				parts.push(`<div class="tb-md">${renderMarkdownHtml(dayNote)}</div>`)
+				parts.push('</div>')
+			}
+
+			parts.push('</section>')
 		}
-		parts.push('</section>')
+		parts.push('</div>')
 	}
 
 	if (omittedImagesNote && omittedImagesNote.trim() !== '') {
-		parts.push(`<p class="tb-notice">${escapeHtml(omittedImagesNote.trim())}</p>`)
+		parts.push(`<div class="tb-page-body"><p class="tb-notice">${escapeHtml(omittedImagesNote.trim())}</p></div>`)
 	}
 
-	parts.push(`<footer class="tb-footer"><span>Tripbook</span><span>${escapeHtml(t('tripbook', 'Exported from Tripbook on {date}', { date: formatIsoToday(data.generatedAt) }))}</span></footer>`)
+	parts.push(
+		'<div class="tb-page-body">'
+		+ `<footer class="tb-footer tb-footer--centered"><span>Tripbook · ${escapeHtml(t('tripbook', 'Exported from Tripbook on {date}', { date: formatIsoToday(data.generatedAt) }))}</span></footer>`
+		+ '</div>',
+	)
 	parts.push('</article>')
 	return parts.join('\n')
 }

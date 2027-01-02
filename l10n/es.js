@@ -917,6 +917,7 @@ OC.L10N.register(
     "At a glance" : "Resumen por días",
     "_Day_::_Days_" : ["Día","Días","Días"],
     "_Stop_::_Stops_" : ["Parada","Paradas","Paradas"],
-    "_Photo_::_Photos_" : ["Foto","Fotos","Fotos"]
+    "_Photo_::_Photos_" : ["Foto","Fotos","Fotos"],
+    "Route summary" : "Resumen de la ruta"
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

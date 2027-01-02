@@ -6,11 +6,13 @@
 import { DOSSIER_STANDALONE_CSS } from './dossierStyles.ts'
 
 const SAFE_URL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'geo:'])
-const PRINT_IMAGE_TIMEOUT_MS = 3500
+const PRINT_IMAGE_TIMEOUT_MS = 25_000
 const PRINT_CLEANUP_FALLBACK_MS = 60_000
 const IMAGE_FETCH_CONCURRENCY = 4
 const DEFAULT_MAX_EMBED_DIM = 960
 const DEFAULT_EMBED_JPEG_QUALITY = 0.8
+const DOSSIER_PAGE_STYLE_ID = 'tripbook-dossier-page-rules'
+const DOSSIER_PAGE_RULES_CSS = '@page { size: a4; margin: 12mm 13mm 13mm; }\n@page tripbook-cover { size: a4; margin: 0; }'
 
 let activeDossierCleanup: (() => void) | null = null
 
@@ -25,6 +27,84 @@ export function escapeHtml(value: string): string {
 
 export function isEmbeddedImageUri(url: string | null | undefined): url is string {
 	return typeof url === 'string' && url.startsWith('data:image/')
+}
+
+/**
+ * Renders a minimalist white/accent inline SVG silhouette of a trip's route coordinates
+ * for the cover card, normalizing `[lon, lat]` points with Mercator-corrected longitude scale.
+ */
+export function buildRouteSilhouetteSvg(
+	segments: ReadonlyArray<ReadonlyArray<readonly [number, number]>>,
+	accentColor = '#38bdf8',
+): string | null {
+	const cleaned = segments.filter((seg) => seg.length >= 2)
+	const allPoints = cleaned.flat()
+	if (allPoints.length < 2) {
+		return null
+	}
+
+	let minLat = Infinity
+	let maxLat = -Infinity
+	let minLon = Infinity
+	let maxLon = -Infinity
+	for (const [lon, lat] of allPoints) {
+		if (lat < minLat) {
+			minLat = lat
+		}
+		if (lat > maxLat) {
+			maxLat = lat
+		}
+		if (lon < minLon) {
+			minLon = lon
+		}
+		if (lon > maxLon) {
+			maxLon = lon
+		}
+	}
+
+	const midLatRad = ((minLat + maxLat) / 2) * (Math.PI / 180)
+	const cosLat = Math.max(0.2, Math.cos(midLatRad))
+	const width = 160
+	const height = 104
+	const pad = 12
+	const spanX = Math.max(1e-5, (maxLon - minLon) * cosLat)
+	const spanY = Math.max(1e-5, maxLat - minLat)
+	const scale = Math.min((width - pad * 2) / spanX, (height - pad * 2) / spanY)
+	const drawnW = spanX * scale
+	const drawnH = spanY * scale
+	const offsetX = (width - drawnW) / 2
+	const offsetY = (height - drawnH) / 2
+
+	const project = ([lon, lat]: readonly [number, number]): [number, number] => [
+		offsetX + (lon - minLon) * cosLat * scale,
+		offsetY + (maxLat - lat) * scale,
+	]
+
+	const pathData = cleaned.map((seg) => {
+		// Downsample very dense OSRM segments so SVG stays crisp and tiny.
+		const step = seg.length > 160 ? Math.ceil(seg.length / 160) : 1
+		const coords: string[] = []
+		for (let i = 0; i < seg.length; i += step) {
+			const [x, y] = project(seg[i]!)
+			coords.push(`${x.toFixed(1)},${y.toFixed(1)}`)
+		}
+		if ((seg.length - 1) % step !== 0) {
+			const [x, y] = project(seg[seg.length - 1]!)
+			coords.push(`${x.toFixed(1)},${y.toFixed(1)}`)
+		}
+		return `M ${coords.join(' L ')}`
+	}).join(' ')
+
+	const firstPt = project(cleaned[0]![0]!)
+	const lastSeg = cleaned[cleaned.length - 1]!
+	const lastPt = project(lastSeg[lastSeg.length - 1]!)
+
+	return `<svg class="tb-cover-route__svg" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">`
+		+ `<path d="${pathData}" fill="none" stroke="rgba(255,255,255,0.9)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" />`
+		+ `<path d="${pathData}" fill="none" stroke="${escapeHtml(accentColor)}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />`
+		+ `<circle cx="${firstPt[0].toFixed(1)}" cy="${firstPt[1].toFixed(1)}" r="4.2" fill="#22c55e" stroke="#ffffff" stroke-width="1.6" />`
+		+ `<circle cx="${lastPt[0].toFixed(1)}" cy="${lastPt[1].toFixed(1)}" r="4.2" fill="${escapeHtml(accentColor)}" stroke="#ffffff" stroke-width="1.6" />`
+		+ '</svg>'
 }
 
 /**
@@ -355,6 +435,13 @@ ${bodyHtml}
 `
 }
 
+function decodeImage(img: HTMLImageElement): Promise<void> {
+	if (typeof img.decode !== 'function') {
+		return Promise.resolve()
+	}
+	return img.decode().catch(() => undefined)
+}
+
 function waitForImages(container: HTMLElement): Promise<void> {
 	const images = [...container.querySelectorAll('img')]
 	if (images.length === 0) {
@@ -362,19 +449,25 @@ function waitForImages(container: HTMLElement): Promise<void> {
 	}
 	return Promise.all(images.map((img) => {
 		if (img.complete) {
-			return Promise.resolve()
+			return decodeImage(img)
 		}
 		return new Promise<void>((resolve) => {
+			let settled = false
 			let timer = 0
-			const done = (): void => {
+			const finish = (): void => {
+				if (settled) {
+					return
+				}
+				settled = true
 				window.clearTimeout(timer)
-				img.removeEventListener('load', done)
-				img.removeEventListener('error', done)
 				resolve()
 			}
-			timer = window.setTimeout(done, PRINT_IMAGE_TIMEOUT_MS)
-			img.addEventListener('load', done)
-			img.addEventListener('error', done)
+			const onLoad = (): void => {
+				void decodeImage(img).then(finish)
+			}
+			timer = window.setTimeout(finish, PRINT_IMAGE_TIMEOUT_MS)
+			img.addEventListener('load', onLoad, { once: true })
+			img.addEventListener('error', finish, { once: true })
 		})
 	})).then(() => undefined)
 }
@@ -393,6 +486,13 @@ export async function printHtmlDossier(bodyHtml: string, documentTitle: string):
 	container.innerHTML = bodyHtml
 	document.body.appendChild(container)
 
+	// Inject top-level @page rules at the end of <head> so named full-bleed cover pages
+	// always win over shared theme/print chunks (e.g. Nextcloud's bundled print.scss).
+	const pageStyle = document.createElement('style')
+	pageStyle.id = DOSSIER_PAGE_STYLE_ID
+	pageStyle.textContent = DOSSIER_PAGE_RULES_CSS
+	document.head.appendChild(pageStyle)
+
 	const previousTitle = document.title
 	let cleaned = false
 	let fallbackTimer: number | null = null
@@ -410,6 +510,7 @@ export async function printHtmlDossier(bodyHtml: string, documentTitle: string):
 		document.documentElement.classList.remove('tripbook-printing-dossier')
 		document.body.classList.remove('tripbook-printing-dossier')
 		document.title = previousTitle
+		pageStyle.remove()
 		container.remove()
 		if (activeDossierCleanup === cleanup) {
 			activeDossierCleanup = null
