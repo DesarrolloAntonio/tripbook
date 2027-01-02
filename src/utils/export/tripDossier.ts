@@ -607,13 +607,13 @@ function resolvePhotoSrc(
 	return embedded ?? fallbackUrl
 }
 
-function renderExtraPhotosHtml(
+function renderStopGalleryHtml(
 	photos: TripPhoto[],
 	hiddenCount: number,
 	data: TripExportData,
 	resolved?: ReadonlyMap<string, string>,
 	offlineOnly = false,
-): { html: string, renderedCount: number } {
+): { html: string, renderedCount: number, singleSrc: string | null } {
 	const sources: string[] = []
 	for (const photo of photos) {
 		const src = resolvePhotoSrc(photo.id, data.photoUrlFor(photo.id), resolved, offlineOnly)
@@ -622,26 +622,51 @@ function renderExtraPhotosHtml(
 		}
 	}
 	const totalOmitted = hiddenCount + (photos.length - sources.length)
-	if (sources.length === 0) {
-		return {
-			html: totalOmitted > 0
-				? `<p class="tb-photos__more">${escapeHtml(n('tripbook', '+%n more photo', '+%n more photos', totalOmitted))}</p>`
-				: '',
-			renderedCount: 0,
-		}
-	}
-	const rows = chunkBalancedRows(sources, 4)
-	const rowHtml = rows.map((row) => {
-		const countClass = `tb-photo-row--${Math.min(4, Math.max(1, row.length))}`
-		const imgs = row.map((src) => `<img src="${escapeHtml(src)}" alt="" loading="eager">`).join('')
-		return `<div class="tb-photo-row ${countClass}">${imgs}</div>`
-	}).join('')
 	const moreNote = totalOmitted > 0
 		? `<p class="tb-photos__more">${escapeHtml(n('tripbook', '+%n more photo', '+%n more photos', totalOmitted))}</p>`
 		: ''
+	if (sources.length === 0) {
+		return { html: moreNote, renderedCount: 0, singleSrc: null }
+	}
+	// Single-photo stops are rendered as a 4:3 feature photo beside the stop text (no wasted strip).
+	if (sources.length === 1) {
+		return { html: moreNote, renderedCount: 1, singleSrc: sources[0]! }
+	}
+	if (sources.length === 2) {
+		const imgs = sources.map((src) => `<img src="${escapeHtml(src)}" alt="" loading="eager">`).join('')
+		return {
+			html: `<div class="tb-stop-gallery tb-stop-gallery--2">${imgs}</div>${moreNote}`,
+			renderedCount: 2,
+			singleSrc: null,
+		}
+	}
+	if (sources.length === 3) {
+		const imgs = sources.map((src) => `<img src="${escapeHtml(src)}" alt="" loading="eager">`).join('')
+		return {
+			html: `<div class="tb-stop-gallery tb-stop-gallery--3">${imgs}</div>${moreNote}`,
+			renderedCount: 3,
+			singleSrc: null,
+		}
+	}
+	if (sources.length === 4) {
+		const imgs = sources.map((src) => `<img src="${escapeHtml(src)}" alt="" loading="eager">`).join('')
+		return {
+			html: `<div class="tb-stop-gallery tb-stop-gallery--4">${imgs}</div>${moreNote}`,
+			renderedCount: 4,
+			singleSrc: null,
+		}
+	}
+	// 5+ photos ("all" mode): balanced 3-up / 2-up 4:3 rows so every image stays generous & crisp.
+	const rows = chunkBalancedRows(sources, 3)
+	const rowHtml = rows.map((row) => {
+		const countClass = `tb-photo-row--${Math.min(3, Math.max(1, row.length))}`
+		const imgs = row.map((src) => `<img src="${escapeHtml(src)}" alt="" loading="eager">`).join('')
+		return `<div class="tb-photo-row ${countClass}">${imgs}</div>`
+	}).join('')
 	return {
 		html: `<div class="tb-photo-rows">${rowHtml}</div>${moreNote}`,
 		renderedCount: sources.length,
+		singleSrc: null,
 	}
 }
 
@@ -665,13 +690,19 @@ export function buildTripDossierBodyHtml(
 		: null
 
 	// =========================================================================
-	// PAGE 1: TRIPBOOK EDITORIAL NOTEBOOK COVER (LIGHT PAPER, GENEROUS MARGINS)
+	// PAGE 1: TRIPBOOK EDITORIAL SPLIT COVER (FULL-BLEED HERO PHOTO + CLEAN BASE)
 	// =========================================================================
 	if (options.includeSummary) {
 		const coverClass = coverSrc !== null ? 'tb-cover' : 'tb-cover tb-cover--no-photo'
 		parts.push(`<section class="${coverClass}">`)
 
-		// Masthead bar (magazine-style rule on clean paper)
+		// Upper editorial hero bleed (generous height, title & dates integrated with AAA contrast)
+		parts.push('<div class="tb-cover__hero">')
+		if (coverSrc !== null) {
+			parts.push(`<img class="tb-cover__photo" src="${escapeHtml(coverSrc)}" alt="${escapeHtml(data.trip.name)}" loading="eager">`)
+		}
+		parts.push('<div class="tb-cover__scrim"></div>')
+		parts.push('<div class="tb-cover__hero-inner">')
 		parts.push('<header class="tb-cover__masthead">')
 		parts.push('<div class="tb-cover__brand-group">')
 		parts.push('<span class="tb-cover__brand">Tripbook</span>')
@@ -682,14 +713,18 @@ export function buildTripDossierBodyHtml(
 		}
 		parts.push('</header>')
 
-		// Typography-first hero block on white paper
-		parts.push('<div class="tb-cover__head">')
+		parts.push('<div class="tb-cover__headline">')
 		parts.push(`<h1 class="tb-cover__title">${escapeHtml(data.trip.name)}</h1>`)
 		if (data.trip.notes && data.trip.notes.trim() !== '') {
 			parts.push(`<p class="tb-cover__lead">${escapeHtml(plainTextExcerpt(data.trip.notes, 240))}</p>`)
 		}
+		parts.push('</div>')
+		parts.push('</div>')
+		parts.push('</div>')
 
-		// Clean typographic key metrics strip (hairline vertical dividers, no dark overlays)
+		// Lower clean paper editorial base aligned with the 14mm page grid
+		parts.push('<div class="tb-cover__base">')
+
 		const coverMetrics: Array<{ value: string, label: string }> = []
 		if (data.figures.days > 0) {
 			coverMetrics.push({ value: String(data.figures.days), label: n('tripbook', 'Day', 'Days', data.figures.days) })
@@ -722,20 +757,12 @@ export function buildTripDossierBodyHtml(
 			}
 			parts.push('</div>')
 		}
-		parts.push('</div>')
 
-		// Framed hero photograph (clean, unobstructed — no overlaid text)
-		if (coverSrc !== null) {
-			parts.push('<figure class="tb-cover__photo-frame">')
-			parts.push(`<img class="tb-cover__photo" src="${escapeHtml(coverSrc)}" alt="${escapeHtml(data.trip.name)}" loading="eager">`)
-			parts.push('</figure>')
-		}
-
-		// Editorial index & route silhouette panel on warm paper tint
+		// Clean editorial itinerary index & minimalist SVG route silhouette (no heavy boxes)
 		const routeSvg = buildCoverRouteSvg(data)
-		const previewDays = data.days.slice(0, 6)
+		const previewDays = data.days.slice(0, 5)
 		if (previewDays.length > 0 || routeSvg !== null) {
-			parts.push(`<div class="tb-cover__summary-box${routeSvg === null ? ' tb-cover__summary-box--no-svg' : ''}">`)
+			parts.push(`<div class="tb-cover__summary-row${routeSvg === null ? ' tb-cover__summary-row--no-svg' : ''}">`)
 			if (previewDays.length > 0) {
 				parts.push('<div class="tb-cover__index">')
 				parts.push(`<div class="tb-cover__index-label">${escapeHtml(t('tripbook', 'Itinerary'))}</div>`)
@@ -769,8 +796,8 @@ export function buildTripDossierBodyHtml(
 			parts.push('</div>')
 		}
 
-		// Clean colophon at the foot of page 1
 		parts.push(`<div class="tb-cover__colophon"><span>${escapeHtml(t('tripbook', 'Exported from Tripbook on {date}', { date: formatIsoToday(data.generatedAt) }))}</span></div>`)
+		parts.push('</div>')
 		parts.push('</section>')
 	} else {
 		// Minimal compact header if user explicitly unchecked "Cover, summary & trip notes"
@@ -890,18 +917,18 @@ export function buildTripDossierBodyHtml(
 			parts.push('</section>')
 		}
 
-		// Bookings & lodging
+		// Bookings & lodging (clean editorial list without heavy web boxes)
 		if (showBookings) {
 			parts.push('<section class="tb-section">')
 			parts.push(`<h2 class="tb-section__heading">${escapeHtml(t('tripbook', 'Bookings'))}</h2>`)
-			parts.push('<div class="tb-card-list">')
+			parts.push('<div class="tb-booking-list">')
 			for (const booking of data.bookings) {
 				const schedule = bookingSchedule(booking)
 				const loc = bookingLocation(booking)
-				parts.push('<div class="tb-booking-card">')
-				parts.push('<div class="tb-booking-card__main">')
-				parts.push(`<span class="tb-pill tb-pill--soft">${escapeHtml(bookingKindLabel(booking.kind))}</span>`)
-				parts.push('<div class="tb-booking-card__info">')
+				parts.push('<div class="tb-booking-row">')
+				parts.push('<div class="tb-booking-row__main">')
+				parts.push(`<span class="tb-booking-row__kind">${escapeHtml(bookingKindLabel(booking.kind))}</span>`)
+				parts.push('<div class="tb-booking-row__info">')
 				parts.push(`<div class="tb-card__title">${escapeHtml(booking.title)}</div>`)
 				const metaBits: string[] = []
 				if (loc) {
@@ -921,7 +948,7 @@ export function buildTripDossierBodyHtml(
 					parts.push(`<div class="tb-stop__note tb-md">${renderMarkdownHtml(booking.notes)}</div>`)
 				}
 				parts.push('</div></div>')
-				parts.push('<div class="tb-booking-card__aside">')
+				parts.push('<div class="tb-booking-row__aside">')
 				if (schedule) {
 					parts.push(`<span class="tb-booking-card__dates">${escapeHtml(schedule)}</span>`)
 				}
@@ -1021,19 +1048,24 @@ export function buildTripDossierBodyHtml(
 			const dayPhotoCount = day.stops.reduce((sum, s) => sum + s.photos.length, 0) + day.loose.length
 			const dayDistM = dayDistanceMeters(day, data.stops, data.route)
 
-			// Start each substantial day on a fresh page so day chapters open with their header + mosaic,
-			// unless it's a tiny single-item trailing day (avoids mostly-empty last pages!).
-			const hasRealContent = day.stops.length > 0 || day.loose.length > 0 || Boolean(day.date && data.trip.dayNotes?.[day.date])
-			const startFreshPage = dayIdx === 0
-				? hasOverviewPage
-				: (hasRealContent && (day.stops.length >= 2 || dayPhotoCount >= 2))
+			// Only force a clean page break between the Executive Overview and Day 1 when
+			// the overview has substantial content (map, bookings, expenses, checklist or notes);
+			// if it's only a tiny 1-7 day summary table, flow Day 1 right below so Page 2 stays balanced.
+			const substantialOverview = mapSrc !== null
+				|| showBookings
+				|| showExpenses
+				|| showChecklist
+				|| showLongNotes
+				|| data.days.length >= 8
+			const startFreshPage = dayIdx === 0 && substantialOverview
 
 			parts.push(
 				`<section class="tb-day-chapter${startFreshPage ? ' tb-day-chapter--break' : ''}" `
 				+ `style="--day-accent: ${color.solid}; --day-soft: ${color.soft}; --day-line: ${color.line}">`,
 			)
 
-			// Tripbook Signature Day Header: large editorial numeral + accent rule (distinct from TREK)
+			// Keep Day Header + Editorial Photo Gallery grouped together so a day heading is never orphaned
+			parts.push('<div class="tb-day-opener">')
 			const paddedNum = String(num).padStart(2, '0')
 			parts.push('<header class="tb-day-banner">')
 			parts.push('<div class="tb-day-banner__left">')
@@ -1061,7 +1093,7 @@ export function buildTripDossierBodyHtml(
 			parts.push('</header>')
 			parts.push('<div class="tb-day-rule"><span class="tb-day-rule__accent"></span></div>')
 
-			// Day Panoramic Highlight Mosaic (up to 3 standout photos across the day's stops)
+			// Editorial Day Highlight Gallery (16:9 hero + stacked 16:9 secondary tiles — never narrow strips)
 			if (options.photoMode !== 'none') {
 				const highlights = pickDayHighlights(day)
 					.map((item) => ({
@@ -1083,26 +1115,31 @@ export function buildTripDossierBodyHtml(
 					parts.push('</div>')
 				}
 			}
+			parts.push('</div>')
 
-			// Day's Bookings Banner (when bookings are enabled & match this day)
+			// Compact grouped Day Bookings block (clean accent-ruled strip, not stacked boxes)
 			if (showBookings) {
 				const matchingBookings = dayBookingsFor(day.date, data.bookings)
-				for (const booking of matchingBookings) {
-					const schedule = bookingSchedule(booking)
-					const loc = bookingLocation(booking)
-					parts.push('<div class="tb-day-booking">')
-					parts.push('<div class="tb-day-booking__main">')
-					parts.push(`<span class="tb-day-booking__kind">${escapeHtml(bookingKindLabel(booking.kind))}</span>`)
-					parts.push(`<span class="tb-day-booking__title">${escapeHtml(booking.title)}</span>`)
-					if (loc) {
-						parts.push(`<span class="tb-day-booking__meta">${escapeHtml(loc)}</span>`)
-					}
-					if (schedule) {
-						parts.push(`<span class="tb-day-booking__meta">${escapeHtml(schedule)}</span>`)
-					}
-					parts.push('</div>')
-					if (booking.confirmationCode) {
-						parts.push(`<span class="tb-code tb-day-booking__code">${escapeHtml(booking.confirmationCode)}</span>`)
+				if (matchingBookings.length > 0) {
+					parts.push('<div class="tb-day-bookings">')
+					for (const booking of matchingBookings) {
+						const schedule = bookingSchedule(booking)
+						const loc = bookingLocation(booking)
+						parts.push('<div class="tb-day-booking">')
+						parts.push('<div class="tb-day-booking__main">')
+						parts.push(`<span class="tb-day-booking__kind">${escapeHtml(bookingKindLabel(booking.kind))}</span>`)
+						parts.push(`<span class="tb-day-booking__title">${escapeHtml(booking.title)}</span>`)
+						if (loc) {
+							parts.push(`<span class="tb-day-booking__meta">${escapeHtml(loc)}</span>`)
+						}
+						if (schedule) {
+							parts.push(`<span class="tb-day-booking__meta">${escapeHtml(schedule)}</span>`)
+						}
+						parts.push('</div>')
+						if (booking.confirmationCode) {
+							parts.push(`<span class="tb-code tb-day-booking__code">${escapeHtml(booking.confirmationCode)}</span>`)
+						}
+						parts.push('</div>')
 					}
 					parts.push('</div>')
 				}
@@ -1118,7 +1155,7 @@ export function buildTripDossierBodyHtml(
 				}
 			}
 
-			// Vertical Route Timeline Connecting Compact Stop Cards
+			// Vertical Route Timeline with open editorial stop entries & proportional photo layouts
 			if (day.stops.length > 0) {
 				parts.push('<div class="tb-timeline">')
 				for (let idx = 0; idx < day.stops.length; idx++) {
@@ -1134,25 +1171,17 @@ export function buildTripDossierBodyHtml(
 
 					const place = confirmedPlaceOf(stop, placesById)
 					const { shown: stopShown, hiddenCount: stopHidden } = selectedPhotosForGroup(stop.photos, options.photoMode)
-					const primaryPhoto = stopShown[0]
-					const primaryThumbSrc = primaryPhoto !== undefined
-						? resolvePhotoSrc(primaryPhoto.id, data.photoUrlFor(primaryPhoto.id), resolvedPhotos, offlineOnly)
-						: null
-					const remainingShown = primaryThumbSrc !== null ? stopShown.slice(1) : stopShown
-					const extraPhotos = renderExtraPhotosHtml(remainingShown, stopHidden, data, resolvedPhotos, offlineOnly)
-					const hasExtraPhotos = extraPhotos.renderedCount > 0
-					const keepCardTogether = extraPhotos.renderedCount <= 4
+					const gallery = renderStopGalleryHtml(stopShown, stopHidden, data, resolvedPhotos, offlineOnly)
+					const keepTogether = gallery.renderedCount <= 4
+					const isSinglePhoto = gallery.singleSrc !== null
 
-					parts.push(`<div class="tb-tl-item${keepCardTogether ? ' tb-tl-item--keep' : ''}${hasExtraPhotos ? '' : ' tb-tl-item--compact'}">`)
+					parts.push(`<div class="tb-tl-item${keepTogether ? ' tb-tl-item--keep' : ''}">`)
 					parts.push('<div class="tb-tl-rail">')
 					parts.push(`<span class="tb-tl-num">${stop.number}</span>`)
 					parts.push('</div>')
 
-					parts.push(`<div class="tb-tl-card${keepCardTogether ? ' tb-tl-card--keep' : ''}${hasExtraPhotos ? '' : ' tb-tl-card--compact'}">`)
-					parts.push(`<div class="tb-tl-card__head${primaryThumbSrc !== null ? ' tb-tl-card__head--thumb' : ''}${hasExtraPhotos ? ' tb-tl-card__head--with-gallery' : ''}">`)
-					if (primaryThumbSrc !== null) {
-						parts.push(`<img class="tb-tl-thumb" src="${escapeHtml(primaryThumbSrc)}" alt="" loading="eager">`)
-					}
+					parts.push(`<div class="tb-tl-entry${keepTogether ? ' tb-tl-entry--keep' : ''}">`)
+					parts.push(`<div class="tb-tl-entry__head${isSinglePhoto ? ' tb-tl-entry__head--split' : ''}${gallery.renderedCount >= 2 ? ' tb-tl-entry__head--with-gallery' : ''}">`)
 					parts.push('<div class="tb-tl-info">')
 					parts.push('<div class="tb-tl-title-row">')
 					parts.push(`<h3 class="tb-tl-title">${escapeHtml(stopTitle(stop))}</h3>`)
@@ -1185,10 +1214,14 @@ export function buildTripDossierBodyHtml(
 						parts.push(`<div class="tb-tl-note tb-md">${renderMarkdownHtml(stop.stop.note)}</div>`)
 					}
 					parts.push('</div>')
+
+					if (gallery.singleSrc !== null) {
+						parts.push(`<figure class="tb-tl-single-photo"><img src="${escapeHtml(gallery.singleSrc)}" alt="" loading="eager"></figure>`)
+					}
 					parts.push('</div>')
 
-					if (extraPhotos.html !== '') {
-						parts.push(extraPhotos.html)
+					if (gallery.html !== '') {
+						parts.push(gallery.html)
 					}
 					parts.push('</div>')
 					parts.push('</div>')
@@ -1199,8 +1232,10 @@ export function buildTripDossierBodyHtml(
 			// Loose day photos
 			if (day.loose.length > 0 && options.photoMode !== 'none') {
 				const { shown: looseShown, hiddenCount: looseHidden } = selectedPhotosForGroup(day.loose, options.photoMode)
-				const looseBlock = renderExtraPhotosHtml(looseShown, looseHidden, data, resolvedPhotos, offlineOnly)
-				if (looseBlock.html !== '') {
+				const looseBlock = renderStopGalleryHtml(looseShown, looseHidden, data, resolvedPhotos, offlineOnly)
+				if (looseBlock.singleSrc !== null) {
+					parts.push(`<div class="tb-day-loose"><figure class="tb-tl-single-photo tb-tl-single-photo--loose"><img src="${escapeHtml(looseBlock.singleSrc)}" alt="" loading="eager"></figure>${looseBlock.html}</div>`)
+				} else if (looseBlock.html !== '') {
 					parts.push(`<div class="tb-day-loose">${looseBlock.html}</div>`)
 				}
 			}

@@ -12,7 +12,7 @@ const IMAGE_FETCH_CONCURRENCY = 4
 const DEFAULT_MAX_EMBED_DIM = 960
 const DEFAULT_EMBED_JPEG_QUALITY = 0.8
 const DOSSIER_PAGE_STYLE_ID = 'tripbook-dossier-page-rules'
-const DOSSIER_PAGE_RULES_CSS = '@page { size: a4; margin: 16mm; }'
+const DOSSIER_PAGE_RULES_CSS = '@page { size: a4; margin: 14mm; }\n@page tripbook-cover { size: a4; margin: 0; }'
 
 let activeDossierCleanup: (() => void) | null = null
 

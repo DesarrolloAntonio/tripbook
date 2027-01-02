@@ -64,10 +64,10 @@ const props = withDefaults(defineProps<{
 
 useEscapeToClose(open)
 
-const COVER_WIDTH = 1200
-const COVER_HEIGHT = 480
-const PHOTO_THUMB_WIDTH = 800
-const PHOTO_THUMB_HEIGHT = 600
+const COVER_WIDTH = 1600
+const COVER_HEIGHT = 1000
+const PHOTO_THUMB_WIDTH = 960
+const PHOTO_THUMB_HEIGHT = 720
 
 type MapCaptureState = 'idle' | 'capturing' | 'ready' | 'failed'
 
