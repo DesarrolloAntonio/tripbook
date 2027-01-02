@@ -15,6 +15,7 @@ import { useMapLibreMap } from '../composables/useMapLibreMap.ts'
 import { n, t } from '../l10n.ts'
 import { photosWithoutPosition } from '../models/trip.ts'
 import { reportError } from '../reportError.ts'
+import { captureCanvasPng } from '../utils/export/exportHelpers.ts'
 import { readMapColors } from '../utils/mapColors.ts'
 import { stopTitle } from '../utils/stopLabels.ts'
 import { PHOTO_CLUSTER_LAYER, PHOTO_CLUSTER_MAX_ZOOM, PHOTO_CLUSTER_OPTIONS, PHOTO_POINT_LAYER, photoLayers, PHOTOS_SOURCE, photosToGeoJson, tripMapBounds } from '../utils/tripMapData.ts'
@@ -46,6 +47,7 @@ const emit = defineEmits<{
 
 const FIT_PADDING = { top: 72, right: 56, bottom: 72, left: 56 }
 const PRINT_RENDER_TIMEOUT_MS = 250
+const MAP_CAPTURE_TIMEOUT_MS = 8000
 
 /** Photos taken in one spot would otherwise be fitted at the highest zoom. */
 const FIT_MAX_ZOOM = 14
@@ -105,6 +107,9 @@ watch(() => props.printing, async (isPrinting, wasPrinting) => {
 })
 
 function refitForPrint(): void {
+	if (document.body.classList.contains('tripbook-printing-dossier')) {
+		return
+	}
 	// Apply print dimensions synchronously so browser shortcuts (Ctrl+P / Cmd+P)
 	// measure and refit the map before the browser snapshots the page.
 	root.value?.classList.add('trip-map--printing')
@@ -115,6 +120,9 @@ function refitForPrint(): void {
 }
 
 function restoreAfterPrint(): void {
+	if (document.body.classList.contains('tripbook-printing-dossier')) {
+		return
+	}
 	root.value?.classList.remove('trip-map--printing')
 	if (map.value !== undefined && bounds.value !== null) {
 		map.value.resize()
@@ -187,7 +195,60 @@ function goToFocusedStop(): void {
 	emit('openStop', id)
 }
 
-defineExpose({ prepareForPrint, focusStop, focusPoint })
+async function waitForMapReady(timeoutMs = MAP_CAPTURE_TIMEOUT_MS): Promise<MapLibreMap | null> {
+	const deadline = Date.now() + timeoutMs
+	while (map.value === undefined && Date.now() < deadline) {
+		await new Promise<void>((resolve) => window.setTimeout(resolve, 60))
+	}
+	const instance = map.value
+	if (instance === undefined) {
+		return null
+	}
+	const remaining = Math.max(250, deadline - Date.now())
+	const isLoaded = typeof instance.loaded === 'function' ? instance.loaded() : true
+	if (!isLoaded) {
+		await new Promise<void>((resolve) => {
+			let done = false
+			let timer = 0
+			const finish = (): void => {
+				if (done) {
+					return
+				}
+				done = true
+				window.clearTimeout(timer)
+				resolve()
+			}
+			timer = window.setTimeout(finish, remaining)
+			instance.once('idle', finish)
+			instance.once('load', finish)
+		})
+	}
+	// Ensure one fresh WebGL frame is painted before reading the drawing buffer.
+	await new Promise<void>((resolve) => {
+		const timer = window.setTimeout(resolve, 400)
+		instance.once('render', () => {
+			window.clearTimeout(timer)
+			resolve()
+		})
+		if (typeof instance.triggerRepaint === 'function') {
+			instance.triggerRepaint()
+		}
+	})
+	return instance
+}
+
+async function captureImage(): Promise<string | null> {
+	if (bounds.value === null) {
+		return null
+	}
+	const instance = await waitForMapReady()
+	if (instance === null) {
+		return null
+	}
+	return captureCanvasPng(root.value)
+}
+
+defineExpose({ prepareForPrint, focusStop, focusPoint, captureImage })
 
 onMounted(() => {
 	window.addEventListener('beforeprint', refitForPrint)

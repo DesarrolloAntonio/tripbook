@@ -12,6 +12,7 @@ import PhotosTab from './PhotosTab.vue'
 import PlaceActionsMenu from './PlaceActionsMenu.vue'
 import PlaceButtons from './PlaceButtons.vue'
 import PlaceDetails from './PlaceDetails.vue'
+import PlaceExportDialog from './PlaceExportDialog.vue'
 import PlaceFacts from './PlaceFacts.vue'
 import PlaceHero from './PlaceHero.vue'
 import PlaceVisits from './PlaceVisits.vue'
@@ -26,6 +27,8 @@ const { place, travel, close, save, remove } = usePlaceSidebar(toRef(props, 'pla
 
 const activeTab = ref('details')
 const confirmingDelete = ref(false)
+const showExport = ref(false)
+const placeDetails = ref<InstanceType<typeof PlaceDetails> | null>(null)
 </script>
 
 <template>
@@ -39,7 +42,10 @@ const confirmingDelete = ref(false)
 		<template v-if="place" #info>
 			<PlaceHero :place="place">
 				<template #actions>
-					<PlaceActionsMenu :place="place" @delete="confirmingDelete = true" />
+					<PlaceActionsMenu
+						:place="place"
+						@export="showExport = true"
+						@delete="confirmingDelete = true" />
 				</template>
 			</PlaceHero>
 		</template>
@@ -55,7 +61,7 @@ const confirmingDelete = ref(false)
 			</div>
 		</template>
 		<NcAppSidebarTab id="details" :name="t('tripbook', 'Details')" :order="1">
-			<PlaceDetails v-if="place" :place="place" />
+			<PlaceDetails v-if="place" ref="placeDetails" :place="place" />
 		</NcAppSidebarTab>
 		<NcAppSidebarTab id="photos" :name="t('tripbook', 'Photos')" :order="2">
 			<PhotosTab
@@ -70,6 +76,14 @@ const confirmingDelete = ref(false)
 		v-model:open="confirmingDelete"
 		:placeName="place.name"
 		@confirm="remove" />
+	<PlaceExportDialog
+		v-if="showExport && place"
+		v-model:open="showExport"
+		mode="place"
+		:place="place"
+		:travel="travel"
+		:hasMap="place.latitude !== null && place.longitude !== null"
+		:captureMapImage="() => placeDetails?.captureMapImage?.() ?? null" />
 </template>
 
 <style scoped lang="scss">

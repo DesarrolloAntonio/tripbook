@@ -13,6 +13,9 @@ export function usePrintMode(beforePrint?: () => Promise<void> | void) {
 	const printing = ref(false)
 
 	function onBeforePrint(): void {
+		if (document.body.classList.contains('tripbook-printing-dossier')) {
+			return
+		}
 		printing.value = true
 	}
 

@@ -10,6 +10,7 @@ import { createAppRouter } from './router.ts'
 
 import './styles/print.scss'
 import './styles/theme.scss'
+import './styles/dossierPrint.scss'
 
 createApp(App)
 	.use(createPinia())

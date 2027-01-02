@@ -17,6 +17,7 @@ import CalendarIcon from 'vue-material-design-icons/CalendarRangeOutline.vue'
 import CameraIcon from 'vue-material-design-icons/CameraOutline.vue'
 import ExportIcon from 'vue-material-design-icons/DownloadOutline.vue'
 import HiddenIcon from 'vue-material-design-icons/EyeOffOutline.vue'
+import DossierIcon from 'vue-material-design-icons/FileDocumentOutline.vue'
 import AddPhotosIcon from 'vue-material-design-icons/ImagePlusOutline.vue'
 import AlbumSyncIcon from 'vue-material-design-icons/LinkVariant.vue'
 import AddStopIcon from 'vue-material-design-icons/MapMarkerPlusOutline.vue'
@@ -56,6 +57,7 @@ const emit = defineEmits<{
 	importGpx: []
 	refreshMetadata: []
 	openHidden: []
+	exportDossier: []
 	print: []
 }>()
 
@@ -247,6 +249,12 @@ defineExpose({ focusChangeCover })
 						</template>
 						{{ t('tripbook', 'Export calendar (.ics)') }}
 					</NcActionLink>
+					<NcActionButton closeAfterClick @click="emit('exportDossier')">
+						<template #icon>
+							<DossierIcon :size="ICON_SIZE" />
+						</template>
+						{{ t('tripbook', 'Export dossier (PDF / HTML)…') }}
+					</NcActionButton>
 					<NcActionButton closeAfterClick @click="emit('print')">
 						<template #icon>
 							<PrintIcon :size="ICON_SIZE" />

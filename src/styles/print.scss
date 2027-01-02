@@ -7,14 +7,30 @@
 		margin: 14mm;
 	}
 
-	// Reset Nextcloud's full-viewport scroll containers so multi-page trips print all pages.
+	// Reset Nextcloud's full-viewport scroll containers so multi-page prints never clip to 1 page.
 	html,
-	body,
-	#content,
-	#content-vue,
-	#body-public #content.app-tripbook,
-	.app-content,
-	.app-content-wrapper {
+	body {
+		position: static !important;
+		display: block !important;
+		width: 100% !important;
+		max-width: none !important;
+		height: auto !important;
+		min-height: 0 !important;
+		max-height: none !important;
+		margin: 0 !important;
+		padding: 0 !important;
+		overflow: visible !important;
+		background: #fff !important;
+		color: #111 !important;
+		box-shadow: none !important;
+	}
+
+	// Only expose Nextcloud's live app view when NOT printing a dedicated export dossier.
+	body:not(.tripbook-printing-dossier) #content,
+	body:not(.tripbook-printing-dossier) #content-vue,
+	body:not(.tripbook-printing-dossier)#body-public #content.app-tripbook,
+	body:not(.tripbook-printing-dossier) .app-content,
+	body:not(.tripbook-printing-dossier) .app-content-wrapper {
 		position: static !important;
 		display: block !important;
 		width: 100% !important;

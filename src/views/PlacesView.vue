@@ -7,6 +7,7 @@
 import { computed, ref, watchEffect } from 'vue'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import DownloadIcon from 'vue-material-design-icons/DownloadOutline.vue'
 import UploadIcon from 'vue-material-design-icons/UploadOutline.vue'
 import ActiveFilterChips from '../components/ActiveFilterChips.vue'
 import CardSizeMenu from '../components/CardSizeMenu.vue'
@@ -14,6 +15,7 @@ import CollectionHeader from '../components/CollectionHeader.vue'
 import EmptyState from '../components/EmptyState.vue'
 import FiltersBar from '../components/FiltersBar.vue'
 import ImportPlacesDialog from '../components/ImportPlacesDialog.vue'
+import PlaceExportDialog from '../components/PlaceExportDialog.vue'
 import PlacesBanner from '../components/PlacesBanner.vue'
 import PlacesGrid from '../components/PlacesGrid.vue'
 import { usePlaceFilterEditing } from '../composables/usePlaceFilterEditing.ts'
@@ -36,9 +38,12 @@ const { filter, collectionId, collectionFixed, apply, clear } = usePlaceFilterEd
 useRoutePlaceQuery()
 
 const importOpen = ref(false)
+const exportOpen = ref(false)
 const collection = computed(() => collectionId.value === undefined ? undefined : collections.find(collectionId.value))
 const isEmpty = computed(() => places.loaded && places.items.length === 0)
 const isFiltered = computed(() => activeFilterKeys(filter.value).length > 0)
+const exportTitle = computed(() => collection.value?.name ?? t('tripbook', 'Places'))
+const exportFilterSummary = computed(() => isFiltered.value ? t('tripbook', 'Filtered selection') : null)
 
 const bannerPlaceIds = ref<string[]>([])
 const bannerPlaces = computed(() => {
@@ -91,6 +96,16 @@ async function onPlacesImported(): Promise<void> {
 					</template>
 					{{ t('tripbook', 'Import') }}
 				</NcButton>
+				<NcButton
+					variant="tertiary"
+					:disabled="places.items.length === 0"
+					:title="t('tripbook', 'Export places')"
+					@click="exportOpen = true">
+					<template #icon>
+						<DownloadIcon :size="ICON_SIZE" />
+					</template>
+					{{ t('tripbook', 'Export') }}
+				</NcButton>
 				<CardSizeMenu />
 			</template>
 		</FiltersBar>
@@ -119,5 +134,15 @@ async function onPlacesImported(): Promise<void> {
 			v-model:open="importOpen"
 			:defaultCollectionId="collectionId ?? null"
 			@imported="onPlacesImported" />
+		<PlaceExportDialog
+			v-if="exportOpen"
+			v-model:open="exportOpen"
+			mode="guide"
+			:guideTitle="exportTitle"
+			:guideDescription="collection?.description ?? null"
+			:guideFilter="filter"
+			:guidePlaces="places.items"
+			:guideHasMore="places.hasMore"
+			:guideFilterSummary="exportFilterSummary" />
 	</NcAppContent>
 </template>

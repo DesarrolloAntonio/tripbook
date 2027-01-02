@@ -30,6 +30,7 @@ import TripDatesDialog from '../components/TripDatesDialog.vue'
 import TripDayBar from '../components/TripDayBar.vue'
 import TripDays from '../components/TripDays.vue'
 import TripExpenses from '../components/TripExpenses.vue'
+import TripExportDialog from '../components/TripExportDialog.vue'
 import TripFigures from '../components/TripFigures.vue'
 import TripHeader from '../components/TripHeader.vue'
 import TripMap from '../components/TripMap.vue'
@@ -70,6 +71,7 @@ const showEditDates = ref(false)
 const showImportPhotos = ref(false)
 const showAlbumSync = ref(false)
 const showShare = ref(false)
+const showExport = ref(false)
 const editingStop = ref<TripStop | null>(null)
 const showEditStop = ref(false)
 const savingStop = ref(false)
@@ -353,6 +355,7 @@ async function remove(): Promise<void> {
 				@importGpx="chooseGpxFile"
 				@refreshMetadata="refreshPhotoMetadata"
 				@openHidden="showingHidden = true"
+				@exportDossier="showExport = true"
 				@print="printTrip" />
 			<input
 				ref="gpxInput"
@@ -542,6 +545,20 @@ async function remove(): Promise<void> {
 				:homeSet="settingsStore.homeSet"
 				:stops="stops"
 				:photos="allTripPhotos" />
+			<TripExportDialog
+				v-if="showExport"
+				v-model:open="showExport"
+				:trip="trip"
+				:days="days"
+				:stops="stops"
+				:firstDate="firstDate"
+				:figures="figures"
+				:distanceEstimated="isRouteEstimated(trips.route)"
+				:route="trips.route"
+				:places="tripPlaces.places?.places ?? []"
+				:coverPhotoId="effectiveCoverId"
+				:hasMap="stops.some((stop) => stop.position !== null) || allTripPhotos.some((photo) => !photo.hidden && photo.latitude !== null && photo.longitude !== null)"
+				:captureMapImage="() => tripMap?.captureImage?.() ?? null" />
 		</div>
 	</NcAppContent>
 </template>

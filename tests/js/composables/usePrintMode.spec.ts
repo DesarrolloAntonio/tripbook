@@ -37,6 +37,19 @@ describe('usePrintMode', () => {
 		expect(wrapper.vm.printing).toBe(false)
 	})
 
+	it('ignores browser beforeprint events while a dedicated export dossier is being printed', async () => {
+		const wrapper = mount(Harness)
+		document.body.classList.add('tripbook-printing-dossier')
+		try {
+			window.dispatchEvent(new Event('beforeprint'))
+			await wrapper.vm.$nextTick()
+			expect(wrapper.attributes('data-printing')).toBe('false')
+		} finally {
+			document.body.classList.remove('tripbook-printing-dossier')
+		}
+		wrapper.unmount()
+	})
+
 	it('sets printing true while window.print runs and restores it afterwards', async () => {
 		const wrapper = mount(Harness)
 		let duringPrint: string | undefined

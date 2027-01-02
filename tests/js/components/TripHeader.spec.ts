@@ -107,11 +107,18 @@ describe('TripHeader', () => {
 		wrapper.unmount()
 	})
 
-	it('offers Print in Trip actions and emits print when clicked', async () => {
+	it('offers Export dossier and Print in Trip actions and emits each when clicked', async () => {
 		const wrapper = mount(TripHeader, {
 			props: { trip: aTrip(), photos },
 			attachTo: '#content-vue',
 		})
+
+		await wrapper.get('button[aria-label="Trip actions"]').trigger('click')
+		await vi.waitFor(() => expect(buttonNamed('Export dossier (PDF / HTML)…')).toBeDefined())
+		buttonNamed('Export dossier (PDF / HTML)…')?.click()
+		await flushPromises()
+
+		expect(wrapper.emitted('exportDossier')).toHaveLength(1)
 
 		await wrapper.get('button[aria-label="Trip actions"]').trigger('click')
 		await vi.waitFor(() => expect(buttonNamed('Print')).toBeDefined())

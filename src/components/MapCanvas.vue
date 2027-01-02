@@ -19,6 +19,7 @@ import { isSameMapPosition } from '../models/mapPosition.ts'
 import { reportError } from '../reportError.ts'
 import { useCategoriesStore } from '../stores/categories.ts'
 import { addCategoryIcons } from '../utils/categoryIcons.ts'
+import { captureCanvasPng } from '../utils/export/exportHelpers.ts'
 import { readMapColors } from '../utils/mapColors.ts'
 import { CLUSTER_LAYER, CLUSTER_OPTIONS, HOME_SOURCE, mapLayers, PLACES_SOURCE, POINT_LAYER } from '../utils/mapLayers.ts'
 import { attachPlacePopup, popupPlaceById } from '../utils/mapPlacePopup.ts'
@@ -75,6 +76,7 @@ const { map, unavailable, setCursor } = useMapLibreMap({
 			center: [start.lon, start.lat],
 			zoom: start.zoom,
 			interactive: !props.staticView,
+			...(props.staticView ? { canvasContextAttributes: { preserveDrawingBuffer: true } } : {}),
 		}
 	},
 	navigation: props.staticView ? false : 'top-right',
@@ -213,6 +215,51 @@ async function zoomIntoCluster(event: MapLayerMouseEvent): Promise<void> {
 		map.value.easeTo({ center: [lon, lat], zoom })
 	}
 }
+async function captureImage(): Promise<string | null> {
+	if (unavailable.value || !hasMappedPlaces.value) {
+		return null
+	}
+	const deadline = Date.now() + 8000
+	while (map.value === undefined && !unavailable.value && Date.now() < deadline) {
+		await new Promise<void>((resolve) => window.setTimeout(resolve, 60))
+	}
+	const instance = map.value
+	if (instance === undefined || unavailable.value) {
+		return null
+	}
+	const remaining = Math.max(250, deadline - Date.now())
+	const isLoaded = typeof instance.loaded === 'function' ? instance.loaded() : styleLoaded
+	if (!styleLoaded || !isLoaded) {
+		await new Promise<void>((resolve) => {
+			let done = false
+			let timer = 0
+			const finish = (): void => {
+				if (done) {
+					return
+				}
+				done = true
+				window.clearTimeout(timer)
+				resolve()
+			}
+			timer = window.setTimeout(finish, remaining)
+			instance.once('idle', finish)
+			instance.once('load', finish)
+		})
+	}
+	await new Promise<void>((resolve) => {
+		const timer = window.setTimeout(resolve, 400)
+		instance.once('render', () => {
+			window.clearTimeout(timer)
+			resolve()
+		})
+		if (typeof instance.triggerRepaint === 'function') {
+			instance.triggerRepaint()
+		}
+	})
+	return captureCanvasPng(container.value)
+}
+
+defineExpose({ captureImage })
 </script>
 
 <template>
