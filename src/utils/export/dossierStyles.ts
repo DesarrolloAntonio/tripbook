@@ -501,7 +501,12 @@ body {
 }
 
 .tb-day-chapter {
-	margin-top: 32px;
+	margin-top: 24px;
+}
+
+.tb-day-chapter:not(:last-child) {
+	padding-bottom: 14px;
+	border-bottom: 1px solid #e2e8f0;
 }
 
 .tb-day-chapter:first-child {
@@ -818,6 +823,26 @@ body {
 	font-size: 15.5px;
 	font-weight: 800;
 	color: var(--ink);
+}
+
+.tb-tl-title-aside {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	flex-shrink: 0;
+	white-space: nowrap;
+}
+
+.tb-tl-day-tag {
+	display: inline-block;
+	padding: 2px 7px;
+	border-radius: 4px;
+	background: var(--day-soft, var(--surface));
+	color: var(--day-accent, var(--accent));
+	font-size: 10.5px;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
 }
 
 .tb-tl-photocount {

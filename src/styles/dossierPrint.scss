@@ -587,7 +587,12 @@
 		// DAY CHAPTERS: EDITORIAL OPENER + PROPORTIONAL GALLERY + OPEN TIMELINE
 		// =====================================================================
 		.tb-day-chapter {
-			margin-top: 20px;
+			margin-top: 15px;
+
+			&:not(:last-child) {
+				padding-bottom: 10px;
+				border-bottom: 1px solid #e2e8f0;
+			}
 
 			&--break {
 				break-before: page;
@@ -661,7 +666,7 @@
 			position: relative;
 			height: 1.5px;
 			background: #e9eef3;
-			margin: 7px 0 11px;
+			margin: 5px 0 8px;
 			break-after: avoid;
 			-webkit-print-color-adjust: exact;
 			print-color-adjust: exact;
@@ -742,8 +747,8 @@
 
 		// Grouped compact day bookings strip (left accent rule, no stacked boxes)
 		.tb-day-bookings {
-			margin-bottom: 11px;
-			padding: 5px 11px;
+			margin-bottom: 8px;
+			padding: 4px 10px;
 			border-inline-start: 2.5px solid var(--day-accent, var(--accent));
 			background: var(--day-soft, var(--surface));
 			border-radius: 0 6px 6px 0;
@@ -800,7 +805,7 @@
 
 		.tb-transfer-pill {
 			display: inline-block;
-			margin: 0 0 8px;
+			margin: 0 0 6px;
 			padding: 2px 0;
 			font-size: 7.8pt;
 			font-weight: 600;
@@ -959,6 +964,28 @@
 			font-size: 10.6pt;
 			font-weight: 800;
 			color: var(--ink);
+		}
+
+		.tb-tl-title-aside {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			flex-shrink: 0;
+			white-space: nowrap;
+		}
+
+		.tb-tl-day-tag {
+			display: inline-block;
+			padding: 1px 6px;
+			border-radius: 4px;
+			background: var(--day-soft, var(--surface));
+			color: var(--day-accent, var(--accent));
+			font-size: 6.8pt;
+			font-weight: 700;
+			letter-spacing: 0.04em;
+			text-transform: uppercase;
+			-webkit-print-color-adjust: exact;
+			print-color-adjust: exact;
 		}
 
 		.tb-tl-photocount {

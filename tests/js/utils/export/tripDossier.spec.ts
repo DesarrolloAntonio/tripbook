@@ -426,5 +426,80 @@ describe('tripDossier', () => {
 		expect(chapters[0]!.classList.contains('tb-day-chapter--break')).toBe(true)
 		expect(chapters[1]!.classList.contains('tb-day-chapter--break')).toBe(false)
 		expect(chapters[0]!.querySelector('.tb-day-opener .tb-day-bookings')).not.toBeNull()
+		expect(items[0]!.querySelector('.tb-tl-day-tag')?.textContent).toBe('Day 1')
+		expect(items[1]!.querySelector('.tb-tl-day-tag')?.textContent).toBe('Day 2')
+	})
+
+	it('shows multi-day bookings only on their start day in day headers and assigns lodging to stay nights', () => {
+		const data = sampleTripData()
+		const day2Stop = {
+			...data.stops[0]!,
+			number: 2,
+			stop: { ...data.stops[0]!.stop, id: 's2', name: 'Cortina', date: '2026-07-11', position: 0 },
+			photos: [],
+		}
+		const day3Stop = {
+			...data.stops[0]!,
+			number: 3,
+			stop: { ...data.stops[0]!.stop, id: 's3', name: 'Ljubljana', date: '2026-07-12', position: 0 },
+			photos: [],
+		}
+		data.days = [
+			{ date: '2026-07-10', stops: [data.stops[0]!], loose: [] },
+			{ date: '2026-07-11', stops: [day2Stop], loose: [] },
+			{ date: '2026-07-12', stops: [day3Stop], loose: [] },
+		]
+		data.stops = [data.stops[0]!, day2Stop, day3Stop]
+		data.bookings = [
+			{
+				...data.bookings[0]!,
+				id: 'car-1',
+				kind: 'car',
+				title: 'VW Tiguan',
+				startDate: '2026-07-10',
+				startTime: '10:30',
+				endDate: '2026-07-12',
+				endTime: '19:00',
+				confirmationCode: 'SIXT-1',
+			},
+			{
+				...data.bookings[0]!,
+				id: 'hotel-1',
+				kind: 'lodging',
+				title: 'Hotel Goldener Adler',
+				startDate: '2026-07-10',
+				startTime: '15:00',
+				endDate: '2026-07-11',
+				endTime: '11:00',
+				confirmationCode: 'BKG-1',
+			},
+			{
+				...data.bookings[0]!,
+				id: 'hotel-2',
+				kind: 'lodging',
+				title: 'Hotel de la Poste',
+				startDate: '2026-07-11',
+				startTime: '16:00',
+				endDate: '2026-07-12',
+				endTime: '10:30',
+				confirmationCode: 'CDP-2',
+			},
+		]
+
+		const html = buildTripDossierBodyHtml(data, DEFAULT_TRIP_EXPORT_OPTIONS)
+		const doc = new DOMParser().parseFromString(html, 'text/html')
+
+		// Overview table assigns each lodging strictly to its check-in night, not check-out morning.
+		const lodgingCells = [...doc.querySelectorAll('.tb-overview-lodging')].map((el) => el.textContent?.trim())
+		expect(lodgingCells).toEqual(['Hotel Goldener Adler', 'Hotel de la Poste', '—'])
+
+		// Day headers only show bookings starting on that day (no car or hotel repetition).
+		const chapters = [...doc.querySelectorAll('.tb-day-chapter')]
+		expect(chapters).toHaveLength(3)
+		expect(chapters[0]!.querySelectorAll('.tb-day-booking')).toHaveLength(2)
+		expect(chapters[1]!.querySelectorAll('.tb-day-booking')).toHaveLength(1)
+		expect(chapters[1]!.querySelector('.tb-day-booking')?.textContent).toContain('Hotel de la Poste')
+		expect(chapters[1]!.querySelector('.tb-day-booking')?.textContent).not.toContain('VW Tiguan')
+		expect(chapters[2]!.querySelectorAll('.tb-day-booking')).toHaveLength(0)
 	})
 })

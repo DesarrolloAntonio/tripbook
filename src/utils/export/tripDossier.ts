@@ -230,22 +230,40 @@ function confirmedPlaceOf(stop: TripStop, placesById: Map<string, Place>): Place
 	return placesById.get(stop.stop.placeId) ?? null
 }
 
-function dayBookingsFor(date: string | null, bookings: TripBooking[]): TripBooking[] {
+function dayHeaderBookingsFor(date: string | null, bookings: TripBooking[]): TripBooking[] {
 	if (date === null) {
 		return []
 	}
-	return bookings.filter((booking) => {
-		const start = booking.startDate
-		const end = booking.endDate
-		if (start !== null && end !== null) {
-			return date >= start && date <= end
+	// Show each booking only on its start day (or end day if no start date) so multi-day
+	// rentals and overnight hotels are not repeated across every day header.
+	return bookings.filter((booking) => (booking.startDate !== null ? booking.startDate === date : booking.endDate === date))
+}
+
+function dayBookingTime(date: string, booking: TripBooking): string {
+	if (booking.startDate === date) {
+		const sameDay = booking.endDate === null || booking.endDate === date
+		if (sameDay && booking.startTime && booking.endTime) {
+			return `${booking.startTime} → ${booking.endTime}`
 		}
-		return start === date || end === date
-	})
+		return booking.startTime ?? (sameDay ? (booking.endTime ?? '') : '')
+	}
+	return booking.endTime ?? ''
 }
 
 function dayLodgingName(date: string | null, bookings: TripBooking[]): string | null {
-	const matching = dayBookingsFor(date, bookings).find((booking) => booking.kind === 'lodging')
+	if (date === null) {
+		return null
+	}
+	const matching = bookings.find((booking) => {
+		if (booking.kind !== 'lodging') {
+			return false
+		}
+		const { startDate: start, endDate: end } = booking
+		if (start !== null && end !== null && start < end) {
+			return date >= start && date < end
+		}
+		return start === date || end === date
+	})
 	return matching?.title ?? null
 }
 
@@ -1129,23 +1147,19 @@ export function buildTripDossierBodyHtml(
 				}
 			}
 
-			// Compact grouped Day Bookings block (inside opener so it stays attached to day & first stop)
-			if (showBookings) {
-				const matchingBookings = dayBookingsFor(day.date, data.bookings)
+			// Compact start-day Bookings reminder (full details already live in the Bookings overview)
+			if (showBookings && day.date !== null) {
+				const matchingBookings = dayHeaderBookingsFor(day.date, data.bookings)
 				if (matchingBookings.length > 0) {
 					parts.push('<div class="tb-day-bookings">')
 					for (const booking of matchingBookings) {
-						const schedule = bookingSchedule(booking)
-						const loc = bookingLocation(booking)
+						const timeText = dayBookingTime(day.date, booking)
 						parts.push('<div class="tb-day-booking">')
 						parts.push('<div class="tb-day-booking__main">')
 						parts.push(`<span class="tb-day-booking__kind">${escapeHtml(bookingKindLabel(booking.kind))}</span>`)
 						parts.push(`<span class="tb-day-booking__title">${escapeHtml(booking.title)}</span>`)
-						if (loc) {
-							parts.push(`<span class="tb-day-booking__meta">${escapeHtml(loc)}</span>`)
-						}
-						if (schedule) {
-							parts.push(`<span class="tb-day-booking__meta">${escapeHtml(schedule)}</span>`)
+						if (timeText !== '') {
+							parts.push(`<span class="tb-day-booking__meta">${escapeHtml(timeText)}</span>`)
 						}
 						parts.push('</div>')
 						if (booking.confirmationCode) {
@@ -1201,8 +1215,17 @@ export function buildTripDossierBodyHtml(
 					parts.push('<div class="tb-tl-info">')
 					parts.push('<div class="tb-tl-title-row">')
 					parts.push(`<h3 class="tb-tl-title">${escapeHtml(stopTitle(stop))}</h3>`)
-					if (stop.photos.length > 0 && options.photoMode !== 'none') {
-						parts.push(`<span class="tb-tl-photocount">${escapeHtml(n('tripbook', '%n photo', '%n photos', stop.photos.length))}</span>`)
+					const hasPhotoCount = stop.photos.length > 0 && options.photoMode !== 'none'
+					const showDayTag = data.days.length >= 2
+					if (hasPhotoCount || showDayTag) {
+						parts.push('<div class="tb-tl-title-aside">')
+						if (showDayTag) {
+							parts.push(`<span class="tb-tl-day-tag">${escapeHtml(titleText)}</span>`)
+						}
+						if (hasPhotoCount) {
+							parts.push(`<span class="tb-tl-photocount">${escapeHtml(n('tripbook', '%n photo', '%n photos', stop.photos.length))}</span>`)
+						}
+						parts.push('</div>')
 					}
 					parts.push('</div>')
 
